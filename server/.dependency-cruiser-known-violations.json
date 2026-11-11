@@ -1,0 +1,46 @@
+[
+  {
+    "type": "cycle",
+    "from": "src/controllers/webhookController.ts",
+    "to": "src/services/webhookWorker.service.ts",
+    "unresolvedTo": "../services/webhookWorker.service.js",
+    "dependencyTypes": [
+      "local",
+      "import"
+    ],
+    "rule": {
+      "severity": "error",
+      "name": "no-circular"
+    },
+    "cycle": [
+      {
+        "name": "src/services/webhookWorker.service.ts",
+        "dependencyTypes": [
+          "local",
+          "import"
+        ]
+      },
+      {
+        "name": "src/controllers/webhookController.ts",
+        "dependencyTypes": [
+          "local",
+          "import"
+        ]
+      }
+    ]
+  },
+  {
+    "type": "dependency",
+    "from": "src/services/webhookWorker.service.ts",
+    "to": "src/controllers/webhookController.ts",
+    "unresolvedTo": "../controllers/webhookController.js",
+    "dependencyTypes": [
+      "local",
+      "import"
+    ],
+    "rule": {
+      "severity": "error",
+      "name": "no-inner-to-entry"
+    }
+  }
+]

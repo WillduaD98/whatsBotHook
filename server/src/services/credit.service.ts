@@ -1,9 +1,8 @@
 import { Credit } from "../models/Credit.js";
+import { normalizeCreditNumber } from "../utils/normalize.js";
 
-// Quita espacios y cualquier caracter no numérico; forma canónica usada como clave de búsqueda/índice
-export function normalizeCreditNumber(raw: unknown): string {
-  return String(raw ?? "").replace(/\D/g, "");
-}
+// normalizeCreditNumber vive en utils/normalize.ts (spec-01 0e); se re-exporta para no cambiar a quien lo importa de aquí.
+export { normalizeCreditNumber } from "../utils/normalize.js";
 
 export async function findCreditByNumber(raw: unknown) {
   const numeroCredito = normalizeCreditNumber(raw);

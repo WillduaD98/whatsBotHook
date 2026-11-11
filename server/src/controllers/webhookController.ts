@@ -48,6 +48,16 @@ import { WebhookEvent } from "../models/WebhookEvent.js";
 // Worker de la cola: dispara el procesamiento del waId recién encolado
 import { scheduleProcessing } from "../services/webhookWorker.service.js";
 
+/**
+ * Baja de la suscripción por texto libre (rama E19 y el escape de ASESOR). Desactivada por WD el 2026-11-11
+ * (spec-02 Fase 1c) porque "bajar el pago" o "trabaja" contienen "baja" y daban de baja al cliente.
+ * `wantsUnsubscribe` se sigue calculando: bloquea `wantsSubscribe` (si no, "no suscribir" suscribiría).
+ */
+const UNSUBSCRIBE_BY_TEXT_ENABLED = false;
+
+/** Orden explícita de volver al menú (E17), sobre `exitCandidate` ya compactado: "regresar al menú" → "regresaralmenu". */
+const RETURN_TO_MENU_PATTERN = /^(regresa|regresar|regreso|regresame)(al)?(menu|inicio)?$/;
+
 // Handler GET /webhook: verificación de suscripción (challenge)
 export async function handleWebhookGet(req: Request, res: Response) {
   if (process.env.NODE_ENV !== "production") console.log("GET / webhook HIT");
@@ -371,7 +381,7 @@ export async function processIncomingMessage(params: {
       waId,
       text,
       interactiveBtnId,
-      wantsUnsubscribe,
+      wantsUnsubscribe: UNSUBSCRIBE_BY_TEXT_ENABLED && wantsUnsubscribe,
       wantsSubscribe,
       unsubscribeReply,
       exitCandidate,
@@ -489,7 +499,7 @@ export async function processIncomingMessage(params: {
       });
       return;
     }
-    if (exitCandidate === "0" || exitCandidate.includes("regres")) {
+    if (exitCandidate === "0" || RETURN_TO_MENU_PATTERN.test(exitCandidate)) {
       await sendMainMenu();
       return;
     }
@@ -499,7 +509,7 @@ export async function processIncomingMessage(params: {
     }
   }
 
-  if (wantsUnsubscribe) {
+  if (UNSUBSCRIBE_BY_TEXT_ENABLED && wantsUnsubscribe) {
     await updateConversationState(waId, { subscriptionStatus: "NO_SUSCRITO", subscriptionOfferPending: false });
     await sendText(waId, unsubscribeReply, { senderPhoneNumberId: inboundPhoneNumberId });
     await saveOutgoingMessage({ waId, text: unsubscribeReply });

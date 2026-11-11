@@ -10,6 +10,11 @@
     "dev": "npx nodemon",
     "test": "vitest run",
     "test:watch": "vitest",
+    "typecheck": "tsc --noEmit && tsc -p tsconfig.test.json",
+    "lint": "eslint",
+    "lint:all": "eslint src",
+    "deps:check": "depcruise src --config .dependency-cruiser.cjs --ignore-known",
+    "deps:baseline": "depcruise-baseline src --config .dependency-cruiser.cjs",
     "seed": "npm run build && node dist/seeds/index.js",
     "migrate:pre-solicitud": "npx tsx src/scripts/migrate-pre-solicitud.ts",
     "migrate:last-message": "npx tsx src/scripts/backfill-last-message.ts"
@@ -46,11 +51,14 @@
     "@types/multer": "^2.1.0",
     "@types/node": "^20.12.12",
     "@types/node-cron": "^3.0.11",
+    "dependency-cruiser": "18.7.2",
     "dotenv": "^16.4.5",
+    "eslint": "9.39.5",
     "nodemon": "^3.1.0",
     "ts-node": "^10.9.2",
     "tsx": "^4.15.6",
     "typescript": "^5.5.4",
+    "typescript-eslint": "8.72.2",
     "vitest": "^3.2.7"
   }
 }

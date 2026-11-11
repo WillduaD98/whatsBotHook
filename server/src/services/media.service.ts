@@ -1,51 +1,118 @@
-
+// Descarga de media entrante de WhatsApp (Graph API de Meta) y guardado en el directorio privado del server.
 import axios from "axios";
 import fs from "fs";
 import path from "path";
+import type { Readable } from "stream";
+import { pipeline } from "stream/promises";
 import { env } from "../config/env.js";
-import { uploadsPath } from "../config/paths.js";
+import { privateMediaPath } from "../config/paths.js";
+import { MediaError } from "../errors/MediaErrores.js";
+import { createLogger } from "../utils/logger.js";
+import { isAllowedMediaUrl, META_MEDIA_ORIGINS, readUrlHost } from "../utils/mediaHost.js";
+import { buildUploadsMediaUrl } from "../utils/mediaPath.js";
+import { toSafeErrorFields } from "../utils/safeError.js";
 
-// Obtener la URL de descarga desde el ID del media
+const log = createLogger("media");
+
+/**
+ * Pide a Graph la URL temporal de descarga de un media de WhatsApp. `null` si Meta falla o si la
+ * respuesta no trae `url` como string. El error se loguea solo con campos seguros (sin token ni headers).
+ */
 export async function getMediaUrl(mediaId: string): Promise<string | null> {
   try {
     const url = `https://graph.facebook.com/${env.GRAPH_VERSION}/${mediaId}`;
-    const response = await axios.get(url, {
+    const response = await axios.get<unknown>(url, {
       headers: { Authorization: `Bearer ${env.WHATSAPP_TOKEN}` }
     });
-    return response.data.url;
+    const data = response.data;
+    if (typeof data === "object" && data !== null && "url" in data && typeof data.url === "string") return data.url;
+    return null;
   } catch (error) {
-    console.error("Error al obtener URL del media:", error);
+    log.error("Error al obtener URL del media", { error: toSafeErrorFields(error) });
     return null;
   }
 }
 
-// Descargar el archivo y guardarlo localmente
-export async function downloadMedia(mediaUrl: string, filename: string): Promise<string | null> {
+/**
+ * Baja el archivo de Meta y lo escribe en `privateMediaPath` (fuera de `public/`, spec-00-F1 T4).
+ * Devuelve `/uploads/<filename>`: es la **llave lógica** que se guarda en `Message.mediaUrl` /
+ * `PaymentProof.mediaUrl` (pertenencia D3.1, y la que el panel clasifica como privada), NO la ruta física.
+ * `GET /api/media/:filename` la resuelve contra el directorio privado y, como legado, contra `uploadsPath`.
+ *
+ * Solo descarga si el origen de `mediaUrl` está en `allowedOrigins` (default: servidor de media de Meta); si no,
+ * no hace la petición, así que el token no sale (spec-00 F6b, §24). Lo mismo vale para cada redirect (F6b2):
+ * un destino fuera de la allowlist se aborta antes de pedirlo. `allowedOrigins` se pasa solo en tests.
+ * Cualquier fallo (rechazo, red, escritura) → `null`, sin archivo a medias y con log de campos seguros.
+ */
+export async function downloadMedia(
+  mediaUrl: string,
+  filename: string,
+  allowedOrigins: readonly string[] = META_MEDIA_ORIGINS
+): Promise<string | null> {
+  if (!isAllowedMediaUrl(mediaUrl, allowedOrigins)) {
+    log.warn("Descarga de media rechazada: origen fuera de la allowlist", { host: readUrlHost(mediaUrl) });
+    return null;
+  }
+
+  const redirectGuard = createRedirectGuard(allowedOrigins);
   try {
-    const response = await axios({
+    const response = await axios.request<Readable>({
       method: "GET",
       url: mediaUrl,
       responseType: "stream",
-      headers: { Authorization: `Bearer ${env.WHATSAPP_TOKEN}` }
+      headers: { Authorization: `Bearer ${env.WHATSAPP_TOKEN}` },
+      maxRedirects: MAX_MEDIA_REDIRECTS,
+      beforeRedirect: redirectGuard.beforeRedirect
     });
-
-    // Asegurar que el directorio existe
-    // Ajuste: si se ejecuta desde 'server/', usar 'public/uploads'
-    if (!fs.existsSync(uploadsPath)) {
-      fs.mkdirSync(uploadsPath, { recursive: true });
-    }
-
-    const filePath = path.join(uploadsPath, filename);
-    const writer = fs.createWriteStream(filePath);
-
-    response.data.pipe(writer);
-
-    return new Promise((resolve, reject) => {
-      writer.on("finish", () => resolve(`/uploads/${filename}`));
-      writer.on("error", reject);
-    });
+    await writeStreamToFile(response.data, path.join(privateMediaPath, filename));
+    return buildUploadsMediaUrl(filename);
   } catch (error) {
-    console.error("Error al descargar media:", error);
+    logDownloadFailure(error, redirectGuard.rejectedHost());
     return null;
+  }
+}
+
+/** Redirects que se siguen como máximo (default de axios), cada uno validado contra la allowlist. */
+const MAX_MEDIA_REDIRECTS = 5;
+
+/**
+ * `beforeRedirect` para axios/follow-redirects: corre ANTES de pedir el destino del redirect. Si el destino
+ * no se puede leer o su origen no está en `allowedOrigins`, guarda su host y lanza `MediaError` para abortar
+ * (falla cerrado). `options` viene tipado laxo: el destino solo se acepta si `href` es string.
+ */
+function createRedirectGuard(allowedOrigins: readonly string[]) {
+  let rejectedHost: string | null = null;
+  const beforeRedirect = (options: Record<string, unknown>): void => {
+    const target = typeof options.href === "string" ? options.href : "";
+    if (isAllowedMediaUrl(target, allowedOrigins)) return;
+    rejectedHost = readUrlHost(target);
+    throw new MediaError("MEDIA_REDIRECT_REJECTED");
+  };
+  return { beforeRedirect, rejectedHost: (): string | null => rejectedHost };
+}
+
+/**
+ * Un solo log por descarga fallida: `warn` con el host si fue un redirect rechazado
+ * (axios envuelve el `MediaError`, por eso se usa el host guardado y no el error); si no, `error` con campos seguros.
+ */
+function logDownloadFailure(error: unknown, rejectedRedirectHost: string | null): void {
+  if (rejectedRedirectHost !== null) {
+    log.warn("Redirect de media rechazado: destino fuera de la allowlist", { host: rejectedRedirectHost });
+    return;
+  }
+  log.error("Error al descargar media", { error: toSafeErrorFields(error) });
+}
+
+/**
+ * Escribe el stream completo en `filePath` (crea el directorio si falta) y espera a que termine (R23).
+ * Si la escritura falla, borra el archivo parcial y relanza el error original para que el llamador lo loguee.
+ */
+async function writeStreamToFile(source: Readable, filePath: string): Promise<void> {
+  try {
+    await fs.promises.mkdir(path.dirname(filePath), { recursive: true });
+    await pipeline(source, fs.createWriteStream(filePath));
+  } catch (error) {
+    await fs.promises.rm(filePath, { force: true });
+    throw error;
   }
 }

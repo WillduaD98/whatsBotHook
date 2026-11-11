@@ -6,6 +6,11 @@
 // 4) Cuando no se entiende: preguntar con botones/texto guiado + repetir menú corto.
 // 5) Mensajes que piden 1 sola cosa a la vez (reduce respuestas raras).
 
+// normalizeText (acentos, signos, letras repetidas, espacios) vive en utils/normalize.ts (spec-01 0e);
+// se re-exporta para no cambiar a quien lo importa de aquí.
+import { normalizeText } from "../utils/normalize.js";
+export { normalizeText } from "../utils/normalize.js";
+
 // Define el tipo de intenciones posibles que el router puede detectar
 export type Intent =
   | "REQUISITOS"
@@ -23,36 +28,25 @@ export type Intent =
   | "CONFIANZA"
   | "UNKNOWN";
 
-// Normaliza el texto para detección de intención:
-// - Minúsculas, remueve acentos y signos
-// - Reduce repetición de letras (holaaaa -> holaa)
-// - Colapsa espacios múltiples
-export function normalizeText(input: string): string {
-  return (input || "")
-    .toLowerCase()
-    .trim()
-    // quita acentos
-    .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "")
-    // reduce letras repetidas tipo "holaaaa" -> "holaa"
-    .replace(/([a-z])\1{2,}/g, "$1$1")
-    // quita signos raros, deja letras/numeros/espacios
-    .replace(/[^a-z0-9\s]/g, " ")
-    // colapsa espacios y TRIM final para eliminar espacios de borde generados
-    .replace(/\s+/g, " ")
-    .trim();
-}
-
-
 // Evalúa si alguna expresión regular coincide con el texto
 function testAny(t: string, patterns: RegExp[]) {
   return patterns.some((p) => p.test(t));
 }
 
-// Detecta si el usuario escribe "cliente" / "soy cliente" para entrar al flujo de cliente sin tocar botón
+/** Menciona ser cliente: "cliente", "soy cliente", "ya soy cliente"… */
+const CLIENTE_PATTERN = /\b(soy cliente|cliente)\b/;
+
+/** Niega ser cliente: "no soy cliente", "aun no soy cliente", "todavia no soy cliente", "no cliente". */
+const NOT_CLIENTE_PATTERN = /\bno (soy )?cliente\b/;
+
+/**
+ * El usuario dice que ES cliente ("cliente", "soy cliente", "ya soy cliente") para entrar al flujo de cliente
+ * sin tocar botón. Si la frase lo niega ("no soy cliente", "aun/todavia no soy cliente", "no cliente") → `false`
+ * (spec-02 Fase 1c). Se evalúa sobre el texto normalizado (sin acentos, minúsculas).
+ */
 export function isClienteText(text: string): boolean {
   const t = normalizeText(text);
-  return /\b(soy cliente|cliente)\b/.test(t);
+  return CLIENTE_PATTERN.test(t) && !NOT_CLIENTE_PATTERN.test(t);
 }
 
 // Detección principal de intención basada en texto normalizado y patrones

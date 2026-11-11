@@ -1,0 +1,67 @@
+// Tests de los índices de `mediaUrl` (spec-00-F1 T6), sin BD real: se lee la definición de índices del schema
+// (`schema.indexes()`), que es lo que Mongoose crea al arrancar. Regla: `findRegisteredMedia` busca por `mediaUrl`
+// en cada GET /api/media/:filename → Message lo indexa PARCIAL (solo si `mediaUrl` es string) y PaymentProof lo
+// indexa completo (es required); ninguno es unique; los índices que ya existían no cambian.
+import { describe, expect, it } from 'vitest';
+import { Message } from '../models/Message.js';
+import { PaymentProof } from '../models/PaymentProof.js';
+
+type IndexEntry = { keys: Record<string, unknown>; options: Record<string, unknown> };
+
+/** Índices del schema como pares { keys, options } (la forma que Mongoose manda a createIndex). */
+function readIndexes(schema: { indexes(): ReadonlyArray<readonly [object, object?]> }): IndexEntry[] {
+  return schema.indexes().map(([keys, options]) => ({ keys: { ...keys }, options: { ...(options ?? {}) } }));
+}
+
+/** El único índice cuyas claves (y su orden) son exactamente `keys`. */
+function findIndex(entries: IndexEntry[], keys: Record<string, 1>): IndexEntry {
+  const matches = entries.filter(
+    (entry) => JSON.stringify(Object.entries(entry.keys)) === JSON.stringify(Object.entries(keys))
+  );
+  expect(matches).toHaveLength(1);
+  return matches[0];
+}
+
+describe('Message · índice de mediaUrl', () => {
+  const indexes = readIndexes(Message.schema);
+
+  it('existe { mediaUrl: 1 } parcial con { mediaUrl: { $type: "string" } } y NO unique', () => {
+    const index = findIndex(indexes, { mediaUrl: 1 });
+    expect(index.options.partialFilterExpression).toEqual({ mediaUrl: { $type: 'string' } });
+    expect(index.options.unique).not.toBe(true);
+  });
+
+  it('los índices previos siguen igual: waId, messageId y { waId, messageId } unique parcial', () => {
+    expect(findIndex(indexes, { waId: 1 }).options.unique).not.toBe(true);
+    expect(findIndex(indexes, { messageId: 1 }).options.unique).not.toBe(true);
+    const compound = findIndex(indexes, { waId: 1, messageId: 1 });
+    expect(compound.options.unique).toBe(true);
+    expect(compound.options.partialFilterExpression).toEqual({ messageId: { $exists: true, $ne: null } });
+  });
+
+  it('no aparece ningún otro índice (los 3 previos + el de mediaUrl)', () => {
+    expect(indexes).toHaveLength(4);
+  });
+});
+
+describe('PaymentProof · índice de mediaUrl', () => {
+  const indexes = readIndexes(PaymentProof.schema);
+
+  it('existe { mediaUrl: 1 } completo (sin filtro parcial) y NO unique', () => {
+    const index = findIndex(indexes, { mediaUrl: 1 });
+    expect(index.options.partialFilterExpression).toBeUndefined();
+    expect(index.options.unique).not.toBe(true);
+  });
+
+  it('los índices previos siguen igual: waId, numeroCredito y status, ninguno unique', () => {
+    for (const keys of [{ waId: 1 }, { numeroCredito: 1 }, { status: 1 }] as const) {
+      const index = findIndex(indexes, keys);
+      expect(index.options.unique).not.toBe(true);
+      expect(index.options.partialFilterExpression).toBeUndefined();
+    }
+  });
+
+  it('no aparece ningún otro índice (los 3 previos + el de mediaUrl)', () => {
+    expect(indexes).toHaveLength(4);
+  });
+});

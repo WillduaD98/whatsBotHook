@@ -1,5 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { apiFetch, buildApiUrl, PaymentProofListResponse, PaymentProofRecord, PaymentProofStatus } from '../types';
+import { apiFetch, PaymentProofListResponse, PaymentProofRecord, PaymentProofStatus } from '../types';
+import { AuthedMedia } from './AuthedMedia';
+import { toDownloadFilename } from '../lib/media';
 
 interface PaymentProofsPanelProps {
   onNavigate: (path: string) => void;
@@ -151,16 +153,27 @@ export const PaymentProofsPanel: React.FC<PaymentProofsPanelProps> = ({ onNaviga
                   <td>{proof.waId}</td>
                   <td>{proof.numeroCredito || '—'}</td>
                   <td>
-                    {String(proof.mimeType || '').startsWith('image/') ? (
-                      <img
-                        src={buildApiUrl(proof.mediaUrl)}
-                        alt="comprobante"
-                        style={{ width: '48px', height: '48px', objectFit: 'cover', borderRadius: '6px', cursor: 'pointer' }}
-                        onClick={() => window.open(buildApiUrl(proof.mediaUrl), '_blank')}
-                      />
-                    ) : (
-                      <a href={buildApiUrl(proof.mediaUrl)} target="_blank" rel="noreferrer">Ver comprobante</a>
-                    )}
+                    <AuthedMedia mediaUrl={proof.mediaUrl} authToken={authToken} onUnauthorized={onUnauthorized}>
+                      {(url) =>
+                        String(proof.mimeType || '').startsWith('image/') ? (
+                          <img
+                            src={url}
+                            alt="comprobante"
+                            style={{ width: '48px', height: '48px', objectFit: 'cover', borderRadius: '6px', cursor: 'pointer' }}
+                            onClick={() => window.open(url, '_blank')}
+                          />
+                        ) : (
+                          <a
+                            href={url}
+                            target="_blank"
+                            rel="noreferrer"
+                            download={toDownloadFilename({ mediaUrl: proof.mediaUrl, kind: 'comprobante', date: proof.createdAt })}
+                          >
+                            Ver comprobante
+                          </a>
+                        )
+                      }
+                    </AuthedMedia>
                   </td>
                   <td>{STATUS_LABELS[proof.status]}</td>
                   <td>

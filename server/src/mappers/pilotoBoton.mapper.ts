@@ -9,15 +9,22 @@ import {
 } from "../shared/pilotoTemplates.constants.js";
 import type { ComprobanteAutomaticoInput } from "../types/piloto.types.js";
 import type { RenovacionEntrada } from "../types/renovacion.types.js";
-import { normalizeText } from "../services/router.service.js";
+import { normalizeText } from "../utils/normalize.js";
 
 // Sin acentos, emojis, mayúsculas ni espacios: "Ya pagué ✅" y "ya pague" quedan iguales.
 function compactar(texto: string): string {
   return normalizeText(texto).replace(/\s+/g, "");
 }
 
+/** La clave es uno de los botones de `PILOTO_PAGO_BOTONES` (narrowing real en vez de `as`). */
+function isPilotoPagoBoton(key: string): key is PilotoPagoBoton {
+  return Object.prototype.hasOwnProperty.call(PILOTO_PAGO_BOTONES, key);
+}
+
 const BOTON_POR_TEXTO = new Map<string, PilotoPagoBoton>(
-  (Object.keys(PILOTO_PAGO_BOTONES) as PilotoPagoBoton[]).map((boton) => [compactar(PILOTO_PAGO_BOTONES[boton]), boton])
+  Object.keys(PILOTO_PAGO_BOTONES)
+    .filter(isPilotoPagoBoton)
+    .map((boton) => [compactar(PILOTO_PAGO_BOTONES[boton]), boton])
 );
 
 // Botones de plantilla (type "button") se reconocen por su texto. Del bot solo cuenta "🧾 Mandar comprobante"

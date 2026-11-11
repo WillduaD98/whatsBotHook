@@ -7,8 +7,7 @@ import type {
   ClienteCreditoInput,
   ClientesCreditoCsvClasificacion
 } from "../types/clienteCredito.types.js";
-import { normalizeCreditNumber } from "../services/credit.service.js";
-import { normalizeTo } from "../services/waid.service.js";
+import { normalizeCreditNumber, normalizeTo } from "../utils/normalize.js";
 import { parseMonto } from "../utils/money.js";
 
 const PILOTO_COLUMNS = ["waId", "limite", "plazos", "nivel", "racha", "renovaciones"] as const;

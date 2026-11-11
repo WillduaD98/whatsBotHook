@@ -14,11 +14,9 @@ webhookRouter.use("/api", apiRouter);
 // La lógica vive en el controlador; aquí solo se conecta la ruta
 webhookRouter.get("/webhook", handleWebhookGet);
 
-// POST /webhook → recepción de mensajes entrantes
-// Aplica seguridad (firma Meta) , y delega al controlador
-//Se elimina Ratelimit por ser una fuente confiable (META)
-webhookRouter.post(
-  "/webhook",
-  ...(process.env.NODE_ENV === "production" ? [verifyMetaSignature] : []),
-  handleWebhookPost
-);
+// POST /webhook → recepción de mensajes entrantes.
+// Ruta pública por necesidad (Meta no manda sesión), pero autenticada SIEMPRE por la firma HMAC
+// X-Hub-Signature-256 con el App Secret, en cualquier NODE_ENV (spec-00 F3, CLAUDE.md §23/§24).
+// En dev, probar con curl exige firmar la petición o usar el webhook real de Meta (ngrok).
+// Sin rate limit: con la firma, solo Meta puede llegar al handler.
+webhookRouter.post("/webhook", verifyMetaSignature, handleWebhookPost);

@@ -14,7 +14,8 @@ const PaymentProofSchema = new mongoose.Schema(
         },
         mediaUrl: {
             type: String,
-            required: true
+            required: true,
+            index: true // findRegisteredMedia busca por aquí en cada GET /api/media/:filename (spec-00-F1 T6); sin unique
         },
         mimeType: {
             type: String

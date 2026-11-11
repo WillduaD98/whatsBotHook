@@ -1,13 +1,23 @@
 // Traducción central de errores de la API: un DomainError sale con su status y mensaje seguro;
-// cualquier otro error es falla nuestra → se loguea completo aquí y al cliente solo le llega un 500 genérico.
+// cualquier otro error es falla nuestra → se loguean aquí solo campos seguros (sin token, headers ni waId completo)
+// y al cliente solo le llega un 500 genérico.
 import type { ErrorRequestHandler } from "express";
 import { DomainError } from "../errors/DomainError.js";
+import { createLogger } from "../utils/logger.js";
+import { toSafeErrorFields } from "../utils/safeError.js";
 
+const log = createLogger("api");
+
+/**
+ * Último middleware de la app: `DomainError` → su status con `{ message, code }`; cualquier otro error →
+ * 500 genérico. El 500 se loguea solo con campos seguros; el `path` pasa por la redacción del logger
+ * (el `waId` de `/api/media/<waId>-…` sale enmascarado). Nunca el error crudo (trae token/headers de Meta).
+ */
 export const errorHandler: ErrorRequestHandler = (err, req, res, _next) => {
   if (err instanceof DomainError) {
     return res.status(err.status).json({ message: err.message, code: err.code });
   }
-  // Los errores de axios traen la respuesta de Meta en response.data: es lo útil para depurar.
-  console.error(`[api] ${req.method} ${req.path} error no controlado:`, err?.response?.data ?? err);
+  // El error va anidado en `error`: su `message` no puede ir al nivel raíz porque ahí está el `message` del log.
+  log.error("error no controlado", { method: req.method, path: req.path, error: toSafeErrorFields(err) });
   return res.status(500).json({ message: "Error interno del servidor" });
 };

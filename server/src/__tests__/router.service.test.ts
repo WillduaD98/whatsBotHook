@@ -47,7 +47,13 @@ describe('isClienteText', () => {
     ['quiero un credito', false],
     ['clientela', false], // "clientela" no matchea el límite de palabra \bcliente\b
     ['hola', false],
-    ['Soy CLIENTA', false] // "clienta" no es "cliente"
+    ['Soy CLIENTA', false], // "clienta" no es "cliente"
+    // spec-02 Fase 1c: una frase que niega no es "soy cliente".
+    ['no soy cliente', false],
+    ['todavia no soy cliente', false],
+    ['Aún no soy cliente', false],
+    ['no cliente', false],
+    ['ya soy cliente', true]
   ];
 
   it.each(casos)('isClienteText(%s) -> %s', (input, expected) => {

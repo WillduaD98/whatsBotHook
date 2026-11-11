@@ -1,13 +1,17 @@
+// Arranque del server: conecta la BD, inicia el scheduler y el worker del webhook, y levanta Express.
 import { createApp } from "./app.js";
 import { env } from "./config/env.js";
 import { connectDB } from "./config/db.js";
 import { startScheduler } from "./services/scheduler.service.js";
 import { startWebhookWorker } from "./services/webhookWorker.service.js";
-import { uploadsPath } from "./config/paths.js";
+import { createLogger } from "./utils/logger.js";
+import { toSafeErrorFields } from "./utils/safeError.js";
+
+const log = createLogger("server");
 
 async function main() {
   await connectDB();
-  
+
   // Iniciar el planificador de tareas (follow-ups)
   startScheduler();
 
@@ -17,14 +21,13 @@ async function main() {
   await startWebhookWorker();
 
   const app = createApp();
-  console.log("Creando aplicación express...");
+  log.info("Creando aplicación express...");
   app.listen(env.PORT, () => {
-    console.log(`✅ WhatsAppService running on port ${env.PORT}`);
-    console.log(`📂 Static files served from: ${uploadsPath}`);
+    log.info(`✅ WhatsAppService running on port ${env.PORT}`);
   });
 }
 
-main().catch((e) => {
-  console.error(e);
+main().catch((e: unknown) => {
+  log.error("Error al arrancar el server", { error: toSafeErrorFields(e) });
   process.exit(1);
 });

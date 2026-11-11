@@ -1,5 +1,7 @@
 import React, { useEffect, useState, useRef } from 'react';
-import { apiFetch, buildApiUrl, Conversation, Message } from '../types';
+import { apiFetch, Conversation, Message } from '../types';
+import { AuthedMedia } from './AuthedMedia';
+import { toDownloadFilename } from '../lib/media';
 import { sortDedupe, sameDay, dayLabel } from './chat/messageUtils';
 import { PilotoTemplateModal } from './PilotoTemplateModal';
 
@@ -805,34 +807,44 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({ conversation, authToken,
               <div className="message-content">
                 {msg.type === 'image' && msg.mediaUrl && (
                   <div className="message-media">
-                    <img 
-                      src={buildApiUrl(msg.mediaUrl)} 
-                      alt={msg.caption || "Imagen"} 
-                      style={{ maxWidth: '100%', borderRadius: '4px', cursor: 'pointer' }}
-                      onClick={() => window.open(buildApiUrl(msg.mediaUrl || ''), '_blank')}
-                    />
-                    <div style={{ marginTop: '5px' }}>
-                      <a 
-                        href={buildApiUrl(msg.mediaUrl)} 
-                        download 
-                        target="_blank" 
-                        rel="noreferrer"
-                        className="download-link"
-                      >
-                        Descargar 📥
-                      </a>
-                    </div>
+                    <AuthedMedia mediaUrl={msg.mediaUrl} authToken={authToken} onUnauthorized={onUnauthorized}>
+                      {(url) => (
+                        <>
+                          <img
+                            src={url}
+                            alt={msg.caption || "Imagen"}
+                            style={{ maxWidth: '100%', borderRadius: '4px', cursor: 'pointer' }}
+                            onClick={() => window.open(url, '_blank')}
+                          />
+                          <div style={{ marginTop: '5px' }}>
+                            <a
+                              href={url}
+                              download={toDownloadFilename({ mediaUrl: msg.mediaUrl || '', kind: 'imagen', date: msg.createdAt })}
+                              target="_blank"
+                              rel="noreferrer"
+                              className="download-link"
+                            >
+                              Descargar 📥
+                            </a>
+                          </div>
+                        </>
+                      )}
+                    </AuthedMedia>
                   </div>
                 )}
                 {/* Plantilla con header de VIDEO (ejemplo_comprobante_pago): se reproduce aquí mismo */}
                 {msg.type === 'template' && msg.mediaUrl && msg.mimeType?.startsWith('video/') && (
                   <div className="message-media">
-                    <video
-                      src={buildApiUrl(msg.mediaUrl)}
-                      controls
-                      preload="metadata"
-                      style={{ maxWidth: '100%', borderRadius: '4px' }}
-                    />
+                    <AuthedMedia mediaUrl={msg.mediaUrl} authToken={authToken} onUnauthorized={onUnauthorized}>
+                      {(url) => (
+                        <video
+                          src={url}
+                          controls
+                          preload="metadata"
+                          style={{ maxWidth: '100%', borderRadius: '4px' }}
+                        />
+                      )}
+                    </AuthedMedia>
                     <div style={{ marginTop: '8px', padding: '8px', border: '1px solid #e9edef', borderRadius: '8px', background: '#fff' }}>
                       <div style={{ fontWeight: 600 }}>Plantilla: ejemplo_comprobante_pago (es_MX)</div>
                     </div>
@@ -842,25 +854,29 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({ conversation, authToken,
                 {msg.type === 'template' && msg.mediaUrl && !msg.mimeType?.startsWith('video/') && (
                   <div className="message-media">
                     {msg.mediaUrl && (
-                      <>
-                        <img
-                          src={buildApiUrl(msg.mediaUrl)}
-                          alt="Header de plantilla"
-                          style={{ maxWidth: '100%', borderRadius: '4px', cursor: 'pointer' }}
-                          onClick={() => window.open(buildApiUrl(msg.mediaUrl || ''), '_blank')}
-                        />
-                        <div style={{ marginTop: '5px' }}>
-                          <a
-                            href={buildApiUrl(msg.mediaUrl)}
-                            download
-                            target="_blank"
-                            rel="noreferrer"
-                            className="download-link"
-                          >
-                            Descargar 📥
-                          </a>
-                        </div>
-                      </>
+                      <AuthedMedia mediaUrl={msg.mediaUrl} authToken={authToken} onUnauthorized={onUnauthorized}>
+                        {(url) => (
+                          <>
+                            <img
+                              src={url}
+                              alt="Header de plantilla"
+                              style={{ maxWidth: '100%', borderRadius: '4px', cursor: 'pointer' }}
+                              onClick={() => window.open(url, '_blank')}
+                            />
+                            <div style={{ marginTop: '5px' }}>
+                              <a
+                                href={url}
+                                download={toDownloadFilename({ mediaUrl: msg.mediaUrl || '', kind: 'imagen', date: msg.createdAt })}
+                                target="_blank"
+                                rel="noreferrer"
+                                className="download-link"
+                              >
+                                Descargar 📥
+                              </a>
+                            </div>
+                          </>
+                        )}
+                      </AuthedMedia>
                     )}
                     <div style={{ marginTop: '8px', padding: '8px', border: '1px solid #e9edef', borderRadius: '8px', background: '#fff' }}>
                       <div style={{ fontWeight: 600 }}>Plantilla: consejo_semanal_v1 (es_MX)</div>
@@ -879,15 +895,19 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({ conversation, authToken,
                       <div style={{ fontWeight: 600, marginBottom: '6px' }}>
                         {msg.caption || msg.text || 'Documento'}
                       </div>
-                      <a
-                        href={buildApiUrl(msg.mediaUrl)}
-                        download
-                        target="_blank"
-                        rel="noreferrer"
-                        className="download-link"
-                      >
-                        Descargar 📄
-                      </a>
+                      <AuthedMedia mediaUrl={msg.mediaUrl} authToken={authToken} onUnauthorized={onUnauthorized}>
+                        {(url) => (
+                          <a
+                            href={url}
+                            download={toDownloadFilename({ mediaUrl: msg.mediaUrl || '', kind: 'documento', date: msg.createdAt, caption: msg.caption })}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="download-link"
+                          >
+                            Descargar 📄
+                          </a>
+                        )}
+                      </AuthedMedia>
                     </div>
                   </div>
                 )}

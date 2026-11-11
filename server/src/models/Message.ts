@@ -50,4 +50,9 @@ MessageSchema.index(
   {unique: true, partialFilterExpression: { messageId: { $exists: true, $ne: null } }}
 );
 
+// Búsqueda por mediaUrl en cada GET /api/media/:filename (findRegisteredMedia, spec-00-F1 T6).
+// Parcial: la mayoría de los mensajes son texto sin mediaUrl, así el índice solo guarda los que sí tienen.
+// Sin unique: un mismo archivo puede estar en un mensaje y en su comprobante.
+MessageSchema.index({ mediaUrl: 1 }, { partialFilterExpression: { mediaUrl: { $type: "string" } } });
+
 export const Message = mongoose.model('Message', MessageSchema)

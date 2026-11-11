@@ -56,3 +56,11 @@ packacge-lock.json
 .env.development
 .env.production
 .DS_Store
+# Media de clientes (PII: INE, comprobantes): directorio privado (T4) y raíz legada de uploads. No versionar.
+storage/
+# Raíz de uploads = media de clientes (PII), no versionar; las subcarpetas de marketing sí.
+public/uploads/*
+!public/uploads/broadcast/
+!public/uploads/template/
+!public/uploads/weekly-tip/
+!public/uploads/piloto/
