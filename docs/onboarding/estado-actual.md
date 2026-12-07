@@ -46,6 +46,19 @@ Después responde al Arquitecto con un **check de arranque** en sus palabras: su
   - **✅ spec-12 PASA FINAL del Revisor (2026-12-07)**: rondas 3, 4, 5a–5e, 5f-1 y 5f-2. server: 2595/2595, typecheck, lint y deps en 0; client: tsc 0 y build OK; candado del onboarding viejo: grep 0. **Falta solo lo de WD** (prueba manual de recordatorios, fotos y flujo de prospectos, y deploy de spec-11 y 12 juntos).
   - Historial: ronda 5f. Antes: ronda 5e (partir `cliente.flow`) → 5f (SendOptions/_shared y llamadores; `sendTextAndSave` se une a `sendTextAndLog` y las respuestas del FAQ guardan el messageId de Meta). Aprobado por WD el 2026-12-07 ("si a las 3"). 5f partida en 5f-1 (mecánica) y 5f-2 (bot); el mensaje del asesor también guarda el messageId (WD 2026-12-07). PASA final de spec-12 al cerrar la 5f-2. Los nombres de archivo `renovacion*`/`RenovacionCita` quedan en español como deuda (WD). El especialista ya revisó la 5d (ninguna librería nueva; Zod en readRenovacionSlots), aprobado por WD. PlantillaBotonInput se queda en español; la palabra "Piloto" del dominio no se renombra por ahora (WD, deuda sin fecha).
 
+- **spec-13 (frases de campaña exactas, 120 caracteres) ✅ PASA del Revisor (2026-12-07)**, con la corrección aprobada por WD ("si a las dos": quitar `acceptedPrivacy` y el placeholder corto). server 2651/2651 ×3, typecheck, lint y deps en 0; client tsc 0, lint 0 y build OK. Sin migración. La tarea de leer el `referral` de Meta la rechazó WD. **Falta lo de WD:** revisar el diff en el IDE, registrar la frase del anuncio en el panel, hacer la prueba manual y el deploy.
+
+- **spec-14 (embudo de crédito / CRM): tarea A completa (A1, A2a y A2) ✅ PASA del Revisor (2026-12-07).** Falta lo de WD: IDE, deploy, conteo en seco de `migrate:funnel` y prueba manual. Antes: 2838/2838 ×3, toolchain en 0. El acomodo `migrate:funnel` no se ha corrido; WD ve primero el conteo en seco. Sigue A2 (panel: tablero con Tailwind 4.3.5, lucide-react 1.88.0 y @dnd-kit/core 6.3.1, aprobados). Después vienen B (cartera), C (eventos a Meta) y la tarea de quitar Bootstrap. **Deuda:** mover la etapa y escribir el historial van sin transacción; 2 consultas extra por mensaje; los clientes cargados salen sin nombre.
+
+- **Tarea de seguridad, después del embudo (spec-14 A completa).** Aprobada por WD (2026-12-07): "me parece bien hacer la tarea para despues de terminal este paso". La BD está en MongoDB Atlas, así que el disco ya va cifrado y la conexión por TLS. Alcance propuesto, que se confirma al escribir su spec:
+  1. los 19 avisos de `npm audit` del panel y la vulnerabilidad de mongoose;
+  2. fotos y comprobantes a un almacenamiento cifrado y permanente (S3 con SSE-KMS u otro), porque hoy se borran en cada deploy de Render;
+  3. cifrado por campo de los datos más sensibles en Mongo (CSFLE o Queryable Encryption de Atlas, o en la app);
+  4. límite general de peticiones y sesión más corta (hoy 12 h);
+  5. timeouts en las llamadas a Meta;
+  6. después, permisos por rol para fotos y comprobantes;
+  7. una revisión de seguridad completa, con un agente dedicado.
+
 ## Pendiente de deploy (WD, todo junto, con prueba manual)
 - spec-02 (reorganización de mensajes) + Fase 2b (arreglos de texto).
 - spec-03 tarea 0 (palabras de campaña SURTIR/APLICAR/ASESOR).
@@ -66,3 +79,6 @@ Orden acordado con WD (2026-12-02): spec-06 ✅ → spec-07 ✅ → 1 (eliminar 
   - de la 5f-2 (Implementador, 2026-12-07): `CLIENTE_SOY_BUTTON` sigue en `whatsapp.service` (va con su migración); `router.service.buildReply("SALUDO")` repite el texto del menú principal (va con la corrección de router.service); `stats.controller` tiene literales de stage e intención.
   - de la 5b (Implementador, 2026-12-07): `parseMonto`, `formatMiles` y `formatPesos` en `utils/money.ts` tienen nombres en español; `findClienteWithCredit` devuelve `{cliente, credit}` (dominio clienteCredito); (`MetaErrorResponse` se borra dentro de la 5b; ver spec-12).
  · **condición de despliegue: una sola instancia del servidor** (el worker usa un candado en memoria por teléfono).
+- **spec-13, 2026-12-07:**
+  - `router.service.ts`: perdió `isClienteText` y sus regex, que se movieron a `utils/textPatterns.ts`. Quedan 4 errores de ESLint del legado en `detectIntent`/`buildReply`. No se corrigen porque ese código lo reemplaza el flujo nuevo (WD 2026-12-01).
+  - ~~La señal `acceptedPrivacy`~~: se quitó en la corrección de spec-13 (WD: "si a las dos").

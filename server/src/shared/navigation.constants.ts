@@ -42,6 +42,9 @@ export const RESUME_KEYWORD = "retomar";
 /** Texto exacto (ya en forma `menuCandidate`: minúsculas y sin acentos) que pide el menú principal (E18). */
 export const MENU_KEYWORD = "menu";
 
+/** Atajo de una sola tecla (ya en forma `exitCandidate`) para regresar al menú principal (E17). */
+export const RETURN_TO_MENU_SHORTCUT = "0";
+
 /** Respuesta a "retomar" (E16), antes del botón Menú. */
 export const RESUME_TEXT = "🙌 ¡Claro! Vamos a retomarlo.\n\nElige una opción:";
 

@@ -1,0 +1,37 @@
+// Endpoints REST del tablero del embudo (spec-14 tarea A): la lista de una pestaña, la ficha con su historial y
+// "Mover a…". Handlers delgados (§7): leen `req` con su mapper (Zod), delegan y responden el DTO. Los `FunnelError`
+// (400/404/409) y cualquier falla llegan al errorHandler por `asyncHandler`.
+import type { Request, Response } from "express";
+import { panelActorOf } from "../mappers/authUser.mapper.js";
+import { toFunnelBoardDto, toFunnelBoardQuery, toFunnelLeadDetailDto, toFunnelMoveBody } from "../mappers/funnelDto.mapper.js";
+import { moveFunnelStageByPanel } from "../services/funnel.service.js";
+import { getFunnelBoard, getFunnelLeadDetail } from "../services/funnelBoard.service.js";
+
+/**
+ * GET /api/funnel?tab=prospectos|perdidos|clientes|asesor → `{ tab, tabCounts, columns }`: cada columna con su conteo,
+ * quién la mueve y sus tarjetas.
+ */
+export async function getFunnelBoardHandler(req: Request, res: Response) {
+  const query = toFunnelBoardQuery({ query: req.query });
+  const board = await getFunnelBoard(query);
+  return res.status(200).json(toFunnelBoardDto({ tab: query.tab, board, now: new Date() }));
+}
+
+/** GET /api/funnel/:id → `{ card, history }`: la tarjeta de la persona y su historial (404 si no existe). */
+export async function getFunnelLeadHandler(req: Request, res: Response) {
+  const detail = await getFunnelLeadDetail({ id: req.params.id ?? "" });
+  return res.status(200).json(toFunnelLeadDetailDto({ detail, now: new Date() }));
+}
+
+/**
+ * POST /api/funnel/:id/move   body: { from, to, lostReason? } → mueve la etapa y responde la ficha ya movida. 400 si el
+ * movimiento no está permitido, 404 si no existe, 409 si alguien la movió antes. Quién lo movió sale del token.
+ */
+export async function moveFunnelLeadHandler(req: Request, res: Response) {
+  const body = toFunnelMoveBody({ body: req.body });
+  const username = panelActorOf({ authUser: req.authUser });
+  const id = req.params.id ?? "";
+  await moveFunnelStageByPanel({ id, ...body, username });
+  const detail = await getFunnelLeadDetail({ id });
+  return res.status(200).json(toFunnelLeadDetailDto({ detail, now: new Date() }));
+}

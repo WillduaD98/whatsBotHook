@@ -3,8 +3,9 @@
 // la BD (setup/campaignKeyword.setup.ts, proyecto vitest "campanas"); el entorno viene de setup/app.setup.ts.
 // Reglas (spec-06 y CLAUDE.md §23, decisiones declaradas en ENTREGA E1):
 // - Las 3 rutas son privadas: sin token válido → 401 y no se toca la BD.
-// - POST: solo `keyword` (texto) del body. Palabra no válida, reservada o duplicada → 400 con mensaje claro; alta → 201
-//   con el DTO (id, keyword, active, createdAt ISO, prospectCount; sin historial ni __v).
+// - POST: solo `keyword` (texto) del body. Palabra o frase no válida, reservada o duplicada → 400 con mensaje claro
+//   (textos de WD, spec-13); alta → 201 con el DTO (id, la frase tal como se escribió, active, createdAt ISO,
+//   prospectCount; sin historial ni __v). spec-13 (WD 2026-12-07): se aceptan frases de hasta 120 caracteres.
 // - PATCH: solo `active` (booleano) del body → 400 si no lo es (antes de buscar la palabra); id que no es de una
 //   palabra → 404; si no, 200 con el DTO.
 // - GET: el catálogo como lista de DTOs.
@@ -15,7 +16,7 @@ import { env } from '../config/env.js';
 import { campaignKeywordsRouter } from '../routes/api/campaignKeywords.routes.js';
 import type { HttpText } from './helpers/broadcastTest.types.js';
 import { campaignKeywordDb as db, resetCampaignKeywordDb } from './helpers/campaignKeywordDbMocks.js';
-import { PROMO_ID, PROMO_INACTIVE_LEAN, PROMO_LEAN, SURTIR_INACTIVE_LEAN } from './helpers/campaignKeywordFixtures.js';
+import { PROMO_ID, PROMO_INACTIVE_LEAN, PROMO_LEAN, PROMO_WITH_PHRASE_LEAN, SURTIR_INACTIVE_LEAN } from './helpers/campaignKeywordFixtures.js';
 import { startHttpTestServer, stopHttpTestServer } from './helpers/httpTestServer.js';
 import type { HttpPatchInput, HttpTestServer } from './helpers/httpTestServer.types.js';
 import type { CampaignRouteRequestInput, CampaignRoutePostInput } from './helpers/campaignKeywordTest.types.js';
@@ -105,26 +106,27 @@ describe('GET /api/campaign-keywords', () => {
 });
 
 describe('POST /api/campaign-keywords', () => {
-  it('" promo " → 201 con PROMO creada; los campos extra del body se ignoran (no llegan a BD)', async () => {
+  it('" promo " → 201 con PROMO creada (se muestra "promo", como se escribió); los campos extra del body se ignoran', async () => {
     db.updateOne.mockResolvedValue({ upsertedId: PROMO_LEAN._id });
-    db.byIdLean.mockResolvedValue(PROMO_LEAN);
+    db.byIdLean.mockResolvedValue(PROMO_WITH_PHRASE_LEAN);
     db.aggregate.mockResolvedValue([{ _id: 'PROMO', prospectCount: 3 }]);
     const result = await postKeyword({ body: { keyword: ' promo ', active: false, history: [], _id: 'x', prospectCount: 99 } });
 
     expect(result.status).toBe(201);
-    expect(JSON.parse(result.text)).toStrictEqual(PROMO_DTO);
+    expect(JSON.parse(result.text)).toStrictEqual({ ...PROMO_DTO, keyword: 'promo' });
     expect(db.updateOne).toHaveBeenCalledWith(
       { keyword: 'PROMO' },
-      { $setOnInsert: { active: true, history: [{ action: 'CREATED', at: expect.any(Date) }] } },
+      { $setOnInsert: { phrase: 'promo', active: true, history: [{ action: 'CREATED', at: expect.any(Date) }] } },
       { upsert: true }
     );
   });
 
   it.each([
-    ['AB', 'La palabra debe tener al menos 3 letras o números'],
-    ['A'.repeat(21), 'La palabra debe tener como máximo 20 letras o números'],
-    ['SURTIR YA', 'La palabra debe ser una sola palabra, solo con letras y números (sin espacios ni signos)'],
-    ['Menú', 'Esa palabra ya la usa el bot para otra cosa; elige otra']
+    ['AB', 'La palabra o frase debe tener al menos 3 letras o números'],
+    ['!!!', 'La palabra o frase debe tener al menos 3 letras o números'],
+    ['A'.repeat(121), 'La palabra o frase debe tener como máximo 120 caracteres'],
+    ['Menú', 'Esa palabra o frase ya la usa el bot para otra cosa; elige otra'],
+    ['Quiero ser cliente', 'Esa palabra o frase ya la usa el bot para otra cosa; elige otra']
   ])('%j → 400 con mensaje claro y sin tocar BD', async (keyword, message) => {
     const result = await postKeyword({ body: { keyword } });
     expect(result.status).toBe(400);
@@ -132,11 +134,11 @@ describe('POST /api/campaign-keywords', () => {
     expect(db.updateOne).not.toHaveBeenCalled();
   });
 
-  it('palabra que ya existe → 400 "Esa palabra ya existe en el catálogo"', async () => {
+  it('palabra que ya existe → 400 "Esa palabra o frase ya existe en el catálogo"', async () => {
     db.updateOne.mockResolvedValue({ upsertedId: null });
     const result = await postKeyword({ body: { keyword: 'surtir' } });
     expect(result.status).toBe(400);
-    expect(JSON.parse(result.text)).toEqual({ message: 'Esa palabra ya existe en el catálogo' });
+    expect(JSON.parse(result.text)).toEqual({ message: 'Esa palabra o frase ya existe en el catálogo' });
   });
 
   it.each([[{}], [{ keyword: 123 }], [{ keyword: null }]])('body %j → 400 "keyword es obligatorio y debe ser texto"', async (body) => {

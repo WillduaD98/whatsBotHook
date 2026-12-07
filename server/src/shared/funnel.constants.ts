@@ -1,0 +1,71 @@
+// Valores fijos del embudo de crédito (spec-14 tarea A): las etapas del prospecto en orden, la etapa de perdido, los
+// motivos de perdido (los que pone el bot y los que pone el panel), quién hace un cambio, las pestañas del tablero y
+// las columnas que no son una etapa. Los types derivados viven en types/funnel.types.ts; el mapa de transiciones, en
+// mappers/funnel.mapper.ts.
+
+/**
+ * Etapas del prospecto, en orden (WD 2026-12-07). El orden decide qué es "adelante" y "atrás" al mover una tarjeta.
+ * La cartera (al corriente, atraso, mora…) es la tarea B y no entra aquí.
+ */
+export const FUNNEL_PROSPECT_STAGES = [
+  "NUEVO",
+  "CALIFICANDO",
+  "SOLICITUD_COMPLETA",
+  "CITA_AGENDADA",
+  "EN_ANALISIS",
+  "APROBADO",
+  "CREDITO_COLOCADO"
+] as const;
+
+/** Etapa de quien se perdió: siempre lleva motivo y guarda la etapa en que estaba. */
+export const FUNNEL_LOST_STAGE = "PERDIDO";
+
+/** Todas las etapas que puede tener una persona del embudo. */
+export const FUNNEL_STAGES = [...FUNNEL_PROSPECT_STAGES, FUNNEL_LOST_STAGE] as const;
+
+/** Primera etapa: le escribe al bot por primera vez sin ser cliente (WD 2026-12-07). */
+export const FUNNEL_NEW_STAGE = "NUEVO" satisfies (typeof FUNNEL_PROSPECT_STAGES)[number];
+
+/** Entra (o vuelve a entrar) al flujo de prospectos. */
+export const FUNNEL_QUALIFYING_STAGE = "CALIFICANDO" satisfies (typeof FUNNEL_PROSPECT_STAGES)[number];
+
+/** Mandó su solicitud completa (el prospecto queda `POR_CONFIRMAR`). */
+export const FUNNEL_SUBMITTED_STAGE = "SOLICITUD_COMPLETA" satisfies (typeof FUNNEL_PROSPECT_STAGES)[number];
+
+/** El panel confirmó la visita y C2 salió. */
+export const FUNNEL_VISIT_SCHEDULED_STAGE = "CITA_AGENDADA" satisfies (typeof FUNNEL_PROSPECT_STAGES)[number];
+
+/** Ya tiene su crédito: aparece en la pestaña "Clientes". */
+export const FUNNEL_PLACED_STAGE = "CREDITO_COLOCADO" satisfies (typeof FUNNEL_PROSPECT_STAGES)[number];
+
+/**
+ * Primera etapa que el bot ya no mueve (WD 2026-12-07, P1): de aquí en adelante solo se mueve a mano desde el panel.
+ */
+export const FUNNEL_FIRST_PANEL_ONLY_STAGE = "EN_ANALISIS" satisfies (typeof FUNNEL_PROSPECT_STAGES)[number];
+
+/** Motivos de perdido que pone el bot al salir del flujo: sin cobertura, sin negocio, no aceptó el aviso. */
+export const FUNNEL_BOT_LOST_REASONS = ["SIN_COBERTURA", "SIN_NEGOCIO", "NO_ACEPTO_AVISO"] as const;
+
+/** Motivos de perdido que pone el equipo desde el panel: rechazado en Buró, desistió o no contesta. */
+export const FUNNEL_PANEL_LOST_REASONS = ["RECHAZADO_BURO", "DESISTIO", "NO_CONTESTA"] as const;
+
+/** Todos los motivos de perdido; a mano se puede usar cualquiera de los 6 (WD 2026-12-07, P3). */
+export const FUNNEL_LOST_REASONS = [...FUNNEL_BOT_LOST_REASONS, ...FUNNEL_PANEL_LOST_REASONS] as const;
+
+/** Quién hizo un cambio de etapa: el bot, un usuario del panel o el acomodo inicial (script de una sola vez). */
+export const FUNNEL_ACTOR_KINDS = ["BOT", "PANEL", "MIGRACION"] as const;
+
+/** Quién mueve cuando es el bot (los movimientos automáticos del flujo de prospectos). */
+export const FUNNEL_BOT_ACTOR = { kind: "BOT" } as const;
+
+/** Quién mueve en el acomodo inicial de los prospectos que ya existían (script de una sola vez). */
+export const FUNNEL_MIGRATION_ACTOR = { kind: "MIGRACION" } as const;
+
+/** Pestañas del tablero del panel. */
+export const FUNNEL_TABS = ["prospectos", "perdidos", "clientes", "asesor"] as const;
+
+/** Columna de la pestaña "Clientes" con los clientes ya cargados del reporte del Piloto (`ClienteCredito`). */
+export const FUNNEL_LOADED_CLIENTS_COLUMN = "CLIENTES_CARGADOS";
+
+/** Columna única de la pestaña "Asesor": las conversaciones que están con una persona. */
+export const FUNNEL_ASESOR_COLUMN = "ASESOR";

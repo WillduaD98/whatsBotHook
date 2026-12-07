@@ -33,22 +33,6 @@ function testAny(t: string, patterns: RegExp[]) {
   return patterns.some((p) => p.test(t));
 }
 
-/** Menciona ser cliente: "cliente", "soy cliente", "ya soy cliente"… */
-const CLIENTE_PATTERN = /\b(soy cliente|cliente)\b/;
-
-/** Niega ser cliente: "no soy cliente", "aun no soy cliente", "todavia no soy cliente", "no cliente". */
-const NOT_CLIENTE_PATTERN = /\bno (soy )?cliente\b/;
-
-/**
- * El usuario dice que ES cliente ("cliente", "soy cliente", "ya soy cliente") para entrar al flujo de cliente
- * sin tocar botón. Si la frase lo niega ("no soy cliente", "aun/todavia no soy cliente", "no cliente") → `false`
- * (spec-02 Fase 1c). Se evalúa sobre el texto normalizado (sin acentos, minúsculas).
- */
-export function isClienteText(text: string): boolean {
-  const t = normalizeText(text);
-  return CLIENTE_PATTERN.test(t) && !NOT_CLIENTE_PATTERN.test(t);
-}
-
 // Detección principal de intención basada en texto normalizado y patrones
 export function detectIntent(text: string): Intent {
   // Aplica normalización para aumentar recall y reducir variaciones

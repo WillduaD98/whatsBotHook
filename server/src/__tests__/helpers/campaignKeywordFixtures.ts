@@ -30,3 +30,9 @@ export const SURTIR_INACTIVE_LEAN: CampaignKeywordLean = {
   active: false,
   createdAt: new Date('2026-11-20T09:00:00.000Z')
 };
+
+/**
+ * PROMO recién dada de alta desde spec-13: guarda además la frase tal como la escribió el operador, con trim (" promo "
+ * → "promo"). Es lo que el upsert deja en BD con `$setOnInsert`.
+ */
+export const PROMO_WITH_PHRASE_LEAN: CampaignKeywordLean = { ...PROMO_LEAN, phrase: 'promo' };

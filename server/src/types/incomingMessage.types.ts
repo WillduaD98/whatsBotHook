@@ -9,7 +9,7 @@ import type { Intent } from "../services/router.service.js";
 import type { CampaignKeyword } from "./campaign.types.js";
 
 /**
- * Id de un botón o una opción de lista del bot (`NAV_MENU`, `MENU_FAQ`, `PV_ACEPTO`…): lo pone el bot al mandar el
+ * Id de un botón o una opción de lista del bot (`NAV_MENU`, `MENU_FAQ`, `PRS_PRIVACY_ACCEPT`…): lo pone el bot al mandar el
  * mensaje interactivo y Meta lo devuelve cuando el cliente lo toca. Texto libre de hasta 256 caracteres (Meta).
  */
 export type ButtonId = string;
@@ -161,18 +161,25 @@ export type ConversationSnapshotInput = {
 /** Entrada de `isInBotFlow`: la etapa de la conversación. */
 export type ConversationStageInput = Pick<ConversationSnapshot, "stage">;
 
-/** Señales que se sacan del texto (P8) para los atajos y el menú. */
-export type IncomingTextSignals = {
+/**
+ * Las formas normalizadas de un texto con que la escalera lo compara (P8). Las arma `toTextForms`, la misma para un
+ * mensaje entrante y para revisar una frase de campaña nueva (spec-13).
+ */
+export type IncomingTextForms = {
   /** Minúsculas y sin acentos. */
   menuCandidate: string;
   /** `menuCandidate` solo con `[a-z0-9]`. */
   menuCandidateCompact: string;
   /** Compacto con `z→s`, `v→b` y letras repetidas a una. */
   exitCandidate: string;
-  acceptedPrivacy: boolean;
+};
+
+/** Señales que se sacan del texto (P8) para los atajos y el menú: sus formas normalizadas y lo que se lee de ellas. */
+export type IncomingTextSignals = IncomingTextForms & {
   /**
-   * Palabra de campaña (en MAYÚSCULAS, tal como está en el catálogo) si el mensaje completo es exactamente una de
-   * ellas; `null` si no. Decide la entrada al flujo de prospectos (E27, spec-11) y el registro de origen del prospecto.
+   * Llave de la campaña (compactada en MAYÚSCULAS, tal como está en el catálogo) si el mensaje completo es
+   * exactamente una de sus palabras o frases; `null` si no. Decide la entrada al flujo de prospectos (E27, spec-11)
+   * y el registro de origen del prospecto.
    */
   campaignKeyword: CampaignKeyword | null;
 };

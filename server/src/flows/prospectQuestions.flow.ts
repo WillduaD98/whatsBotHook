@@ -1,12 +1,15 @@
 // Piezas comunes del flujo de prospectos (spec-11 y spec-12): la pregunta de cada paso, avanzar de paso (guarda y
 // pregunta lo siguiente), terminar (guarda el desenlace, se despide y suelta la conversación) y repetir la pregunta
 // ante una respuesta fuera de lugar.
+import { botLostReasonForOutcome } from "../mappers/funnel.mapper.js";
 import { buildAmountList, buildBusinessAgeList, buildCityList, buildOpenDaysList, buildResultText, buildStateList, buildTermList } from "../mappers/prospectMessages.mapper.js";
 import { selectableCities, selectableStates } from "../mappers/prospect.mapper.js";
 import { isPlazoSemanas } from "../shared/clienteCredito.constants.js";
 import { CONVERSATION_START_INTENT, CONVERSATION_START_STAGE } from "../shared/conversation.constants.js";
 import { updateConversationState } from "../services/context.service.js";
 import { loadActiveCoverage } from "../services/coverageTree.service.js";
+import { moveFunnelStageByBotSafely } from "../services/funnel.service.js";
+import { FUNNEL_BOT_ACTOR, FUNNEL_LOST_STAGE } from "../shared/funnel.constants.js";
 import { advanceProspect, finishProspect } from "../services/prospect.service.js";
 import {
   ADDRESS_PROOF_TEXT,
@@ -115,13 +118,16 @@ export async function moveProspect(input: MoveProspectInput): Promise<FlowStepRe
 }
 
 /**
- * Termina el flujo con su desenlace, se despide (si hay texto) y regresa la conversación al bot normal. Si el
+ * Termina el flujo con su desenlace, lo pasa a PERDIDO en el embudo si el desenlace lo pierde (sin cobertura, sin
+ * negocio, no aceptó el aviso; spec-14), se despide (si hay texto) y regresa la conversación al bot normal. Si el
  * prospecto ya no estaba en el paso que contestó (otro mensaje ganó), no hace nada más: ese otro mensaje ya contestó.
  */
 export async function endProspect(input: EndProspectInput): Promise<FlowStepResult> {
   const { flow, outcome, text } = input;
   const finished = await finishProspect({ waId: flow.waId, from: flow.prospect.step, outcome, set: input.set, flags: input.flags });
   if (!finished) return PROSPECT_HANDLED;
+  const lostReason = botLostReasonForOutcome({ outcome });
+  if (lostReason) await moveFunnelStageByBotSafely({ waId: flow.waId, to: FUNNEL_LOST_STAGE, lostReason, actor: FUNNEL_BOT_ACTOR });
   await updateConversationState(flow.waId, { stage: CONVERSATION_START_STAGE, lastIntent: CONVERSATION_START_INTENT });
   if (text) await sendTextAndLog({ waId: flow.waId, text, opts: flow.opts });
   return PROSPECT_HANDLED;

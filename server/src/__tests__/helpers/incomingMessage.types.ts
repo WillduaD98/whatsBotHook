@@ -15,6 +15,8 @@ export type ConversationFixture = {
   stage?: string;
   lastIntent?: string;
   slots?: Record<string, unknown>;
+  /** spec-14: la conversación ya verificó su crédito en el chat (es cliente y no entra al embudo). */
+  clienteVerificado?: boolean;
 };
 
 /** Resultado de un flujo `handle*` (asesor, cliente, renovación, faq, prospectos, pre-solicitud). */
@@ -59,3 +61,24 @@ export type IncomingSubject = {
   run: (msg: InboundMessage) => Promise<void>;
   m: IncomingMocks;
 };
+
+/** Entrada de `callsAfter` (spec-14, línea base del referral): el mensaje entrante que se procesa. */
+export type CallsAfterInput = {
+  msg: InboundMessage;
+};
+
+/** Llamadas que recibió cada pieza de la frontera falsa de la escalera, por nombre (para comparar dos corridas). */
+export type MockCallsByName = [string, unknown[][]][];
+
+/** Entrada de `withConversation` (spec-14): cómo está la conversación antes del mensaje. */
+export type WithConversationInput = {
+  conversation: ConversationFixture;
+};
+
+/** Entrada de `sentToClient` (spec-14): el service cargado cuyas respuestas se leen. */
+export type SentToClientInput = {
+  subject: IncomingSubject;
+};
+
+/** Lo que el bot le mandó al cliente: las llamadas a `sendText` y a `sendButtons`, en ese orden. */
+export type SentToClientCalls = unknown[][][];

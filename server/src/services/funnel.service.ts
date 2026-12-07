@@ -1,0 +1,151 @@
+// Escrituras del embudo de crédito (spec-14 tarea A): la entrada de quien escribe sin estar en el embudo (a NUEVO, o a
+// su etapa si ya fue prospecto), los movimientos automáticos del bot, el "Mover a…" del panel y la puesta en el embudo
+// que comparten esa entrada y el acomodo inicial de los prospectos que ya existían.
+// Cada cambio de etapa es una escritura condicional a la etapa que se leyó (§12) y deja su entrada en el historial.
+// Lo automático nunca frena ni rompe la respuesta al cliente: si falla, se loguea sin teléfono ni texto.
+import { isValidObjectId } from "mongoose";
+import { FunnelError } from "../errors/FunnelErrores.js";
+import {
+  funnelEntryFor,
+  isAllowedBotMove,
+  isAllowedManualMove,
+  isFunnelCliente,
+  toFunnelStageUpdate
+} from "../mappers/funnel.mapper.js";
+import { Conversation } from "../models/Conversation.js";
+import { FunnelLead } from "../models/FunnelLead.js";
+import { FunnelStageChange } from "../models/FunnelStageChange.js";
+import { Prospect } from "../models/Prospect.js";
+import { FUNNEL_BOT_ACTOR } from "../shared/funnel.constants.js";
+import type {
+  FunnelBotMoveInput,
+  FunnelEntryInput,
+  FunnelLeadIdInput,
+  FunnelLeadLean,
+  FunnelPanelMoveInput,
+  FunnelPlaceInput,
+  FunnelProspectSourceLean,
+  FunnelStageChangeInput,
+  FunnelWaIdInput
+} from "../types/funnel.types.js";
+import { createLogger } from "../utils/logger.js";
+import { isDuplicateKeyError } from "../utils/mongoErrors.js";
+import { toSafeErrorFields } from "../utils/safeError.js";
+import { existsClienteCredito } from "./clienteCredito.service.js";
+
+const log = createLogger("funnel");
+
+/** Agrega un cambio al historial (solo se crea; nunca se actualiza ni se borra). */
+export async function recordFunnelStageChange(input: FunnelStageChangeInput): Promise<void> {
+  await FunnelStageChange.create(input);
+}
+
+/**
+ * Pone a la persona en el embudo solo si todavía no está (nunca pisa a nadie; si dos escrituras llegan juntas, solo
+ * una la crea) y deja la entrada en el historial a nombre de quien la puso. `true` si la puso.
+ */
+export async function placeInFunnel(input: FunnelPlaceInput): Promise<boolean> {
+  const { waId, placement, enteredAt, actor } = input;
+  const result = await FunnelLead.updateOne(
+    { waId },
+    { $setOnInsert: { ...placement, stageEnteredAt: enteredAt } },
+    { upsert: true }
+  );
+  if (result.upsertedCount !== 1) return false;
+  const { stage, lostReason } = placement;
+  await recordFunnelStageChange({ waId, from: undefined, to: stage, lostReason, actor, at: enteredAt });
+  return true;
+}
+
+/**
+ * Le escribe al bot sin estar en el embudo ni ser cliente (reporte del Piloto o crédito verificado en el chat): entra
+ * a NUEVO, o, si ya fue prospecto, directo a la etapa de su desenlace, igual que en el acomodo inicial (spec-14).
+ */
+async function registerFunnelEntry(input: FunnelEntryInput): Promise<void> {
+  const { waId, clienteVerificado } = input;
+  if (await isInFunnel({ waId })) return;
+  const inClienteCredito = await existsClienteCredito({ waId });
+  if (isFunnelCliente({ inClienteCredito, clienteVerificado })) return;
+  const prospect = await Prospect.findOne({ waId }, { waId: 1, outcome: 1, startedAt: 1, updatedAt: 1, _id: 0 }).lean<FunnelProspectSourceLean>();
+  await placeInFunnel({ waId, ...funnelEntryFor({ prospect, now: new Date() }), actor: FUNNEL_BOT_ACTOR });
+}
+
+/**
+ * Registra la entrada al embudo sin frenar la atención: un duplicado (otro mensaje ganó) se ignora; cualquier otra
+ * falla se loguea solo con el `messageId` y se sigue.
+ */
+export async function registerFunnelEntrySafely(input: FunnelEntryInput): Promise<void> {
+  try {
+    await registerFunnelEntry(input);
+  } catch (error) {
+    if (isDuplicateKeyError({ error })) return;
+    log.warn("No se registró la entrada al embudo; se sigue procesando", { messageId: input.messageId, error: toSafeErrorFields(error) });
+  }
+}
+
+/**
+ * Movimiento automático: solo si la persona está en el embudo y el mapa lo permite (el bot solo avanza, P1). La
+ * escritura es condicional a la etapa leída: si alguien la movió entre tanto, no se pisa.
+ */
+async function moveFunnelStageByBot(input: FunnelBotMoveInput): Promise<void> {
+  const { waId, to, lostReason, actor } = input;
+  const lead = await FunnelLead.findOne({ waId }).lean<FunnelLeadLean>();
+  if (!lead || !isAllowedBotMove({ lead, to })) return;
+  const now = new Date();
+  const update = toFunnelStageUpdate({ lead, to, lostReason, now });
+  const moved = await FunnelLead.updateOne({ _id: lead._id, stage: lead.stage }, update);
+  if (moved.modifiedCount !== 1) return;
+  await recordFunnelStageChange({ waId, from: lead.stage, to, lostReason, actor, at: now });
+}
+
+/**
+ * Movimiento automático que nunca frena ni rompe la respuesta al cliente: si falla, se loguea solo la etapa a la que
+ * iba (sin teléfono ni texto) y se sigue.
+ */
+export async function moveFunnelStageByBotSafely(input: FunnelBotMoveInput): Promise<void> {
+  try {
+    await moveFunnelStageByBot(input);
+  } catch (error) {
+    log.warn("No se movió la etapa del embudo; se sigue", { to: input.to, error: toSafeErrorFields(error) });
+  }
+}
+
+/** La persona del embudo por su id; 404 si el id no es válido o no existe. */
+export async function findFunnelLeadOrThrow(input: FunnelLeadIdInput): Promise<FunnelLeadLean> {
+  const { id } = input;
+  const lead = isValidObjectId(id) ? await FunnelLead.findById(id).lean<FunnelLeadLean>() : null;
+  if (!lead) throw new FunnelError({ funnelCode: "PERSONA_NO_ENCONTRADA" });
+  return lead;
+}
+
+/**
+ * "Mover a…" del panel: 404 si no existe, 409 si su etapa ya no es la que vio el panel, 400 si el mapa no permite el
+ * movimiento. La escritura es condicional a la etapa leída: si otro la movió antes, 409. Deja el cambio en el
+ * historial con el usuario del token.
+ */
+export async function moveFunnelStageByPanel(input: FunnelPanelMoveInput): Promise<void> {
+  const { from, to, lostReason, username } = input;
+  const lead = await findFunnelLeadOrThrow(input);
+  if (lead.stage !== from) throw new FunnelError({ funnelCode: "ETAPA_YA_CAMBIO" });
+  if (!isAllowedManualMove({ lead, to, lostReason })) throw new FunnelError({ funnelCode: "MOVIMIENTO_NO_PERMITIDO" });
+  const now = new Date();
+  const moved = await FunnelLead.updateOne({ _id: lead._id, stage: from }, toFunnelStageUpdate({ lead, to, lostReason, now }));
+  if (moved.modifiedCount !== 1) throw new FunnelError({ funnelCode: "ETAPA_YA_CAMBIO" });
+  await recordFunnelStageChange({ waId: lead.waId, from, to, lostReason, actor: { kind: "PANEL", username }, at: now });
+}
+
+/** Ya está en el embudo (en cualquier etapa). */
+export async function isInFunnel(input: FunnelWaIdInput): Promise<boolean> {
+  const found = await FunnelLead.exists({ waId: input.waId });
+  return found !== null;
+}
+
+/** Es cliente y no entra al embudo: está en el reporte del Piloto (activo o no) o verificó su crédito en el chat. */
+export async function isFunnelClienteWaId(input: FunnelWaIdInput): Promise<boolean> {
+  const { waId } = input;
+  const [inClienteCredito, verified] = await Promise.all([
+    existsClienteCredito({ waId }),
+    Conversation.exists({ waId, clienteVerificado: true })
+  ]);
+  return isFunnelCliente({ inClienteCredito, clienteVerificado: verified !== null });
+}

@@ -1,0 +1,15 @@
+// Preparación de los tests de las rutas del tablero del embudo (spec-14 A1, proyecto vitest "embudo"): además de la
+// frontera del embudo (setup/funnel.setup.ts), se aíslan los modelos que leen las pestañas. Router de /api,
+// requireAuth, Zod, services, mappers y errorHandler corren reales. El entorno viene de setup/app.setup.ts.
+import { beforeEach, vi } from 'vitest';
+
+const board = await vi.hoisted(async () => import('../helpers/funnelBoardDbMocks.js'));
+vi.mock('../../models/Prospect.js', () => board.fakeProspectModule);
+vi.mock('../../models/ClienteCredito.js', () => board.fakeClienteCreditoModule);
+vi.mock('../../models/Conversation.js', () => board.fakeConversationModule);
+vi.mock('../../models/CampaignTouch.js', () => board.fakeCampaignTouchModule);
+vi.mock('../../models/CampaignKeyword.js', () => board.fakeCampaignKeywordModule);
+
+beforeEach(() => {
+  board.resetFunnelBoardDb();
+});

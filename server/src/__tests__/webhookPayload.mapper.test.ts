@@ -16,7 +16,7 @@
 // - Token del GET: texto no vacío comparado en tiempo constante (utils/secretCompare): otro largo o un número → no.
 import { describe, expect, it } from 'vitest';
 import { isSubscriptionRequestValid, readInboundEnvelopes, readStatusUpdates } from '../mappers/webhookPayload.mapper.js';
-import { FROM_META, METADATA, OTHER_FROM_META, OTHER_WAID, PHONE_NUMBER_ID, TEXT_MSG, WAID } from './helpers/webhookFixtures.js';
+import { FROM_META, METADATA, OTHER_FROM_META, OTHER_WAID, PHONE_NUMBER_ID, REFERRAL_TEXT_MSG, TEXT_MSG, WAID } from './helpers/webhookFixtures.js';
 
 /** Token configurado en VERIFY_TOKEN (ficticio). */
 const VERIFY_TOKEN = 'token-de-prueba';
@@ -96,6 +96,14 @@ describe('readInboundEnvelopes', () => {
   it('mensaje con metadata → waId normalizado, messageId, el mensaje completo y phone_number_id', () => {
     const body = { entry: [{ changes: [{ value: { metadata: METADATA, messages: [TEXT_MSG] } }] }] };
     expect(readInboundEnvelopes({ body })).toStrictEqual([{ waId: WAID, messageId: 'wamid.IN-1', msg: TEXT_MSG, phoneNumberId: PHONE_NUMBER_ID }]);
+  });
+
+  // spec-14 (línea base): un mensaje que viene de un anuncio trae `referral`; hoy nadie lo lee y viaja completo en `msg`.
+  it('mensaje con referral (anuncio) → el mismo sobre, con el mensaje completo y su referral', () => {
+    const body = { entry: [{ changes: [{ value: { metadata: METADATA, messages: [REFERRAL_TEXT_MSG] } }] }] };
+    expect(readInboundEnvelopes({ body })).toStrictEqual([
+      { waId: WAID, messageId: 'wamid.IN-1', msg: REFERRAL_TEXT_MSG, phoneNumberId: PHONE_NUMBER_ID }
+    ]);
   });
 
   // Precisión (b) del Arquitecto: el antiguo caso "sin id ni metadata" se separa; lo de metadata no cambia.

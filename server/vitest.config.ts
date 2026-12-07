@@ -3,7 +3,7 @@ import { configDefaults, defineConfig } from 'vitest/config';
 // Un proyecto por grupo de tests con su preparación compartida (spec-03c): los `vi.mock` de setupFiles aplican a
 // cada archivo del proyecto, así ningún archivo repite el bloque. Cada test cae en UN solo proyecto.
 // incomingMessage.mapper.test.ts es puro: queda en "unit".
-const ESCALERA_TESTS = ['src/__tests__/incomingMessage.{text,buttons,prep,campaign}.test.ts'];
+const ESCALERA_TESTS = ['src/__tests__/incomingMessage.{text,buttons,prep,campaign,funnel}.test.ts'];
 const CLIENTES_TESTS = [
   'src/__tests__/cliente.flow.*.test.ts',
   'src/__tests__/piloto.services.test.ts',
@@ -23,12 +23,16 @@ const CAMPANAS_TESTS = ['src/__tests__/campaignKeyword.{service,routes}.test.ts'
 // Cobertura configurable (spec-10): rutas /api/coverage/* sobre el router real de /api y la BD falsa de cobertura.
 const COBERTURA_TESTS = ['src/__tests__/coverage.{auth,tree,states,cities,circles}.routes.test.ts'];
 // Flujo de prospectos (spec-11): flujo, service y mappers reales sobre el modelo Prospect, la cobertura y los envíos falsos.
-const PROSPECTOS_TESTS = ['src/__tests__/prospect.{entry,filter,coverage,calculator,application,submit}.flow.test.ts'];
+const PROSPECTOS_TESTS = ['src/__tests__/prospect.{entry,filter,coverage,calculator,application,submit,funnel}.flow.test.ts'];
 // Panel "Solicitudes por confirmar" (spec-12): rutas /api/prospects/* sobre el router real de /api, con los modelos,
 // el envío de WhatsApp y el historial falsos.
-const PANEL_PROSPECTOS_TESTS = ['src/__tests__/prospectPanel{,.confirmFailure}.routes.test.ts'];
+const PANEL_PROSPECTOS_TESTS = ['src/__tests__/prospectPanel{,.confirmFailure,.funnel}.routes.test.ts'];
 // Handler POST /webhook (spec-07): comparten la frontera falsa (cola, worker, estatus) y el servidor de prueba.
 const WEBHOOK_TESTS = ['src/__tests__/webhookController{,.batch}.test.ts'];
+// Rutas del tablero del embudo (spec-14 A1): router real de /api con los modelos del embudo y de las pestañas falsos.
+const EMBUDO_TESTS = ['src/__tests__/funnel{.routes,.backfill.service}.test.ts'];
+// Worker de la cola del webhook (spec-14, línea base): la cola en BD y el procesamiento del mensaje falsos.
+const WORKER_TESTS = ['src/__tests__/webhookWorker.service.test.ts'];
 // Tests que importan la app o módulos con config/env: comparten el entorno de prueba y dotenv neutralizado.
 const APP_TESTS = [
   'src/__tests__/app.{cors,uploads,webhook}.test.ts',
@@ -47,7 +51,7 @@ export default defineConfig({
     projects: [
       {
         extends: true,
-        test: { name: 'escalera', include: ESCALERA_TESTS, setupFiles: ['src/__tests__/setup/escalera.setup.ts'] }
+        test: { name: 'escalera', include: ESCALERA_TESTS, setupFiles: ['src/__tests__/setup/escalera.setup.ts', 'src/__tests__/setup/funnel.setup.ts'] }
       },
       {
         extends: true,
@@ -74,7 +78,7 @@ export default defineConfig({
         test: {
           name: 'prospectos',
           include: PROSPECTOS_TESTS,
-          setupFiles: ['src/__tests__/setup/prospect.setup.ts']
+          setupFiles: ['src/__tests__/setup/prospect.setup.ts', 'src/__tests__/setup/funnel.setup.ts']
         }
       },
       {
@@ -82,7 +86,7 @@ export default defineConfig({
         test: {
           name: 'panelProspectos',
           include: PANEL_PROSPECTOS_TESTS,
-          setupFiles: ['src/__tests__/setup/app.setup.ts', 'src/__tests__/setup/panelProspect.setup.ts']
+          setupFiles: ['src/__tests__/setup/app.setup.ts', 'src/__tests__/setup/panelProspect.setup.ts', 'src/__tests__/setup/funnel.setup.ts']
         }
       },
       {
@@ -95,6 +99,18 @@ export default defineConfig({
       },
       {
         extends: true,
+        test: {
+          name: 'embudo',
+          include: EMBUDO_TESTS,
+          setupFiles: ['src/__tests__/setup/app.setup.ts', 'src/__tests__/setup/funnel.setup.ts', 'src/__tests__/setup/funnelRoutes.setup.ts']
+        }
+      },
+      {
+        extends: true,
+        test: { name: 'worker', include: WORKER_TESTS, setupFiles: ['src/__tests__/setup/webhookWorker.setup.ts'] }
+      },
+      {
+        extends: true,
         test: { name: 'app', include: APP_TESTS, setupFiles: ['src/__tests__/setup/app.setup.ts'] }
       },
       {
@@ -102,7 +118,7 @@ export default defineConfig({
         test: {
           name: 'unit',
           include: ['src/**/*.test.ts'],
-          exclude: [...configDefaults.exclude, ...ESCALERA_TESTS, ...CLIENTES_TESTS, ...CAMPANAS_TESTS, ...COBERTURA_TESTS, ...PROSPECTOS_TESTS, ...PANEL_PROSPECTOS_TESTS, ...WEBHOOK_TESTS, ...APP_TESTS]
+          exclude: [...configDefaults.exclude, ...ESCALERA_TESTS, ...CLIENTES_TESTS, ...CAMPANAS_TESTS, ...COBERTURA_TESTS, ...PROSPECTOS_TESTS, ...PANEL_PROSPECTOS_TESTS, ...WEBHOOK_TESTS, ...WORKER_TESTS, ...EMBUDO_TESTS, ...APP_TESTS]
         }
       }
     ]

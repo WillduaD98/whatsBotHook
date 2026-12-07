@@ -84,6 +84,9 @@ export type ClienteCreditoLookupInput = {
   waId: WaId;
 };
 
+/** Filtro base de las búsquedas por cliente: el waId ya normalizado (52 + 10 dígitos). */
+export type ClienteCreditoWaIdFilter = Pick<ClienteCreditoLean, "waId">;
+
 /** Perfil del piloto y su crédito del catálogo; cada uno `null` si no existe. */
 export type ClienteWithCredit = {
   cliente: ClienteCreditoLean | null;

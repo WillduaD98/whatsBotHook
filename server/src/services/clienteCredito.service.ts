@@ -1,5 +1,6 @@
 // Acceso a datos del perfil de crédito del cliente (piloto de renovación): búsqueda por waId (sola o con su crédito
-// del catálogo) y carga de las columnas del piloto desde el CSV de créditos.
+// del catálogo), si un waId está en el reporte (embudo, spec-14) y carga de las columnas del piloto desde el CSV de
+// créditos.
 import { classifyPilotRows } from "../mappers/clienteCreditoCsv.mapper.js";
 import { ClienteCredito } from "../models/ClienteCredito.js";
 import type { BulkWriteSummary } from "../shared/bulkWrite.types.js";
@@ -8,6 +9,7 @@ import type {
   ClienteCreditoLean,
   ClienteCreditoLoadSummary,
   ClienteCreditoLookupInput,
+  ClienteCreditoWaIdFilter,
   ClienteWithCredit,
   PilotRowsClassification,
   PilotRowsInput
@@ -16,9 +18,23 @@ import { runBulkWrite, toLoadSummary, toUpsertOperation } from "../utils/bulkWri
 import { normalizeTo } from "../utils/normalize.js";
 import { findCreditByNumber } from "./credit.service.js";
 
-/** Perfil activo del cliente; normaliza el waId para que "521…" y "52…" encuentren el mismo documento. */
+/** Filtro base por cliente: normaliza el waId para que "521…" y "52…" encuentren el mismo documento. */
+function clienteWaIdFilter(input: ClienteCreditoLookupInput): ClienteCreditoWaIdFilter {
+  return { waId: normalizeTo(input.waId.trim()) };
+}
+
+/** Perfil activo del cliente (por su waId normalizado). */
 export async function findClienteCreditoByWaId(input: ClienteCreditoLookupInput): Promise<ClienteCreditoLean | null> {
-  return ClienteCredito.findOne({ waId: normalizeTo(input.waId.trim()), activo: true }).lean<ClienteCreditoLean>();
+  return ClienteCredito.findOne({ ...clienteWaIdFilter(input), activo: true }).lean<ClienteCreditoLean>();
+}
+
+/**
+ * Está en el reporte del Piloto, activo o no (spec-14: un cliente inactivo sigue siendo cliente y no entra al embudo,
+ * WD 2026-12-07). Mismo filtro base que `findClienteCreditoByWaId`, sin el de `activo`.
+ */
+export async function existsClienteCredito(input: ClienteCreditoLookupInput): Promise<boolean> {
+  const found = await ClienteCredito.exists(clienteWaIdFilter(input));
+  return found !== null;
 }
 
 /**

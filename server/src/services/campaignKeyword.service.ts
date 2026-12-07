@@ -1,10 +1,11 @@
-// Acceso a datos del catálogo de palabras de campaña (spec-06 tarea 0b): listado con prospectos por palabra, alta,
-// activar/desactivar (con historial), el catálogo de palabras activas que usa el bot (en caché 60 s) y la siembra
-// inicial al arrancar. No se borran palabras: solo se desactivan.
+// Acceso a datos del catálogo de palabras y frases de campaña (spec-06 tarea 0b, spec-13): listado con prospectos por
+// palabra, alta, activar/desactivar (con historial), el catálogo de llaves activas que usa el bot (en caché 60 s), lo
+// que se muestra de cada llave y la siembra inicial al arrancar. No se borran palabras: solo se desactivan.
 import { isValidObjectId, type Types } from "mongoose";
 import {
   attachProspectCounts,
   isCampaignKeywordCacheFresh,
+  toCampaignKeywordDisplayTexts,
   toCampaignKeywordWithCount,
   toProspectCountMap,
   validateCampaignKeyword
@@ -19,6 +20,9 @@ import type {
   CampaignKeywordActiveOutcome,
   CampaignKeywordCache,
   CampaignKeywordCreateOutcome,
+  CampaignKeywordDisplayRow,
+  CampaignKeywordDisplayTextByKeyword,
+  CampaignKeywordDisplayTextsInput,
   CampaignKeywordLean,
   CampaignKeywordWithCount,
   CountProspectsInput,
@@ -71,7 +75,7 @@ async function insertCampaignKeywordIfMissing(input: InsertCampaignKeywordInput)
   try {
     const result = await CampaignKeywordModel.updateOne(
       { keyword: input.keyword },
-      { $setOnInsert: { active: true, history: [{ action: "CREATED", at: new Date() }] } },
+      { $setOnInsert: { phrase: input.phrase, active: true, history: [{ action: "CREATED", at: new Date() }] } },
       { upsert: true }
     );
     return result.upsertedId;
@@ -89,14 +93,14 @@ export async function listCampaignKeywords(): Promise<CampaignKeywordWithCount[]
 }
 
 /**
- * Alta desde el panel: valida (formato, largo, reservadas) y crea la palabra normalizada. Si ya existía es
+ * Alta desde el panel: valida (largo, reservadas) y crea la llave con la frase que se muestra. Si la llave ya existía es
  * `DUPLICATE` (§9: desenlace esperado → valor). Al crearla se invalida la caché del bot.
  */
 export async function createCampaignKeyword(input: CreateCampaignKeywordInput): Promise<CampaignKeywordCreateOutcome> {
   const check = validateCampaignKeyword(input);
   if (check.kind !== "VALID") return check;
 
-  const createdId = await insertCampaignKeywordIfMissing({ keyword: check.keyword });
+  const createdId = await insertCampaignKeywordIfMissing({ keyword: check.keyword, phrase: check.phrase });
   if (createdId === null) return { kind: "DUPLICATE" };
   invalidateActiveKeywordCache();
   const created = await CampaignKeywordModel.findById(createdId).orFail().lean<CampaignKeywordLean>();
@@ -144,12 +148,27 @@ export async function getActiveCampaignKeywords(): Promise<readonly CampaignKeyw
 }
 
 /**
+ * Lo que el panel muestra de cada llave pedida (su frase, o la llave si no tiene; spec-13). Una llave que ya no está
+ * en el catálogo no aparece: quien la pide usa la llave como respaldo.
+ */
+export async function getCampaignKeywordDisplayTexts(
+  input: CampaignKeywordDisplayTextsInput
+): Promise<CampaignKeywordDisplayTextByKeyword> {
+  if (input.keywords.length === 0) return new Map();
+  const rows = await CampaignKeywordModel.find(
+    { keyword: { $in: [...input.keywords] } },
+    { keyword: 1, phrase: 1, _id: 0 }
+  ).lean<CampaignKeywordDisplayRow[]>();
+  return toCampaignKeywordDisplayTexts({ rows });
+}
+
+/**
  * Siembra al arrancar (spec-06): las palabras de `CAMPAIGN_KEYWORD_SEED` se crean activas si no existen. Idempotente:
  * una palabra que ya está (aunque WD la haya desactivado) no se toca.
  */
 export async function seedCampaignKeywords(): Promise<void> {
   const createdIds = await Promise.all(
-    CAMPAIGN_KEYWORD_SEED.map((keyword) => insertCampaignKeywordIfMissing({ keyword }))
+    CAMPAIGN_KEYWORD_SEED.map((keyword) => insertCampaignKeywordIfMissing({ keyword, phrase: keyword }))
   );
   const inserted = createdIds.filter((id) => id !== null).length;
   if (inserted > 0) log.info("Palabras de campaña sembradas", { inserted });

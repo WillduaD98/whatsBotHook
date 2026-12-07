@@ -1,0 +1,79 @@
+// BD falsa del embudo de crédito (spec-14 A1): los modelos FunnelLead (la etapa de cada persona), FunnelStageChange
+// (el historial) y AdReferral (el clic del anuncio). La comparten los proyectos vitest cuyo código toca el embudo
+// (escalera, prospectos, panelProspectos y embudo); los `vi.mock` están en el setup de cada proyecto. Este archivo NO
+// importa código de la app: el setup lo carga dentro de `vi.hoisted` y los tests lo importan, así todos usan la misma
+// instancia de cada `vi.fn`.
+import { vi } from 'vitest';
+
+/** Un `vi.fn` por lectura/escritura de Mongo; cada consulta encadenada termina en su propio `lean`. */
+export const funnelDb = {
+  leadExists: vi.fn(),
+  leadUpdateOne: vi.fn(),
+  leadFoundLean: vi.fn(),
+  leadByIdLean: vi.fn(),
+  leadsLean: vi.fn(),
+  leadAggregate: vi.fn(),
+  leadCountDocuments: vi.fn(),
+  historyCreate: vi.fn(),
+  historyLean: vi.fn(),
+  historyLimit: vi.fn((_max: number) => ({ lean: funnelDb.historyLean })),
+  historySort: vi.fn((_order: object) => ({ limit: funnelDb.historyLimit })),
+  historyFind: vi.fn((_filter: object) => ({ sort: funnelDb.historySort })),
+  leadFindOne: vi.fn((_filter: object) => ({ lean: funnelDb.leadFoundLean })),
+  leadFindById: vi.fn((_id: string) => ({ lean: funnelDb.leadByIdLean })),
+  leadFind: vi.fn((_filter: object) => ({ lean: funnelDb.leadsLean })),
+  referralUpdateOne: vi.fn(),
+  // spec-14 H1: el prospecto (si ya lo fue) de quien escribe sin estar en el embudo. Solo lo aísla la escalera.
+  prospectSourceLean: vi.fn(),
+  prospectFindOne: vi.fn((_filter: object, _projection: object) => ({ lean: funnelDb.prospectSourceLean }))
+};
+
+/** Módulo falso de models/FunnelLead.ts. */
+export const fakeFunnelLeadModule = {
+  FunnelLead: {
+    exists: funnelDb.leadExists,
+    updateOne: funnelDb.leadUpdateOne,
+    findOne: funnelDb.leadFindOne,
+    findById: funnelDb.leadFindById,
+    find: funnelDb.leadFind,
+    aggregate: funnelDb.leadAggregate,
+    countDocuments: funnelDb.leadCountDocuments,
+    // El tablero lee el nombre real de la colección para el $lookup de los clientes cargados (spec-14 A2a).
+    collection: { name: 'funnelleads' }
+  }
+};
+
+/** Módulo falso de models/FunnelStageChange.ts. */
+export const fakeFunnelStageChangeModule = { FunnelStageChange: { create: funnelDb.historyCreate, find: funnelDb.historyFind } };
+
+/** Módulo falso de models/Prospect.ts para la escalera: solo la búsqueda del prospecto de quien entra al embudo. */
+export const fakeProspectSourceModule = { Prospect: { findOne: funnelDb.prospectFindOne } };
+
+/** Módulo falso de models/AdReferral.ts. */
+export const fakeAdReferralModule = { AdReferral: { updateOne: funnelDb.referralUpdateOne } };
+
+/**
+ * Cada caso arranca como la primera vez que alguien le escribe al bot: nadie está en el embudo (`exists` y `findOne`
+ * sin documento) ni fue prospecto, el upsert de NUEVO crea uno, el historial acepta escrituras y no hay clics de anuncio guardados.
+ */
+export function resetFunnelDb(): void {
+  for (const fake of Object.values(funnelDb)) fake.mockReset();
+  funnelDb.historyLimit.mockImplementation(() => ({ lean: funnelDb.historyLean }));
+  funnelDb.historySort.mockImplementation(() => ({ limit: funnelDb.historyLimit }));
+  funnelDb.historyFind.mockImplementation(() => ({ sort: funnelDb.historySort }));
+  funnelDb.leadFindOne.mockImplementation(() => ({ lean: funnelDb.leadFoundLean }));
+  funnelDb.leadFindById.mockImplementation(() => ({ lean: funnelDb.leadByIdLean }));
+  funnelDb.leadFind.mockImplementation(() => ({ lean: funnelDb.leadsLean }));
+  funnelDb.prospectFindOne.mockImplementation(() => ({ lean: funnelDb.prospectSourceLean }));
+  funnelDb.prospectSourceLean.mockResolvedValue(null);
+  funnelDb.leadExists.mockResolvedValue(null);
+  funnelDb.leadUpdateOne.mockResolvedValue({ acknowledged: true, matchedCount: 0, modifiedCount: 0, upsertedCount: 1 });
+  funnelDb.leadFoundLean.mockResolvedValue(null);
+  funnelDb.leadByIdLean.mockResolvedValue(null);
+  funnelDb.leadsLean.mockResolvedValue([]);
+  funnelDb.leadAggregate.mockResolvedValue([]);
+  funnelDb.leadCountDocuments.mockResolvedValue(0);
+  funnelDb.historyCreate.mockResolvedValue({});
+  funnelDb.historyLean.mockResolvedValue([]);
+  funnelDb.referralUpdateOne.mockResolvedValue({ acknowledged: true });
+}

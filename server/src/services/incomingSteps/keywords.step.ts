@@ -3,29 +3,23 @@
 import { sendButtonsAndLog, sendTextAndLog } from "../../flows/_shared.js";
 import { enterClienteMenu } from "../../flows/cliente.flow.js";
 import { isInBotFlow } from "../../mappers/incomingMessage.mapper.js";
-import { isReturnToMenuCommand } from "../../mappers/incomingText.mapper.js";
-import {
-  MENU_KEYWORD,
-  NAV_MENU_BUTTON,
-  RESUME_BUTTONS_BODY_TEXT,
-  RESUME_KEYWORD,
-  RESUME_TEXT
-} from "../../shared/navigation.constants.js";
+import { isResumeCommand, isReturnToMenuCommand } from "../../mappers/incomingText.mapper.js";
+import { MENU_KEYWORD, NAV_MENU_BUTTON, RESUME_BUTTONS_BODY_TEXT, RESUME_TEXT } from "../../shared/navigation.constants.js";
 import type { IncomingMessageContext, IncomingRule, StepOutcome } from "../../types/incomingMessage.types.js";
-import { isClienteText } from "../router.service.js";
+import { isClienteText } from "../../utils/textPatterns.js";
 import { HANDLED, NEXT, mainMenuHandled, runRules, sendOpts } from "./stepHelpers.js";
 
 /** E15: texto (no botón) que dice ser cliente → menú de cliente. */
 const clienteKeyword: IncomingRule = async (context) => {
   const { type, text } = context.content;
-  if (type === "interactive" || !isClienteText(text)) return NEXT;
+  if (type === "interactive" || !isClienteText({ text })) return NEXT;
   await enterClienteMenu({ waId: context.waId, opts: sendOpts(context) });
   return HANDLED;
 };
 
 /** E16: "retomar" → texto de retomar + botón Menú. */
 const resumeKeyword: IncomingRule = async (context) => {
-  if (!context.signals.exitCandidate.includes(RESUME_KEYWORD)) return NEXT;
+  if (!isResumeCommand({ text: context.signals.exitCandidate })) return NEXT;
   const opts = sendOpts(context);
   await sendTextAndLog({ waId: context.waId, text: RESUME_TEXT, opts });
   await sendButtonsAndLog({ waId: context.waId, body: RESUME_BUTTONS_BODY_TEXT, buttons: [NAV_MENU_BUTTON], opts });

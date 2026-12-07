@@ -106,6 +106,20 @@ export const MAX_CLIENTE_VERIFICATION_ATTEMPTS = 3;
  */
 export const SOLO_TEXT_IGNORED_MAX_LENGTH = 4;
 
+// --- Palabras y frases de campaña (spec-06, spec-13) ---
+
+/** Letras o números mínimos de una palabra o frase de campaña, contados sobre su forma compactada (`toCompactText`). */
+export const CAMPAIGN_KEYWORD_MIN_LENGTH = 3;
+
+/**
+ * Largo máximo de una palabra o frase de campaña, contado sobre el texto tal como se escribe (con trim; espacios y
+ * signos incluidos). Es el mismo tope del campo del panel (WD, spec-13).
+ */
+export const CAMPAIGN_KEYWORD_MAX_LENGTH = 120;
+
+/** Cuánto vive en memoria el catálogo de palabras activas antes de volver a leerlo de BD (60 s, spec-06). */
+export const CAMPAIGN_KEYWORD_CACHE_TTL_MS = 60_000;
+
 // --- Media de WhatsApp (services/media.service.ts) ---
 
 /**
@@ -149,3 +163,23 @@ export const PROSPECT_CONFIRM_WINDOW_MS = 24 * 60 * 60 * 1000;
 
 /** Solicitudes por confirmar que devuelve el panel en una sola lista (las más viejas primero; tope de respuesta, §24). */
 export const MAX_PENDING_PROSPECTS_LISTED = 200;
+
+// --- Embudo de crédito (spec-14 tarea A) ---
+
+/**
+ * Una tarjeta del tablero está "atorada" si lleva más de 24 horas en la misma etapa (WD 2026-12-07: "24 horas, 1
+ * dia"). El servidor la marca en la respuesta (`stale`).
+ */
+export const FUNNEL_STALE_AFTER_MS = 24 * 60 * 60 * 1000;
+
+/** Tarjetas que devuelve el tablero por columna (etapa, motivo o lista), las más viejas primero (tope de respuesta, §24). */
+export const MAX_FUNNEL_ITEMS_PER_STAGE = 200;
+
+/** Cambios de etapa que devuelve la ficha de una persona, los más recientes primero (tope de respuesta, §24). */
+export const MAX_FUNNEL_HISTORY_LISTED = 100;
+
+/**
+ * Largo máximo del `ctwa_clid` que manda Meta en el `referral` de un clic a WhatsApp desde un anuncio: un valor más
+ * largo no es un clid válido y no se guarda (tope de lo que entra, §17).
+ */
+export const MAX_CTWA_CLID_LENGTH = 512;

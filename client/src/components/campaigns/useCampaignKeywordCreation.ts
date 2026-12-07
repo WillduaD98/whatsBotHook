@@ -1,5 +1,5 @@
-// Alta de una palabra de campaña desde el panel: lo que se escribe, el envío y el mensaje claro si el servidor la
-// rechaza (corta, larga, con espacios o signos, reservada o duplicada). Al crearla limpia el campo y recarga la lista.
+// Alta de una palabra o frase de campaña desde el panel: lo que se escribe, el envío y el mensaje claro si el servidor
+// la rechaza (corta, larga, reservada o duplicada). Al crearla limpia el campo y recarga la lista.
 import { useState } from 'react';
 import { CAMPAIGN_KEYWORD_CREATE_ERROR_MESSAGE, createCampaignKeyword } from '../../lib/campaign';
 import type { CampaignKeywordCreation, UseCampaignKeywordCreationInput } from '../../types/campaign.types';

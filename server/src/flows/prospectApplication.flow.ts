@@ -6,6 +6,7 @@ import { buildPhotosMissingText, buildSubmittedText, nextBusinessDayTextIfClosed
 import { isFileMessageType } from "../mappers/messageType.mapper.js";
 import { openDaysFromReply } from "../mappers/prospectMessages.mapper.js";
 import { acceptedFileKind, toProspectFreeText } from "../mappers/prospect.mapper.js";
+import { moveFunnelStageByBotSafely } from "../services/funnel.service.js";
 import { addProspectPhoto, advanceProspect, isPhotoInOtherApplication, markRepeatedPhoto } from "../services/prospect.service.js";
 import { readProspectMedia } from "../services/prospectMedia.service.js";
 import {
@@ -13,6 +14,7 @@ import {
   MAX_PROSPECT_FULL_NAME_LENGTH,
   PROSPECT_PHOTO_COUNT
 } from "../shared/limits.constants.js";
+import { FUNNEL_BOT_ACTOR, FUNNEL_SUBMITTED_STAGE } from "../shared/funnel.constants.js";
 import { ADDRESS_PROOF_KINDS, BUSINESS_PHOTO_KINDS, PROSPECT_AWAITING_CONFIRMATION } from "../shared/prospect.constants.js";
 import { ADDRESS_PROOF_RETRY_TEXT } from "../shared/prospectApplicationMessages.constants.js";
 import type { FlowStepResult } from "../types/incomingMessage.types.js";
@@ -87,8 +89,8 @@ async function askAddressProofAgain(input: ProspectFlowInput): Promise<FlowStepR
 }
 
 /**
- * Comprobante de domicilio (imagen o PDF por su firma): la solicitud queda POR_CONFIRMAR con la fecha en que se mandó
- * y se manda C1 (C1-finde en día no hábil). Un archivo que no es imagen ni PDF → D2-otra-cosa. Si otro mensaje ganó,
+ * Comprobante de domicilio (imagen o PDF por su firma): la solicitud queda POR_CONFIRMAR con la fecha en que se mandó,
+ * en el embudo pasa a SOLICITUD_COMPLETA (spec-14) y se manda C1 (C1-finde en día no hábil). Un archivo que no es imagen ni PDF → D2-otra-cosa. Si otro mensaje ganó,
  * no se manda nada.
  */
 async function receiveAddressProof(input: ProspectFileReplyInput): Promise<FlowStepResult> {
@@ -104,6 +106,7 @@ async function receiveAddressProof(input: ProspectFileReplyInput): Promise<FlowS
     set: { addressProof: { mediaUrl, kind }, outcome: PROSPECT_AWAITING_CONFIRMATION, submittedAt: now }
   });
   if (!submitted) return PROSPECT_HANDLED;
+  await moveFunnelStageByBotSafely({ waId: flow.waId, to: FUNNEL_SUBMITTED_STAGE, actor: FUNNEL_BOT_ACTOR });
   const text = buildSubmittedText({ fullName: submitted.fullName ?? "", nextBusinessDayText: nextBusinessDayTextIfClosed({ now }) });
   await sendTextAndLog({ waId: flow.waId, text, opts: flow.opts });
   return PROSPECT_HANDLED;

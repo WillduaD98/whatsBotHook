@@ -4,6 +4,7 @@
 import { CampaignsPanel } from '../components/campaigns/CampaignsPanel';
 import { CoveragePanel } from '../components/coverage/CoveragePanel';
 import { CreditsAdminPanel } from '../components/CreditsAdminPanel';
+import { FunnelPanel } from '../components/funnel/FunnelPanel';
 import { PaymentProofsPanel } from '../components/PaymentProofsPanel';
 import { PilotoPanel } from '../components/PilotoPanel';
 import { ProspectsPanel } from '../components/prospects/ProspectsPanel';
@@ -21,6 +22,7 @@ const CHATS_MENU_ITEM: NavigationMenuItem = { path: CHATS_PATH, icon: '💬', la
 
 /** Pantallas del panel, en el orden del menú. Los nombres son los títulos que ya tenían sus botones. */
 export const ADMIN_SCREENS: readonly AdminScreenDefinition[] = [
+  { path: '/funnel', icon: '🧭', label: 'Embudo', Component: FunnelPanel },
   { path: '/prospects', icon: '📝', label: 'Solicitudes por confirmar', Component: ProspectsPanel },
   { path: '/stats', icon: '📊', label: 'Estadísticas', Component: StatsPanel },
   { path: '/credits', icon: '💳', label: 'Créditos', Component: CreditsAdminPanel },

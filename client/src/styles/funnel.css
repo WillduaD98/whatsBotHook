@@ -1,0 +1,27 @@
+/*
+ * Estilos de las pantallas nuevas (spec-14, empezando por "Embudo"): Tailwind 4 sin Preflight, para no tocar el CSS
+ * viejo del panel. Todas las clases llevan el prefijo `tw:` (no chocan con las clases viejas) y salen con !important:
+ * index.css no tiene capa y su reset `* { margin: 0; padding: 0 }` le ganaría a cualquier utilidad en capa. Solo lo
+ * importa la pantalla Embudo. Los colores y letras son los del diseño aprobado por WD (2026-12-07).
+ */
+@layer theme, base, components, utilities;
+@import "tailwindcss/theme.css" layer(theme) prefix(tw);
+@import "tailwindcss/utilities.css" layer(utilities) important;
+
+@theme {
+  --color-bg: #0e0e11;
+  --color-surface: #17171c;
+  --color-surface-2: #1c1c22;
+  --color-column: #131317;
+  --color-line: #26262e;
+  --color-line-strong: #34343f;
+  --color-ink: #ececf1;
+  --color-muted: #a1a1ae;
+  --color-accent: #60a5fa;
+  --color-accent-light: #93c5fd;
+  --color-stale: #16213a;
+  --color-stale-line: #25406b;
+  --color-danger: #fca5a5;
+  --font-sans: "Inter Variable", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-display: "Space Grotesk Variable", "Inter Variable", system-ui, sans-serif;
+}

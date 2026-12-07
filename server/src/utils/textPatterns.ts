@@ -25,6 +25,12 @@ const UNSIGNED_INTEGER_PATTERN = /^\d+$/;
 /** Texto que empieza con la palabra "solo" suelta ("solo saludar"; no "soloman"). */
 const STARTS_WITH_SOLO_PATTERN = /^solo\b/;
 
+/** Menciona ser cliente: "cliente", "soy cliente", "ya soy cliente"… (sobre texto en forma `normalizeText`). */
+const CLIENTE_PATTERN = /\b(soy cliente|cliente)\b/;
+
+/** Niega ser cliente: "no soy cliente", "aun no soy cliente", "todavia no soy cliente", "no cliente". */
+const NOT_CLIENTE_PATTERN = /\bno (soy )?cliente\b/;
+
 /** Dos o más espacios seguidos (solo el carácter espacio; tabs y saltos de línea no cuentan). */
 const REPEATED_SPACES = / {2,}/g;
 
@@ -73,6 +79,16 @@ export function matchesReturnToMenu(input: TextInput): boolean {
  */
 export function isMenuExitWord(input: TextInput): boolean {
   return MENU_EXIT_WORDS.includes(normalizeText(input.text));
+}
+
+/**
+ * El texto crudo dice que ES cliente ("cliente", "soy cliente", "ya soy cliente") para entrar al flujo de cliente
+ * sin tocar botón (E15). Si la frase lo niega ("no soy cliente", "aun/todavia no soy cliente", "no cliente") → `false`
+ * (spec-02 Fase 1c). Se evalúa sobre el texto en forma `normalizeText` (sin acentos, minúsculas).
+ */
+export function isClienteText(input: TextInput): boolean {
+  const normalized = normalizeText(input.text);
+  return CLIENTE_PATTERN.test(normalized) && !NOT_CLIENTE_PATTERN.test(normalized);
 }
 
 /**

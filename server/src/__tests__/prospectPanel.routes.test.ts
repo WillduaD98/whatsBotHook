@@ -11,6 +11,8 @@
 // - Al confirmar (spec-12 decisiones de WD punto 1): DONE + CITA_CONFIRMADA + visitDate/confirmedBy (usuario del
 //   token)/confirmedAt, luego C2 con el día en español y, solo si C2 salió, se suelta la conversación del flujo.
 // - Id inexistente o sin forma de id → 404 "No encontramos esa solicitud." (texto aprobado por WD vía el Arquitecto).
+// - Campaña de cada solicitud (spec-13 P5, aprobado por WD 2026-12-07): la frase de su última llave tal como está en el
+//   catálogo; si la llave ya no está en el catálogo o es de antes de spec-13 (sin frase), la llave.
 // Los errores salen como `{ message, code }` (errorHandler, §9). Frontera falsa: setup/panelProspect.setup.ts; ruta, auth, Zod, service, mappers y
 // confirmProspectVisitAndNotify corren reales.
 import { Types } from 'mongoose';
@@ -135,6 +137,30 @@ describe('GET /api/prospects/pending', () => {
     expect(result.text).not.toContain('hash');
     expect(result.text).not.toContain('_id');
     expect(result.text).not.toContain('__v');
+  });
+
+  it('spec-13 P5: la campaña se muestra con su frase; una llave que no está en el catálogo se muestra tal cual', async () => {
+    const { prospect, campaignTouch, campaignKeyword } = panelProspectDb;
+    prospect.pendingLean.mockResolvedValue([AWAITING_VISIT, SECOND_AWAITING]);
+    campaignTouch.foundLean.mockResolvedValue([
+      { waId: PROSPECT_WAID, lastKeyword: 'HOLAQUIEROAPLICARPARAUNCREDITOTANDAYA' },
+      { waId: '5214779999999', lastKeyword: 'SURTIR' }
+    ]);
+    campaignKeyword.foundLean.mockResolvedValue([
+      { keyword: 'HOLAQUIEROAPLICARPARAUNCREDITOTANDAYA', phrase: '¡Hola! Quiero APLICAR para un Crédito TandaYa' }
+    ]);
+
+    const result = await panelProspectRequest({ method: 'GET', path: '/prospects/pending' });
+
+    expect(result.status).toBe(200);
+    expect(JSON.parse(result.text).items.map((item: { campaignKeyword: string | null }) => item.campaignKeyword)).toStrictEqual([
+      '¡Hola! Quiero APLICAR para un Crédito TandaYa',
+      'SURTIR'
+    ]);
+    expect(campaignKeyword.find).toHaveBeenCalledWith(
+      { keyword: { $in: ['HOLAQUIEROAPLICARPARAUNCREDITOTANDAYA', 'SURTIR'] } },
+      { keyword: 1, phrase: 1, _id: 0 }
+    );
   });
 
   it('los datos de apoyo se piden solo para los teléfonos y lugares de la lista', async () => {

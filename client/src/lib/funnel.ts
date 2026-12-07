@@ -1,0 +1,99 @@
+// Embudo en el panel (spec-14): llamadas al servidor (tablero de una pestaña, ficha y "Mover a…") con la respuesta
+// revisada por su schema, el body de mover, qué abre soltar una tarjeta arrastrada y el buscador, que filtra en el
+// panel lo que ya se cargó.
+import { funnelBoardSchema, funnelLeadDetailSchema } from '../schemas/funnel.schema';
+import type { ApiOutcome } from '../types/api.types';
+import type {
+  FunnelBoardDto,
+  FunnelBoardRequestInput,
+  FunnelCardQueryInput,
+  FunnelColumnDto,
+  FunnelDropInput,
+  FunnelLeadDetailDto,
+  FunnelLeadRequestInput,
+  FunnelMoveBody,
+  FunnelMoveBodyInput,
+  FunnelMoveOutcome,
+  FunnelMoveRequestInput,
+  FunnelOpenMoveInput,
+  FunnelSearchInput
+} from '../types/funnel.types';
+import { apiFetch } from './api';
+import { readApiErrorMessage, readSchemaResponse } from './apiResponse';
+import { foldForSearch } from './text';
+
+/** Mensaje si el tablero no carga o llega con una forma inesperada. */
+export const FUNNEL_BOARD_ERROR_MESSAGE = 'Error al cargar el embudo';
+
+/** Mensaje si la ficha no carga o llega con una forma inesperada. */
+export const FUNNEL_LEAD_ERROR_MESSAGE = 'Error al cargar la ficha';
+
+/** Mensaje si "Mover a…" falla sin un texto del servidor. */
+export const FUNNEL_MOVE_ERROR_MESSAGE = 'Error al mover de etapa';
+
+/** Respuestas de "Mover a…" que traen el texto de WD para mostrar tal cual: no permitido, no existe, ya cambió. */
+const REJECTION_STATUSES: readonly number[] = [400, 404, 409];
+
+/** Pide el tablero de una pestaña: sus columnas y el contador de cada pestaña. */
+export async function fetchFunnelBoard(input: FunnelBoardRequestInput): Promise<ApiOutcome<FunnelBoardDto>> {
+  const response = await apiFetch({ path: `/api/funnel?tab=${encodeURIComponent(input.tab)}`, token: input.authToken });
+  return readSchemaResponse({ response, schema: funnelBoardSchema, invalidMessage: FUNNEL_BOARD_ERROR_MESSAGE });
+}
+
+/** Pide la ficha de una persona con su historial. */
+export async function fetchFunnelLead(input: FunnelLeadRequestInput): Promise<ApiOutcome<FunnelLeadDetailDto>> {
+  const response = await apiFetch({ path: `/api/funnel/${encodeURIComponent(input.leadId)}`, token: input.authToken });
+  return readSchemaResponse({ response, schema: funnelLeadDetailSchema, invalidMessage: FUNNEL_LEAD_ERROR_MESSAGE });
+}
+
+/**
+ * "Mover a…". Si el servidor lo rechaza (400/404/409), devuelve su texto para mostrarlo en el diálogo; si sale bien,
+ * la ficha ya movida. Otro error → se lanza.
+ */
+export async function moveFunnelLead(input: FunnelMoveRequestInput): Promise<FunnelMoveOutcome> {
+  const response = await apiFetch({
+    path: `/api/funnel/${encodeURIComponent(input.leadId)}/move`,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(input.body),
+    token: input.authToken
+  });
+  if (REJECTION_STATUSES.includes(response.status)) return { status: 'rejected', message: await readApiErrorMessage({ response }) };
+  return readSchemaResponse({ response, schema: funnelLeadDetailSchema, invalidMessage: FUNNEL_MOVE_ERROR_MESSAGE });
+}
+
+/** Body de "Mover a…": la etapa en que se vio (el servidor revisa que no haya cambiado) y el motivo solo si hay. */
+export function toMoveBody(input: FunnelMoveBodyInput): FunnelMoveBody {
+  const { from, choice } = input;
+  return choice.lostReason ? { from, to: choice.to, lostReason: choice.lostReason } : { from, to: choice.to };
+}
+
+/**
+ * Lo que abre soltar una tarjeta: la tarjeta y la etapa de la columna, solo si esa etapa está en sus movimientos
+ * permitidos (los manda el servidor). Fuera de columna, en su misma columna o en una no permitida → `null`: no se abre
+ * nada y la tarjeta regresa sola a su lugar.
+ */
+export function toDropMove(input: FunnelDropInput): FunnelOpenMoveInput | null {
+  const { activeId, overId, columns } = input;
+  if (overId === null) return null;
+  const card = columns.flatMap((column) => column.items).find((item) => item.leadId === activeId);
+  const to = card?.allowedMoves.find((stage) => stage === overId);
+  return card && to ? { card, to } : null;
+}
+
+/** La tarjeta coincide con lo buscado: su nombre o su número contienen el texto (sin acentos ni mayúsculas). */
+function matchesQuery(input: FunnelCardQueryInput): boolean {
+  const { card, foldedQuery } = input;
+  const name = card.displayName ? foldForSearch({ text: card.displayName }) : '';
+  return name.includes(foldedQuery) || card.waId.includes(foldedQuery);
+}
+
+/**
+ * Las columnas con solo las tarjetas que coinciden con el buscador (en lo ya cargado, sin pedir al servidor). Sin
+ * texto, las columnas tal cual. El contador de cada columna sigue siendo el total del servidor.
+ */
+export function filterColumns(input: FunnelSearchInput): readonly FunnelColumnDto[] {
+  const foldedQuery = foldForSearch({ text: input.query.trim() });
+  if (!foldedQuery) return input.columns;
+  return input.columns.map((column) => ({ ...column, items: column.items.filter((card) => matchesQuery({ card, foldedQuery })) }));
+}

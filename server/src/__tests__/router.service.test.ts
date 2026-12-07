@@ -1,7 +1,9 @@
 // Tests de caracterización: fijan el comportamiento ACTUAL de router.service.ts.
 // No corrigen bugs; si algo se ve raro, se congela con un comentario // FIXME.
 import { describe, it, expect } from 'vitest';
-import { detectIntent, buildReply, normalizeText, isClienteText, type Intent } from '../services/router.service';
+import { detectIntent, buildReply, normalizeText, type Intent } from '../services/router.service';
+// spec-13: isClienteText se mudó a utils/textPatterns (solo cambia de dónde sale y que recibe `{ text }`).
+import { isClienteText } from '../utils/textPatterns';
 
 describe('normalizeText', () => {
   it('normalizeText: "holá" -> "hola" (quita acentos)', () => {
@@ -57,7 +59,7 @@ describe('isClienteText', () => {
   ];
 
   it.each(casos)('isClienteText(%s) -> %s', (input, expected) => {
-    expect(isClienteText(input)).toBe(expected);
+    expect(isClienteText({ text: input })).toBe(expected);
   });
 });
 

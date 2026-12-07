@@ -80,6 +80,7 @@ export async function loadSubject(m: IncomingMocks, conversation: ConversationFi
   // spec-11: por defecto la ubicación no es del flujo de prospectos y el teléfono no es de un cliente registrado.
   m.handleProspectLocation.mockResolvedValue(false);
   m.findClienteCreditoByWaId.mockResolvedValue(null);
+  m.existsClienteCredito.mockResolvedValue(false);
 
   return {
     m,

@@ -1,0 +1,225 @@
+// Types del tablero del embudo (spec-14 tareas A y A2a): lo que se lee para armar las tarjetas (persona del embudo,
+// prospecto, campaña), las columnas y la ficha ya armadas, y lo que responde al panel (DTO: ids en texto, fechas en
+// ISO, §3). Las etapas, motivos y reglas viven en funnel.types. Solo types (§2).
+import type { CalendarDay } from "../shared/date.types.js";
+import type { WaId } from "../shared/whatsapp.types.js";
+import type { CampaignKeywordDisplayText } from "./campaign.types.js";
+import type { ConversationLean } from "./conversation.types.js";
+import type {
+  FunnelActorKind,
+  FunnelColumnKey,
+  FunnelColumnRow,
+  FunnelLeadLean,
+  FunnelLostReason,
+  FunnelMover,
+  FunnelStage,
+  FunnelStageChangeLean,
+  FunnelTab
+} from "./funnel.types.js";
+import type { ProspectLean, ProspectStep } from "./prospect.types.js";
+
+/**
+ * Lo que se lee de `Prospect` para la tarjeta y la ficha (WD 2026-12-07, A2a): nombre, monto y plazo, zona, en qué
+ * pregunta va y día de la visita. Proyección mínima: ni fotos, ni comprobante, ni ubicación.
+ */
+export type FunnelProspectSummaryLean = Pick<
+  ProspectLean,
+  "waId" | "fullName" | "amount" | "termWeeks" | "coverageKind" | "step" | "visitDate"
+>;
+
+/** Conversación que está con una persona (pestaña "Asesor"). */
+export type AsesorConversationLean = Pick<ConversationLean, "waId" | "lastUserInteractionAt">;
+
+/** Teléfono de un cliente ya cargado del reporte del Piloto. */
+export type LoadedClienteLean = { waId: WaId };
+
+/**
+ * Entrada de los pipelines de clientes cargados: el nombre de la colección de `FunnelLead`, para quitar a los que ya
+ * están en Crédito colocado.
+ */
+export type FunnelLoadedClientsPipelineInput = {
+  funnelLeadsCollection: string;
+};
+
+/** Fila de `$count`: cuántos documentos quedaron. */
+export type FunnelCountRow = {
+  count: number;
+};
+
+/** Fila única del aggregate de la columna de clientes cargados: su total y los primeros. */
+export type LoadedClientsColumnRow = {
+  total: FunnelCountRow[];
+  clientes: LoadedClienteLean[];
+};
+
+/** Entrada de las búsquedas por varios teléfonos (`readCardSupport`). */
+export type FunnelWaIdsInput = {
+  waIds: readonly WaId[];
+};
+
+/** Entrada de `toProspectsByWaId`: los prospectos leídos. */
+export type FunnelProspectSummariesInput = {
+  rows: readonly FunnelProspectSummaryLean[];
+};
+
+/** Datos de apoyo de las tarjetas, por teléfono: su prospecto (si lo fue) y lo que se muestra de su última campaña. */
+export type FunnelCardSupport = {
+  prospectsByWaId: ReadonlyMap<WaId, FunnelProspectSummaryLean>;
+  campaignByWaId: ReadonlyMap<WaId, CampaignKeywordDisplayText>;
+};
+
+/** Entrada de `toFunnelCard`: la persona del embudo (si está), su teléfono y los datos de apoyo. */
+export type FunnelCardInput = {
+  lead: FunnelLeadLean | null;
+  waId: WaId;
+  support: FunnelCardSupport;
+};
+
+/** Entrada de `toFunnelProspectDetailDto`: el prospecto de la tarjeta, si lo fue. */
+export type FunnelProspectDetailInput = {
+  prospect: FunnelProspectSummaryLean | null;
+};
+
+/** Entrada de `toLoadedClienteCards`: los clientes cargados del reporte del Piloto y los datos de apoyo. */
+export type LoadedClienteCardsInput = {
+  clientes: readonly LoadedClienteLean[];
+  support: FunnelCardSupport;
+};
+
+/** Entrada de `toAsesorCards`: las conversaciones con asesor, sus personas del embudo y los datos de apoyo. */
+export type AsesorCardsInput = {
+  conversations: readonly AsesorConversationLean[];
+  leads: readonly FunnelLeadLean[];
+  support: FunnelCardSupport;
+};
+
+/** Una tarjeta del tablero ya armada, antes de pasar a DTO. */
+export type FunnelCard = {
+  lead: FunnelLeadLean | null;
+  waId: WaId;
+  prospect: FunnelProspectSummaryLean | null;
+  campaignKeyword: CampaignKeywordDisplayText | null;
+};
+
+/** Cuántas personas hay en cada pestaña del tablero. */
+export type FunnelTabCounts = Record<FunnelTab, number>;
+
+/** Lo que lee el tablero para una pestaña: sus columnas y el contador de cada pestaña. */
+export type FunnelBoard = {
+  columns: FunnelColumn[];
+  tabCounts: FunnelTabCounts;
+};
+
+/** Una columna del tablero ya armada: su clave, cuántas hay en total y sus primeras tarjetas. */
+export type FunnelColumn = {
+  key: FunnelColumnKey;
+  count: number;
+  cards: FunnelCard[];
+};
+
+/** Entrada de `toFunnelColumns`: las filas del aggregate, el orden de las columnas y los datos de apoyo. */
+export type FunnelColumnsInput = {
+  rows: readonly FunnelColumnRow[];
+  keys: readonly FunnelColumnKey[];
+  support: FunnelCardSupport;
+};
+
+/** Entrada de `toFunnelCardDto`: la tarjeta y el momento de la consulta. */
+export type FunnelCardDtoInput = {
+  card: FunnelCard;
+  now: Date;
+};
+
+/** Entrada de `toFunnelBoardDto`: la pestaña, lo leído del tablero y el momento de la consulta. */
+export type FunnelBoardDtoInput = {
+  tab: FunnelTab;
+  board: FunnelBoard;
+  now: Date;
+};
+
+/** La ficha ya leída: la tarjeta y su historial (lo más reciente primero). */
+export type FunnelLeadDetail = {
+  card: FunnelCard;
+  history: FunnelStageChangeLean[];
+};
+
+/** Entrada de `toFunnelStageChangeDto`: un cambio del historial. */
+export type FunnelStageChangeDtoInput = {
+  change: FunnelStageChangeLean;
+};
+
+/** Entrada de `toFunnelLeadDetailDto`: la ficha y el momento de la consulta. */
+export type FunnelLeadDetailDtoInput = {
+  detail: FunnelLeadDetail;
+  now: Date;
+};
+
+/**
+ * Detalle del prospecto en la tarjeta y la ficha: monto y plazo, zona, en qué pregunta va (la clave del paso; el
+ * texto lo pone el panel) y el día de la visita (`YYYY-MM-DD`). Todo `null` si no lo ha contestado o nunca fue
+ * prospecto.
+ */
+export type FunnelProspectDetailDto = {
+  amount: number | null;
+  termWeeks: number | null;
+  coverageKind: ProspectLean["coverageKind"] | null;
+  step: ProspectStep | null;
+  visitDate: CalendarDay | null;
+};
+
+/**
+ * Tarjeta del tablero como la recibe el panel. `leadId` es `null` en un cliente cargado o en una conversación con
+ * asesor que no está en el embudo; entonces tampoco hay etapa ni movimientos. `stale`: más de 24 horas en la misma
+ * etapa. `allowedMoves`: las etapas a las que el panel la puede mover (la regla vive en el servidor).
+ */
+export type FunnelCardDto = {
+  leadId: string | null;
+  waId: WaId;
+  displayName: string | null;
+  stage: FunnelStage | null;
+  lostReason: FunnelLostReason | null;
+  stageEnteredAt: string | null;
+  stale: boolean;
+  allowedMoves: FunnelStage[];
+  campaignKeyword: CampaignKeywordDisplayText | null;
+  prospect: FunnelProspectDetailDto;
+};
+
+/** Lo que aporta a la tarjeta su persona del embudo (todo vacío si no está en él). */
+export type FunnelCardLeadFieldsDto = Pick<FunnelCardDto, "leadId" | "stage" | "lostReason" | "stageEnteredAt" | "stale" | "allowedMoves">;
+
+/** Entrada de `toCardLeadFieldsDto`: la persona del embudo (si está) y el momento de la consulta. */
+export type FunnelCardLeadFieldsInput = {
+  lead: FunnelLeadLean | null;
+  now: Date;
+};
+
+/** Columna del tablero como la recibe el panel; `movedBy` es `null` en las que no son una etapa del prospecto. */
+export type FunnelColumnDto = {
+  key: FunnelColumnKey;
+  count: number;
+  movedBy: FunnelMover | null;
+  items: FunnelCardDto[];
+};
+
+/** Respuesta de `GET /api/funnel?tab=…`: la pestaña, sus columnas y el contador de cada pestaña. */
+export type FunnelBoardDto = {
+  tab: FunnelTab;
+  tabCounts: FunnelTabCounts;
+  columns: FunnelColumnDto[];
+};
+
+/** Un cambio del historial como lo recibe el panel (fecha en ISO). */
+export type FunnelStageChangeDto = {
+  from: FunnelStage | null;
+  to: FunnelStage;
+  lostReason: FunnelLostReason | null;
+  actor: { kind: FunnelActorKind; username: string | null };
+  at: string;
+};
+
+/** Respuesta de `GET /api/funnel/:id` y de `POST /api/funnel/:id/move`: la tarjeta y su historial. */
+export type FunnelLeadDetailDto = {
+  card: FunnelCardDto;
+  history: FunnelStageChangeDto[];
+};

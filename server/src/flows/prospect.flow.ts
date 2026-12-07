@@ -4,8 +4,10 @@
 import { buildVisitConfirmedText } from "../mappers/prospectApplicationMessages.mapper.js";
 import { isLeaveFlowCommand } from "../mappers/incomingText.mapper.js";
 import { updateConversationState } from "../services/context.service.js";
+import { moveFunnelStageByBotSafely } from "../services/funnel.service.js";
 import { findProspect, restartProspect } from "../services/prospect.service.js";
 import { upcomingVisitDay } from "../mappers/prospect.mapper.js";
+import { FUNNEL_BOT_ACTOR, FUNNEL_QUALIFYING_STAGE } from "../shared/funnel.constants.js";
 import { PROSPECT_AWAITING_CONFIRMATION, PROSPECT_IN_PROGRESS, PROSPECT_INTENT, PROSPECT_STAGE } from "../shared/prospect.constants.js";
 import { PROSPECT_WELCOME_TEXT } from "../shared/prospectMessages.constants.js";
 import type { FlowStepResult } from "../types/incomingMessage.types.js";
@@ -64,7 +66,8 @@ async function markInProspectFlow(input: ProspectLookupInput): Promise<void> {
  * - a la mitad → se le repite la pregunta en la que va;
  * - solicitud POR_CONFIRMAR → C-espera (nunca se reinicia: se borraría la solicitud);
  * - visita confirmada que no ha pasado → C2 otra vez;
- * - nunca entró, ya terminó o salió → empieza de nuevo con la bienvenida (T1) y la pregunta 1 (T2).
+ * - nunca entró, ya terminó o salió → empieza de nuevo con la bienvenida (T1) y la pregunta 1 (T2), y en el embudo
+ *   pasa a CALIFICANDO si el bot lo puede mover (spec-14).
  */
 export async function enterProspectFlow(input: EnterProspectFlowInput): Promise<void> {
   const { waId, opts } = input;
@@ -81,6 +84,7 @@ export async function enterProspectFlow(input: EnterProspectFlowInput): Promise<
     return;
   }
   const prospect = await restartProspect({ waId });
+  await moveFunnelStageByBotSafely({ waId, to: FUNNEL_QUALIFYING_STAGE, actor: FUNNEL_BOT_ACTOR });
   await sendTextAndLog({ waId, text: PROSPECT_WELCOME_TEXT, opts });
   await askProspectStep({ flow: { waId, opts, prospect }, step: prospect.step });
 }

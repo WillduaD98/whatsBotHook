@@ -1,9 +1,9 @@
 // Tests de services/campaignKeyword.service.ts (spec-06 tarea 0b), sin BD real: se aíslan los modelos Mongoose
 // (CampaignKeyword y CampaignTouch, en setup/campaignKeyword.setup.ts) y se revisa lo que el service le pide a Mongo, que es lo que garantiza la regla.
 // Reglas (spec-06, aprobadas por WD 2026-12-02, y decisiones declaradas del implementador en ENTREGA E1):
-// - Alta: se valida (formato, largo, reservadas) ANTES de tocar BD; se guarda normalizada, activa y con CREATED en el
-//   historial, en UNA operación atómica que no toca una palabra existente (upsert con $setOnInsert). Si ya existía →
-//   DUPLICATE (valor, no excepción).
+// - Alta: se valida (largo, reservadas) ANTES de tocar BD; se guarda por su llave normalizada, con la frase tal como se
+//   escribió (con trim, spec-13), activa y con CREATED en el historial, en UNA operación atómica que no toca una
+//   palabra existente (upsert con $setOnInsert). Si ya existía otra con la misma llave → DUPLICATE (valor, no excepción).
 // - Activar/desactivar: UNA operación atómica cambia `active` y agrega ACTIVATED/DEACTIVATED con fecha al historial,
 //   solo si el estado cambia; pedir el estado que ya tiene no escribe nada. Id inválido o inexistente → no encontrada.
 // - Listado: más recientes primero, cada palabra con los prospectos que llegaron por primera vez con ella.
@@ -15,7 +15,7 @@
 // Límite honesto: que Mongo respete $setOnInsert / el filtro por `active` no se prueba aquí (requiere BD de prueba).
 import { Types } from 'mongoose';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { PROMO_ID, PROMO_INACTIVE_LEAN, PROMO_LEAN, SURTIR_INACTIVE_LEAN } from './helpers/campaignKeywordFixtures.js';
+import { PROMO_ID, PROMO_INACTIVE_LEAN, PROMO_LEAN, PROMO_WITH_PHRASE_LEAN, SURTIR_INACTIVE_LEAN } from './helpers/campaignKeywordFixtures.js';
 import { campaignKeywordDb, resetCampaignKeywordDb } from './helpers/campaignKeywordDbMocks.js';
 import { parseJson } from './helpers/json.js';
 
@@ -89,16 +89,20 @@ describe('listCampaignKeywords', () => {
 describe('createCampaignKeyword', () => {
   it('" promo " → una sola operación: crea PROMO activa con CREATED y la fecha, sin tocar una existente', async () => {
     db.updateOne.mockResolvedValue({ upsertedId: PROMO_OBJECT_ID });
-    db.byIdLean.mockResolvedValue(PROMO_LEAN);
+    db.byIdLean.mockResolvedValue(PROMO_WITH_PHRASE_LEAN);
     db.aggregate.mockResolvedValue([{ _id: 'PROMO', prospectCount: 3 }]);
     const { createCampaignKeyword } = await loadService();
 
-    expect(await createCampaignKeyword({ keyword: ' promo ' })).toEqual({ kind: 'CREATED', entry: { keyword: PROMO_LEAN, prospectCount: 3 } });
+    expect(await createCampaignKeyword({ keyword: ' promo ' })).toEqual({
+      kind: 'CREATED',
+      entry: { keyword: PROMO_WITH_PHRASE_LEAN, prospectCount: 3 }
+    });
     expect(db.updateOne).toHaveBeenCalledTimes(1);
     expect(db.updateOne).toHaveBeenCalledWith(
-      // La palabra entra por el filtro: en un upsert, Mongo copia la igualdad del filtro al documento que crea.
+      // La llave entra por el filtro: en un upsert, Mongo copia la igualdad del filtro al documento que crea. La frase
+      // (spec-13) va solo en $setOnInsert: una palabra que ya existía no se toca.
       { keyword: 'PROMO' },
-      { $setOnInsert: { active: true, history: [{ action: 'CREATED', at: NOW }] } },
+      { $setOnInsert: { phrase: 'promo', active: true, history: [{ action: 'CREATED', at: NOW }] } },
       { upsert: true }
     );
     expect(db.findById).toHaveBeenCalledWith(PROMO_OBJECT_ID);
@@ -110,6 +114,14 @@ describe('createCampaignKeyword', () => {
     expect(await createCampaignKeyword({ keyword: 'Surtir' })).toEqual({ kind: 'DUPLICATE' });
     expect(db.updateOne).toHaveBeenCalledWith({ keyword: 'SURTIR' }, expect.anything(), { upsert: true });
     expect(db.findById).not.toHaveBeenCalled();
+  });
+
+  // spec-13: dos frases que compactan igual son la misma; la segunda se rechaza.
+  it('"¡Hola! Quiero aplicar" cuando ya existe "Hola quiero APLICAR" (misma llave) → DUPLICATE', async () => {
+    db.updateOne.mockResolvedValue({ upsertedId: null });
+    const { createCampaignKeyword } = await loadService();
+    expect(await createCampaignKeyword({ keyword: '¡Hola! Quiero aplicar' })).toEqual({ kind: 'DUPLICATE' });
+    expect(db.updateOne).toHaveBeenCalledWith({ keyword: 'HOLAQUIEROAPLICAR' }, expect.anything(), { upsert: true });
   });
 
   it('dos altas simultáneas de la misma palabra: la que choca con el índice único (11000) → DUPLICATE', async () => {
@@ -127,9 +139,9 @@ describe('createCampaignKeyword', () => {
 
   it.each([
     ['AB', 'TOO_SHORT'],
-    ['A'.repeat(21), 'TOO_LONG'],
-    ['SURTIR YA', 'INVALID_CHARS'],
-    ['Menú', 'RESERVED']
+    ['A'.repeat(121), 'TOO_LONG'],
+    ['Menú', 'RESERVED'],
+    ['quiero retomar', 'RESERVED']
   ])('%j → %s sin tocar BD', async (keyword, kind) => {
     const { createCampaignKeyword } = await loadService();
     expect(await createCampaignKeyword({ keyword })).toEqual({ kind });
@@ -285,6 +297,25 @@ describe('getActiveCampaignKeywords · catálogo del bot en memoria 60 s', () =>
   });
 });
 
+describe('getCampaignKeywordDisplayTexts · lo que la ficha de prospectos muestra por llave (spec-13 P5)', () => {
+  it('pide a BD solo esas llaves (llave y frase); con frase → la frase, sin frase → la llave', async () => {
+    db.activeLean.mockResolvedValue([{ keyword: 'HOLAQUIEROAPLICAR', phrase: '¡Hola! Quiero APLICAR' }, { keyword: 'SURTIR' }]);
+    const { getCampaignKeywordDisplayTexts } = await loadService();
+    const texts = await getCampaignKeywordDisplayTexts({ keywords: ['HOLAQUIEROAPLICAR', 'SURTIR'] });
+    expect(db.find).toHaveBeenCalledWith({ keyword: { $in: ['HOLAQUIEROAPLICAR', 'SURTIR'] } }, { keyword: 1, phrase: 1, _id: 0 });
+    expect([...texts]).toStrictEqual([
+      ['HOLAQUIEROAPLICAR', '¡Hola! Quiero APLICAR'],
+      ['SURTIR', 'SURTIR']
+    ]);
+  });
+
+  it('sin llaves → nada, sin tocar BD', async () => {
+    const { getCampaignKeywordDisplayTexts } = await loadService();
+    expect([...(await getCampaignKeywordDisplayTexts({ keywords: [] }))]).toStrictEqual([]);
+    expect(db.find).not.toHaveBeenCalled();
+  });
+});
+
 describe('seedCampaignKeywords · siembra al arrancar', () => {
   const SEED = ['SURTIR', 'APLICAR', 'ASESOR', 'APLICO'];
 
@@ -295,9 +326,10 @@ describe('seedCampaignKeywords · siembra al arrancar', () => {
 
     expect(db.updateOne).toHaveBeenCalledTimes(4);
     for (const keyword of SEED) {
+      // spec-13: en la semilla, la frase es la misma palabra.
       expect(db.updateOne).toHaveBeenCalledWith(
         { keyword },
-        { $setOnInsert: { active: true, history: [{ action: 'CREATED', at: NOW }] } },
+        { $setOnInsert: { phrase: keyword, active: true, history: [{ action: 'CREATED', at: NOW }] } },
         { upsert: true }
       );
     }

@@ -5,7 +5,8 @@
 //   según spec-12 "Decisiones de WD sobre los hallazgos del Revisor"; por defecto no modifica nada).
 // - Conversation: `find(filtro, proyección).lean()` (último mensaje de la lista), `findOne(filtro, proyección).lean()`
 //   (ventana de 24 h) y `updateOne` (soltar la conversación del flujo).
-// - CampaignTouch, CoverageState y CoverageCity: `find(filtro, proyección).lean()`.
+// - CampaignTouch, CampaignKeyword (la frase que se muestra de cada llave, spec-13 P5), CoverageState y CoverageCity:
+//   `find(filtro, proyección).lean()`.
 // - WhatsApp (`sendText`) e historial (`saveOutgoingMessage`): el envío de C2.
 // Ruta, requireAuth, Zod, service, mappers, confirmProspectVisitAndNotify y errorHandler corren REALES. Este archivo NO importa
 // código de la app: el setup lo carga dentro de `vi.hoisted`, así setup y tests comparten cada `vi.fn`.
@@ -57,6 +58,7 @@ export const panelProspectDb = {
   prospect: createProspectModelFake(),
   conversation: createConversationModelFake(),
   campaignTouch: createLookupModelFake(),
+  campaignKeyword: createLookupModelFake(),
   state: createLookupModelFake(),
   city: createLookupModelFake(),
   sendText: vi.fn(),
@@ -69,6 +71,8 @@ export const fakeProspectModule = { Prospect: panelProspectDb.prospect };
 export const fakeConversationModule = { Conversation: panelProspectDb.conversation };
 /** Módulo falso de models/CampaignTouch.ts. */
 export const fakeCampaignTouchModule = { CampaignTouch: panelProspectDb.campaignTouch };
+/** Módulo falso de models/CampaignKeyword.ts. */
+export const fakeCampaignKeywordModule = { CampaignKeywordModel: panelProspectDb.campaignKeyword };
 /** Módulo falso de models/CoverageState.ts. */
 export const fakeCoverageStateModule = { CoverageState: panelProspectDb.state };
 /** Módulo falso de models/CoverageCity.ts. */
@@ -76,19 +80,19 @@ export const fakeCoverageCityModule = { CoverageCity: panelProspectDb.city };
 
 /** Todos los `vi.fn` de la BD (sin los envíos), para revisar que un caso no la tocó. */
 export function allPanelProspectDbFakes() {
-  const { prospect, conversation, campaignTouch, state, city } = panelProspectDb;
+  const { prospect, conversation, campaignTouch, campaignKeyword, state, city } = panelProspectDb;
   return [
     prospect.find, prospect.countDocuments, prospect.findById, prospect.findOneAndUpdate, prospect.updateOne,
     conversation.find, conversation.findOne, conversation.updateOne,
-    campaignTouch.find, state.find, city.find
+    campaignTouch.find, campaignKeyword.find, state.find, city.find
   ];
 }
 
 /** Cada caso arranca con la BD vacía (nada pendiente, nada encontrado, ninguna escritura gana) y Meta aceptando. */
 export function resetPanelProspectDb(): void {
-  const { prospect, conversation, campaignTouch, state, city } = panelProspectDb;
+  const { prospect, conversation, campaignTouch, campaignKeyword, state, city } = panelProspectDb;
   for (const fake of [...Object.values(prospect), ...Object.values(conversation)]) fake.mockReset();
-  for (const model of [campaignTouch, state, city]) for (const fake of Object.values(model)) fake.mockReset();
+  for (const model of [campaignTouch, campaignKeyword, state, city]) for (const fake of Object.values(model)) fake.mockReset();
   prospect.pendingLean.mockResolvedValue([]);
   prospect.byIdLean.mockResolvedValue(null);
   prospect.confirmedLean.mockResolvedValue(null);
@@ -97,7 +101,7 @@ export function resetPanelProspectDb(): void {
   conversation.windowsLean.mockResolvedValue([]);
   conversation.windowLean.mockResolvedValue(null);
   conversation.updateOne.mockResolvedValue({ acknowledged: true, matchedCount: 1, modifiedCount: 1 });
-  for (const model of [campaignTouch, state, city]) model.foundLean.mockResolvedValue([]);
+  for (const model of [campaignTouch, campaignKeyword, state, city]) model.foundLean.mockResolvedValue([]);
   panelProspectDb.sendText.mockReset();
   panelProspectDb.sendText.mockResolvedValue({ messages: [{ id: OUT_C2_MESSAGE_ID }] });
   panelProspectDb.saveOutgoingMessage.mockReset();

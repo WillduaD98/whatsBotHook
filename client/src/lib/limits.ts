@@ -34,3 +34,18 @@ export const PROSPECT_COUNTDOWN_REFRESH_MS = 60 * 1000;
  * privada). Espejo de `MAX_MEDIA_FILENAME_LENGTH` de `server/src/utils/mediaPath.ts`: si cambia allá, se cambia aquí.
  */
 export const MAX_MEDIA_FILENAME_LENGTH = 200;
+
+/** Letras o números mínimos de una palabra o frase de campaña (sin contar espacios ni signos). Igual que el servidor. */
+export const CAMPAIGN_KEYWORD_MIN_LENGTH = 3;
+
+/**
+ * Largo máximo de una palabra o frase de campaña, tal como se escribe (espacios y signos incluidos): tope del campo del
+ * alta. Igual que el servidor, que es quien decide.
+ */
+export const CAMPAIGN_KEYWORD_MAX_LENGTH = 120;
+
+/**
+ * Píxeles que hay que mover el puntero sobre una tarjeta del embudo para que empiece a arrastrarse (spec-14): menos
+ * que eso es un clic (abrir la ficha o "Mover a…"), no un arrastre.
+ */
+export const FUNNEL_DRAG_ACTIVATION_DISTANCE_PX = 8;

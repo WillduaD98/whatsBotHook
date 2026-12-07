@@ -48,7 +48,7 @@ export async function fetchCampaignKeywords(input: CampaignKeywordListRequestInp
 }
 
 /**
- * Agrega una palabra. Si el servidor la rechaza (400: corta, larga, con espacios o signos, reservada o duplicada),
+ * Agrega una palabra o frase. Si el servidor la rechaza (400: corta, larga, reservada o duplicada),
  * devuelve `rejected` con su mensaje para mostrarlo tal cual en el formulario.
  */
 export async function createCampaignKeyword(input: CampaignKeywordCreateRequestInput): Promise<CampaignKeywordCreateOutcome> {

@@ -1,6 +1,7 @@
-// Formulario para agregar una palabra de campaña. Si el servidor la rechaza, muestra su mensaje claro (corta, larga,
-// con espacios o signos, reservada o duplicada) debajo del campo.
+// Formulario para agregar una palabra o frase de campaña (spec-13). Si el servidor la rechaza, muestra su mensaje claro
+// (corta, larga, reservada o duplicada) debajo del campo.
 import React from 'react';
+import { CAMPAIGN_KEYWORD_MAX_LENGTH, CAMPAIGN_KEYWORD_MIN_LENGTH } from '../../lib/limits';
 import type { CampaignKeywordFormProps } from '../../types/campaign.types';
 
 /** Campo + botón "Agregar"; el estado y el envío viven en `useCampaignKeywordCreation`. */
@@ -17,7 +18,8 @@ export const CampaignKeywordForm: React.FC<CampaignKeywordFormProps> = ({ creati
           className="stats-input"
           value={creation.draft}
           onChange={(e) => creation.setDraft(e.target.value)}
-          placeholder="Nueva palabra (p. ej. SURTIR)"
+          placeholder="Nueva palabra o frase"
+          maxLength={CAMPAIGN_KEYWORD_MAX_LENGTH}
           disabled={creation.saving}
         />
         <button className="stats-button" type="submit" disabled={creation.saving || creation.draft.trim() === ''}>
@@ -25,7 +27,9 @@ export const CampaignKeywordForm: React.FC<CampaignKeywordFormProps> = ({ creati
         </button>
       </div>
       <div className="stats-subtitle" style={{ marginTop: '6px' }}>
-        Una sola palabra de 3 a 20 letras o números. Se guarda en mayúsculas y sin acentos.
+        Una palabra o frase de hasta {CAMPAIGN_KEYWORD_MAX_LENGTH} caracteres, con al menos {CAMPAIGN_KEYWORD_MIN_LENGTH}{' '}
+        letras o números. Cuenta solo si el mensaje completo es igual a la frase (sin importar acentos, mayúsculas, espacios
+        ni signos).
       </div>
       {creation.rejection && <div className="stats-error" style={{ marginTop: '8px' }}>{creation.rejection}</div>}
     </form>

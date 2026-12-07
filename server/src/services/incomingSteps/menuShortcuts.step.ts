@@ -6,12 +6,12 @@ import { sendFaqMenu } from "../../flows/faq.flow.js";
 import { sendMainMenu } from "../../flows/mainMenu.flow.js";
 import { enterProspectFlow, handleProspectFlow } from "../../flows/prospect.flow.js";
 import { asksForInformation, isInBotFlow } from "../../mappers/incomingMessage.mapper.js";
-import { SOLO_TEXT_IGNORED_MAX_LENGTH } from "../../shared/limits.constants.js";
+import { isSoloPrefixText } from "../../mappers/incomingText.mapper.js";
 import { MENU_FAQ_BUTTON_ID, USE_MENU_BUTTONS_TEXT } from "../../shared/navigation.constants.js";
 import { PROSPECT_STAGE } from "../../shared/prospect.constants.js";
 import { APPLY_MENU_BUTTON } from "../../shared/prospectMessages.constants.js";
 import type { IncomingMessageContext, IncomingRule, StepOutcome } from "../../types/incomingMessage.types.js";
-import { isUnsignedInteger, startsWithSoloWord } from "../../utils/textPatterns.js";
+import { isUnsignedInteger } from "../../utils/textPatterns.js";
 import { HANDLED, NEXT, resolveFlowResult, runRules, sendOpts } from "./stepHelpers.js";
 
 /** E25–E26: pide usar los botones y manda el menú principal. */
@@ -31,18 +31,16 @@ const digitsOnly: IncomingRule = async (context) => {
 
 /** E26: fuera del flujo de prospectos, texto que empieza con la palabra "solo" y es más largo que "solo" sola. */
 const soloPrefix: IncomingRule = async (context) => {
-  const { menuCandidate } = context.signals;
-  const startsWithSolo = startsWithSoloWord({ text: menuCandidate });
-  if (isInBotFlow({ stage: context.conversation.stage }) || !startsWithSolo || menuCandidate.length <= SOLO_TEXT_IGNORED_MAX_LENGTH) {
+  if (isInBotFlow({ stage: context.conversation.stage }) || !isSoloPrefixText({ text: context.signals.menuCandidate })) {
     return NEXT;
   }
   return askToUseButtons(context);
 };
 
 /**
- * E27: palabra de campaña (spec-06, ASESOR incluida para todos: WD 2026-12-04), un texto con "información" o el botón
- * "Quiero un crédito" del menú (spec-12) → flujo de prospectos (spec-11): a media conversación repite la pregunta en
- * la que va; si no, empieza con la bienvenida.
+ * E27: palabra o frase de campaña (spec-06 y spec-13, ASESOR incluida para todos: WD 2026-12-04), un texto con
+ * "información" o el botón "Quiero un crédito" del menú (spec-12) → flujo de prospectos (spec-11): a media
+ * conversación repite la pregunta en la que va; si no, empieza con la bienvenida.
  */
 const prospectTrigger: IncomingRule = async (context) => {
   const asksToApply =

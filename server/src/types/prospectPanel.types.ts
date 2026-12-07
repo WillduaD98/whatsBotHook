@@ -1,14 +1,12 @@
 // Types del panel "Solicitudes por confirmar" (spec-12): lo que manda el panel al confirmar la visita, lo que se lee
 // de la BD para la lista y lo que sale al panel (DTO sin `_id` ni `__v`, fechas ISO). Solo types (§2).
-import type { InferSchemaType } from "mongoose";
 import type { z } from "zod";
 import type { InvalidDataCode } from "../shared/domainError.types.js";
-import type { CampaignTouchSchema } from "../models/CampaignTouch.js";
 import type { prospectConfirmBodySchema } from "../schemas/prospectConfirm.schema.js";
 import type { CalendarDay } from "../shared/date.types.js";
 import type { WaId } from "../shared/whatsapp.types.js";
 import type { AuthUser } from "./auth.types.js";
-import type { CampaignKeyword } from "./campaign.types.js";
+import type { CampaignKeywordDisplayText } from "./campaign.types.js";
 import type { ConversationLean } from "./conversation.types.js";
 import type { CoverageStateLean } from "./coverage.types.js";
 import type { ProspectAddressProof, ProspectLean, ProspectPhoto } from "./prospect.types.js";
@@ -58,16 +56,14 @@ export type VisitConfirmedSendInput = {
 /** Último mensaje del prospecto, leído de su conversación. */
 export type ConversationWindowLean = Pick<ConversationLean, "waId" | "lastUserInteractionAt">;
 
-/** Última palabra de campaña con que llegó el prospecto. */
-export type CampaignKeywordLean = Pick<InferSchemaType<typeof CampaignTouchSchema>, "waId" | "lastKeyword">;
-
 /** Nombre de un estado o ciudad de la cobertura. */
 export type CoverageNameLean = Pick<CoverageStateLean, "_id" | "name">;
 
 /** Datos de apoyo de la lista, cada uno por su clave (`waId` o el id del estado o ciudad en texto). */
 export type PendingProspectLookups = {
   lastInteractionByWaId: ReadonlyMap<WaId, Date>;
-  campaignByWaId: ReadonlyMap<WaId, CampaignKeyword>;
+  /** Lo que se muestra de su última campaña: la frase, o la llave si no la tiene o ya no está en el catálogo. */
+  campaignByWaId: ReadonlyMap<WaId, CampaignKeywordDisplayText>;
   stateNames: ReadonlyMap<string, string>;
   cityNames: ReadonlyMap<string, string>;
 };
@@ -141,7 +137,8 @@ export type PendingProspectDto = {
   id: string;
   waId: WaId;
   fullName: string | null;
-  campaignKeyword: CampaignKeyword | null;
+  /** La frase de su última campaña (o su llave, como respaldo); `null` si no llegó por campaña. */
+  campaignKeyword: CampaignKeywordDisplayText | null;
   stateName: string | null;
   cityName: string | null;
   coverageKind: ProspectLean["coverageKind"] | null;

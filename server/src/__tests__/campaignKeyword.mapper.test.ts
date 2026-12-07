@@ -1,11 +1,17 @@
-// Tests de mappers/campaignKeyword.mapper.ts y services/campaignKeywordPipeline.ts (spec-06 tarea 0b), puros, sin BD.
-// Reglas (spec-06, aprobadas por WD 2026-12-02):
-// - Una palabra de campaña se guarda normalizada: sin acentos y en MAYÚSCULAS ("Súrtir" → "SURTIR").
-// - Es UNA sola palabra de 3–20 letras/números: espacios, signos o emoji → no se acepta.
-// - No puede ser una palabra que el bot ya usa: MENU, CLIENTE, RETOMAR, REGRESAR, REGRESA, 0, INFORMACION, HOLA.
+// Tests de mappers/campaignKeyword.mapper.ts y services/campaignKeywordPipeline.ts (spec-06 tarea 0b, spec-13), puros,
+// sin BD. Reglas (spec-06, aprobadas por WD 2026-12-02; spec-13, aprobada por WD 2026-12-07: "si, A con 120" y "si a
+// todo menos a agergar el plan de t area de leer la etiqueta del anuncio…"):
+// - El catálogo acepta palabras o frases (letras, números, espacios y signos). Se guarda la frase tal como se escribió
+//   (con trim) y aparte su llave: la forma compactada, sin acentos y en MAYÚSCULAS ("Súrtir" → "SURTIR").
+// - Largo: mínimo 3 letras o números (sobre la llave: "!!!" → TOO_SHORT) y máximo 120 caracteres (sobre la frase con
+//   trim: 121 → TOO_LONG).
+// - No puede ser una palabra que el bot ya usa: MENU, CLIENTE, RETOMAR, REGRESAR, REGRESA, 0, INFORMACION, HOLA; ni una
+//   frase que otra regla anterior del bot atendería primero (spec-13 P2): con "cliente", con "retomar", que empieza con
+//   "Solo…", solo números, "renovar" y "regresar al menú".
+// - Mensajes de rechazo: los textos de WD (spec-13).
 // - El panel manda solo `keyword` al crear y solo `active` al activar/desactivar; el resto del body se ignora.
-// - El panel ve id, palabra, activa, fecha de alta ISO y prospectos (los que llegaron por primera vez con ella);
-//   nunca el historial ni `__v`. Una palabra sin prospectos tiene 0.
+// - El panel ve id, la frase (o la llave si es de antes de spec-13), activa, fecha de alta ISO y prospectos (los que
+//   llegaron por primera vez con su llave); nunca el historial ni `__v`. Una palabra sin prospectos tiene 0.
 // - El catálogo del bot vive 60 s en memoria.
 import { describe, expect, it } from 'vitest';
 import {
@@ -13,6 +19,7 @@ import {
   isCampaignKeywordCacheFresh,
   readCampaignKeywordActiveRequest,
   readCampaignKeywordCreateRequest,
+  toCampaignKeywordDisplayTexts,
   toCampaignKeywordDto,
   toCampaignKeywordListDto,
   toCampaignKeywordRejectionMessage,
@@ -20,54 +27,81 @@ import {
   validateCampaignKeyword
 } from '../mappers/campaignKeyword.mapper.js';
 import { buildProspectCountPipeline } from '../services/campaignKeywordPipeline.js';
-import { PROMO_ID, PROMO_LEAN, SURTIR_INACTIVE_LEAN } from './helpers/campaignKeywordFixtures.js';
+import { PROMO_ID, PROMO_LEAN, PROMO_WITH_PHRASE_LEAN, SURTIR_INACTIVE_LEAN } from './helpers/campaignKeywordFixtures.js';
 
-describe('validateCampaignKeyword · aceptada y normalizada', () => {
+describe('validateCampaignKeyword · aceptada: la frase con trim y su llave compactada', () => {
   it.each([
-    ['SURTIR', 'SURTIR'],
-    ['promo', 'PROMO'],
-    ['Súrtir', 'SURTIR'],
-    [' aplicó ', 'APLICO'],
-    ['Promo2026', 'PROMO2026'],
-    ['ABC', 'ABC'],
-    ['A'.repeat(20), 'A'.repeat(20)]
-  ])('%j → VALID %j', (keyword, expected) => {
-    expect(validateCampaignKeyword({ keyword })).toEqual({ kind: 'VALID', keyword: expected });
+    ['SURTIR', 'SURTIR', 'SURTIR'],
+    ['promo', 'PROMO', 'promo'],
+    ['Súrtir', 'SURTIR', 'Súrtir'],
+    [' aplicó ', 'APLICO', 'aplicó'],
+    ['Promo2026', 'PROMO2026', 'Promo2026'],
+    ['ABC', 'ABC', 'ABC'],
+    ['SURTIR YA', 'SURTIRYA', 'SURTIR YA'],
+    ['¡promo!', 'PROMO', '¡promo!'],
+    ['¡Hola! Quiero APLICAR para un Crédito TandaYa', 'HOLAQUIEROAPLICARPARAUNCREDITOTANDAYA', '¡Hola! Quiero APLICAR para un Crédito TandaYa'],
+    // "cliente" con negación no lo toma el menú de cliente (E15): sí puede ser de campaña.
+    ['no soy cliente aún', 'NOSOYCLIENTEAUN', 'no soy cliente aún']
+  ])('%j → VALID, llave %j y frase %j', (keyword, key, phrase) => {
+    expect(validateCampaignKeyword({ keyword })).toStrictEqual({ kind: 'VALID', keyword: key, phrase });
   });
 });
 
-describe('validateCampaignKeyword · rechazos', () => {
-  it.each(['', 'AB', 'a', ' á '])('%j (menos de 3) → TOO_SHORT', (keyword) => {
-    expect(validateCampaignKeyword({ keyword })).toEqual({ kind: 'TOO_SHORT' });
+describe('validateCampaignKeyword · largo: mínimo 3 letras o números, máximo 120 caracteres', () => {
+  it.each(['', 'AB', 'a', ' á ', '!!!', '¡¿?!', '🔥🔥🔥🔥'])('%j (menos de 3 letras o números) → TOO_SHORT', (keyword) => {
+    expect(validateCampaignKeyword({ keyword })).toStrictEqual({ kind: 'TOO_SHORT' });
   });
 
-  it('21 letras → TOO_LONG', () => {
-    expect(validateCampaignKeyword({ keyword: 'A'.repeat(21) })).toEqual({ kind: 'TOO_LONG' });
+  it('120 caracteres (con espacios y signos) → VALID', () => {
+    const keyword = `${'ab, '.repeat(29)}abcd`;
+    expect(keyword).toHaveLength(120);
+    expect(validateCampaignKeyword({ keyword })).toMatchObject({ kind: 'VALID', phrase: keyword });
   });
 
-  it.each(['SURTIR YA', 'SURTIR!', 'PRO-MO', 'promo_1', 'PROMO🔥', '¡promo!'])('%j (no es una sola palabra de letras y números) → INVALID_CHARS', (keyword) => {
-    expect(validateCampaignKeyword({ keyword })).toEqual({ kind: 'INVALID_CHARS' });
+  it('121 caracteres → TOO_LONG', () => {
+    expect(validateCampaignKeyword({ keyword: 'A'.repeat(121) })).toStrictEqual({ kind: 'TOO_LONG' });
   });
 
-  it.each(['MENU', 'Menú', 'cliente', 'RETOMAR', 'regresar', 'REGRESA', 'INFORMACION', 'Información', 'hola'])(
+  it('los espacios de las orillas no cuentan: 120 caracteres rodeados de espacios → VALID', () => {
+    expect(validateCampaignKeyword({ keyword: `  ${'A'.repeat(120)}  ` })).toStrictEqual({
+      kind: 'VALID',
+      keyword: 'A'.repeat(120),
+      phrase: 'A'.repeat(120)
+    });
+  });
+});
+
+describe('validateCampaignKeyword · reservadas', () => {
+  it.each(['MENU', 'Menú', 'cliente', 'RETOMAR', 'regresar', 'REGRESA', 'INFORMACION', 'Información', 'hola', '¡Hola!'])(
     '%j (el bot ya la usa) → RESERVED',
     (keyword) => {
-      expect(validateCampaignKeyword({ keyword })).toEqual({ kind: 'RESERVED' });
+      expect(validateCampaignKeyword({ keyword })).toStrictEqual({ kind: 'RESERVED' });
     }
   );
 
   it('"0" está reservada, pero por largo ya no pasa: TOO_SHORT', () => {
-    expect(validateCampaignKeyword({ keyword: '0' })).toEqual({ kind: 'TOO_SHORT' });
+    expect(validateCampaignKeyword({ keyword: '0' })).toStrictEqual({ kind: 'TOO_SHORT' });
+  });
+
+  // spec-13 P2 (WD 2026-12-07): otra regla anterior del bot atendería ese mensaje; el prospecto nunca entraría al flujo.
+  it.each([
+    ['Quiero ser cliente', 'contiene "cliente"'],
+    ['quiero retomar', 'contiene "retomar"'],
+    ['Solo informes', 'empieza con "Solo…"'],
+    ['12345', 'solo números'],
+    ['renovar', '"renovar" exacta'],
+    ['Regresar al menú', '"regresar al menú" exacta']
+  ])('%j (%s) → RESERVED', (keyword) => {
+    expect(validateCampaignKeyword({ keyword })).toStrictEqual({ kind: 'RESERVED' });
   });
 });
 
-describe('toCampaignKeywordRejectionMessage · mensaje claro para el panel', () => {
+describe('toCampaignKeywordRejectionMessage · mensaje claro para el panel (textos de WD, spec-13)', () => {
   it.each([
-    ['TOO_SHORT', 'La palabra debe tener al menos 3 letras o números'],
-    ['TOO_LONG', 'La palabra debe tener como máximo 20 letras o números'],
-    ['INVALID_CHARS', 'La palabra debe ser una sola palabra, solo con letras y números (sin espacios ni signos)'],
-    ['RESERVED', 'Esa palabra ya la usa el bot para otra cosa; elige otra'],
-    ['DUPLICATE', 'Esa palabra ya existe en el catálogo']
+    ['TOO_SHORT', 'La palabra o frase debe tener al menos 3 letras o números'],
+    ['TOO_LONG', 'La palabra o frase debe tener como máximo 120 caracteres'],
+    ['RESERVED', 'Esa palabra o frase ya la usa el bot para otra cosa; elige otra'],
+    ['DUPLICATE', 'Esa palabra o frase ya existe en el catálogo']
   ] as const)('%s → %j', (kind, message) => {
     expect(toCampaignKeywordRejectionMessage({ kind })).toBe(message);
   });
@@ -116,6 +150,7 @@ describe('conteo de prospectos por palabra', () => {
 });
 
 describe('salida al panel (DTO)', () => {
+  // Una palabra de antes de spec-13 no tiene frase: se ve igual que antes (su llave).
   it('id string, palabra, activa, fecha de alta ISO y prospectos; sin historial, _id, __v ni updatedAt', () => {
     expect(toCampaignKeywordDto({ keyword: PROMO_LEAN, prospectCount: 7 })).toStrictEqual({
       id: PROMO_ID,
@@ -126,6 +161,10 @@ describe('salida al panel (DTO)', () => {
     });
   });
 
+  it('spec-13: una alta con frase muestra la frase tal como se escribió (no la llave)', () => {
+    expect(toCampaignKeywordDto({ keyword: PROMO_WITH_PHRASE_LEAN, prospectCount: 0 }).keyword).toBe('promo');
+  });
+
   it('el listado conserva el orden que trae', () => {
     const entries = [
       { keyword: PROMO_LEAN, prospectCount: 7 },
@@ -134,6 +173,16 @@ describe('salida al panel (DTO)', () => {
     expect(toCampaignKeywordListDto({ entries }).map((dto) => [dto.keyword, dto.active, dto.prospectCount])).toEqual([
       ['PROMO', true, 7],
       ['SURTIR', false, 0]
+    ]);
+  });
+});
+
+describe('toCampaignKeywordDisplayTexts · lo que el panel muestra por llave (spec-13 P5)', () => {
+  it('con frase → la frase; de antes de spec-13 (sin frase) → la llave', () => {
+    const rows = [{ keyword: 'HOLAQUIEROAPLICAR', phrase: '¡Hola! Quiero APLICAR' }, { keyword: 'SURTIR' }];
+    expect([...toCampaignKeywordDisplayTexts({ rows })]).toStrictEqual([
+      ['HOLAQUIEROAPLICAR', '¡Hola! Quiero APLICAR'],
+      ['SURTIR', 'SURTIR']
     ]);
   });
 });

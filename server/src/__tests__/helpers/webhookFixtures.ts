@@ -21,3 +21,19 @@ export const OTHER_FROM_META = '5215587654321';
 
 /** `OTHER_FROM_META` normalizado (52 + los mismos 10 dígitos), como se encola. */
 export const OTHER_WAID = '525587654321';
+
+/**
+ * `referral` que Meta agrega a un mensaje que viene de un anuncio de Clic a WhatsApp (spec-14). Datos ficticios; la
+ * forma sigue la referencia de mensajes del webhook (source_url, source_id, source_type, headline, body, ctwa_clid).
+ */
+export const AD_REFERRAL = {
+  source_url: 'https://fb.me/anuncio-de-prueba',
+  source_id: '120200000000000001',
+  source_type: 'ad',
+  headline: 'Crédito para tu negocio',
+  body: 'Escríbenos por WhatsApp',
+  ctwa_clid: 'ARAkLmN0pQrStUvWxYz-prueba'
+};
+
+/** `TEXT_MSG` con el `referral` de un anuncio (el mismo texto, el mismo id). */
+export const REFERRAL_TEXT_MSG = { ...TEXT_MSG, referral: AD_REFERRAL };

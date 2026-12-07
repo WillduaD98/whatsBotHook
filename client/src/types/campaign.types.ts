@@ -4,12 +4,13 @@
 import type { AdminPanelProps, ApiAccessInput, ApiOutcome, ApiRejection } from './api.types';
 
 /**
- * Palabra de campaña ya guardada: en MAYÚSCULAS, sin acentos y solo letras y números ("SURTIR"). Es el mismo
- * concepto que `CampaignKeyword` del servidor; lo que escribe el usuario antes de validarlo es texto crudo.
+ * Palabra o frase de campaña ya guardada, como la muestra el panel: la frase tal como se escribió ("¡Hola! Quiero
+ * APLICAR…"); las palabras de antes de spec-13, en MAYÚSCULAS ("SURTIR"). Es el mismo concepto que
+ * `CampaignKeywordDisplayText` del servidor; lo que escribe el usuario antes de validarlo es texto crudo.
  */
 export type CampaignKeyword = string;
 
-/** Palabra de campaña tal como la manda el servidor (igual que `CampaignKeywordDto` del servidor). */
+/** Palabra o frase de campaña tal como la manda el servidor (igual que `CampaignKeywordDto` del servidor). */
 export type CampaignKeywordDto = {
   id: string;
   keyword: CampaignKeyword;

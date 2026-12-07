@@ -16,7 +16,8 @@
     "deps:check": "depcruise src --config .dependency-cruiser.cjs --ignore-known",
     "deps:baseline": "depcruise-baseline src --config .dependency-cruiser.cjs",
     "seed": "npm run build && node dist/seeds/index.js",
-    "migrate:last-message": "npx tsx src/scripts/backfill-last-message.ts"
+    "migrate:last-message": "npx tsx src/scripts/backfill-last-message.ts",
+    "migrate:funnel": "npx tsx src/scripts/backfill-funnel-stages.ts"
   },
   "nodemonConfig": {
     "watch": [

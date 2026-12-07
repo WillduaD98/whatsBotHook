@@ -5,7 +5,6 @@ import { isValidObjectId, type FilterQuery } from "mongoose";
 import { ProspectPanelError } from "../errors/ProspectPanelErrores.js";
 import { isAllowedProspectTransition } from "../mappers/prospect.mapper.js";
 import { isConfirmWindowOpen } from "../mappers/prospectPanel.mapper.js";
-import { CampaignTouch } from "../models/CampaignTouch.js";
 import { Conversation } from "../models/Conversation.js";
 import { CoverageCity } from "../models/CoverageCity.js";
 import { CoverageState } from "../models/CoverageState.js";
@@ -15,7 +14,6 @@ import { MAX_PENDING_PROSPECTS_LISTED } from "../shared/limits.constants.js";
 import { PROSPECT_AWAITING_CONFIRMATION, PROSPECT_STAGE, PROSPECT_VISIT_CONFIRMED } from "../shared/prospect.constants.js";
 import type { ProspectLean, ProspectLookupInput, ProspectTransitionInput } from "../types/prospect.types.js";
 import type {
-  CampaignKeywordLean,
   ConfirmProspectVisitInput,
   ConversationWindowLean,
   CoverageCatalogIds,
@@ -28,6 +26,7 @@ import type {
   RevertConfirmedVisitInput
 } from "../types/prospectPanel.types.js";
 import { isBeforeTodayInMexico } from "../utils/fecha.js";
+import { findCampaignDisplayByWaId } from "./campaignTouch.service.js";
 
 /** Paso que da "Cita confirmada": de esperar la visita a terminado (validado contra la tabla de transiciones). */
 const CONFIRM_TRANSITION: ProspectTransitionInput = { from: "AWAITING_VISIT", to: "DONE" };
@@ -48,19 +47,22 @@ function namesById(input: CoverageNamesInput): ReadonlyMap<string, string> {
   return new Map(input.entries.map((entry) => [String(entry._id), entry.name]));
 }
 
-/** Último mensaje, última campaña y nombres de estado y ciudad de las solicitudes de la lista (lecturas en paralelo). */
+/**
+ * Último mensaje, última campaña (su frase, spec-13; o la llave si no está en el catálogo) y nombres de estado y ciudad
+ * de las solicitudes de la lista (lecturas en paralelo).
+ */
 async function loadPendingLookups(input: PendingProspectListInput): Promise<PendingProspectLookups> {
   const waIds = input.prospects.map((prospect) => prospect.waId);
   const { stateIds, cityIds } = catalogIdsOf(input);
-  const [conversations, touches, states, cities] = await Promise.all([
+  const [conversations, campaignByWaId, states, cities] = await Promise.all([
     Conversation.find({ waId: { $in: waIds } }, { waId: 1, lastUserInteractionAt: 1 }).lean<ConversationWindowLean[]>(),
-    CampaignTouch.find({ waId: { $in: waIds } }, { waId: 1, lastKeyword: 1 }).lean<CampaignKeywordLean[]>(),
+    findCampaignDisplayByWaId({ waIds }),
     CoverageState.find({ _id: { $in: stateIds } }, { name: 1 }).lean<CoverageNameLean[]>(),
     CoverageCity.find({ _id: { $in: cityIds } }, { name: 1 }).lean<CoverageNameLean[]>()
   ]);
   return {
     lastInteractionByWaId: new Map(conversations.map((conversation) => [conversation.waId, conversation.lastUserInteractionAt])),
-    campaignByWaId: new Map(touches.map((touch) => [touch.waId, touch.lastKeyword])),
+    campaignByWaId,
     stateNames: namesById({ entries: states }),
     cityNames: namesById({ entries: cities })
   };

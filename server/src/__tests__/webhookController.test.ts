@@ -24,7 +24,7 @@
 import { describe, expect, it } from 'vitest';
 import { loggedErrors } from './helpers/loggedLines.js';
 import { postWebhook } from './helpers/webhookControllerHarness.js';
-import { FROM_META, METADATA, PHONE_NUMBER_ID, TEXT_MSG, WAID } from './helpers/webhookFixtures.js';
+import { FROM_META, METADATA, PHONE_NUMBER_ID, REFERRAL_TEXT_MSG, TEXT_MSG, WAID } from './helpers/webhookFixtures.js';
 import { webhookBoundary as boundary } from './helpers/webhookIntakeMocks.js';
 
 describe('mensaje entrante → se encola y se responde 200', () => {
@@ -47,6 +47,17 @@ describe('mensaje entrante → se encola y se responde 200', () => {
     await postWebhook({ body: { entry: [{ changes: [{ value: { metadata: METADATA, messages: [{ ...TEXT_MSG, from }] } }] }] } });
     expect(boundary.createEvent).toHaveBeenCalledWith(expect.objectContaining({ waId }));
     expect(boundary.scheduleProcessing).toHaveBeenCalledWith(waId);
+  });
+
+  // spec-14 (línea base): el referral de un anuncio no cambia nada; se encola dentro del mensaje, tal como llegó.
+  it('mensaje con referral (anuncio) → se encola igual, con el mensaje completo y su referral', async () => {
+    const result = await postWebhook({ body: { object: 'whatsapp_business_account', entry: [{ changes: [{ value: { metadata: METADATA, messages: [REFERRAL_TEXT_MSG] } }] }] } });
+
+    expect(result).toEqual({ status: 200, text: 'OK' });
+    expect(boundary.createEvent.mock.calls).toStrictEqual([
+      [{ waId: WAID, messageId: 'wamid.IN-1', payload: { msg: REFERRAL_TEXT_MSG, phoneNumberId: PHONE_NUMBER_ID } }]
+    ]);
+    expect(boundary.scheduleProcessing.mock.calls).toStrictEqual([[WAID]]);
   });
 
   it('responde sin esperar el procesamiento del worker', async () => {

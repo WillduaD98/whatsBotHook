@@ -34,3 +34,6 @@ vi.mock('../../flows/prospect.flow.js', () => withMocks({ group: 'prospect', ori
 vi.mock('../../services/clienteCredito.service.js', async (orig) => withMocks({ group: 'clienteCredito', original: await orig<Original>() }));
 vi.mock('../../services/campaignTouch.service.js', async (orig) => withMocks({ group: 'campaignTouch', original: await orig<Original>() }));
 vi.mock('../../services/campaignKeyword.service.js', async (orig) => withMocks({ group: 'campaignKeyword', original: await orig<Original>() }));
+// spec-14 H1: la entrada al embudo busca si quien escribe ya fue prospecto (el resto del embudo está en funnel.setup.ts).
+const funnel = await vi.hoisted(async () => import('../helpers/funnelDbMocks.js'));
+vi.mock('../../models/Prospect.js', () => funnel.fakeProspectSourceModule);

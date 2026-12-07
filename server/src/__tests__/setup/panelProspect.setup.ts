@@ -9,6 +9,7 @@ const fakes = await vi.hoisted(async () => import('../helpers/panelProspectDbMoc
 vi.mock('../../models/Prospect.js', () => fakes.fakeProspectModule);
 vi.mock('../../models/Conversation.js', () => fakes.fakeConversationModule);
 vi.mock('../../models/CampaignTouch.js', () => fakes.fakeCampaignTouchModule);
+vi.mock('../../models/CampaignKeyword.js', () => fakes.fakeCampaignKeywordModule);
 vi.mock('../../models/CoverageState.js', () => fakes.fakeCoverageStateModule);
 vi.mock('../../models/CoverageCity.js', () => fakes.fakeCoverageCityModule);
 // Solo se reemplaza lo que manda C2; el resto de cada módulo queda real (lo importan otras rutas de /api).

@@ -9,7 +9,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 // Entorno y colaboradores aislados: setup/escalera.setup.ts (proyecto vitest "escalera", spec-03c).
 import { incomingMocks } from './helpers/incomingMessageMocks.js';
 import { expectNoOtherFlow, expectOnlyFlow, loadSubject, MESSAGE_ID, SEND_OPTS, textMsg, WAID } from './helpers/incomingMessageFixtures.js';
-import type { ConversationFixture, IncomingSubject } from './helpers/incomingMessage.types.js';
+import type { CallsAfterInput, ConversationFixture, IncomingSubject, MockCallsByName } from './helpers/incomingMessage.types.js';
 
 const SLOTS = { numeroCredito: '000123' };
 let subject: IncomingSubject;
@@ -55,6 +55,17 @@ describe('spec-03/spec-11 · palabra de campaña → flujo de prospectos + regis
     expectOnlyFlow(subject.m, 'enterAsesor');
     expect(subject.m.recordCampaignTouch).not.toHaveBeenCalled();
   });
+
+  // spec-13: con el catálogo sembrado (sin la frase del anuncio dada de alta) el mensaje del anuncio no coincide con
+  // ninguna palabra. Y "como aplicar" nunca cuenta como APLICAR (WD descartó "contiene").
+  it.each(['¡Hola! Quiero APLICAR para un Crédito TandaYa', 'como aplicar', '¿cómo aplico?'])(
+    '%j (no es el mensaje exacto de una palabra) → no entra al flujo de prospectos ni se registra',
+    async (text) => {
+      await subject.run(textMsg(text));
+      expect(subject.m.enterProspectFlow).not.toHaveBeenCalled();
+      expect(subject.m.recordCampaignTouch).not.toHaveBeenCalled();
+    }
+  );
 
   it.each(['quiero información', 'mas informacion'])('%j → entra al flujo de prospectos, pero NO se registra como campaña', async (text) => {
     await subject.run(textMsg(text));
@@ -173,4 +184,66 @@ describe('spec-06 · el catálogo sale de BD: palabra nueva activa sí, desactiv
     expect(m.recordCampaignTouch).not.toHaveBeenCalled();
     expect(m.sendText).toHaveBeenCalledTimes(1);
   });
+});
+
+// spec-13 (WD 2026-12-07, "si, A con 120"): el catálogo acepta frases y una frase se reconoce solo si el mensaje
+// COMPLETO es igual a ella (compactados los dos). El catálogo del bot trae la llave de cada frase activa.
+describe('spec-13 · frase de campaña exacta', () => {
+  const AD_PHRASE = '¡Hola! Quiero APLICAR para un Crédito TandaYa';
+  const AD_KEY = 'HOLAQUIEROAPLICARPARAUNCREDITOTANDAYA';
+  const CATALOG_WITH_AD = ['SURTIR', 'APLICAR', 'ASESOR', 'APLICO', AD_KEY];
+
+  it.each([AD_PHRASE, 'hola quiero aplicar para un credito tandaya'])(
+    '%j con la frase del anuncio activa → enterProspectFlow y registra su llave',
+    async (text) => {
+      const { run, m } = subject;
+      m.getActiveCampaignKeywords.mockResolvedValue(CATALOG_WITH_AD);
+      await run(textMsg(text));
+      expect(m.enterProspectFlow).toHaveBeenCalledWith({ waId: WAID, opts: SEND_OPTS });
+      expectOnlyFlow(m, 'enterProspectFlow');
+      expect(m.recordCampaignTouch).toHaveBeenCalledWith({ waId: WAID, keyword: AD_KEY });
+    }
+  );
+
+  it.each(['¿cómo aplico?', 'como aplicar', `Buenas, ${AD_PHRASE}`])(
+    '%j (no es el mensaje completo de la frase) → no entra al flujo de prospectos ni se registra',
+    async (text) => {
+      const { run, m } = subject;
+      m.getActiveCampaignKeywords.mockResolvedValue(CATALOG_WITH_AD);
+      await run(textMsg(text));
+      expect(m.enterProspectFlow).not.toHaveBeenCalled();
+      expect(m.recordCampaignTouch).not.toHaveBeenCalled();
+    }
+  );
+});
+
+// spec-14 (línea base antes de A1): un mensaje que viene de un anuncio de Clic a WhatsApp trae `referral`. Hoy nadie lo
+// lee: el bot responde igual que sin él ("Para el usuario el bot responde igual", spec-14 "Proceso").
+describe('spec-14 · un mensaje con referral (anuncio) se atiende igual que sin él', () => {
+  const REFERRAL = { source_type: 'ad', source_id: '120200000000000001', ctwa_clid: 'ARAkLmN0pQrStUvWxYz-prueba' };
+
+  /** Todas las llamadas a la frontera falsa después de procesar un mensaje, por nombre. */
+  async function callsAfter(input: CallsAfterInput): Promise<MockCallsByName> {
+    const { run, m } = await withConversation({});
+    await run(input.msg);
+    return Object.entries(m).map(([name, fake]) => [name, fake.mock.calls]);
+  }
+
+  it('"SURTIR" con referral → enterProspectFlow y registra SURTIR, como sin referral', async () => {
+    const { run, m } = await withConversation({});
+    await run({ ...textMsg('SURTIR'), referral: REFERRAL });
+    expect(m.enterProspectFlow).toHaveBeenCalledWith({ waId: WAID, opts: SEND_OPTS });
+    expectOnlyFlow(m, 'enterProspectFlow');
+    expect(m.recordCampaignTouch.mock.calls).toStrictEqual([[{ waId: WAID, keyword: 'SURTIR' }]]);
+  });
+
+  it.each(['Hola', 'quiero información', '¡Hola! Quiero APLICAR para un Crédito TandaYa'])(
+    '%j con referral → exactamente las mismas llamadas que sin referral',
+    async (text) => {
+      const without = await callsAfter({ msg: textMsg(text) });
+      const withReferral = await callsAfter({ msg: { ...textMsg(text), referral: REFERRAL } });
+      expect(without.some(([, calls]) => calls.length > 0)).toBe(true);
+      expect(withReferral).toStrictEqual(without);
+    }
+  );
 });

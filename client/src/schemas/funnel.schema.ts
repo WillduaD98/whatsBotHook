@@ -1,0 +1,129 @@
+// Schemas de Zod de lo que manda el servidor a la pantalla "Embudo" (spec-14): el tablero de una pestaña, la ficha de
+// una persona con su historial y la respuesta de "Mover a…". Sus types salen con `z.output` en types/funnel.types.ts.
+// Las listas de etapas y motivos son las del servidor (shared/funnel.constants.ts): aquí solo sirven para revisar la
+// respuesta y ponerles texto; qué movimientos se permiten lo decide el servidor (`allowedMoves`). Sin topes `.max()`:
+// lo que manda el servidor no se limita (CLAUDE.md §4).
+import { z } from 'zod';
+import { coverageKindSchema } from './coverage.schema';
+
+/** Etapas del prospecto, en el orden del tablero. */
+export const funnelProspectStageSchema = z.enum([
+  'NUEVO',
+  'CALIFICANDO',
+  'SOLICITUD_COMPLETA',
+  'CITA_AGENDADA',
+  'EN_ANALISIS',
+  'APROBADO',
+  'CREDITO_COLOCADO'
+]);
+
+/** Todas las etapas: las del prospecto y Perdido. */
+export const funnelStageSchema = z.enum([...funnelProspectStageSchema.options, 'PERDIDO']);
+
+/** Motivos de Perdido: los 3 del bot y los 3 que pone el equipo, en el orden de la pestaña Perdidos. */
+export const funnelLostReasonSchema = z.enum([
+  'SIN_COBERTURA',
+  'SIN_NEGOCIO',
+  'NO_ACEPTO_AVISO',
+  'RECHAZADO_BURO',
+  'DESISTIO',
+  'NO_CONTESTA'
+]);
+
+/** Pestañas del tablero. */
+export const funnelTabSchema = z.enum(['prospectos', 'perdidos', 'clientes', 'asesor']);
+
+/** Clave de una columna: una etapa, un motivo de Perdido, los clientes cargados o la de asesor. */
+export const funnelColumnKeySchema = z.enum([
+  ...funnelStageSchema.options,
+  ...funnelLostReasonSchema.options,
+  'CLIENTES_CARGADOS',
+  'ASESOR'
+]);
+
+/** Quién mueve normalmente una columna: el bot o el equipo desde el panel. */
+export const funnelMoverSchema = z.enum(['BOT', 'PANEL']);
+
+/** Quién hizo un cambio de etapa. */
+export const funnelActorKindSchema = z.enum(['BOT', 'PANEL', 'MIGRACION']);
+
+/** Pregunta del bot en la que va el prospecto (la clave; el texto lo pone el panel). */
+export const prospectStepSchema = z.enum([
+  'HAS_BUSINESS',
+  'BUSINESS_AGE',
+  'MAIN_ACTIVITY',
+  'STATE',
+  'OTHER_STATE',
+  'CITY',
+  'OTHER_CITY',
+  'PRIVACY',
+  'LOCATION',
+  'AMOUNT',
+  'TERM',
+  'RESULT',
+  'BUSINESS_DESCRIPTION',
+  'OPEN_DAYS',
+  'PHOTOS',
+  'FULL_NAME',
+  'ADDRESS_PROOF',
+  'AWAITING_VISIT',
+  'DONE'
+]);
+
+/** Lo que contestó como prospecto: monto, plazo, zona, en qué pregunta va y día de la visita (`YYYY-MM-DD`). */
+export const funnelProspectDetailSchema = z.object({
+  amount: z.number().nullable(),
+  termWeeks: z.number().nullable(),
+  coverageKind: coverageKindSchema.nullable(),
+  step: prospectStepSchema.nullable(),
+  visitDate: z.string().nullable()
+});
+
+/** Una tarjeta del tablero. Sin persona en el embudo (`leadId` null) no tiene etapa ni movimientos. */
+export const funnelCardSchema = z.object({
+  leadId: z.string().nullable(),
+  waId: z.string(),
+  displayName: z.string().nullable(),
+  stage: funnelStageSchema.nullable(),
+  lostReason: funnelLostReasonSchema.nullable(),
+  stageEnteredAt: z.string().nullable(),
+  stale: z.boolean(),
+  allowedMoves: z.array(funnelStageSchema),
+  campaignKeyword: z.string().nullable(),
+  prospect: funnelProspectDetailSchema
+});
+
+/** Una columna: su clave, cuántas hay en total, quién la mueve y sus primeras tarjetas. */
+export const funnelColumnSchema = z.object({
+  key: funnelColumnKeySchema,
+  count: z.number().int().nonnegative(),
+  movedBy: funnelMoverSchema.nullable(),
+  items: z.array(funnelCardSchema)
+});
+
+/** Respuesta de `GET /api/funnel?tab=…`: la pestaña, el contador de cada pestaña y sus columnas. */
+export const funnelBoardSchema = z.object({
+  tab: funnelTabSchema,
+  tabCounts: z.object({
+    prospectos: z.number().int().nonnegative(),
+    perdidos: z.number().int().nonnegative(),
+    clientes: z.number().int().nonnegative(),
+    asesor: z.number().int().nonnegative()
+  }),
+  columns: z.array(funnelColumnSchema)
+});
+
+/** Un cambio del historial; `username` solo si lo movió el equipo. */
+export const funnelStageChangeSchema = z.object({
+  from: funnelStageSchema.nullable(),
+  to: funnelStageSchema,
+  lostReason: funnelLostReasonSchema.nullable(),
+  actor: z.object({ kind: funnelActorKindSchema, username: z.string().nullable() }),
+  at: z.string()
+});
+
+/** Respuesta de `GET /api/funnel/:id` y de `POST /api/funnel/:id/move`: la tarjeta y su historial. */
+export const funnelLeadDetailSchema = z.object({
+  card: funnelCardSchema,
+  history: z.array(funnelStageChangeSchema)
+});
