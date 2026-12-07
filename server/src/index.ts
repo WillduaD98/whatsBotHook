@@ -1,8 +1,8 @@
-// Arranque del server: conecta la BD, inicia el scheduler y el worker del webhook, y levanta Express.
+// Arranque del server: conecta la BD, siembra las palabras de campaña iniciales, inicia el worker del webhook y levanta Express.
 import { createApp } from "./app.js";
 import { env } from "./config/env.js";
 import { connectDB } from "./config/db.js";
-import { startScheduler } from "./services/scheduler.service.js";
+import { seedCampaignKeywords } from "./services/campaignKeyword.service.js";
 import { startWebhookWorker } from "./services/webhookWorker.service.js";
 import { createLogger } from "./utils/logger.js";
 import { toSafeErrorFields } from "./utils/safeError.js";
@@ -12,8 +12,8 @@ const log = createLogger("server");
 async function main() {
   await connectDB();
 
-  // Iniciar el planificador de tareas (follow-ups)
-  startScheduler();
+  // Siembra las palabras de campaña iniciales si faltan (spec-06; idempotente) antes de atender mensajes.
+  await seedCampaignKeywords();
 
   // Iniciar el worker de la cola de webhooks (barrido de eventos pendientes).
   // Con await: primero recupera los eventos que quedaron a medias por un reinicio y solo después

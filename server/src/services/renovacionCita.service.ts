@@ -1,31 +1,40 @@
-// Acceso a datos de las citas de renovación del piloto.
+// Acceso a datos de las citas de renovación del piloto: guardar la que agenda el bot y listarlas para el panel.
 import type { FilterQuery } from "mongoose";
 import { Credit } from "../models/Credit.js";
-import { RenovacionCita } from "../models/RenovacionCita.js";
-import { toRenovacionCitaDtos } from "../mappers/renovacionCita.mapper.js";
-import type { RenovacionCitaStatus } from "../shared/renovacion.constants.js";
-import type { CreditNombreLean, RenovacionCitaDto, RenovacionCitaInput, RenovacionCitaLean } from "../types/renovacion.types.js";
+import { RenewalAppointment } from "../models/RenovacionCita.js";
+import { toRenewalAppointmentDocument, toRenewalAppointmentDtos } from "../mappers/renovacionCita.mapper.js";
+import { MAX_RENEWAL_APPOINTMENTS_PANEL } from "../shared/limits.constants.js";
+import type {
+  CreditNameLean,
+  RenewalAppointmentDto,
+  RenewalAppointmentInput,
+  RenewalAppointmentLean,
+  RenewalAppointmentListInput
+} from "../types/renovacion.types.js";
 
-// El panel muestra las más recientes; para el piloto no hace falta paginar.
-const MAX_CITAS_PANEL = 200;
-
-// Upsert atómico por (waId, status, fechaCita): si el webhook reintenta el mismo mensaje no se duplica la cita,
-// y un cliente tiene a lo más una cita pendiente por día (o una sola solicitud "otro día" abierta).
-export async function guardarCitaRenovacion(input: RenovacionCitaInput): Promise<void> {
-  await RenovacionCita.findOneAndUpdate(
-    { waId: input.waId, status: input.status, fechaCita: input.fechaCita },
-    { $set: input },
+/**
+ * Upsert atómico por (waId, status, fechaCita): si el webhook reintenta el mismo mensaje no se duplica la cita, y un
+ * cliente tiene a lo más una cita pendiente por día (o una sola solicitud "otro día" abierta).
+ */
+export async function saveRenewalAppointment(input: RenewalAppointmentInput): Promise<void> {
+  const document = toRenewalAppointmentDocument({ appointment: input });
+  await RenewalAppointment.findOneAndUpdate(
+    { waId: document.waId, status: document.status, fechaCita: document.fechaCita },
+    { $set: document },
     { upsert: true, setDefaultsOnInsert: true }
   );
 }
 
-// Citas para el panel (más recientes primero), con el nombre del cliente tomado de Créditos.
-export async function listarCitasRenovacion(status: RenovacionCitaStatus | undefined): Promise<RenovacionCitaDto[]> {
-  const filter: FilterQuery<RenovacionCitaLean> = status ? { status } : {};
-  const citas = await RenovacionCita.find(filter).sort({ createdAt: -1 }).limit(MAX_CITAS_PANEL).lean<RenovacionCitaLean[]>();
-  const numerosCredito = [...new Set(citas.map((cita) => cita.numeroCredito))];
-  const credits = await Credit.find({ numeroCredito: { $in: numerosCredito } })
+/** Citas para el panel (más recientes primero, hasta el tope), con el nombre del cliente tomado de Créditos. */
+export async function findRenewalAppointmentsForPanel(input: RenewalAppointmentListInput): Promise<RenewalAppointmentDto[]> {
+  const filter: FilterQuery<RenewalAppointmentLean> = input.status ? { status: input.status } : {};
+  const appointments = await RenewalAppointment.find(filter)
+    .sort({ createdAt: -1 })
+    .limit(MAX_RENEWAL_APPOINTMENTS_PANEL)
+    .lean<RenewalAppointmentLean[]>();
+  const creditNumbers = [...new Set(appointments.map((appointment) => appointment.numeroCredito))];
+  const credits = await Credit.find({ numeroCredito: { $in: creditNumbers } })
     .select("numeroCredito nombre")
-    .lean<CreditNombreLean[]>();
-  return toRenovacionCitaDtos(citas, credits);
+    .lean<CreditNameLean[]>();
+  return toRenewalAppointmentDtos({ appointments, credits });
 }

@@ -3,7 +3,7 @@
 Stack: TypeScript (Node, ESM) · Express · Mongoose · MongoDB.
 
 **Dos superficies de entrada:**
-- **Panel admin** → Apollo GraphQL (resolvers, SDL, `formatError`).
+- **Panel admin** → **REST** (`routes/api/*` bajo `/api`, `requireAuth`, `errorHandler`). *(Nota 2026-11-12: Apollo GraphQL ya no se usa — `src/server.ts` está todo comentado y se desinstalaron `apollo-server-express`, `@apollo/server` y `graphql`. Las menciones a GraphQL/resolvers/SDL/`formatError` en este documento aplican solo si se reintroduce; en REST, el equivalente es route → service → model y `errorHandler`.)*
 - **Bot WhatsApp** → Meta Cloud API vía **webhook HTTP** (controllers + `webhookWorker` async + `router.service`).
 
 **Proveedores externos del onboarding biométrico:** AWS **Rekognition** (CompareFaces), **Textract** (DetectDocumentText / AnalyzeExpense), **S3** (almacenamiento cifrado). Decisión de arquitectura tomada: hacerlo in-house (no vendor KYC), con **PII segregada** (ver §18) y proveedor **intercambiable** detrás de ports (ver §16).
@@ -12,6 +12,7 @@ Estas reglas son **duras**. Si algo las viola, se corrige antes de dar una tarea
 Lo **mecánico** (líneas, complejidad, `any`, `as`, `interface`, ciclos, copy-paste, frontera de capas) lo hace cumplir el toolchain (ESLint + dependency-cruiser + jscpd + tsc); lo **de criterio** (¿esta lógica ya existe?, ¿este type debería salir?, ¿se filtra PII?) lo caza el **Revisor** (§20).
 
 > **Toolchain (estado, 2026-11-11):** en `server/` ya existen `npm run typecheck` (src + tests) y **ESLint** (`npm run lint -- <archivos>`; exige 0 errores en los archivos que toca cada tarea; `lint:all` es solo informativo del legado) y **dependency-cruiser** (`npm run deps:check`: capas §5, ciclos y pureza del dominio de onboarding §16; falla solo con violaciones nuevas, las del legado están en `.dependency-cruiser-known-violations.json`). Prettier, jscpd y husky/lint-staged **aún no están instalados** (resto de la **Tarea 0**, `docs/onboarding/spec-01-tarea0-toolchain.md`). Lo que no cubre una herramienta, el Revisor lo aplica a mano sobre el diff. No es excusa para violarlas.
+> **Panel `client/` (2026-12-01):** `npx tsc --noEmit` y ESLint 8 con los umbrales de §8; `npm run lint -- <archivos>` exige 0 en lo tocado — **siempre con la lista de archivos**: sin argumentos falla con un mensaje de uso (guard con `sh -c`, macOS/Linux). `lint:all` es informativo del legado. Sin tests automáticos en `client/` (decisión WD).
 
 **Alcance:** estas reglas aplican al **código que se crea o modifica** en cada tarea. El `any`/deuda **legacy** ya existente se limpia en barrida posterior — el Revisor evalúa el **diff**, no todo el repo.
 Aclaración: si el cambio **toca** una función, esa función se evalúa **completa** (tamaño, complejidad, responsabilidades), no solo las líneas nuevas — hacerla crecer hasta monstruo **sí** cuenta. Lo que no se tocó, queda fuera.
@@ -33,6 +34,7 @@ Aclaración: si el cambio **toca** una función, esa función se evalúa **compl
   - Lo usan **2+ dominios** → `server/src/shared/`. Prohibido crear cosas nuevas en `server/src/interfaces/` (legacy a eliminar).
   - *Prueba:* "si lo pongo en el dominio A, ¿B tendría que meter la mano a la carpeta de A?" Sí → transversal → `shared/`.
 - **Nunca types inline** no triviales (>3-4 campos) o reutilizados.
+- **Entrada de funciones = type `*Input` (REGLA DURA, WD 2026-12-01, sin excepciones):** toda función nueva o tocada recibe **un** objeto tipado con un type `*Input` definido en su archivo de types (`types/<dominio>.types.ts` / `shared/`), nunca parámetros tipados sueltos en la firma (`fn(a: string, b: number)` ✗ → `fn(input: FooInput)` ✓). Aplica también a funciones de un solo parámetro y a funciones privadas. Cuenta cualquier objeto cuyo type con nombre vive en un archivo de types (p.ej. `IncomingMessageContext`, contrato de las reglas de la escalera); los types **nuevos** de entrada llevan sufijo `*Input` (WD 2026-12-01, opción A). Los **handlers de Express** (`(req, res)`) cumplen por el contrato del framework (`Request`/`Response`) siempre que sean **delgados** (§7) y deleguen de inmediato a funciones con `*Input` (WD 2026-12-01). El contrato de los pasos de la escalera (`IncomingStep = (context, forcedIntent)`, en `types/incomingMessage.types.ts`) cuenta igual como contrato con nombre (WD 2026-12-02). Los **type guards de TypeScript** (`isX(value: unknown): value is X`) cumplen como contrato del lenguaje (WD 2026-12-03) con tres condiciones: solo para validar datos de frontera, una sola validación por función con TSDoc, y deben revisar **todos** los campos del type (el Revisor lo verifica; un guard que revisa menos de lo que promete equivale a un `as`). Un concepto del dominio (p.ej. "palabra de campaña") tiene su type con nombre; no se repite como `string` suelto. Precedentes: `CalculoCuotaInput`, `IncomingMessageRecordInput`.
 - **Sufijos grepeables:** `*Lean` (BD), `*Dto` (salida), `*Input` (entrada), `*Filter`/`*Scope`. Onboarding agrega: `*Outcome` (resultado discriminado, §9), `*Port` (contrato, §16).
 - **Buscar antes de definir:** `grep` por la forma/sufijo antes de crear.
 - Un **índice type-only por dominio** (`types/index.ts`) como catálogo.
@@ -50,6 +52,8 @@ Aclaración: si el cambio **toca** una función, esa función se evalúa **compl
 - **Modelos Mongoose** → `modules/<dominio>/models/`.
 - **Acceso a datos (async, toca BD)** → el **service** del módulo.
 - **Helpers genéricos** → `utils/`.
+- **Toda regex va en `utils/` (REGLA DURA, WD 2026-12-01, sin excepciones):** cada expresión regular vive en `utils/` como constante con nombre y se usa a través de una función de `utils/` con TSDoc (normalización de texto → `utils/normalize.ts`). Prohibida una regex literal en mappers, services, flows, steps, controllers o routes. **Antes de escribir una transformación, `grep` en `utils/`**: si ya existe, se reutiliza; duplicarla es bloqueante (§6).
+- **Todo límite numérico en un solo archivo por lado (REGLA DURA, WD 2026-12-03):** todo límite (tamaño de texto o archivo, cantidad, páginas, intentos, redirecciones, tiempos de espera) vive en **`server/src/shared/limits.constants.ts`** (servidor) o **`client/src/lib/limits.ts`** (panel), como constante con nombre y TSDoc de para qué sirve. Prohibido escribir un número de límite en otro archivo; se importa del archivo de límites. Son dos archivos porque servidor y panel se construyen por separado. Los topes `.max()` de Zod aplican a lo que **entra** al servidor desde fuera, no a lo que el servidor manda al panel. Lo que hoy está regado se mueve en su tarea propia (después de spec-08); el Revisor exige la regla en todo código nuevo o tocado. **En tests (WD 2026-12-03):** el **esperado** de un límite se escribe **literal** en el test (es la decisión de negocio que el test cuida, §13); el archivo de límites se importa **solo para armar la entrada** de los casos de borde (p.ej. un texto de `MAX + 1`).
 - **Helpers compartidos entre resolvers** → `graphql/resolvers/_shared.ts`.
 - **(Onboarding)** ver §16 para el desglose hexagonal propio del módulo.
 
@@ -122,6 +126,10 @@ Dos tipos de resultado, no confundirlos:
 - Sin imports muertos (`TS6133`).
 - **Enforce mecánico:** ESLint (`no-explicit-any`, `consistent-type-assertions: never`, `naming-convention`, `no-floating-promises`, `import/no-cycle`, `max-lines*`, `complexity`, `max-depth`, `max-params`) + **dependency-cruiser** (frontera de capas, §16) + `jscpd` (copy-paste) + tsc.
 - **Dependencias / supply chain (A06:2021):** `npm audit` en CI (falla en high/critical); lockfile commiteado; versiones **pinneadas**; toda dependencia nueva se revisa antes de entrar.
+- **Librería antes que rueda reinventada (WD 2026-12-03):** antes de construir una pieza **genérica** (validar datos de frontera, fechas, CSV, tipos de archivo, logs, rate-limit, reintentos, navegación, etc.), el Arquitecto consulta al **especialista en librerías** (§20). Se usa una librería cuando es madura y mantenida, de uso amplio, sin vulnerabilidades conocidas, con licencia permisiva (MIT/Apache/BSD/ISC; nada que obligue a abrir nuestro código), compatible con el stack (Node/ESM, Express 4, React 18) y con tipos de TypeScript. Se construye in-house solo si es **lógica del negocio** o son **pocas líneas** que no justifican una dependencia. Si la librería toca PII (INE, fotos, logs, mensajes), además **no** puede mandar datos fuera por su cuenta (telemetría).
+  - **Nadie instala sin aprobación de WD.** El especialista solo recomienda; el Arquitecto lo evalúa contra estas reglas y lo decide con WD; la decisión se escribe en el spec. Instala el Implementador dentro de la tarea, con versión **pinneada**; el Revisor verifica que la versión instalada es la aprobada y que `npm audit` sale limpio.
+  - Si a mitad de una tarea un agente cree que hace falta una librería, **se detiene y avisa al Arquitecto**: no instala ni la arma a mano.
+  - **Aplica desde 2026-12-03 hacia adelante.** Lo ya construido in-house no se reemplaza por esta regla (prioridad: flujo nuevo).
 
 ## 14. Seguridad (base)
 - Identidad del actor sale del **auth server-side**, nunca del cliente.
@@ -212,6 +220,7 @@ Roles:
 - **`onboarding-infra`** — implementa `modules/onboarding/infrastructure` (adapters AWS/Meta/persistencia) + schemas Zod.
 - **`onboarding-reviewer`** — **independiente** (no implementa): audita el diff contra este CLAUDE.md, corre el toolchain y da veredicto PASA / NO PASA con hallazgos.
 - **`onboarding-tests`** — escribe y corre tests (vitest), asegura el gate de cobertura, sin hardcodear.
+- **`library-specialist`** — **independiente** (no implementa ni instala): ante una necesidad genérica, evalúa si conviene librería o código propio y entrega al Arquitecto un reporte con formato fijo (§13). Solo lectura del repo + consultas públicas (npm, GitHub, avisos de seguridad).
 
 Flujo por paso:
 ```
@@ -269,7 +278,7 @@ Referencia: **OWASP API Security Top 10 (2023)** y **OWASP ASVS**.
 - **XSS en el panel (A03:2021):** el panel (`client/`) muestra contenido de clientes (mensajes, nombres). **Prohibido `dangerouslySetInnerHTML`** con contenido de usuario; se confía en el escape de React; para rich text, sanitizar (DOMPurify).
 
 ## 25. Panel (`client/`): tipado y organización
-Las reglas de tipado (§1), comentarios (§10) y nombres (§11) aplican también al front. Además:
+Las reglas de tipado (§1), entrada `*Input` y regex fuera del código de la vista (§2/§4: en el front van a `client/src/lib/`), comentarios (§10), nombres (§11) y **funciones legibles (§8: umbrales iguales al servidor)** aplican también al front (WD 2026-12-01). Un componente de más de 50 líneas se parte en subcomponentes. Los **manejadores de eventos de React** (`(e: React.FormEvent)`, etc.) y las props del componente cumplen como contrato del framework (igual que los handlers de Express, §2) si son delgados y delegan a funciones con `*Input`. Los type guards de las respuestas del servidor (`client/src/lib/`) siguen la regla de §2 (todos los campos, TSDoc, una validación). La navegación del panel (`onNavigate` / `navigate`, `(path: PanelPath) => void`) cuenta como contrato con nombre del panel (WD 2026-12-03): la ruta siempre con el type `PanelPath`, nunca `string` suelto. Además:
 - **Types por dominio:** `client/src/types/<dominio>.types.ts` (`conversation`, `message`, `credit`, `paymentProof`, `stats`, `weeklyTip`, `piloto`, `media`, …). **Prohibido** un archivo/barrel único donde "todo cabe" (ni `types.ts` gigante ni `types/index.ts` que reexporta todo).
 - **Solo `type`, nunca `interface`** (igual que §1).
 - **Un archivo de types solo tiene types.** Funciones, constantes y helpers van a `client/src/lib/<tema>.ts` (p.ej. `lib/api.ts` para `apiFetch`/`buildApiUrl`, `lib/media.ts`).

@@ -1,61 +1,36 @@
-import { Request, Response } from 'express';
-import { Conversation } from '../models/Conversation.js';
-import { updateConversationState } from '../services/context.service.js';
+// Endpoints REST de las conversaciones del panel: la lista de chats y los cambios que hace el equipo (etapa y estado
+// de verificación). Handlers delgados (§7): leen `req`, delegan y responden el ConversationDto (spec-08 D10). Las
+// rutas llevan `requireAuth` (§23).
+import type { Request, Response } from "express";
+import { toConversationDto } from "../mappers/conversationDto.mapper.js";
+import { toConversationPanelPatch } from "../mappers/conversationPatch.mapper.js";
+import { listConversationsForPanel, updateConversationFromPanel } from "../services/conversationPanel.service.js";
+import { createLogger } from "../utils/logger.js";
+import { toSafeErrorFields } from "../utils/safeError.js";
 
-// GET /api/conversations
+const log = createLogger("conversations");
+
+/** GET /api/conversations: la lista de chats, de la más reciente a la más vieja. */
 export const getConversations = async (_req: Request, res: Response) => {
-    try {
-        const conversations = await Conversation.aggregate([
-            { $addFields: { _sortAt: { $ifNull: ['$lastMessageAt', '$updatedAt'] } } },
-            { $sort: { _sortAt: -1 } },
-            {
-                $lookup: {
-                    from: 'messages',
-                    let: { wa: '$waId' },
-                    pipeline: [
-                        { $match: { $expr: { $eq: ['$waId', '$$wa'] } } },
-                        { $sort: { createdAt: -1 } },
-                        { $limit: 1 },
-                        { $project: { _id: 0, text: 1, type: 1, direction: 1, createdAt: 1 } }
-                    ],
-                    as: '_lastMsg'
-                }
-            },
-            {
-                $addFields: {
-                    lastMessageText: { $ifNull: [{ $arrayElemAt: ['$_lastMsg.text', 0] }, ''] },
-                    lastMessageType: { $ifNull: [{ $arrayElemAt: ['$_lastMsg.type', 0] }, 'text'] },
-                    lastMessageDirection: { $ifNull: [{ $arrayElemAt: ['$_lastMsg.direction', 0] }, ''] }
-                }
-            },
-            { $project: { _lastMsg: 0 } }
-        ]);
-        res.status(200).json(conversations);
-    } catch (error) {
-        console.error('Error fetching conversations:', error);
-        res.status(500).json({ message: 'Error fetching conversations' });
-    }
+  try {
+    const conversations = await listConversationsForPanel();
+    return res.status(200).json(conversations.map((conversation) => toConversationDto({ conversation })));
+  } catch (error) {
+    log.error("Error fetching conversations", { error: toSafeErrorFields(error) });
+    return res.status(500).json({ message: "Error fetching conversations" });
+  }
 };
 
-// PATCH /api/conversations/:waId
+/** PATCH /api/conversations/:waId   body: { stage?, verificationStatus? }. 400 si no trae ninguno. */
 export const updateConversation = async (req: Request, res: Response) => {
-    try {
-        const { waId } = req.params;
-        const { stage, verificationStatus, subscriptionStatus } = req.body;
+  try {
+    const request = toConversationPanelPatch({ body: req.body });
+    if (!request.ok) return res.status(400).json({ message: request.message });
 
-        const patch: any = {};
-        if (stage !== undefined) patch.stage = stage;
-        if (verificationStatus !== undefined) patch.verificationStatus = verificationStatus;
-        if (subscriptionStatus !== undefined) patch.subscriptionStatus = subscriptionStatus;
-
-        if (Object.keys(patch).length === 0) {
-            return res.status(400).json({ message: 'No fields to update' });
-        }
-
-        const updated = await updateConversationState(waId, patch);
-        return res.status(200).json(updated);
-    } catch (error) {
-        console.error('Error updating conversation:', error);
-        return res.status(500).json({ message: 'Error updating conversation' });
-    }
+    const updated = await updateConversationFromPanel({ waId: req.params.waId ?? "", patch: request.patch });
+    return res.status(200).json(updated ? toConversationDto({ conversation: updated }) : null);
+  } catch (error) {
+    log.error("Error updating conversation", { error: toSafeErrorFields(error) });
+    return res.status(500).json({ message: "Error updating conversation" });
+  }
 };

@@ -24,7 +24,7 @@ export type Intent =
   | "FAQ_MENU"
   | "GRACIAS"
   | "MONTOS_PLAZOS"
-  | "PRE_SOLICITUD"
+  | "SOLICITUD"
   | "CONFIANZA"
   | "UNKNOWN";
 
@@ -53,9 +53,6 @@ export function isClienteText(text: string): boolean {
 export function detectIntent(text: string): Intent {
   // Aplica normalización para aumentar recall y reducir variaciones
   const t = normalizeText(text);
-  
-  // Log útil para depurar qué se está detectando realmente
-  console.log("detectIntent:", t);
 
   // 1) Salud / gracias (reduce fricción)
   if (testAny(t, [/^(hola|buenas|buenos dias|buenas tardes|buenas noches)\b/, /\bque onda\b/, /\bhey\b/])) return "SALUDO";
@@ -129,11 +126,13 @@ export function detectIntent(text: string): Intent {
     ])
   ) return "CONFIANZA";
 
+  // SOLICITUD ("solicitud", "aplicar", "verificación"…): no cliente → bienvenida del flujo de prospectos; cliente →
+  // menú principal (spec-12, WD). Lo decide intents.step.ts; no tiene texto propio en buildReply.
   if (
     testAny(t, [
       /\b(\pre|pre-solicitud|pre solicitud|pre-solicit|pre solicit|solicitud|solicitar|aplicar|aplicacion|aplicación|verificac|verificaci|verificaccion|verificaciion|verificacioon|verificacionn|berificacion|verificacion)\b/,
     ])
-  ) return "PRE_SOLICITUD";
+  ) return "SOLICITUD";
 
 
 
@@ -236,13 +235,7 @@ export function buildReply(intent: Intent) {
         "📌 *¿De qué depende el monto?*\n" +
         "Depende de qué tan establecido esté tu negocio (tiempo operando, ventas, movimiento, etc.).\n\n" +
         "📈 *Buenas noticias*\n" +
-        "Conforme vayas generando historial con nosotros y pagues bien, tu monto puede aumentar sin problema.\n\n" 
-        // "Si tienes dudas sobre quien es Tanda Ya, escribe esto:\n \n" +
-        // "👉 Confianza \n\n " +
-        // "Para empezar tu proceso de pre-solicitud, escríbeme esto:\n \n" +
-        // "👉 Solicitud \n\n" +
-        // "Para ir al menú principal, escríbeme esto:\n \n" +
-        // "👉 Menu" 
+        "Conforme vayas generando historial con nosotros y pagues bien, tu monto puede aumentar sin problema.\n\n"
       );
 
     case "SUCURSAL":
@@ -259,19 +252,6 @@ export function buildReply(intent: Intent) {
         "Claro 👍 un asesor se comunicará contigo pronto por este mismo medio.\n\n" +
         "Para canalizarte rápido, respóndeme SOLO esto:\n" +
         "👉 Tu nombre completo"
-      );
-
-    case "PRE_SOLICITUD":
-      return (
-        "🔎 Pre-Solicitud\n\n" +
-        "Para avanzar sin confusiones, seguimos estos pasos uno por uno:\n\n" +
-        "• 📸 Envíame 3 fotos de tu negocio (por fuera y adentro).\n" +
-        "• 🪪 Envíame foto de tu INE por delante.\n" +
-        "• 🪪 Envíame foto de tu INE por atrás.\n" +
-        "• 📍 Comparte tu ubicación actual (si estás en el negocio).\n\n" +
-        "En cualquier momento, escribe 'Regresar' o 'MENÚ' para volver al menú principal.\n\n" +
-        "Cuando termines, te regreso al menú principal.\n\n" +
-        "👉 *Empecemos: envía 3 fotos de tu negocio.*"
       );
 
       case "CONFIANZA":

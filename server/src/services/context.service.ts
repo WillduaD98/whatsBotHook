@@ -13,10 +13,10 @@ export async function upsertConversation(waId: string) {
   return Conversation.findOneAndUpdate(
     // Filtro por waId normalizado
     { waId: id },
-    // Actualizamos timestamp y reseteamos follow-up level
-    { 
+    // Actualizamos el timestamp del último mensaje del usuario (abre su ventana de 24 h)
+    {
         $setOnInsert: { waId: id, subscriptionStatus: "SUSCRITO" },
-        $set: { lastUserInteractionAt: new Date(), followUpLevel: 0 }
+        $set: { lastUserInteractionAt: new Date() }
     },
     // new: true devuelve el documento actualizado; upsert: true crea si no existe
     { new: true, upsert: true }

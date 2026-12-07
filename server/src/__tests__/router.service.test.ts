@@ -102,9 +102,10 @@ describe('detectIntent: casos principales', () => {
     // Confianza
     ['confianza', 'CONFIANZA'],
     ['es una estafa', 'CONFIANZA'],
-    // Pre-verificación
-    ['pre solicitud', 'PRE_SOLICITUD'],
-    ['verificacion', 'PRE_SOLICITUD'],
+    // Solicitar (spec-12 grupo C: reemplaza a la intención de la pre-solicitud vieja)
+    ['pre solicitud', 'SOLICITUD'],
+    ['verificacion', 'SOLICITUD'],
+    ['quiero hacer mi solicitud', 'SOLICITUD'],
     // Pagos
     ['pago', 'PAGOS'],
     ['cuando pago', 'PAGOS'],
@@ -152,14 +153,14 @@ describe('detectIntent: atajos de menú por número ("1".."6")', () => {
   });
 });
 
-describe('detectIntent: regex sospechosa (QUIERO_CREDITO opaca a PRE_SOLICITUD)', () => {
+describe('detectIntent: regex sospechosa (QUIERO_CREDITO opaca a SOLICITUD)', () => {
   // FIXME: posible bug de regex. La rama QUIERO_CREDITO usa:
   //   /\b(aplicar|solicitar|tramitar|iniciar|registrarme)\b.*\b(credito|prestamo)?\b/
   // El grupo (credito|prestamo) termina en "?", es decir es OPCIONAL. Por lo tanto,
   // CUALQUIER texto que contenga "aplicar"/"solicitar"/"tramitar"/"iniciar"/"registrarme"
   // cae en QUIERO_CREDITO aunque NO mencione "crédito" ni "préstamo" en ningún lado.
-  // Como esa rama (#6) se evalúa ANTES que PRE_SOLICITUD (rama final), palabras como
-  // "solicitar" o "aplicar" JAMÁS llegan a activar PRE_SOLICITUD, aunque PRE_SOLICITUD
+  // Como esa rama (#6) se evalúa ANTES que SOLICITUD (rama final), palabras como
+  // "solicitar" o "aplicar" JAMÁS llegan a activar SOLICITUD, aunque SOLICITUD
   // también las tiene en su propia lista de patrones (aplicar|solicitud|solicitar|...).
   // Se congela el comportamiento actual tal cual, sin corregirlo.
   const casos: Array<[string, Intent]> = [
@@ -170,7 +171,7 @@ describe('detectIntent: regex sospechosa (QUIERO_CREDITO opaca a PRE_SOLICITUD)'
     ['registrarme', 'QUIERO_CREDITO']
   ];
 
-  it.each(casos)('detectIntent(%s) -> %s (no PRE_SOLICITUD, ver FIXME arriba)', (input, expected) => {
+  it.each(casos)('detectIntent(%s) -> %s (no SOLICITUD, ver FIXME arriba)', (input, expected) => {
     expect(detectIntent(input)).toBe(expected);
   });
 });
@@ -195,6 +196,15 @@ describe('buildReply', () => {
     // "Te entendí a medias". Se congela el comportamiento actual tal cual.
     const reply = buildReply('PAGOS');
     expect(reply).toContain('Te entendí a medias');
+  });
+
+  // spec-12 grupo C: SOLICITUD no tiene texto propio (lo atiende intents.step: bienvenida del flujo de prospectos o
+  // menú principal); el texto viejo de la pre-solicitud (fotos, INE, ubicación) ya no existe.
+  it('buildReply(SOLICITUD) cae en el mensaje genérico, sin el texto viejo de la pre-solicitud', () => {
+    const reply = buildReply('SOLICITUD');
+    expect(reply).toContain('Te entendí a medias');
+    expect(reply).not.toContain('Pre-Solicitud');
+    expect(reply).not.toContain('INE');
   });
 
   it('buildReply(UNKNOWN) devuelve el mensaje genérico por defecto', () => {

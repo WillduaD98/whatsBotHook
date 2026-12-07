@@ -1,0 +1,43 @@
+// Types de los mensajes de un chat en el panel (historial, texto libre, plantillas), derivados del schema que revisa
+// la respuesta del servidor. Solo types (§25).
+import type { z } from 'zod';
+import type { messageDtoSchema, messageListSchema } from '../schemas/message.schema';
+import type { ApiAccessInput } from './api.types';
+
+/** Mensaje como lo manda el servidor (MessageDto, spec-08 D10). */
+export type MessageDto = z.output<typeof messageDtoSchema>;
+
+/** Historial de un chat que manda `GET /api/messages/:waId`. */
+export type MessageListDto = z.output<typeof messageListSchema>;
+
+/** Entrada de las llamadas de un chat: la sesión y de quién es. */
+export type ChatRequestInput = Pick<ApiAccessInput, 'authToken'> & {
+  waId: string;
+};
+
+/** Entrada de `sendChatText`: el chat y el texto que escribió el asesor. */
+export type ChatTextRequestInput = ChatRequestInput & {
+  text: string;
+};
+
+/** Entrada de `sendProofVideo`: el chat y el video elegido. */
+export type ProofVideoRequestInput = ChatRequestInput & {
+  video: File;
+};
+
+/**
+ * Qué se muestra arriba del texto de un mensaje: foto, plantilla con video (ejemplo_comprobante_pago), plantilla con
+ * imagen (consejo_semanal_v1, mensajes viejos), documento, la etiqueta del recordatorio de pago, o nada.
+ */
+export type MessageAttachmentKind = 'image' | 'templateVideo' | 'templateImage' | 'document' | 'reminderTemplate' | 'none';
+
+/** Entrada de `messageAttachmentKind`: el mensaje del historial. */
+export type MessageInput = {
+  message: MessageDto;
+};
+
+/** Entrada de `mergeMessages`: los mensajes que ya se ven y los que llegaron. */
+export type MessageMergeInput = {
+  current: readonly MessageDto[];
+  incoming: readonly MessageDto[];
+};

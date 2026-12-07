@@ -1,67 +1,51 @@
-// Flujo de "asesor" (estado ASESOR/HUMANO): mientras la conversación está en este estado,
-// el bot NO responde automáticamente salvo un puñado de escapes explícitos (menú, FAQ,
-// pre-solicitud, (des)suscripción). Invocado desde webhookController cuando stage === "ASESOR".
-import { sendText } from "../services/whatsapp.service.js";
-import { saveOutgoingMessage, updateConversationState } from "../services/context.service.js";
+// Flujo de "asesor" (estado ASESOR): mientras la conversación está en este estado, el bot NO responde
+// automáticamente salvo un puñado de escapes explícitos (menú, FAQ). Invocado desde
+// services/incomingSteps/asesor.step.ts cuando la conversación está en ASESOR_STAGE. Suscribir/dar de baja aquí se
+// eliminó (spec-08).
+import { updateConversationState } from "../services/context.service.js";
+import { closeProspectForPerson } from "../services/prospect.service.js";
 import { buildReply, detectIntent } from "../services/router.service.js";
-import { enterPreSolicitud } from "./preSolicitud.flow.js";
+import { ASESOR_INTENT, ASESOR_MENU_TEXT_FRAGMENTS, ASESOR_STAGE } from "../shared/asesor.constants.js";
+import { MENU_FAQ_BUTTON_ID, NAV_FAQ_BUTTON_ID, NAV_MENU_BUTTON_ID } from "../shared/navigation.constants.js";
+import type { AsesorFlowInput, AsesorFlowResult, EnterAsesorInput } from "../types/asesor.types.js";
+import { createLogger } from "../utils/logger.js";
+import { sendTextAndLog } from "./_shared.js";
 
-type SendOpts = { senderPhoneNumberId?: string | undefined };
+const log = createLogger("asesor");
 
-export type AsesorFlowResult = { handled: boolean; goToMainMenu?: boolean; goToFaqMenu?: boolean };
-
-// Pasa la conversación a un humano: desde aquí el bot se queda callado salvo los escapes de handleAsesorFlow.
-// Entrada por texto (intención ASESOR) o por el botón "Necesito ayuda" de la plantilla del piloto.
-export async function enterAsesor(waId: string, opts?: SendOpts) {
-  await updateConversationState(waId, { stage: "ASESOR", lastIntent: "ASESOR" });
-  const reply = buildReply("ASESOR");
-  await sendText(waId, reply, opts);
-  await saveOutgoingMessage({ waId, text: reply });
+/**
+ * Pasa la conversación a un humano: desde aquí el bot se queda callado salvo los escapes de `handleAsesorFlow`.
+ * Entrada por texto (intención ASESOR), por el botón "Necesito ayuda" de la plantilla del piloto o desde renovación.
+ * Si iba a medio flujo de prospectos, ese prospecto se cierra (`PASO_A_PERSONA`): un solo flujo activo (spec-11).
+ */
+export async function enterAsesor(input: EnterAsesorInput): Promise<void> {
+  const { waId, sendOptions } = input;
+  await closeProspectForPerson({ waId });
+  await updateConversationState(waId, { stage: ASESOR_STAGE, lastIntent: ASESOR_INTENT });
+  await sendTextAndLog({ waId, text: buildReply(ASESOR_INTENT), opts: sendOptions });
 }
 
-// Máquina de estados de ASESOR. Se invoca solo cuando stage === "ASESOR".
-export async function handleAsesorFlow(params: {
-  waId: string;
-  text: string;
-  interactiveBtnId?: string | undefined;
-  wantsUnsubscribe: boolean;
-  wantsSubscribe: boolean;
-  unsubscribeReply: string;
-  exitCandidate: string;
-  senderPhoneNumberId?: string | undefined;
-}): Promise<AsesorFlowResult> {
-  const { waId, text, interactiveBtnId, wantsUnsubscribe, wantsSubscribe, unsubscribeReply, exitCandidate } = params;
-  const opts: SendOpts = { senderPhoneNumberId: params.senderPhoneNumberId };
+/** El texto pide salir del modo asesor al menú: contiene "menú" o "regres…" (forma `exitCandidate`), o es un saludo. */
+function wantsMainMenu(input: AsesorFlowInput): boolean {
+  const { exitCandidate, text } = input;
+  const asksForMenu = ASESOR_MENU_TEXT_FRAGMENTS.some((fragment) => exitCandidate.includes(fragment));
+  return asksForMenu || detectIntent(text) === "SALUDO";
+}
 
-  if (interactiveBtnId === "NAV_MENU") {
-    return { handled: true, goToMainMenu: true };
-  }
-  if (interactiveBtnId === "NAV_FAQ" || interactiveBtnId === "MENU_FAQ") {
+/**
+ * Máquina de estados de ASESOR (solo con la conversación en ASESOR_STAGE): botones de menú/FAQ y "menú" por texto
+ * son escapes; cualquier otra cosa → el bot se queda callado esperando a la persona (atendido, sin responder).
+ */
+export async function handleAsesorFlow(input: AsesorFlowInput): Promise<AsesorFlowResult> {
+  const { interactiveBtnId } = input;
+
+  if (interactiveBtnId === NAV_MENU_BUTTON_ID) return { handled: true, goToMainMenu: true };
+  if (interactiveBtnId === NAV_FAQ_BUTTON_ID || interactiveBtnId === MENU_FAQ_BUTTON_ID) {
     return { handled: true, goToFaqMenu: true };
   }
-  if (interactiveBtnId === "MENU_PRE") {
-    // Se usa la misma entrada que el resto del bot, para que aquí también aplique la bandera
-    // PRE_SOLICITUD_ENABLED. No se pasan slots: los slots de la conversación se reinician a propósito
-    // (decisión del usuario: entrar a pre-solicitud desde ASESOR es un reinicio intencional del cliente;
-    // si hace falta, el estado se corrige desde el panel).
-    await enterPreSolicitud(waId, opts);
-    return { handled: true };
-  }
+  if (wantsMainMenu(input)) return { handled: true, goToMainMenu: true };
 
-  if (wantsUnsubscribe) {
-    await updateConversationState(waId, { subscriptionStatus: "NO_SUSCRITO", subscriptionOfferPending: false });
-    await sendText(waId, unsubscribeReply, opts);
-    await saveOutgoingMessage({ waId, text: unsubscribeReply });
-    return { handled: true };
-  }
-  if (wantsSubscribe) {
-    await updateConversationState(waId, { subscriptionStatus: "SUSCRITO", subscriptionOfferPending: false });
-    return { handled: true };
-  }
-  if (exitCandidate.includes("menu") || exitCandidate.includes("regres") || detectIntent(text) === "SALUDO") {
-    return { handled: true, goToMainMenu: true };
-  }
-
-  console.log(`[ASESOR] Bot silenciado para waId: ${waId}. Esperando intervención humana.`);
+  // Sin teléfono en el log (§18, §22).
+  log.info("Bot silenciado: la conversación espera a un asesor humano");
   return { handled: true };
 }

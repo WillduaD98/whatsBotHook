@@ -1,5 +1,5 @@
 // Extensión del `Request` de Express por declaration merging (único uso permitido de `interface`, CLAUDE.md §1).
-export {};
+import type { AuthUser } from "./auth.types.js";
 
 declare global {
     namespace Express {
@@ -11,6 +11,11 @@ declare global {
              * `undefined` si la petición no pasó por `express.json` (p. ej. sin body JSON).
              */
             rawBody?: Buffer;
+            /**
+             * Usuario del panel que hace la petición, leído del token verificado (spec-10). Lo llena `requireAuth`;
+             * `undefined` en las rutas públicas (webhook, login).
+             */
+            authUser?: AuthUser;
         }
     }
 }

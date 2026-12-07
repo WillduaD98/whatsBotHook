@@ -1,0 +1,151 @@
+// Límites numéricos del servidor en un solo lugar (CLAUDE.md §4): cada uno con su nombre y para qué sirve. Se creó
+// con spec-10 (cobertura configurable); los límites que hoy viven en otros archivos se mueven aquí en su tarea propia
+// (deuda de spec-09).
+
+// --- Sesión del panel ---
+
+/**
+ * Largo máximo del usuario dentro del token del panel: el mismo 64 de la regla de usuarios del login
+ * (`USERNAME_PATTERN` en auth.service, que se mueve aquí en su tarea propia; deuda de spec-09).
+ */
+export const MAX_AUTH_USERNAME_LENGTH = 64;
+
+// --- Uploads del panel (routes/api/uploads.ts) ---
+
+/** Tamaño máximo del video del header de una plantilla: WhatsApp acepta hasta 16 MB. */
+export const MAX_TEMPLATE_VIDEO_SIZE_BYTES = 16 * 1024 * 1024;
+
+/** Tamaño máximo del CSV de créditos que sube el panel. */
+export const MAX_CREDITS_CSV_SIZE_BYTES = 5 * 1024 * 1024;
+
+/**
+ * Tamaño máximo de la imagen del encabezado de la plantilla prox_credito_gancho (piloto): Meta acepta hasta 5 MB en el
+ * encabezado de imagen de una plantilla.
+ */
+export const MAX_HOOK_IMAGE_SIZE_BYTES = 5 * 1024 * 1024;
+
+// --- Plantillas del piloto (mappers/pilotoTemplate.mapper.ts) ---
+
+/**
+ * Largo máximo del beneficio que escribe el operador para la plantilla faltan_dos_dias_pago_racha: en una sola línea
+ * se lee bien dentro de la plantilla.
+ */
+export const MAX_PILOTO_BENEFIT_LENGTH = 60;
+
+// --- Cobertura configurable (spec-10, valores aprobados por WD) ---
+
+/** Radio mínimo de un círculo de cobertura, en metros. */
+export const COVERAGE_MIN_RADIUS_METERS = 100;
+
+/** Radio máximo de un círculo de cobertura, en metros (una ciudad completa cabe en 30 km). */
+export const COVERAGE_MAX_RADIUS_METERS = 30_000;
+
+/**
+ * Estados activos a la vez: la lista de WhatsApp acepta 10 opciones y una es "Otro estado".
+ */
+export const MAX_ACTIVE_COVERAGE_STATES = 9;
+
+/** Ciudades activas por estado: la lista de WhatsApp acepta 10 opciones y una es "Otra ciudad". */
+export const MAX_ACTIVE_COVERAGE_CITIES_PER_STATE = 9;
+
+/** Largo máximo del nombre de un estado, una ciudad o una zona (círculo). */
+export const MAX_COVERAGE_NAME_LENGTH = 60;
+
+/**
+ * Largo máximo del `place_id` de Google que se guarda con una zona (tope de entrada de Zod, §17; WD, spec-10): Google
+ * no fija un largo y los ids reales rondan 27–200 caracteres.
+ */
+export const MAX_GOOGLE_PLACE_ID_LENGTH = 512;
+
+/** Cambios de la cobertura que muestra el panel (los más recientes; WD, spec-10). */
+export const MAX_COVERAGE_CHANGES_PANEL = 200;
+
+// --- Envíos a WhatsApp ---
+
+/**
+ * Tiempo máximo de espera de un envío a la Graph API de Meta, en milisegundos (services/whatsappMessage.service.ts,
+ * spec-11). Mismo valor que usan los envíos de whatsapp.service.ts, que se mueven aquí en su tarea propia (deuda).
+ */
+export const WHATSAPP_SEND_TIMEOUT_MS = 10_000;
+
+// --- Pausas del piloto (flows/pilotoPago.flow.ts y flows/pilotoRacha.flow.ts) ---
+
+/**
+ * Pausa entre los datos de pago y el botón del comprobante, en milisegundos: para que el cliente alcance a copiar CLABE
+ * y referencia.
+ */
+export const PILOTO_PAUSE_BEFORE_RECEIPT_BUTTON_MS = 4000;
+
+/**
+ * Pausa entre los mensajes de la explicación de la racha, en milisegundos: para que lleguen en orden y dé tiempo de
+ * leer cada uno.
+ */
+export const PILOTO_PAUSE_BETWEEN_STREAK_MESSAGES_MS = 2500;
+
+// --- Citas de renovación del piloto (panel) ---
+
+/** Citas de renovación que muestra el panel (las más recientes; para el piloto no hace falta paginar). */
+export const MAX_RENEWAL_APPOINTMENTS_PANEL = 200;
+
+/** Largo máximo del `?status=` de la lista de citas antes de compararlo con los estados conocidos (tope de Zod, §17). */
+export const MAX_APPOINTMENT_STATUS_QUERY_LENGTH = 50;
+
+// --- Verificación del flujo de cliente (flows/cliente.flow.ts) ---
+
+/** Desde este intento fallido el aviso de número no encontrado o nombre rechazado agrega el teléfono de contacto. */
+export const CLIENTE_CONTACT_FROM_ATTEMPT = 2;
+
+/** Al llegar a este número de intentos fallidos se da el teléfono de contacto y se regresa al menú (rareza #6). */
+export const MAX_CLIENTE_VERIFICATION_ATTEMPTS = 3;
+
+// --- Escalera de un mensaje entrante (services/incomingSteps) ---
+
+/**
+ * Largo máximo (en forma `menuCandidate`) de un texto que empieza con "solo" y NO cuenta como E26 ("usa los
+ * botones"): con 4 caracteres es la palabra "solo" sola; desde 5 se pide usar los botones del menú.
+ */
+export const SOLO_TEXT_IGNORED_MAX_LENGTH = 4;
+
+// --- Media de WhatsApp (services/media.service.ts) ---
+
+/**
+ * Redirects que se siguen como máximo al descargar media de Meta (el default de axios). Cada uno se valida contra la
+ * allowlist de orígenes antes de pedirlo (§24, SSRF).
+ */
+export const MAX_MEDIA_REDIRECTS = 5;
+
+// --- Bot de prospectos (spec-11) ---
+
+/**
+ * Largo máximo del texto de "Otro estado" / "Otra ciudad" que escribe el prospecto: lo que pasa del tope se recorta
+ * en silencio (es dato para marketing, no se vuelve a pedir; Arquitecto, spec-11). Mismo largo que el nombre de un
+ * estado o ciudad del panel.
+ */
+export const MAX_PROSPECT_OTHER_PLACE_LENGTH = 60;
+
+/**
+ * Largo máximo del título de una opción de lista de WhatsApp (límite de Meta): el nombre de un estado o ciudad del
+ * panel puede ser más largo (hasta `MAX_COVERAGE_NAME_LENGTH`), así que se recorta y el nombre completo va en la
+ * descripción de la opción.
+ */
+export const WHATSAPP_LIST_ROW_TITLE_MAX_LENGTH = 24;
+
+// --- Bot de prospectos, parte 2 (spec-12) ---
+
+/** Largo máximo de "¿qué vendes o a qué te dedicas?" (N1): lo que pasa del tope se recorta en silencio. */
+export const MAX_PROSPECT_BUSINESS_DESCRIPTION_LENGTH = 300;
+
+/** Largo máximo del nombre completo (D1): lo que pasa del tope se recorta en silencio. */
+export const MAX_PROSPECT_FULL_NAME_LENGTH = 120;
+
+/** Fotos del negocio que pide F1 (fachada, adentro y mostrador): con esta cantidad se pasa a D1; las demás se ignoran. */
+export const PROSPECT_PHOTO_COUNT = 3;
+
+/**
+ * Ventana de WhatsApp para escribirle sin plantilla: 24 horas desde su último mensaje (`lastUserInteractionAt`). Pasada
+ * la ventana, el panel no puede confirmar la visita (C2 no saldría) hasta que vuelva a escribir.
+ */
+export const PROSPECT_CONFIRM_WINDOW_MS = 24 * 60 * 60 * 1000;
+
+/** Solicitudes por confirmar que devuelve el panel en una sola lista (las más viejas primero; tope de respuesta, §24). */
+export const MAX_PENDING_PROSPECTS_LISTED = 200;

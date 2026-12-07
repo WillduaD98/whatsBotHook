@@ -1,0 +1,81 @@
+// Types de los tests que levantan createApp() real en un puerto efímero (app.cors / app.webhook; spec-03c).
+// Solo types (CLAUDE.md §2).
+import type { ApiRequestInput } from './panelRoutes.types.js';
+
+/** Config de CORS del caso; `undefined` = variable ausente. */
+export type CorsEnvInput = {
+  nodeEnv: string;
+  corsOrigins?: string;
+  corsOrigin?: string;
+};
+
+/** Entrada de la petición con `Origin` a /health: puerto del server, origen y si es el preflight (OPTIONS). */
+export type CorsProbeInput = {
+  port: number;
+  origin: string;
+  preflight: boolean;
+};
+
+/** Entrada de "levantar la app con esta config de CORS, sondear y cerrar". */
+export type CorsProbeWithInput = {
+  env: CorsEnvInput;
+  origin: string;
+  preflight?: boolean;
+};
+
+/** Lo que el test lee de la respuesta de CORS: status y el header Access-Control-Allow-Origin (si vino). */
+export type CorsProbeResult = {
+  status: number;
+  allowOrigin: string | undefined;
+};
+
+/** Entrada de levantar la app del webhook: el NODE_ENV del caso (`undefined` = variable ausente). */
+export type WebhookAppInput = {
+  nodeEnv: string | undefined;
+};
+
+/** Entrada de "levantar la app del webhook, hacer la petición y cerrar". */
+export type WithWebhookAppInput = WebhookAppInput & {
+  run: (baseUrl: string) => Promise<globalThis.Response>;
+};
+
+/** Entrada de `sign`: el raw body tal cual se manda y el secreto con que se firma (HMAC-SHA256 de Meta). */
+export type MetaSignatureInput = {
+  body: string;
+  secret: string;
+};
+
+/** Entrada de un POST /webhook: URL base del server, raw body y el header de firma (`undefined` = sin header). */
+export type WebhookPostInput = {
+  baseUrl: string;
+  body: string;
+  signature?: string | undefined;
+};
+
+/** Entrada de un POST JSON al handler del webhook (webhookController.test.ts): el payload tal como lo mandaría Meta. */
+export type WebhookBodyInput = {
+  body: Record<string, unknown>;
+};
+
+/** Entrada de una petición con tope de tiempo (asyncHandler.test.ts): si el server no responde, el test falla en vez de colgarse. */
+export type TimedFetchInput = {
+  url: string;
+  init?: RequestInit | undefined;
+};
+
+/** Entrada de `mediaFilename` (media.download.test.ts): lo que distingue el nombre de cada caso. */
+export type MediaFilenameInput = {
+  suffix: string;
+};
+
+/** Entrada de `login` (limits.app.test.ts): el usuario y la contraseña que se mandan. */
+export type LoginAttemptInput = {
+  username: string;
+  password: string;
+};
+
+/** Entrada de `repeatStatuses` (limits.app.test.ts): cuántas veces seguidas se manda la misma petición a `/api`. */
+export type RepeatedRequestInput = {
+  times: number;
+  request: Omit<ApiRequestInput, 'baseUrl'>;
+};

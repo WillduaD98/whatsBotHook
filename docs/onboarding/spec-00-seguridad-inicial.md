@@ -97,7 +97,9 @@ Decisiones del Arquitecto (no cambian comportamiento, se registran como contrato
 **Para la barrida:** **R19** — `server/package.json` declara `dotenv` en `dependencies` (L31) y en `devDependencies` (L49); duplicado inofensivo.
 **Siguiente:** pasos 2–3 de la secuencia (WD). Al confirmar que el bot contesta con `NODE_ENV=production`, se cierra también R16.
 
-### ⏳ PENDIENTE WD — deploy nocturno (decisión WD, 2026-11-10)
+### ✅ HECHO — deploy nocturno (decisión WD, 2026-11-10)
+
+> **Resultado (WD, 2026-11-12):** deploy hecho con `NODE_ENV=production`. Todas las pruebas manuales (pasos 5–11, 10b, 10c) salieron bien: bot contesta, fotos en el panel, foto sin sesión → login, `/uploads/<viejo>` → "Cannot GET", marketing, subida JPG/PNG, tip semanal, tabla de textos, logs JSON sin PII. **Spec-00 cerrado en producción.**
 WD despliega en la noche (solo en prod se puede probar que lleguen WhatsApps reales). Mientras, se sigue con código. **Checklist (actualizado 2026-11-11; entra todo lo que tenga PASA: F1, F2, P1, F3, F4, F6a–c, T6), en orden:**
 
 **A. Antes de desplegar**

@@ -1,65 +1,118 @@
-// Prepara las filas del CSV de Créditos antes de cargarlas (puro, sin BD): alinea cada fila con el encabezado
-// para que un valor nunca caiga en la columna equivocada, y reporta las filas que no se pueden alinear.
+// Prepara el CSV de Créditos antes de cargarlo (puro, sin BD): reconoce el encabezado, alinea cada fila con él
+// para que un valor nunca caiga en la columna equivocada, reporta las filas que no se pueden alinear y arma el
+// resumen que ve el panel.
+import { CREDIT_REQUIRED_COLUMNS, CREDITS_CSV_COLUMN_BY_HEADER } from "../shared/credit.constants.js";
 import { isPlazoSemanas } from "../shared/clienteCredito.constants.js";
-import type { UpsertCreditsError } from "../services/credit.service.js";
-import type { CreditsCsvColumn, CreditsCsvPreparado, CreditsCsvRow, ResumenCargaCsv } from "../types/creditsCsv.types.js";
+import type { TextInput } from "../shared/text.types.js";
+import type {
+  AdjustCsvSummaryInput,
+  CreditsCsvHeaderOutcome,
+  CreditsCsvLoadSummary,
+  CreditsCsvPrepared,
+  CreditsCsvReadOutcome,
+  CreditsCsvRow,
+  CreditsCsvRowAlignment,
+  CreditsCsvUploadSummary,
+  CreditsCsvUploadSummaryInput,
+  CsvHeaderInput,
+  CsvRowCellsInput,
+  PrepareCsvRowsInput
+} from "../types/creditsCsv.types.js";
+import { parseCsv } from "../utils/csv.js";
+import { toCsvHeaderKey } from "../utils/normalize.js";
 
-type AlineacionFila = { ok: true; cols: string[] } | { ok: false; motivo: string };
-
-// Si la fila trae columnas de más, la única coma permitida sin comillas es la de `plazos` ("4,8,12"):
-// se juntan en "4|8|12" solo si TODAS las celdas sobrantes son plazos válidos. Si no, se rechaza la fila completa.
-// Las celdas vacías de más tampoco se recortan: un nombre con coma y columnas del piloto vacías se vería igual.
-export function alinearFila(columnKeys: Array<CreditsCsvColumn | null>, cols: string[]): AlineacionFila {
-  const extra = cols.length - columnKeys.length;
-  if (extra <= 0) return { ok: true, cols };
-
-  const plazosIdx = columnKeys.indexOf("plazos");
-  const partes = plazosIdx >= 0 ? cols.slice(plazosIdx, plazosIdx + extra + 1) : [];
-  const sonPlazos = partes.length === extra + 1 && partes.every((parte) => isPlazoSemanas(Number(parte.trim())));
-  if (!sonPlazos) {
-    return { ok: false, motivo: `La fila tiene ${extra} columna(s) de más: revisa que ningún campo (ej. nombre) lleve comas` };
-  }
-
-  const plazos = partes.map((parte) => parte.trim()).join("|");
-  return { ok: true, cols: [...cols.slice(0, plazosIdx), plazos, ...cols.slice(plazosIdx + extra + 1)] };
+/**
+ * Columna de cada posición del encabezado (sin importar acentos, mayúsculas, espacios, `_` ni `-`), o las columnas
+ * obligatorias del catálogo que no vienen.
+ */
+export function readCsvHeader(input: CsvHeaderInput): CreditsCsvHeaderOutcome {
+  const columns = input.headerRow.map((header) => CREDITS_CSV_COLUMN_BY_HEADER[toCsvHeaderKey({ text: header })] ?? null);
+  const missing = CREDIT_REQUIRED_COLUMNS.filter((column) => !columns.includes(column));
+  return missing.length > 0 ? { ok: false, missing } : { ok: true, columns };
 }
 
-// Una fila de celdas → objeto por columna conocida; las columnas desconocidas se ignoran.
-function toCsvRow(columnKeys: Array<CreditsCsvColumn | null>, cols: string[]): CreditsCsvRow {
+/**
+ * Si la fila trae columnas de más, la única coma permitida sin comillas es la de `plazos` ("4,8,12"): se juntan en
+ * "4|8|12" solo si TODAS las celdas sobrantes son plazos válidos. Si no, se rechaza la fila completa. Las celdas
+ * vacías de más tampoco se recortan: un nombre con coma y columnas del piloto vacías se vería igual.
+ */
+export function alignCsvRow(input: CsvRowCellsInput): CreditsCsvRowAlignment {
+  const { columns, cells } = input;
+  const extra = cells.length - columns.length;
+  if (extra <= 0) return { ok: true, cells };
+
+  const plazosIndex = columns.indexOf("plazos");
+  const parts = plazosIndex >= 0 ? cells.slice(plazosIndex, plazosIndex + extra + 1) : [];
+  const allArePlazos = parts.length === extra + 1 && parts.every((part) => isPlazoSemanas(Number(part.trim())));
+  if (!allArePlazos) {
+    return { ok: false, reason: `La fila tiene ${extra} columna(s) de más: revisa que ningún campo (ej. nombre) lleve comas` };
+  }
+
+  const plazos = parts.map((part) => part.trim()).join("|");
+  return { ok: true, cells: [...cells.slice(0, plazosIndex), plazos, ...cells.slice(plazosIndex + extra + 1)] };
+}
+
+/** Una fila de celdas → objeto por columna conocida; las columnas desconocidas se ignoran. */
+function toCsvRow(input: CsvRowCellsInput): CreditsCsvRow {
   const row: CreditsCsvRow = {};
-  columnKeys.forEach((key, idx) => {
-    if (key) row[key] = cols[idx] ?? "";
+  input.columns.forEach((column, index) => {
+    if (column) row[column] = input.cells[index] ?? "";
   });
   return row;
 }
 
-// Alinea todas las filas de datos; `fila` (en errores y en filaOriginal) es el índice de la fila de datos del CSV.
-export function prepararFilasCsv(columnKeys: Array<CreditsCsvColumn | null>, dataRows: string[][]): CreditsCsvPreparado {
-  const preparado: CreditsCsvPreparado = { rows: [], filaOriginal: [], errores: [] };
-  dataRows.forEach((cols, fila) => {
-    const alineada = alinearFila(columnKeys, cols);
-    if (!alineada.ok) {
-      preparado.errores.push({ fila, motivo: alineada.motivo });
+/** Alinea todas las filas de datos; el índice (en errores y en `originalRowIndexes`) es el de la fila de datos del CSV. */
+export function prepareCsvRows(input: PrepareCsvRowsInput): CreditsCsvPrepared {
+  const prepared: CreditsCsvPrepared = { rows: [], originalRowIndexes: [], formatErrors: [] };
+  input.dataRows.forEach((cells, fila) => {
+    const aligned = alignCsvRow({ columns: input.columns, cells });
+    if (!aligned.ok) {
+      prepared.formatErrors.push({ fila, motivo: aligned.reason });
       return;
     }
-    preparado.rows.push(toCsvRow(columnKeys, alineada.cols));
-    preparado.filaOriginal.push(fila);
+    prepared.rows.push(toCsvRow({ columns: input.columns, cells: aligned.cells }));
+    prepared.originalRowIndexes.push(fila);
   });
-  return preparado;
+  return prepared;
 }
 
-// Las cargas numeran sus errores por posición en las filas que recibieron; aquí se regresan a la fila real del CSV
-// y se suman las filas rechazadas por formato (que no llegaron a ninguna carga).
-export function ajustarResumenCsv<T extends ResumenCargaCsv>(
-  resumen: T,
-  filaOriginal: number[],
-  erroresDeFormato: UpsertCreditsError[] = []
-): T {
-  const errores = resumen.errores.map((error) => ({ ...error, fila: filaOriginal[error.fila] ?? error.fila }));
+/**
+ * Lee el CSV completo: separa celdas, reconoce el encabezado y alinea las filas. Si está vacío o le faltan columnas
+ * obligatorias, devuelve el mensaje que ve el panel.
+ */
+export function readCreditsCsv(input: TextInput): CreditsCsvReadOutcome {
+  const [headerRow, ...dataRows] = parseCsv(input);
+  if (!headerRow) return { ok: false, message: "El CSV está vacío" };
+
+  const header = readCsvHeader({ headerRow });
+  if (!header.ok) return { ok: false, message: `Encabezados faltantes: ${header.missing.join(", ")}` };
+  return { ok: true, prepared: prepareCsvRows({ columns: header.columns, dataRows }) };
+}
+
+/**
+ * Las cargas numeran sus errores por posición en las filas que recibieron; aquí se regresan a la fila real del CSV
+ * y se suman las filas rechazadas por formato (que no llegaron a ninguna carga).
+ */
+export function adjustCsvSummary<TSummary extends CreditsCsvLoadSummary>(input: AdjustCsvSummaryInput<TSummary>): TSummary {
+  const { summary, originalRowIndexes, formatErrors = [] } = input;
+  const errores = summary.errores.map((error) => ({ ...error, fila: originalRowIndexes[error.fila] ?? error.fila }));
   return {
-    ...resumen,
-    recibidos: resumen.recibidos + erroresDeFormato.length,
-    omitidos: resumen.omitidos + erroresDeFormato.length,
-    errores: [...erroresDeFormato, ...errores].sort((a, b) => a.fila - b.fila)
+    ...summary,
+    recibidos: summary.recibidos + formatErrors.length,
+    omitidos: summary.omitidos + formatErrors.length,
+    errores: [...formatErrors, ...errores].sort((a, b) => a.fila - b.fila)
+  };
+}
+
+/** Respuesta de la carga: el resumen del catálogo (con las filas rechazadas por formato) más el del piloto. */
+export function toCreditsCsvUploadSummary(input: CreditsCsvUploadSummaryInput): CreditsCsvUploadSummary {
+  const { prepared } = input;
+  return {
+    ...adjustCsvSummary({
+      summary: input.credits,
+      originalRowIndexes: prepared.originalRowIndexes,
+      formatErrors: prepared.formatErrors
+    }),
+    piloto: adjustCsvSummary({ summary: input.piloto, originalRowIndexes: prepared.originalRowIndexes })
   };
 }

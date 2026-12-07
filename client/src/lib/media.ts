@@ -1,19 +1,33 @@
 // Helpers puros de la media de clientes en el panel (spec-00-F1 T2): qué media es privada
-// (se pide con token a /api/media) y con qué nombre se descarga (sin PII, §18).
-import type { MediaDownloadInput } from '../types/media.types';
+// (se pide con token a /api/media) y con qué nombre se descarga (sin PII, §18). Corregido completo en spec-12
+// (entradas `*Input`, regex con nombre y el sello de fecha compartido de chatDates).
+import type {
+  CaptionFilenameInput,
+  FilenameInput,
+  MediaDownloadInput,
+  MediaUrlInput,
+  OptionalIsoDateInput
+} from '../types/media.types';
+import { toLocalDayStamp } from './chatDates';
+import { MAX_MEDIA_FILENAME_LENGTH } from './limits';
 
 /** Media en la raíz de uploads (`/uploads/<archivo>`, sin subcarpeta); el nombre se valida aparte. */
 const ROOT_UPLOADS_MEDIA = /^\/?uploads\/([^/?#]+)$/;
 
 /**
- * Regla de nombre de archivo de media privada. DEBE coincidir con `server/src/utils/mediaPath.ts`
- * (`SAFE_MEDIA_FILENAME` y `MAX_MEDIA_FILENAME_LENGTH`): si cambia allá, se cambia aquí.
+ * Regla de nombre de archivo de media privada. DEBE coincidir con `SAFE_MEDIA_FILENAME` de
+ * `server/src/utils/mediaPath.ts`: si cambia allá, se cambia aquí (el largo máximo está en lib/limits).
  */
 const SAFE_MEDIA_FILENAME = /^[A-Za-z0-9._-]+$/;
-const MAX_MEDIA_FILENAME_LENGTH = 200;
 
 /** Caracteres que no van en un nombre de archivo de descarga (separadores y reservados de Windows). */
 const UNSAFE_FILENAME_CHARS = /[\\/:*?"<>|]+/g;
+
+/** Dónde empieza la query o el hash de una URL (`?` o `#`). */
+const QUERY_OR_HASH = /[?#]/;
+
+/** Extensión al final de un nombre: punto y de 1 a 8 letras o dígitos. */
+const FILE_EXTENSION = /\.[A-Za-z0-9]{1,8}$/;
 
 /** Nombre de respaldo si no se puede sacar ninguno del mediaUrl. */
 const FALLBACK_DOWNLOAD_NAME = 'archivo';
@@ -22,7 +36,8 @@ const FALLBACK_DOWNLOAD_NAME = 'archivo';
  * Misma regla que `isSafeMediaFilename` del server (`server/src/utils/mediaPath.ts`): nombre plano,
  * no vacío, de máximo 200 caracteres, sin `..` y sin empezar con `.`.
  */
-function isSafeMediaFilename(filename: string): boolean {
+function isSafeMediaFilename(input: FilenameInput): boolean {
+  const { filename } = input;
   if (filename.length === 0 || filename.length > MAX_MEDIA_FILENAME_LENGTH) return false;
   if (!SAFE_MEDIA_FILENAME.test(filename)) return false;
   return !filename.startsWith('.') && !filename.includes('..');
@@ -33,44 +48,44 @@ function isSafeMediaFilename(filename: string): boolean {
  * server) devuelve la ruta autenticada `/api/media/<archivo>`; si no (subcarpetas de marketing, http(s),
  * blob:, data:, nombres inválidos) devuelve `null` y se sigue con `buildApiUrl`.
  */
-export function toPrivateMediaPath(mediaUrl: string): string | null {
-  const match = ROOT_UPLOADS_MEDIA.exec(mediaUrl.trim());
-  if (!match || !isSafeMediaFilename(match[1])) return null;
+export function toPrivateMediaPath(input: MediaUrlInput): string | null {
+  const match = ROOT_UPLOADS_MEDIA.exec(input.mediaUrl.trim());
+  if (!match || !isSafeMediaFilename({ filename: match[1] })) return null;
   return `/api/media/${encodeURIComponent(match[1])}`;
 }
 
 /** Último segmento del path del `mediaUrl` (sin query ni hash), decodificado si se puede. */
-function lastPathSegment(mediaUrl: string): string {
-  const path = mediaUrl.trim().split(/[?#]/)[0];
+function lastPathSegment(input: MediaUrlInput): string {
+  const path = input.mediaUrl.trim().split(QUERY_OR_HASH)[0];
   const segment = path.split('/').pop() ?? '';
   try {
     return decodeURIComponent(segment);
   } catch {
+    // Escape inválido (`%` suelto): se usa el segmento tal cual.
     return segment;
   }
 }
 
 /** Extensión (con punto, en minúsculas) de un nombre, o '' si no tiene. */
-function extensionOf(filename: string): string {
-  const match = /\.[A-Za-z0-9]{1,8}$/.exec(filename);
+function extensionOf(input: FilenameInput): string {
+  const match = FILE_EXTENSION.exec(input.filename);
   return match ? match[0].toLowerCase() : '';
 }
 
-function sanitizeFilename(name: string): string {
-  return name.replace(UNSAFE_FILENAME_CHARS, ' ').trim();
+/** El nombre sin separadores ni caracteres reservados (cada grupo pasa a un espacio), sin espacios a las orillas. */
+function sanitizeFilename(input: FilenameInput): string {
+  return input.filename.replace(UNSAFE_FILENAME_CHARS, ' ').trim();
 }
 
-/** `YYYY-MM-DD` (hora local) de `isoDate`; si falta o no es fecha válida, la de hoy. */
-function toDateStamp(isoDate: string | undefined): string {
-  const parsed = isoDate ? new Date(isoDate) : new Date();
-  const date = Number.isNaN(parsed.getTime()) ? new Date() : parsed;
-  const month = String(date.getMonth() + 1).padStart(2, '0');
-  const day = String(date.getDate()).padStart(2, '0');
-  return `${date.getFullYear()}-${month}-${day}`;
+/** `YYYY-MM-DD` (hora local) de la fecha ISO; si falta o no es fecha válida, la de hoy. */
+function toDateStamp(input: OptionalIsoDateInput): string {
+  const parsed = input.date ? new Date(input.date) : new Date();
+  return toLocalDayStamp({ date: Number.isNaN(parsed.getTime()) ? new Date() : parsed });
 }
 
 /** Caption del documento como nombre, con la extensión del archivo si le falta. */
-function captionFilename(caption: string, extension: string): string {
+function captionFilename(input: CaptionFilenameInput): string {
+  const { caption, extension } = input;
   const needsExtension = extension !== '' && !caption.toLowerCase().endsWith(extension);
   return needsExtension ? `${caption}${extension}` : caption;
 }
@@ -80,12 +95,13 @@ function captionFilename(caption: string, extension: string): string {
  * (+ extensión). Media privada → genérico `<kind>-<YYYY-MM-DD>.<ext>`, nunca el original
  * `<waId>-<ts>-<mediaId>` (PII, §18). Media pública (marketing) → su nombre original.
  */
-export function toDownloadFilename({ mediaUrl, kind, date, caption }: MediaDownloadInput): string {
-  const original = sanitizeFilename(lastPathSegment(mediaUrl));
-  const extension = extensionOf(original);
-  const cleanCaption = sanitizeFilename(caption ?? '');
+export function toDownloadFilename(input: MediaDownloadInput): string {
+  const { mediaUrl, kind, date, caption } = input;
+  const original = sanitizeFilename({ filename: lastPathSegment({ mediaUrl }) });
+  const extension = extensionOf({ filename: original });
+  const cleanCaption = sanitizeFilename({ filename: caption ?? '' });
 
-  if (cleanCaption) return captionFilename(cleanCaption, extension);
-  if (toPrivateMediaPath(mediaUrl)) return `${kind}-${toDateStamp(date)}${extension}`;
+  if (cleanCaption) return captionFilename({ caption: cleanCaption, extension });
+  if (toPrivateMediaPath({ mediaUrl })) return `${kind}-${toDateStamp({ date })}${extension}`;
   return original || FALLBACK_DOWNLOAD_NAME;
 }

@@ -1,61 +1,84 @@
-// Reglas duras de la renovación (puras, sin BD): el monto nunca pasa del límite y el plazo siempre es
-// uno de los autorizados del cliente. Se aplican al capturar y otra vez justo antes de agendar.
+// Reglas duras de la renovación (puras, sin BD): el monto nunca pasa del límite y el plazo siempre es uno de los
+// autorizados del cliente. Se aplican al capturar y otra vez justo antes de agendar. También lee y arma
+// `slots.renovacion` con sus llaves de BD.
+import { renewalSlotsLeanSchema } from "../schemas/renewalSlots.schema.js";
 import { isPlazoSemanas, type PlazoSemanas } from "../shared/clienteCredito.constants.js";
+import { RENEWAL_SLOT_KEY, RENEWAL_TERM_OPTION_PREFIX } from "../shared/renovacion.constants.js";
 import type {
-  MontoValidacion,
-  RenovacionCliente,
-  RenovacionSlots,
-  RenovacionSolicitud
+  AmountValidationInput,
+  AmountValidationOutcome,
+  ClientTermsInput,
+  RenewalAuthorizationInput,
+  RenewalRequest,
+  RenewalRequestBuildInput,
+  RenewalSlots,
+  RenewalSlotsLean,
+  RenewalSlotsReadInput,
+  RenewalSlotsWriteInput,
+  TermOptionInput
 } from "../types/renovacion.types.js";
 import { parseMonto } from "../utils/money.js";
-import { calcularCuota } from "./cuota.mapper.js";
+import { calculateWeeklyPayment } from "./cuota.mapper.js";
 
-// Prefijo del id de cada opción de la lista de plazos ("RENOV_PLAZO_8").
-export const PLAZO_OPCION_PREFIX = "RENOV_PLAZO_";
-
-// Plazos del cliente que también son plazos permitidos, sin repetidos y en orden (lo que se le muestra en la lista).
-export function plazosDelCliente(cliente: Pick<RenovacionCliente, "plazos">): PlazoSemanas[] {
-  return [...new Set(cliente.plazos.filter(isPlazoSemanas))].sort((a, b) => a - b);
+/** Plazos del cliente que también son plazos permitidos, sin repetidos y en orden (lo que se le muestra en la lista). */
+export function clientTerms(input: ClientTermsInput): PlazoSemanas[] {
+  return [...new Set(input.client.plazos.filter(isPlazoSemanas))].sort((a, b) => a - b);
 }
 
-// Hay algo que ofrecer solo con límite > 0 y al menos un plazo; si no, aplica el flujo de NO RENOVACIÓN.
-export function renovacionAutorizada(cliente: Pick<RenovacionCliente, "limite" | "plazos">): boolean {
-  return cliente.limite > 0 && plazosDelCliente(cliente).length > 0;
+/** Hay algo que ofrecer solo con límite > 0 y al menos un plazo; si no, aplica el flujo de NO RENOVACIÓN. */
+export function isRenewalAuthorized(input: RenewalAuthorizationInput): boolean {
+  return input.client.limite > 0 && clientTerms({ client: input.client }).length > 0;
 }
 
-// Monto escrito por el cliente ("8000", "8,000" o "$8,000"): número > 0 y ≤ su límite.
-export function validarMonto(raw: string, limite: number): MontoValidacion {
-  const monto = parseMonto(raw);
-  if (monto === null || monto <= 0) return { ok: false, motivo: "NO_ES_NUMERO" };
-  if (monto > limite) return { ok: false, motivo: "EXCEDE_LIMITE" };
-  return { ok: true, monto };
+/** Monto escrito por el cliente ("8000", "8,000" o "$8,000"): número > 0 y ≤ su límite. */
+export function validateAmount(input: AmountValidationInput): AmountValidationOutcome {
+  const amount = parseMonto(input.rawAmount);
+  if (amount === null || amount <= 0) return { ok: false, reason: "NOT_A_NUMBER" };
+  if (amount > input.limit) return { ok: false, reason: "ABOVE_LIMIT" };
+  return { ok: true, amount };
 }
 
-// Plazo de la opción tocada en la lista; null si el id no es de la lista o el plazo no es del cliente.
-export function plazoDesdeOpcion(opcionId: string | undefined, cliente: Pick<RenovacionCliente, "plazos">): PlazoSemanas | null {
-  if (!opcionId?.startsWith(PLAZO_OPCION_PREFIX)) return null;
-  const plazo = Number(opcionId.slice(PLAZO_OPCION_PREFIX.length));
-  return plazosDelCliente(cliente).find((permitido) => permitido === plazo) ?? null;
+/** Plazo de la opción tocada en la lista; `null` si el id no es de la lista o el plazo no es del cliente. */
+export function termFromOption(input: TermOptionInput): PlazoSemanas | null {
+  const { optionId, client } = input;
+  if (!optionId?.startsWith(RENEWAL_TERM_OPTION_PREFIX)) return null;
+  const term = Number(optionId.slice(RENEWAL_TERM_OPTION_PREFIX.length));
+  return clientTerms({ client }).find((allowed) => allowed === term) ?? null;
 }
 
-// GUARDRAIL: revalida lo guardado en la conversación contra el perfil actual y recalcula la cuota con la tasa de BD.
-// null = algo no cuadra (no hay monto/plazo, el límite bajó, el plazo ya no es suyo) → no se agenda.
-export function construirSolicitud(slots: RenovacionSlots, cliente: RenovacionCliente): RenovacionSolicitud | null {
-  const { monto, plazoSemanas } = slots;
-  if (monto === undefined || plazoSemanas === undefined) return null;
-  if (monto <= 0 || monto > cliente.limite) return null;
-  if (!plazosDelCliente(cliente).includes(plazoSemanas)) return null;
-  return { monto, plazoSemanas, cuotaSemanal: calcularCuota({ monto, plazoSemanas, tasaSemanal: cliente.tasaSemanal }) };
+/**
+ * GUARDRAIL: revalida lo guardado en la conversación contra el perfil actual y recalcula la cuota con la tasa de BD.
+ * `null` = algo no cuadra (no hay monto/plazo, el límite bajó, el plazo ya no es suyo) → no se agenda.
+ */
+export function buildRenewalRequest(input: RenewalRequestBuildInput): RenewalRequest | null {
+  const { slots, client } = input;
+  const { amount, termWeeks } = slots;
+  if (amount === undefined || termWeeks === undefined) return null;
+  if (amount <= 0 || amount > client.limite) return null;
+  if (!clientTerms({ client }).includes(termWeeks)) return null;
+  const weeklyPayment = calculateWeeklyPayment({ amount, termWeeks, weeklyRate: client.tasaSemanal });
+  return { amount, termWeeks, weeklyPayment };
 }
 
-// Lee conv.slots.renovacion sin confiar en su forma (es un objeto libre en BD): solo toma valores válidos.
-export function readRenovacionSlots(slots: Record<string, unknown> | undefined): RenovacionSlots {
-  const raw = slots?.renovacion;
-  if (!raw || typeof raw !== "object") return {};
-  const monto = "monto" in raw && typeof raw.monto === "number" ? raw.monto : undefined;
-  const plazo = "plazoSemanas" in raw && typeof raw.plazoSemanas === "number" ? raw.plazoSemanas : undefined;
+/**
+ * Lee `slots.renovacion` sin confiar en su forma (es un objeto libre en BD) con `renewalSlotsLeanSchema`: solo toma
+ * los valores válidos, campo por campo; si no es un objeto, no hay nada guardado.
+ */
+export function readRenewalSlots(input: RenewalSlotsReadInput): RenewalSlots {
+  const parsed = renewalSlotsLeanSchema.safeParse(input.slots?.[RENEWAL_SLOT_KEY]);
+  if (!parsed.success) return {};
+  const { monto, plazoSemanas } = parsed.data;
   return {
-    ...(monto !== undefined && { monto }),
-    ...(plazo !== undefined && isPlazoSemanas(plazo) && { plazoSemanas: plazo })
+    ...(monto !== undefined && { amount: monto }),
+    ...(plazoSemanas !== undefined && { termWeeks: plazoSemanas })
+  };
+}
+
+/** Monto y plazo con las llaves con que se guardan en `slots.renovacion` (las de siempre). */
+export function toRenewalSlotsLean(input: RenewalSlotsWriteInput): RenewalSlotsLean {
+  const { amount, termWeeks } = input.slots;
+  return {
+    ...(amount !== undefined && { monto: amount }),
+    ...(termWeeks !== undefined && { plazoSemanas: termWeeks })
   };
 }

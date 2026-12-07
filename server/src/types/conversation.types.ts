@@ -1,0 +1,76 @@
+// Types de las conversaciones en el panel (lista de chats y cambios que hace el equipo): la fila de la lista, lo que
+// el panel puede escribir y las entradas de su mapper y su service. Solo types (§2).
+import type { InferSchemaType, Types } from "mongoose";
+import type { Conversation } from "../models/Conversation.js";
+import type { ConversationStage, ConversationVerificationStatus } from "../shared/conversation.types.js";
+import type { WaId } from "../shared/whatsapp.types.js";
+
+/** Conversación tal como está guardada en Mongo (derivada del modelo). */
+export type ConversationLean = InferSchemaType<typeof Conversation.schema> & {
+  _id: Types.ObjectId;
+};
+
+/** Datos del último mensaje que la lista de chats le pega a cada conversación. */
+export type LastMessageSummary = {
+  lastMessageText: string;
+  lastMessageType: string;
+  lastMessageDirection: string;
+};
+
+/**
+ * Fila de la lista de chats del panel: la conversación guardada tal cual, más la fecha con que se ordena y el texto,
+ * tipo y dirección de su último mensaje (vacíos si no tiene mensajes; tipo `"text"` por default).
+ */
+export type ConversationListRow = ConversationLean & LastMessageSummary & {
+  _sortAt: Date;
+};
+
+/** Lo que se convierte a `ConversationDto`: una conversación guardada, con o sin los datos de su último mensaje. */
+export type ConversationDtoSource = ConversationLean & Partial<LastMessageSummary>;
+
+/** Entrada de `toConversationDto`: la conversación que se le manda al panel. */
+export type ConversationDtoInput = {
+  conversation: ConversationDtoSource;
+};
+
+/**
+ * Conversación como la recibe el panel (spec-08 D10, campos aprobados por WD): `id` en texto y fechas ISO, sin `_id`,
+ * `__v` ni campos internos. Un opcional que no está en el documento (o es `null`) no sale.
+ */
+export type ConversationDto = {
+  id: string;
+  waId: WaId;
+  stage: ConversationStage;
+  verificationStatus?: ConversationVerificationStatus;
+  clienteVerificado?: boolean;
+  lastMessageText?: string;
+  lastMessageType?: string;
+  lastMessageDirection?: string;
+  lastMessageAt?: string;
+  updatedAt: string;
+};
+
+/**
+ * Campos de una conversación que el equipo puede cambiar desde el panel (lista blanca, §23 API3). Solo van los que
+ * llegaron. El estado de suscripción ya no se escribe (spec-08).
+ */
+export type ConversationPanelPatch = {
+  stage?: ConversationStage;
+  verificationStatus?: ConversationVerificationStatus;
+};
+
+/** Entrada de `toConversationPanelPatch`: el body crudo del PATCH. */
+export type ConversationPatchBodyInput = {
+  body: unknown;
+};
+
+/** Lectura del PATCH: el cambio a escribir, o el mensaje del 400 si no trae ningún campo permitido. */
+export type ConversationPatchOutcome =
+  | { ok: true; patch: ConversationPanelPatch }
+  | { ok: false; message: string };
+
+/** Entrada de `updateConversationFromPanel`: de quién es la conversación y los campos que cambia el equipo. */
+export type UpdateConversationFromPanelInput = {
+  waId: WaId;
+  patch: ConversationPanelPatch;
+};

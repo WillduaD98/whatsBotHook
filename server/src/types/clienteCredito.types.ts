@@ -1,13 +1,15 @@
-// Formas del perfil de crédito del cliente (piloto de renovación): persistida, de entrada (CSV) y resumen de carga.
+// Types del perfil de crédito del cliente (piloto de renovación): persistido, filas del CSV, validación, carga y
+// búsquedas. Solo types (§2).
 import type { InferSchemaType, Types } from "mongoose";
 import type { ClienteCreditoSchema } from "../models/ClienteCredito.js";
 import type { NivelConfianza, PlazoSemanas } from "../shared/clienteCredito.constants.js";
-import type { UpsertCreditsError } from "../services/credit.service.js";
+import type { WaId } from "../shared/whatsapp.types.js";
+import type { CreditLean, UpsertCreditsError, UpsertCreditsResult } from "./credit.types.js";
 
-// Documento tal como sale de BD con .lean(): derivado del schema para no re-tiparlo a mano.
+/** Perfil tal como sale de BD con `.lean()`: derivado del schema para no re-tiparlo a mano. */
 export type ClienteCreditoLean = InferSchemaType<typeof ClienteCreditoSchema> & { _id: Types.ObjectId };
 
-// Columnas del piloto tal como llegan en el CSV de créditos (todo texto, sin validar).
+/** Columnas del piloto tal como llegan en el CSV de créditos (todo texto, sin validar). */
 export type ClienteCreditoCsvRow = {
   numeroCredito?: string;
   waId?: string;
@@ -18,9 +20,9 @@ export type ClienteCreditoCsvRow = {
   renovaciones?: string;
 };
 
-// Perfil ya validado, listo para escribir. nivel/racha/renovaciones vacíos en el CSV no se tocan (al crear usan su default).
+/** Perfil ya validado, listo para escribir. nivel/racha/renovaciones vacíos en el CSV no se tocan (al crear usan su default). */
 export type ClienteCreditoInput = {
-  waId: string;
+  waId: WaId;
   numeroCredito: string;
   limite: number;
   plazos: PlazoSemanas[];
@@ -29,21 +31,61 @@ export type ClienteCreditoInput = {
   renovaciones?: number;
 };
 
-// Resultado de validar una fila del CSV: el perfil listo o el motivo por el que se omite.
-export type ClienteCreditoCsvParse = { ok: true; input: ClienteCreditoInput } | { ok: false; motivo: string };
+/** Resultado de validar una fila del CSV: el perfil listo o el motivo (texto del panel) por el que se omite. */
+export type ClienteCreditoRowOutcome = { ok: true; input: ClienteCreditoInput } | { ok: false; reason: string };
 
-// Filas del CSV ya separadas en perfiles válidos y errores, antes de tocar BD.
-export type ClientesCreditoCsvClasificacion = {
-  recibidos: number;
-  inputs: ClienteCreditoInput[];
+/** Entrada de la lectura de una celda opcional del CSV (vacía o ausente según la columna). */
+export type CsvCellInput = {
+  cell: string | undefined;
+};
+
+/** Entrada de la lectura de plazos: la celda y el límite ya validado (con límite 0 los plazos pueden ir vacíos). */
+export type PlazosForLimitInput = CsvCellInput & {
+  limite: number;
+};
+
+/** Campos obligatorios de una fila del piloto ya validados (base del perfil). */
+type ClienteCreditoRequiredFields = Pick<ClienteCreditoInput, "waId" | "numeroCredito" | "limite" | "plazos">;
+
+/** Resultado de validar los campos obligatorios: los campos listos o el motivo por el que se omite la fila. */
+export type ClienteCreditoRequiredOutcome =
+  | { ok: true; fields: ClienteCreditoRequiredFields }
+  | { ok: false; reason: string };
+
+/** Campos opcionales de una fila del piloto ya validados; `undefined` = no vino (no se toca en BD). */
+type ClienteCreditoOptionalFields = Pick<ClienteCreditoInput, "nivel" | "racha" | "renovaciones">;
+
+/** Resultado de validar los campos opcionales: los campos o el motivo por el que se omite la fila. */
+export type ClienteCreditoOptionalOutcome =
+  | { ok: true; fields: ClienteCreditoOptionalFields }
+  | { ok: false; reason: string };
+
+/** Entrada de `classifyPilotRows` y de `loadClientesCreditoFromCsv`: las filas del CSV en su orden. */
+export type PilotRowsInput = {
+  rows: readonly ClienteCreditoCsvRow[];
+};
+
+/**
+ * Filas del piloto separadas antes de tocar BD: cuántas traían datos del piloto, los perfiles válidos con la fila
+ * original de cada uno (para regresar los errores de `bulkWrite` a su fila) y las rechazadas por validación.
+ */
+export type PilotRowsClassification = {
+  received: number;
+  profiles: ClienteCreditoInput[];
+  rowIndexByOperation: number[];
   errores: UpsertCreditsError[];
 };
 
-// Lo que regresa la carga del piloto al panel; misma forma que el resumen de la carga de créditos.
-export type CargaClientesCreditoResumen = {
-  recibidos: number;
-  insertados: number;
-  actualizados: number;
-  omitidos: number;
-  errores: UpsertCreditsError[];
+/** Resumen de la carga del piloto que ve el panel: la misma forma que el de la carga del catálogo. */
+export type ClienteCreditoLoadSummary = UpsertCreditsResult;
+
+/** Entrada de las búsquedas por cliente: su waId (se normaliza: "521…" y "52…" son el mismo). */
+export type ClienteCreditoLookupInput = {
+  waId: WaId;
+};
+
+/** Perfil del piloto y su crédito del catálogo; cada uno `null` si no existe. */
+export type ClienteWithCredit = {
+  cliente: ClienteCreditoLean | null;
+  credit: CreditLean | null;
 };

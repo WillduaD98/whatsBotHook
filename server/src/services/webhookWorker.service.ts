@@ -1,8 +1,7 @@
 import cron from 'node-cron';
 import { WebhookEvent } from '../models/WebhookEvent.js';
-// Dependencia circular controlada: el controller importa scheduleProcessing y este archivo importa
-// processIncomingMessage. En ESM funciona porque ninguno usa al otro al cargar, solo dentro de funciones.
-import { processIncomingMessage } from '../controllers/webhookController.js';
+// processIncomingMessage vive en su propio service (spec-02 Fase 2): ya no hay ciclo con el controller.
+import { processIncomingMessage } from './incomingMessage.service.js';
 
 // waIds que el worker está drenando ahora mismo: garantiza un solo ciclo por usuario (orden estricto)
 const activeWaIds = new Set<string>();
@@ -124,7 +123,7 @@ export const startWebhookWorker = async (): Promise<void> => {
         }
     });
 
-    // Chequeo de la cola cada minuto (5 campos, igual que el scheduler): muestra cuántos eventos hay
+    // Chequeo de la cola cada minuto (expresión cron de 5 campos): muestra cuántos eventos hay
     // en cada estado para detectar si se está acumulando trabajo o hay fallos.
     cron.schedule('* * * * *', async () => {
         try {

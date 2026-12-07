@@ -1,0 +1,90 @@
+// Transformaciones puras del catálogo de créditos (sin BD): validación de filas a cargar, lectura de la paginación
+// del panel, filtro de búsqueda y salida al panel (lean → DTO).
+import type { FilterQuery } from "mongoose";
+import { CREDIT_MISSING_COLUMN_REASONS, CREDIT_REQUIRED_COLUMNS } from "../shared/credit.constants.js";
+import type { TextInput } from "../shared/text.types.js";
+import type {
+  CreditDto,
+  CreditLean,
+  CreditListDto,
+  CreditListInput,
+  CreditListQueryInput,
+  CreditListResult,
+  CreditRow,
+  CreditRowOutcome,
+  CreditRowsClassification,
+  CreditUpsertFields,
+  UpsertCreditsInput
+} from "../types/credit.types.js";
+import { normalizeCreditNumber } from "../utils/normalize.js";
+import { readPageWindow } from "../utils/pagination.js";
+import { escapeRegex } from "../utils/textPatterns.js";
+
+/**
+ * Valida una fila a cargar: número de crédito a solo dígitos, demás campos recortados. Si falta alguno, devuelve el
+ * motivo de la primera columna vacía (en el orden de `CREDIT_REQUIRED_COLUMNS`).
+ */
+export function toCreditFields(input: CreditRow): CreditRowOutcome {
+  const fields: CreditUpsertFields = {
+    numeroCredito: normalizeCreditNumber({ text: input.numeroCredito ?? "" }),
+    nombre: (input.nombre ?? "").trim(),
+    clabe: (input.clabe ?? "").trim(),
+    referencia: (input.referencia ?? "").trim()
+  };
+  const missing = CREDIT_REQUIRED_COLUMNS.find((column) => fields[column] === "");
+  return missing ? { ok: false, reason: CREDIT_MISSING_COLUMN_REASONS[missing] } : { ok: true, fields };
+}
+
+/**
+ * Separa las filas antes de escribir: las válidas (con su índice original, para ubicar después los errores de
+ * `bulkWrite`) y las rechazadas con su motivo. `fila` es el índice en `input.rows`.
+ */
+export function classifyCreditRows(input: UpsertCreditsInput): CreditRowsClassification {
+  const classification: CreditRowsClassification = { fields: [], rowIndexByOperation: [], errores: [] };
+  input.rows.forEach((row, index) => {
+    const outcome = toCreditFields(row);
+    if (!outcome.ok) {
+      classification.errores.push({ fila: index, motivo: outcome.reason });
+      return;
+    }
+    classification.fields.push(outcome.fields);
+    classification.rowIndexByOperation.push(index);
+  });
+  return classification;
+}
+
+/** Paginación y búsqueda del panel ya validadas: página ≥ 1, tamaño entre 1 y el tope, búsqueda recortada. */
+export function toCreditListInput(input: CreditListQueryInput): CreditListInput {
+  return { ...readPageWindow(input), search: String(input.search ?? "").trim() };
+}
+
+/**
+ * Filtro de la búsqueda por número de crédito: si trae dígitos se busca solo en sus dígitos; si no, el texto tal
+ * cual como literal (escapado: `.` o `*` no son comodines, §24). Sin búsqueda, sin filtro.
+ */
+export function toCreditSearchFilter(input: TextInput): FilterQuery<CreditLean> {
+  if (!input.text) return {};
+  return { numeroCredito: { $regex: escapeRegex({ text: normalizeCreditNumber(input) || input.text }) } };
+}
+
+/** Crédito para el panel: `_id` → `id` string y solo los campos que muestra la tabla. */
+export function toCreditDto(input: CreditLean): CreditDto {
+  return {
+    id: input._id.toString(),
+    numeroCredito: input.numeroCredito,
+    nombre: input.nombre,
+    clabe: input.clabe,
+    referencia: input.referencia,
+    activo: input.activo
+  };
+}
+
+/** Página de créditos para el panel, con cada crédito ya como DTO. */
+export function toCreditListDto(input: CreditListResult): CreditListDto {
+  return {
+    items: input.items.map((credit) => toCreditDto(credit)),
+    total: input.total,
+    page: input.page,
+    pageSize: input.pageSize
+  };
+}

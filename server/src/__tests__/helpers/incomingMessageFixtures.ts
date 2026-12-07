@@ -1,9 +1,9 @@
 // Fixtures, carga y aserciones compartidas de los tests de processIncomingMessage (spec-02 Fase 1b).
-// `loadSubject` reinicia el registro de módulos (para que PRE_SOLICITUD_ENABLED se lea de nuevo, como en
-// app.webhook.test.ts), importa el controller REAL y devuelve los colaboradores falsos de ESA carga.
+// `loadSubject` reinicia el registro de módulos (env.ts se vuelve a leer en cada carga), importa el service REAL (incomingMessage.service, spec-02 Fase 2) y devuelve los colaboradores falsos de ESA carga.
 // Los textos esperados (menú, botones) se copian del código: es el comportamiento actual que se caracteriza.
 import mongoose from 'mongoose';
 import { expect, vi } from 'vitest';
+import type { MediaDownloadInput } from '../../types/media.types.js';
 import type { ConversationFixture, IncomingMocks, IncomingSubject, InboundMessage, TestButton } from './incomingMessage.types.js';
 import { FLOW_MOCK_NAMES } from './incomingMessageMocks.js';
 
@@ -18,19 +18,19 @@ export const MEDIA_URL = 'https://lookaside.fbsbx.com/whatsapp_business/attachme
 /** Opciones de envío que cada respuesta y cada flujo deben recibir (responder desde el número que recibió). */
 export const SEND_OPTS = { senderPhoneNumberId: PHONE_NUMBER_ID };
 
-/** Cuerpo del menú principal (copiado de `sendMainMenu`, webhookController.ts). */
+/** Cuerpo del menú principal (copiado de `sendMainMenu`; antes webhookController.ts, desde spec-02 Fase 2 flows/mainMenu.flow.ts). */
 export const MAIN_MENU_BODY = 'Hola 👋 Soy el asistente de *TandaYa*.\n\n¿Qué necesitas el día de hoy?';
-/** Botón "Pre-solicitud ✅": solo aparece con PRE_SOLICITUD_ENABLED encendida. */
-export const PRE_BUTTON: TestButton = { id: 'MENU_PRE', title: 'Pre-solicitud ✅' };
 /** Botón de preguntas frecuentes del menú principal. */
 export const FAQ_BUTTON: TestButton = { id: 'MENU_FAQ', title: 'Tengo dudas 📌' };
 /** Botón "Soy cliente" del menú principal (CLIENTE_SOY_BUTTON de whatsapp.service). */
 export const CLIENTE_BUTTON: TestButton = { id: 'CLIENTE_SOY', title: '👤 Soy cliente' };
+/** Botón "Quiero un crédito" del menú principal (spec-12 grupo C): entra a la bienvenida del flujo de prospectos. */
+export const APPLY_BUTTON: TestButton = { id: 'MENU_CREDITO', title: 'Quiero un crédito' };
 /** Botón "Menú" de los mensajes de retomar y de siguiente paso. */
 export const NAV_MENU_BUTTON: TestButton = { id: 'NAV_MENU', title: 'Menú' };
 
 /** Conversación por defecto: stage inicial, sin intención previa ni oferta de suscripción pendiente. */
-export const START_CONVERSATION: ConversationFixture = { stage: 'start', lastIntent: '', slots: {}, subscriptionOfferPending: false };
+export const START_CONVERSATION: ConversationFixture = { stage: 'start', lastIntent: '', slots: {} };
 
 /** Mensaje de texto escrito por el cliente, con la forma con que lo manda Meta. */
 export function textMsg(body: string): InboundMessage {
@@ -58,25 +58,28 @@ export function documentMsg(document: { id?: string; filename?: string; mime_typ
 }
 
 /**
- * Carga el controller real (módulos frescos: env.ts se vuelve a leer) y deja los colaboradores falsos `m`
+ * Carga el service real (módulos frescos: env.ts se vuelve a leer) y deja los colaboradores falsos `m`
  * (los del `vi.hoisted` del archivo de test, estables entre cargas) limpios y en su comportamiento por defecto.
  */
 export async function loadSubject(m: IncomingMocks, conversation: ConversationFixture | null = START_CONVERSATION): Promise<IncomingSubject> {
   vi.resetModules();
   // mongoose es externo (no se reinicia): sin esto, re-importar los modelos lanza OverwriteModelError.
   mongoose.deleteModel(/.+/);
-  const { processIncomingMessage } = await import('../../controllers/webhookController.js');
+  const { processIncomingMessage } = await import('../../services/incomingMessage.service.js');
   for (const fake of Object.values(m)) fake.mockReset();
 
   m.sendText.mockResolvedValue({ messages: [{ id: 'wamid-out-text' }] });
   m.sendButtons.mockResolvedValue({ messages: [{ id: 'wamid-out-buttons' }] });
   m.getMediaUrl.mockResolvedValue(MEDIA_URL);
-  m.downloadMedia.mockImplementation(async (_url: string, filename: string) => `/uploads/${filename}`);
+  m.downloadMedia.mockImplementation(async (input: MediaDownloadInput) => `/uploads/${input.filename}`);
   m.upsertConversation.mockResolvedValue(conversation);
-  m.recibirComprobanteLigado.mockResolvedValue(false);
-  for (const flow of [m.handleAsesorFlow, m.handleRenovacionFlow, m.handleClienteFlow, m.handleFaqFlow, m.handleEngageFlow, m.handlePreSolicitudFlow]) {
+  m.receiveLinkedReceipt.mockResolvedValue(false);
+  for (const flow of [m.handleAsesorFlow, m.handleRenewalFlow, m.handleClienteFlow, m.handleFaqFlow, m.handleProspectFlow]) {
     flow.mockResolvedValue({ handled: false });
   }
+  // spec-11: por defecto la ubicación no es del flujo de prospectos y el teléfono no es de un cliente registrado.
+  m.handleProspectLocation.mockResolvedValue(false);
+  m.findClienteCreditoByWaId.mockResolvedValue(null);
 
   return {
     m,
@@ -89,8 +92,11 @@ export function formatInteractive(body: string, buttons: TestButton[]): string {
   return `${body}\n\nOpciones: ${buttons.map((button) => button.title).join(' | ')}`;
 }
 
+/** Respuesta genérica cuando el bot no entiende el texto (E34); va seguida del menú principal. */
+export const UNKNOWN_REPLY = 'Ups, no te entendí del todo. Para ayudarte mejor, elige una opción aquí abajo 👇';
+
 /** Se mandó el menú principal: reinicia el estado, manda los botones y lo guarda en el historial. */
-export function expectMainMenu(m: IncomingMocks, buttons: TestButton[] = [PRE_BUTTON, FAQ_BUTTON, CLIENTE_BUTTON]): void {
+export function expectMainMenu(m: IncomingMocks, buttons: TestButton[] = [FAQ_BUTTON, CLIENTE_BUTTON, APPLY_BUTTON]): void {
   expect(m.updateConversationState).toHaveBeenCalledWith(WAID, {
     stage: 'start', lastIntent: 'SALUDO', slots: {}, subscriptionOfferPending: false
   });
@@ -115,8 +121,11 @@ export function expectOnlyFlow(m: IncomingMocks, flow: keyof IncomingMocks): voi
   expect(m.sendButtons).not.toHaveBeenCalled();
 }
 
-/** Se respondió con un texto y quedó en el historial. */
+/**
+ * Se respondió con un texto y quedó en el historial con el messageId que devolvió Meta. spec-12 ronda 5f-2, aprobado
+ * por WD (2026-12-07: "si a las 3", spec-12:272): antes se guardaba sin messageId (el historial generaba "out-…").
+ */
 export function expectTextReply(m: IncomingMocks, text: string): void {
   expect(m.sendText).toHaveBeenCalledWith(WAID, text, SEND_OPTS);
-  expect(m.saveOutgoingMessage).toHaveBeenCalledWith({ waId: WAID, text });
+  expect(m.saveOutgoingMessage).toHaveBeenCalledWith({ waId: WAID, text, messageId: 'wamid-out-text' });
 }

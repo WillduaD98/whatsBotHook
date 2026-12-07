@@ -1,11 +1,12 @@
 // Rutas del panel 🔥 Piloto: imagen del encabezado del gancho y citas de renovación agendadas por el bot.
 import { Router } from "express";
 import { requireAuth } from "../../middleware/auth.js";
-import { getGanchoImagen, listCitasRenovacion, uploadGanchoImagen } from "../../controllers/piloto.controller.js";
-import { ganchoImagenUploadMiddleware } from "./uploads.js";
+import { getHookImage, listRenewalAppointments, uploadHookImage } from "../../controllers/piloto.controller.js";
+import { hookImageUploadMiddleware } from "./uploads.js";
 
+/** Router del panel del piloto (todas sus rutas exigen sesión, §23). */
 export const pilotoRouter = Router();
 
-pilotoRouter.get("/piloto/gancho-imagen", requireAuth, getGanchoImagen);
-pilotoRouter.post("/piloto/gancho-imagen", requireAuth, ganchoImagenUploadMiddleware, uploadGanchoImagen);
-pilotoRouter.get("/piloto/citas", requireAuth, listCitasRenovacion);
+pilotoRouter.get("/piloto/gancho-imagen", requireAuth, getHookImage);
+pilotoRouter.post("/piloto/gancho-imagen", requireAuth, hookImageUploadMiddleware, uploadHookImage);
+pilotoRouter.get("/piloto/citas", requireAuth, listRenewalAppointments);

@@ -1,26 +1,11 @@
 // Errores del piloto de renovación (plantillas, imagen del gancho y citas en el panel), con su texto y código HTTP.
-import { DomainError, type DomainErrorStatus } from "./DomainError.js";
+import type { DomainErrorStatus } from "../shared/domainError.types.js";
+import type { PilotoErrorCode, PilotoErrorInput } from "../types/piloto.types.js";
+import { DomainError, INVALID_DATA_CODE, INVALID_DATA_MESSAGE, INVALID_DATA_STATUS } from "./DomainError.js";
 
-export type PilotoErrorCode =
-  | "PLANTILLA_INVALIDA"
-  | "CLIENTE_NO_EN_PILOTO"
-  | "CREDITO_NO_ENCONTRADO"
-  | "MONTO_INVALIDO"
-  | "FALTA_FECHA"
-  | "FALTA_BENEFICIO"
-  | "BENEFICIO_INVALIDO"
-  | "RENOVACION_NO_AUTORIZADA"
-  | "FALTA_IMAGEN_GANCHO"
-  | "IMAGEN_GANCHO_INVALIDA"
-  | "STATUS_CITA_INVALIDO"
-  | "META_VARIABLES_NO_COINCIDEN"
-  | "META_PLANTILLA_NO_EXISTE"
-  | "META_TEXTO_MUY_LARGO"
-  | "META_PLANTILLA_PAUSADA"
-  | "META_RECHAZO";
-
-// Texto que ve el operador en el panel.
-const PILOTO_ERROR_MESSAGES: Record<PilotoErrorCode, string> = {
+/** Texto que ve el operador en el panel por cada error del piloto (dice qué corregir y dónde). */
+const PILOT_ERROR_MESSAGES: Readonly<Record<PilotoErrorCode, string>> = {
+  [INVALID_DATA_CODE]: INVALID_DATA_MESSAGE,
   PLANTILLA_INVALIDA:
     "La plantilla no es del piloto (usa faltan_dos_dias_pago_racha, streak_alert, due_date_action o prox_credito_gancho)",
   CLIENTE_NO_EN_PILOTO: "Este número no está en el piloto: cárgalo en el CSV de Créditos con waId, limite y plazos",
@@ -42,7 +27,12 @@ const PILOTO_ERROR_MESSAGES: Record<PilotoErrorCode, string> = {
   META_RECHAZO: "Meta rechazó el envío"
 };
 
-const PILOTO_ERROR_STATUS: Record<PilotoErrorCode, DomainErrorStatus> = {
+/**
+ * Código HTTP de cada error: dato que captura el operador → 400, cliente o crédito que no existe → 404, algo que hay
+ * que arreglar antes de mandar (límite 0, falta la imagen, rechazo de Meta) → 409.
+ */
+const PILOT_ERROR_STATUS: Readonly<Record<PilotoErrorCode, DomainErrorStatus>> = {
+  [INVALID_DATA_CODE]: INVALID_DATA_STATUS,
   PLANTILLA_INVALIDA: 400,
   CLIENTE_NO_EN_PILOTO: 404,
   CREDITO_NO_ENCONTRADO: 404,
@@ -61,13 +51,22 @@ const PILOTO_ERROR_STATUS: Record<PilotoErrorCode, DomainErrorStatus> = {
   META_RECHAZO: 409
 };
 
-// detalleMeta: lo que respondió Meta (código y descripción), para que el operador sepa qué corregir en la plantilla.
+/**
+ * Error del piloto con mensaje seguro. Si Meta rechazó la plantilla, el mensaje lleva además lo que respondió Meta
+ * (código y descripción) para que el operador sepa qué corregir.
+ */
 export class PilotoError extends DomainError {
-  constructor(
-    readonly pilotoCode: PilotoErrorCode,
-    detalleMeta?: string
-  ) {
-    const mensaje = PILOTO_ERROR_MESSAGES[pilotoCode];
-    super(detalleMeta ? `${mensaje} — Meta: ${detalleMeta}` : mensaje, PILOTO_ERROR_STATUS[pilotoCode], pilotoCode);
+  /** Qué desenlace de error fue; también viaja como `code`. */
+  readonly pilotoCode: PilotoErrorCode;
+
+  constructor(input: PilotoErrorInput) {
+    const { pilotoCode, metaDetail } = input;
+    const message = PILOT_ERROR_MESSAGES[pilotoCode];
+    super({
+      message: metaDetail ? `${message} — Meta: ${metaDetail}` : message,
+      status: PILOT_ERROR_STATUS[pilotoCode],
+      code: pilotoCode
+    });
+    this.pilotoCode = pilotoCode;
   }
 }

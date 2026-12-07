@@ -1,8 +1,110 @@
-import { defineConfig } from 'vitest/config';
+import { configDefaults, defineConfig } from 'vitest/config';
+
+// Un proyecto por grupo de tests con su preparación compartida (spec-03c): los `vi.mock` de setupFiles aplican a
+// cada archivo del proyecto, así ningún archivo repite el bloque. Cada test cae en UN solo proyecto.
+// incomingMessage.mapper.test.ts es puro: queda en "unit".
+const ESCALERA_TESTS = ['src/__tests__/incomingMessage.{text,buttons,prep,campaign}.test.ts'];
+const CLIENTES_TESTS = [
+  'src/__tests__/cliente.flow.*.test.ts',
+  'src/__tests__/piloto.services.test.ts',
+  'src/__tests__/paymentProof.routes.test.ts',
+  // spec-08: controllers del panel que se quedan y flows de asesor/menú, sobre la misma frontera falsa.
+  'src/__tests__/{messages,conversations}.routes.test.ts',
+  'src/__tests__/messages.paymentReminder.test.ts',
+  'src/__tests__/{asesor,mainMenu}.flow.test.ts',
+  'src/__tests__/piloto.citas.routes.test.ts',
+  // spec-12 ronda 5d: el flujo de renovación, sobre la misma frontera falsa.
+  'src/__tests__/renovacion.flow.test.ts',
+  // spec-12 ronda 5e: el menú de preguntas frecuentes, sobre la misma frontera falsa.
+  'src/__tests__/faq.flow.test.ts'
+];
+// Catálogo de palabras de campaña (spec-06): service y rutas sobre la misma BD falsa; el entorno lo da app.setup.ts.
+const CAMPANAS_TESTS = ['src/__tests__/campaignKeyword.{service,routes}.test.ts'];
+// Cobertura configurable (spec-10): rutas /api/coverage/* sobre el router real de /api y la BD falsa de cobertura.
+const COBERTURA_TESTS = ['src/__tests__/coverage.{auth,tree,states,cities,circles}.routes.test.ts'];
+// Flujo de prospectos (spec-11): flujo, service y mappers reales sobre el modelo Prospect, la cobertura y los envíos falsos.
+const PROSPECTOS_TESTS = ['src/__tests__/prospect.{entry,filter,coverage,calculator,application,submit}.flow.test.ts'];
+// Panel "Solicitudes por confirmar" (spec-12): rutas /api/prospects/* sobre el router real de /api, con los modelos,
+// el envío de WhatsApp y el historial falsos.
+const PANEL_PROSPECTOS_TESTS = ['src/__tests__/prospectPanel{,.confirmFailure}.routes.test.ts'];
+// Handler POST /webhook (spec-07): comparten la frontera falsa (cola, worker, estatus) y el servidor de prueba.
+const WEBHOOK_TESTS = ['src/__tests__/webhookController{,.batch}.test.ts'];
+// Tests que importan la app o módulos con config/env: comparten el entorno de prueba y dotenv neutralizado.
+const APP_TESTS = [
+  'src/__tests__/app.{cors,uploads,webhook}.test.ts',
+  'src/__tests__/asyncHandler.test.ts',
+  'src/__tests__/api.removedRoutes.test.ts',
+  'src/__tests__/limits.app.test.ts',
+  'src/__tests__/media.{download,routes,service}.test.ts',
+  'src/__tests__/mediaLogs.test.ts',
+  // spec-11: envío de "pedir ubicación" (lee config/env para la URL y el token de Graph).
+  'src/__tests__/whatsappMessage.service.test.ts'
+];
 
 export default defineConfig({
   test: {
     environment: 'node',
-    include: ['src/**/*.test.ts']
+    projects: [
+      {
+        extends: true,
+        test: { name: 'escalera', include: ESCALERA_TESTS, setupFiles: ['src/__tests__/setup/escalera.setup.ts'] }
+      },
+      {
+        extends: true,
+        test: { name: 'clientes', include: CLIENTES_TESTS, setupFiles: ['src/__tests__/setup/clientes.setup.ts'] }
+      },
+      {
+        extends: true,
+        test: {
+          name: 'campanas',
+          include: CAMPANAS_TESTS,
+          setupFiles: ['src/__tests__/setup/app.setup.ts', 'src/__tests__/setup/campaignKeyword.setup.ts']
+        }
+      },
+      {
+        extends: true,
+        test: {
+          name: 'cobertura',
+          include: COBERTURA_TESTS,
+          setupFiles: ['src/__tests__/setup/app.setup.ts', 'src/__tests__/setup/coverage.setup.ts']
+        }
+      },
+      {
+        extends: true,
+        test: {
+          name: 'prospectos',
+          include: PROSPECTOS_TESTS,
+          setupFiles: ['src/__tests__/setup/prospect.setup.ts']
+        }
+      },
+      {
+        extends: true,
+        test: {
+          name: 'panelProspectos',
+          include: PANEL_PROSPECTOS_TESTS,
+          setupFiles: ['src/__tests__/setup/app.setup.ts', 'src/__tests__/setup/panelProspect.setup.ts']
+        }
+      },
+      {
+        extends: true,
+        test: {
+          name: 'webhook',
+          include: WEBHOOK_TESTS,
+          setupFiles: ['src/__tests__/setup/app.setup.ts', 'src/__tests__/setup/webhookIntake.setup.ts']
+        }
+      },
+      {
+        extends: true,
+        test: { name: 'app', include: APP_TESTS, setupFiles: ['src/__tests__/setup/app.setup.ts'] }
+      },
+      {
+        extends: true,
+        test: {
+          name: 'unit',
+          include: ['src/**/*.test.ts'],
+          exclude: [...configDefaults.exclude, ...ESCALERA_TESTS, ...CLIENTES_TESTS, ...CAMPANAS_TESTS, ...COBERTURA_TESTS, ...PROSPECTOS_TESTS, ...PANEL_PROSPECTOS_TESTS, ...WEBHOOK_TESTS, ...APP_TESTS]
+        }
+      }
+    ]
   }
 });

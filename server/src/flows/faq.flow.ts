@@ -1,100 +1,63 @@
-// Flujo de FAQ (preguntas frecuentes): menú de dos páginas y respuestas a cada opción.
-import { sendButtons, sendText } from "../services/whatsapp.service.js";
-import { saveOutgoingMessage, updateConversationState } from "../services/context.service.js";
+// Flujo de FAQ (preguntas frecuentes): menú de dos páginas y respuesta a cada tema, seguida de los botones para
+// volver al menú de dudas o al menú inicial. Los envíos se guardan en el historial con el messageId de Meta.
+import { faqMenuStage, faqTopicIntent } from "../mappers/faq.mapper.js";
+import { updateConversationState } from "../services/context.service.js";
 import { buildReply } from "../services/router.service.js";
+import {
+  FAQ_AFTER_TOPIC_BUTTONS,
+  FAQ_BACK_BUTTON_ID,
+  FAQ_MENU_BODY_TEXT,
+  FAQ_MENU_FIRST_PAGE_BUTTONS,
+  FAQ_MENU_INTENT,
+  FAQ_MENU_SECOND_PAGE_BUTTONS,
+  FAQ_MORE_BUTTON_ID
+} from "../shared/faq.constants.js";
+import { NEXT_STEP_QUESTION_TEXT } from "../shared/navigation.constants.js";
+import type { SendOptions } from "../shared/whatsapp.types.js";
+import type { FaqFlowInput, FaqTopicReplyInput, SendFaqMenuInput } from "../types/faq.types.js";
+import type { FlowStepResult } from "../types/incomingMessage.types.js";
+import { sendButtonsAndLog, sendTextAndLog } from "./_shared.js";
 
-type SendOpts = { senderPhoneNumberId?: string | undefined };
-
-export type FaqFlowResult = { handled: boolean };
-
-function formatInteractiveForLog(body: string, buttons: Array<{ id: string; title: string }>): string {
-  return `${body}\n\nOpciones: ${buttons.map((b) => b.title).join(" | ")}`;
+/** Manda la página del menú de preguntas frecuentes y guarda la conversación en su stage (`FAQ_MENU:1` o `:2`). */
+export async function sendFaqMenu(input: SendFaqMenuInput): Promise<void> {
+  const { waId, page, opts } = input;
+  const buttons = page === 1 ? FAQ_MENU_FIRST_PAGE_BUTTONS : FAQ_MENU_SECOND_PAGE_BUTTONS;
+  await sendButtonsAndLog({ waId, body: FAQ_MENU_BODY_TEXT, buttons, opts });
+  await updateConversationState(waId, { stage: faqMenuStage({ page }), lastIntent: FAQ_MENU_INTENT });
 }
 
-export async function sendFaqMenu(waId: string, page: 1 | 2, opts?: SendOpts) {
-  const body = "*📌 Preguntas frecuentes*\n\nSobre que tema tienes dudas, elige:";
-  const buttons =
-    page === 1
-      ? [
-          { id: "FAQ_REQ", title: "Requisitos ✅" },
-          { id: "FAQ_MONTOS", title: "Montos 💰" },
-          { id: "FAQ_MAS", title: "Más ➜" }
-        ]
-      : [
-          { id: "FAQ_FUNC", title: "¿Cómo funciona?" },
-          { id: "FAQ_QUIEN", title: "¿Quiénes somos?" },
-          { id: "FAQ_ATRAS", title: "⬅ Atrás" }
-        ];
-  const apiRes = await sendButtons(waId, body, buttons, opts);
-  const outId = apiRes?.messages?.[0]?.id;
-  await saveOutgoingMessage({ waId, text: formatInteractiveForLog(body, buttons), messageId: outId, type: "interactive" });
-  await updateConversationState(waId, { stage: `FAQ_MENU:${page}`, lastIntent: "FAQ_MENU" });
+/** Respuesta a un tema: guarda la intención, manda su texto y luego los botones de siguiente paso. */
+async function answerFaqTopic(input: FaqTopicReplyInput): Promise<void> {
+  const { waId, intent, opts } = input;
+  await updateConversationState(waId, { lastIntent: intent });
+  await sendTextAndLog({ waId, text: buildReply(intent), opts });
+  await sendButtonsAndLog({ waId, body: NEXT_STEP_QUESTION_TEXT, buttons: FAQ_AFTER_TOPIC_BUTTONS, opts });
 }
 
-// Máquina de estados de FAQ_MENU:*. Devuelve { handled: false } si ninguna sub-rama aplica
-// (el controller entonces continúa con el resto de su dispatch general).
-export async function handleFaqFlow(params: {
-  waId: string;
-  stage: string;
-  type: string;
-  interactiveBtnId?: string | undefined;
-  senderPhoneNumberId?: string | undefined;
-}): Promise<FaqFlowResult> {
-  const { waId, stage, type, interactiveBtnId } = params;
-  const opts: SendOpts = { senderPhoneNumberId: params.senderPhoneNumberId };
+/**
+ * Máquina de estados de FAQ_MENU:*. "Más ➜" y "⬅ Atrás" cambian de página; un tema responde; un texto (no botón)
+ * repite la página en la que va. Devuelve `{ handled: false }` si nada aplica (la escalera sigue bajando).
+ */
+export async function handleFaqFlow(input: FaqFlowInput): Promise<FlowStepResult> {
+  const { waId, stage, type, interactiveBtnId } = input;
+  const opts: SendOptions = { senderPhoneNumberId: input.senderPhoneNumberId };
 
-  if (interactiveBtnId === "FAQ_MAS") {
-    await sendFaqMenu(waId, 2, opts);
+  if (interactiveBtnId === FAQ_MORE_BUTTON_ID) {
+    await sendFaqMenu({ waId, page: 2, opts });
     return { handled: true };
   }
-  if (interactiveBtnId === "FAQ_ATRAS") {
-    await sendFaqMenu(waId, 1, opts);
+  if (interactiveBtnId === FAQ_BACK_BUTTON_ID) {
+    await sendFaqMenu({ waId, page: 1, opts });
     return { handled: true };
   }
-
-  const intentFromFaq =
-    interactiveBtnId === "FAQ_REQ"
-      ? ("REQUISITOS" as const)
-      : interactiveBtnId === "FAQ_MONTOS"
-        ? ("MONTOS_PLAZOS" as const)
-        : interactiveBtnId === "FAQ_FUNC"
-          ? ("EXPLICACION" as const)
-          : interactiveBtnId === "FAQ_QUIEN"
-            ? ("CONFIANZA" as const)
-            : null;
-
-  if (intentFromFaq) {
-    await updateConversationState(waId, { lastIntent: intentFromFaq });
-    const reply = buildReply(intentFromFaq);
-    await sendText(waId, reply, opts);
-    await saveOutgoingMessage({ waId, text: reply });
-
-    const apiRes = await sendButtons(
-      waId,
-      "¿Qué quieres hacer ahora?",
-      [
-        { id: "NAV_FAQ", title: "Tengo dudas 📌" },
-        { id: "NAV_MENU", title: "Menú Inicial" }
-      ],
-      opts
-    );
-    const outId = apiRes?.messages?.[0]?.id;
-    await saveOutgoingMessage({
-      waId,
-      text: formatInteractiveForLog("¿Qué quieres hacer ahora?", [
-        { id: "NAV_FAQ", title: "Tengo dudas 📌" },
-        { id: "NAV_MENU", title: "Menú Inicial" }
-      ]),
-      messageId: outId,
-      type: "interactive"
-    });
+  const intent = faqTopicIntent({ interactiveBtnId });
+  if (intent) {
+    await answerFaqTopic({ waId, intent, opts });
     return { handled: true };
   }
-
   if (type !== "interactive") {
-    await sendFaqMenu(waId, stage === "FAQ_MENU:2" ? 2 : 1, opts);
+    await sendFaqMenu({ waId, page: stage === faqMenuStage({ page: 2 }) ? 2 : 1, opts });
     return { handled: true };
   }
-
   return { handled: false };
 }

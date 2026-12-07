@@ -1,23 +1,73 @@
-// Formas del CSV de Créditos (catálogo de Credit + columnas opcionales del piloto ClienteCredito).
-import type { CreditRow, UpsertCreditsError } from "../services/credit.service.js";
-import type { ClienteCreditoCsvRow } from "./clienteCredito.types.js";
+// Formas del CSV de Créditos (catálogo de Credit + columnas opcionales del piloto ClienteCredito) y las entradas
+// de su mapper. Solo types (§2).
+import type { ClienteCreditoCsvRow, ClienteCreditoLoadSummary } from "./clienteCredito.types.js";
+import type { CreditRowColumn, UpsertCreditsError, UpsertCreditsResult } from "./credit.types.js";
 
-// Cada columna conocida del CSV: las del Credit (obligatorias) y las del piloto (opcionales).
-export type CreditsCsvColumn = keyof CreditRow | keyof ClienteCreditoCsvRow;
+/** Cada columna conocida del CSV: las del Credit (obligatorias) y las del piloto (opcionales). */
+export type CreditsCsvColumn = CreditRowColumn | keyof ClienteCreditoCsvRow;
 
-// Una fila ya separada por columna conocida (todo texto, sin validar).
+/** Columna de cada posición del encabezado; `null` = columna desconocida (se ignora). */
+type CreditsCsvHeaderColumns = Array<CreditsCsvColumn | null>;
+
+/** Una fila ya separada por columna conocida (todo texto, sin validar). */
 export type CreditsCsvRow = Partial<Record<CreditsCsvColumn, string>>;
 
-// Filas listas para cargar + la fila original del CSV de cada una + las filas rechazadas por formato.
-export type CreditsCsvPreparado = {
-  rows: CreditsCsvRow[];
-  filaOriginal: number[];
-  errores: UpsertCreditsError[];
+/** Entrada de la alineación de una fila: las columnas del encabezado y las celdas de esa fila. */
+export type CsvRowCellsInput = {
+  columns: CreditsCsvHeaderColumns;
+  cells: string[];
 };
 
-// Lo común de los resúmenes de carga (Credit y piloto) que se ajusta al reportar filas al panel.
-export type ResumenCargaCsv = {
-  recibidos: number;
-  omitidos: number;
-  errores: UpsertCreditsError[];
+/** Resultado de alinear una fila con el encabezado: las celdas ya alineadas o por qué se rechaza. */
+export type CreditsCsvRowAlignment = { ok: true; cells: string[] } | { ok: false; reason: string };
+
+/** Entrada de `prepareCsvRows`: las columnas del encabezado y las filas de datos (sin el encabezado). */
+export type PrepareCsvRowsInput = {
+  columns: CreditsCsvHeaderColumns;
+  dataRows: string[][];
+};
+
+/** Filas listas para cargar + la fila original del CSV de cada una + las filas rechazadas por formato. */
+export type CreditsCsvPrepared = {
+  rows: CreditsCsvRow[];
+  originalRowIndexes: number[];
+  formatErrors: UpsertCreditsError[];
+};
+
+/** Lo común de los resúmenes de carga (Credit y piloto) que se ajusta al reportar filas al panel. */
+export type CreditsCsvLoadSummary = Pick<UpsertCreditsResult, "recibidos" | "omitidos" | "errores">;
+
+/**
+ * Entrada de `adjustCsvSummary`: el resumen de una carga, la fila original del CSV de cada fila que recibió y las
+ * filas rechazadas por formato que no llegaron a esa carga (solo se suman al resumen del catálogo).
+ */
+export type AdjustCsvSummaryInput<TSummary extends CreditsCsvLoadSummary> = {
+  summary: TSummary;
+  originalRowIndexes: number[];
+  formatErrors?: UpsertCreditsError[];
+};
+
+/** Entrada de `readCsvHeader`: la primera fila del CSV, tal cual. */
+export type CsvHeaderInput = {
+  headerRow: string[];
+};
+
+/** Resultado de leer el encabezado: la columna de cada posición, o las columnas obligatorias que faltan. */
+export type CreditsCsvHeaderOutcome =
+  | { ok: true; columns: CreditsCsvHeaderColumns }
+  | { ok: false; missing: CreditRowColumn[] };
+
+/** Resultado de leer el CSV completo: las filas preparadas, o el mensaje (400) de por qué no se puede cargar. */
+export type CreditsCsvReadOutcome = { ok: true; prepared: CreditsCsvPrepared } | { ok: false; message: string };
+
+/** Respuesta de `POST /api/credits/upload`: el resumen del catálogo más el del piloto. */
+export type CreditsCsvUploadSummary = UpsertCreditsResult & {
+  piloto: ClienteCreditoLoadSummary;
+};
+
+/** Entrada de `toCreditsCsvUploadSummary`: las filas preparadas y lo que regresó cada carga. */
+export type CreditsCsvUploadSummaryInput = {
+  prepared: CreditsCsvPrepared;
+  credits: UpsertCreditsResult;
+  piloto: ClienteCreditoLoadSummary;
 };

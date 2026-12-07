@@ -1,0 +1,132 @@
+// Tests de POST /api/credits/upload (handler uploadCredits, spec-03b 2c-1): el handler quedó delgado, pero responde
+// igual que hoy. Reglas:
+// - Sin archivo → 400 { message: 'file is required' }; CSV sin filas → 400 'El CSV está vacío'; faltan columnas
+//   obligatorias → 400 'Encabezados faltantes: …'. En los tres casos no se carga nada.
+// - CSV válido → las filas alineadas van, las mismas, a la carga del catálogo y a la del piloto; la respuesta (200)
+//   numera los errores por la fila real del CSV y suma al catálogo las filas rechazadas por formato.
+// - Si una carga falla → 500 { message: 'Error uploading credits CSV' } y el log no lleva el contenido del CSV.
+// Se usan el middleware de upload real (multer) y el handler real; solo se aíslan las dos cargas (BD).
+import express from 'express';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+
+const { upsertCredits, loadClientesCreditoFromCsv } = vi.hoisted(() => ({
+  upsertCredits: vi.fn(),
+  loadClientesCreditoFromCsv: vi.fn()
+}));
+vi.mock('../services/credit.service.js', () => ({ upsertCredits, listCredits: vi.fn() }));
+vi.mock('../services/clienteCredito.service.js', () => ({ loadClientesCreditoFromCsv }));
+
+import { uploadCredits } from '../controllers/credits.controller.js';
+import { creditsCsvUploadMiddleware } from '../routes/api/uploads.js';
+import type { HttpText } from './helpers/broadcastTest.types.js';
+import type { CsvUploadInput, RejectedUploadInput } from './helpers/credits.types.js';
+import { startHttpTestServer, stopHttpTestServer } from './helpers/httpTestServer.js';
+import type { HttpTestServer } from './helpers/httpTestServer.types.js';
+import { parseJson } from './helpers/json.js';
+
+/** Marca en el contenido del CSV: si aparece en un log, se filtró el archivo. */
+const CONTENT_MARKER = 'CSV-MARKER-must-not-be-logged';
+const EXTRA_COLUMN_REASON = 'La fila tiene 1 columna(s) de más: revisa que ningún campo (ej. nombre) lleve comas';
+
+let testServer: HttpTestServer;
+
+/** POST multipart real con el CSV en el campo `file` (o sin archivo si `csv` es null). */
+async function uploadCsv(input: CsvUploadInput): Promise<HttpText> {
+  const form = new FormData();
+  if (input.csv === null) form.append('note', 'sin archivo');
+  else form.append('file', new Blob([input.csv], { type: 'text/csv' }), 'creditos.csv');
+  const res = await fetch(`${testServer.baseUrl}/api/credits/upload`, { method: 'POST', body: form });
+  return { status: res.status, text: await res.text() };
+}
+
+/** 400 con ese mensaje y ninguna carga se ejecutó. */
+function expectRejectedWithoutLoading(input: RejectedUploadInput): void {
+  expect(input.status).toBe(400);
+  expect(parseJson(input.text)).toStrictEqual({ message: input.message });
+  expect(upsertCredits).not.toHaveBeenCalled();
+  expect(loadClientesCreditoFromCsv).not.toHaveBeenCalled();
+}
+
+beforeAll(async () => {
+  const app = express();
+  app.post('/api/credits/upload', creditsCsvUploadMiddleware, uploadCredits);
+  testServer = await startHttpTestServer({ handler: app });
+});
+
+afterAll(async () => {
+  await stopHttpTestServer(testServer);
+});
+
+beforeEach(() => {
+  upsertCredits.mockReset();
+  loadClientesCreditoFromCsv.mockReset();
+});
+
+describe('POST /api/credits/upload · 400 (sin cambio)', () => {
+  it('sin archivo → "file is required"', async () => {
+    expectRejectedWithoutLoading({ ...(await uploadCsv({ csv: null })), message: 'file is required' });
+  });
+
+  it('CSV con solo líneas vacías → "El CSV está vacío"', async () => {
+    expectRejectedWithoutLoading({ ...(await uploadCsv({ csv: '\n\n' })), message: 'El CSV está vacío' });
+  });
+
+  it('faltan columnas obligatorias → "Encabezados faltantes: clabe, referencia"', async () => {
+    const res = await uploadCsv({ csv: 'Número Crédito,Nombre\n1,Ana' });
+    expectRejectedWithoutLoading({ ...res, message: 'Encabezados faltantes: clabe, referencia' });
+  });
+});
+
+describe('POST /api/credits/upload · 200', () => {
+  it('las mismas filas alineadas van a ambas cargas; errores en la fila real del CSV', async () => {
+    // Fila 1 del CSV: nombre con coma sin comillas → rechazada por formato, no llega a ninguna carga.
+    const csv = 'numero_credito,NOMBRE,Clabe,Referencia,waId\n1,Ana,C1,R1,5215512345678\n2,Ruiz, Alberto,C2,R2,\n3,Luis,,R3,\n';
+    upsertCredits.mockResolvedValue({
+      recibidos: 2, insertados: 1, actualizados: 0, omitidos: 1, errores: [{ fila: 1, motivo: 'clabe requerida' }]
+    });
+    loadClientesCreditoFromCsv.mockResolvedValue({
+      recibidos: 2, insertados: 1, actualizados: 0, omitidos: 1, errores: [{ fila: 1, motivo: 'waId requerido' }]
+    });
+
+    const res = await uploadCsv({ csv });
+
+    const rows = [
+      { numeroCredito: '1', nombre: 'Ana', clabe: 'C1', referencia: 'R1', waId: '5215512345678' },
+      { numeroCredito: '3', nombre: 'Luis', clabe: '', referencia: 'R3', waId: '' }
+    ];
+    expect(upsertCredits).toHaveBeenCalledWith({ rows });
+    expect(loadClientesCreditoFromCsv).toHaveBeenCalledWith({ rows });
+    expect(res.status).toBe(200);
+    expect(parseJson(res.text)).toStrictEqual({
+      recibidos: 3,
+      insertados: 1,
+      actualizados: 0,
+      omitidos: 2,
+      errores: [
+        { fila: 1, motivo: EXTRA_COLUMN_REASON },
+        { fila: 2, motivo: 'clabe requerida' }
+      ],
+      piloto: { recibidos: 2, insertados: 1, actualizados: 0, omitidos: 1, errores: [{ fila: 2, motivo: 'waId requerido' }] }
+    });
+  });
+});
+
+describe('POST /api/credits/upload · 500', () => {
+  it('una carga falla → mensaje seguro y el log no lleva el contenido del CSV', async () => {
+    upsertCredits.mockRejectedValue(new Error('connection lost'));
+    loadClientesCreditoFromCsv.mockResolvedValue({ recibidos: 1, insertados: 1, actualizados: 0, omitidos: 0, errores: [] });
+    const logged: string[] = [];
+    const stderrWrite = vi.spyOn(process.stderr, 'write').mockImplementation((chunk: string | Uint8Array) => {
+      logged.push(String(chunk));
+      return true;
+    });
+
+    const res = await uploadCsv({ csv: `numeroCredito,nombre,clabe,referencia\n1,${CONTENT_MARKER},C1,R1` });
+    stderrWrite.mockRestore();
+
+    expect(res.status).toBe(500);
+    expect(parseJson(res.text)).toStrictEqual({ message: 'Error uploading credits CSV' });
+    expect(logged.join('')).toContain('Error uploading credits CSV');
+    expect(logged.join('')).not.toContain(CONTENT_MARKER);
+  });
+});

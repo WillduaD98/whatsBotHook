@@ -1,10 +1,11 @@
 // Traduce el rechazo de Meta al enviar una plantilla a un error del piloto que el operador entiende (puro).
-import type { PilotoErrorCode } from "../errors/PilotoErrores.js";
-import type { PilotoErrorDeMeta } from "../types/piloto.types.js";
-import type { MetaErrorResponse } from "../types/whatsapp.types.js";
+import type { MetaTemplateErrorInput, PilotoErrorCode, PilotoMetaRejection } from "../types/piloto.types.js";
 
-// Códigos de Graph conocidos para plantillas; cualquier otro rechazo de Meta sale como META_RECHAZO con su descripción.
-const PILOTO_ERROR_POR_CODIGO_META = new Map<number, PilotoErrorCode>([
+/**
+ * Códigos de Graph conocidos para plantillas → su error del piloto. Cualquier otro rechazo de Meta sale como
+ * META_RECHAZO con su descripción.
+ */
+const PILOT_ERROR_BY_META_CODE = new Map<number, PilotoErrorCode>([
   [131008, "META_VARIABLES_NO_COINCIDEN"], // falta un parámetro requerido
   [132000, "META_VARIABLES_NO_COINCIDEN"], // el número de parámetros no coincide
   [132012, "META_VARIABLES_NO_COINCIDEN"], // el formato de un parámetro no coincide
@@ -14,13 +15,16 @@ const PILOTO_ERROR_POR_CODIGO_META = new Map<number, PilotoErrorCode>([
   [132016, "META_PLANTILLA_PAUSADA"] // deshabilitada
 ]);
 
-// null = no hay respuesta de Meta (red, timeout): eso es falla nuestra y sigue saliendo como 500.
-export function pilotoErrorDesdeMeta(respuesta: MetaErrorResponse | undefined): PilotoErrorDeMeta | null {
-  const error = respuesta?.error;
+/**
+ * El rechazo de Meta como error del piloto, con el código y la descripción de Meta para mostrarlos en el panel.
+ * `null` = no hay respuesta de Meta (red, timeout): eso es falla nuestra y sigue saliendo como 500.
+ */
+export function toPilotoErrorFromMeta(input: MetaTemplateErrorInput): PilotoMetaRejection | null {
+  const error = input.response?.error;
   if (!error) return null;
-  const descripcion = error.error_data?.details ?? error.message ?? "sin descripción";
+  const description = error.error_data?.details ?? error.message ?? "sin descripción";
   return {
-    codigo: (error.code !== undefined && PILOTO_ERROR_POR_CODIGO_META.get(error.code)) || "META_RECHAZO",
-    detalle: `#${error.code ?? "?"} ${descripcion}`
+    code: (error.code !== undefined && PILOT_ERROR_BY_META_CODE.get(error.code)) || "META_RECHAZO",
+    detail: `#${error.code ?? "?"} ${description}`
   };
 }

@@ -26,3 +26,8 @@ Al terminar:
 
 ## Regla inviolable (.env)
 **PROHIBIDO leer, abrir, revisar, imprimir o modificar el `.env` real**, sin excepción. Solo se toca `.env.example` para declarar variables que WD llenará (§14 de CLAUDE.md).
+
+## Reglas duras añadidas (WD, 2026-12-01 — sin excepciones, ver CLAUDE.md §2 y §4)
+- **Entrada de funciones = `*Input`:** toda función nueva o tocada (exportada o privada, aunque tenga un solo parámetro) recibe un objeto tipado con un type `*Input` de su archivo de types. Nunca parámetros tipados sueltos en la firma. Un concepto del dominio tiene type con nombre; no se repite como `string` suelto.
+- **Toda regex en `utils/`:** como constante con nombre, usada vía función de `utils/` con TSDoc. Cero regex literales en mappers/services/flows/steps/controllers/routes.
+- **Reutilizar antes de crear:** `grep` en `utils/`, `shared/`, `types/` y mappers antes de escribir una función, type o transformación. Duplicar (§6) es **bloqueante**, no recomendación.

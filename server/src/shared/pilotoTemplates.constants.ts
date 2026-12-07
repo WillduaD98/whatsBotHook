@@ -1,38 +1,39 @@
-// Plantillas de Meta del piloto "droga del pago": una sola fuente para el endpoint, el mapper y sus types.
-// El nombre debe ser idéntico al dado de alta en WhatsApp Manager.
+// Plantillas de Meta del piloto "droga del pago" y los textos de sus botones: una sola fuente para el endpoint, los
+// mappers y sus types (los types derivados viven en types/piloto.types.ts; los topes, en shared/limits.constants.ts).
+// Cada nombre y cada texto de botón debe ser idéntico al dado de alta en WhatsApp Manager.
 
-// faltan_dos_dias_pago_racha = día −2 (beneficios de la racha) · streak_alert = día −1 (recordatorio) ·
-// due_date_action = día 0 (paga hoy) · prox_credito_gancho = gancho de renovación.
+/**
+ * Plantillas del piloto, con el nombre exacto de Meta: faltan_dos_dias_pago_racha = día −2 (beneficios de la racha) ·
+ * streak_alert = día −1 (recordatorio) · due_date_action = día 0 (paga hoy) · prox_credito_gancho = gancho de renovación.
+ */
 export const PILOTO_TEMPLATES = ["faltan_dos_dias_pago_racha", "streak_alert", "due_date_action", "prox_credito_gancho"] as const;
-export type PilotoTemplateName = (typeof PILOTO_TEMPLATES)[number];
 
-// Botón de faltan_dos_dias_pago_racha (texto exacto de Meta): el bot le explica qué es y qué desbloquea su racha.
-export const PILOTO_RACHA_BOTON = "¿Para qué sirve mi racha?";
+/** Botón de faltan_dos_dias_pago_racha (texto exacto de Meta): el bot le explica qué es y qué desbloquea su racha. */
+export const PILOTO_STREAK_BUTTON = "¿Para qué sirve mi racha?";
 
-// Tope del beneficio que escribe el operador: en una sola línea se lee bien dentro de la plantilla.
-export const BENEFICIO_MAX_CARACTERES = 60;
-
-// Textos de los botones de respuesta rápida de due_date_action, tal como se dieron de alta en Meta.
-// En plantillas, el webhook recibe el TEXTO del botón como payload (type "button"), por eso se reconocen por texto.
-export const PILOTO_PAGO_BOTONES = {
+/**
+ * Textos de los botones de respuesta rápida de due_date_action, tal como se dieron de alta en Meta. En plantillas, el
+ * webhook recibe el TEXTO del botón como payload (type "button"), por eso se reconocen por texto.
+ */
+export const PILOTO_PAYMENT_BUTTONS = {
   YA_PAGUE: "Ya pagué",
   DATOS_PAGO: "Pásame los datos de pago",
   AYUDA: "Necesito ayuda"
 } as const;
-export type PilotoPagoBoton = keyof typeof PILOTO_PAGO_BOTONES;
 
-// Botón de prox_credito_gancho que abre el flujo de renovación (texto con acentos, como en Meta).
-export const PILOTO_GANCHO_BOTON = "Calcular mi próximo crédito";
+/** Botón de prox_credito_gancho que abre el flujo de renovación (texto con acentos, como en Meta). */
+export const PILOTO_HOOK_BUTTON = "Calcular mi próximo crédito";
 
-// Formatos que Meta acepta en el encabezado de imagen de una plantilla (máx. 5 MB), con la extensión con que se guardan.
-export const GANCHO_IMAGEN_FORMATOS = { "image/jpeg": "jpg", "image/png": "png" } as const;
-export type GanchoImagenMimeType = keyof typeof GANCHO_IMAGEN_FORMATOS;
-export const GANCHO_IMAGEN_MAX_BYTES = 5 * 1024 * 1024;
+/**
+ * Formatos que Meta acepta en el encabezado de imagen de una plantilla (JPG y PNG), con la extensión con que se guarda
+ * la imagen del gancho. Única fuente de los formatos: de sus llaves salen el type `HookImageMimeType`, la validación de
+ * lo que sube el panel y el orden en que se busca la imagen vigente (primero JPG, después PNG). El tope de tamaño es
+ * `MAX_HOOK_IMAGE_SIZE_BYTES` (shared/limits.constants.ts).
+ */
+export const HOOK_IMAGE_FORMATS = { "image/jpeg": "jpg", "image/png": "png" } as const;
 
-export function isGanchoImagenMimeType(value: string): value is GanchoImagenMimeType {
-  return value in GANCHO_IMAGEN_FORMATOS;
-}
-
-// Botón interactivo que el bot manda unos segundos después de los datos de pago (Meta: título ≤ 20 caracteres).
-// Al tocarlo hace lo mismo que "Ya pagué": pide la foto o PDF del comprobante, con el crédito ligado por waId.
-export const PILOTO_MANDAR_COMPROBANTE_BOTON = { id: "PILOTO_MANDAR_COMPROBANTE", title: "🧾 Mandar comprobante" } as const;
+/**
+ * Botón interactivo que el bot manda unos segundos después de los datos de pago (Meta: título ≤ 20 caracteres). Al
+ * tocarlo hace lo mismo que "Ya pagué": pide la foto o PDF del comprobante, con el crédito ligado por waId.
+ */
+export const PILOTO_SEND_RECEIPT_BUTTON = { id: "PILOTO_MANDAR_COMPROBANTE", title: "🧾 Mandar comprobante" } as const;

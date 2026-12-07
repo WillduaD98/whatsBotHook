@@ -2,12 +2,12 @@
 // "ni token, ni headers, ni teléfono completo en logs" (CLAUDE.md §18/§22). El logger es real: solo se
 // captura lo que escribe en process.stdout / process.stderr (el sumidero), no se mockea el logger.
 // toSafeErrorFields se prueba con un error de axios REAL (petición a un HTTP local que responde 401).
-import http from 'http';
-import type { Server } from 'http';
 import axios from 'axios';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createLogger } from '../utils/logger.js';
 import { toSafeErrorFields } from '../utils/safeError.js';
+import { startHttpTestServer, stopHttpTestServer } from './helpers/httpTestServer.js';
+import type { HttpTestServer } from './helpers/httpTestServer.types.js';
 
 /** Credencial y teléfono ficticios que jamás deben aparecer en una línea de log. */
 const SECRET_TOKEN = 'EAAG-test-token-must-not-leak';
@@ -167,22 +167,21 @@ describe('logger · redacción ampliada (F6a2, R22)', () => {
 });
 
 describe('toSafeErrorFields (test 3)', () => {
-  let metaServer: Server;
+  let metaServer: HttpTestServer;
   let metaUrl = '';
 
   beforeAll(async () => {
-    metaServer = http.createServer((_req, res) => {
-      res.writeHead(401, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ error: { message: 'Invalid OAuth access token', code: 190 } }));
+    metaServer = await startHttpTestServer({
+      handler: (_req, res) => {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: { message: 'Invalid OAuth access token', code: 190 } }));
+      }
     });
-    await new Promise<void>((resolve) => metaServer.listen(0, '127.0.0.1', () => resolve()));
-    const address = metaServer.address();
-    if (address === null || typeof address === 'string') throw new Error('El server de prueba no expuso un puerto TCP');
-    metaUrl = `http://127.0.0.1:${address.port}/v0.0/media-id`;
+    metaUrl = `${metaServer.baseUrl}/v0.0/media-id`;
   });
 
   afterAll(async () => {
-    await new Promise<void>((resolve) => metaServer.close(() => resolve()));
+    await stopHttpTestServer(metaServer);
   });
 
   /** Error REAL de axios: petición con Authorization a un "Meta" local que responde 401. */

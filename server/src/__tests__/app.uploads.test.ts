@@ -6,27 +6,9 @@
 import fs from 'fs';
 import http from 'http';
 import path from 'path';
-import type { Server } from 'http';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
-// config/env.ts exige estas variables al importarse. Valores de prueba ANTES de cualquier import y dotenv
-// neutralizado para que el test jamás cargue el .env real (CLAUDE.md §14).
-vi.hoisted(() => {
-  process.env.VERIFY_TOKEN = 'test-verify-token';
-  process.env.WHATSAPP_TOKEN = 'test-whatsapp-token';
-  process.env.PHONE_NUMBER_ID = 'test-phone-number-id';
-  process.env.GRAPH_VERSION = 'v0.0';
-  process.env.META_APP_SECRET = 'test-meta-app-secret';
-  process.env.MONGODB_URI = 'mongodb://127.0.0.1:1/app-uploads-test';
-  process.env.JWT_SECRET = 'test-jwt-secret-app-uploads';
-  // auth.service arma la lista de usuarios al importarse (vía webhookRouter). Este test no hace login:
-  // basta un usuario con hash de formato bcrypt ficticio para que el módulo cargue.
-  process.env.AUTH_USERNAME = 'uploads-tester';
-  process.env.AUTH_PASSWORD_HASH = `$2b$10$${'a'.repeat(53)}`;
-});
-
-vi.mock('dotenv', () => ({ default: { config: () => ({ parsed: {} }) } }));
-
+// Entorno de prueba y dotenv neutralizado: setup/app.setup.ts (proyecto vitest "app", spec-03c).
 vi.mock('../config/paths.js', async (importOriginal) => {
   const original = await importOriginal<typeof import('../config/paths.js')>();
   const nodeFs = await import('fs');
@@ -43,6 +25,8 @@ vi.mock('../config/paths.js', async (importOriginal) => {
 
 import { privateMediaPath, repoRoot, uploadsPath } from '../config/paths.js';
 import { createApp } from '../app.js';
+import { startHttpTestServer, stopHttpTestServer } from './helpers/httpTestServer.js';
+import type { HttpTestServer } from './helpers/httpTestServer.types.js';
 
 /** Subcarpetas que el spec declara públicas (marketing). Se listan aquí desde el spec, no desde app.ts. */
 const MARKETING_SUBDIRS = ['broadcast', 'template', 'weekly-tip', 'piloto'];
@@ -66,7 +50,7 @@ const UNLISTED_SUBDIR = 'otra';
 
 type RawResponse = { status: number; body: string };
 
-let server: Server;
+let testServer: HttpTestServer;
 let port = 0;
 
 /**
@@ -109,17 +93,12 @@ function writeFixtures(): void {
 
 beforeAll(async () => {
   writeFixtures();
-  const app = createApp();
-  await new Promise<void>((resolve) => {
-    server = app.listen(0, '127.0.0.1', () => resolve());
-  });
-  const address = server.address();
-  if (address === null || typeof address === 'string') throw new Error('El server de prueba no expuso un puerto TCP');
-  port = address.port;
+  testServer = await startHttpTestServer({ handler: createApp() });
+  port = testServer.port;
 });
 
 afterAll(async () => {
-  await new Promise<void>((resolve) => server.close(() => resolve()));
+  await stopHttpTestServer(testServer);
   fs.rmSync(repoRoot, { recursive: true, force: true });
 });
 

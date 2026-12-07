@@ -3,14 +3,7 @@
 import crypto from "crypto";
 import type { Request, Response, NextFunction } from "express";
 import { env } from "../config/env.js";
-
-/** Compara dos strings en tiempo constante (no revela por timing cuántos caracteres coinciden). Largos distintos → `false`. */
-function timingSafeEqual(a: string, b: string): boolean {
-  const ba = Buffer.from(a);
-  const bb = Buffer.from(b);
-  if (ba.length !== bb.length) return false;
-  return crypto.timingSafeEqual(ba, bb);
-}
+import { timingSafeEqualText } from "../utils/secretCompare.js";
 
 /**
  * Middleware de `POST /webhook`: sin header de firma → 403; sin `req.rawBody` → 400; firma distinta del
@@ -35,7 +28,7 @@ export function verifyMetaSignature(req: Request, res: Response, next: NextFunct
     .update(rawBody)
     .digest("hex");
 
-  if (!timingSafeEqual(sigHeader, expected)) {
+  if (!timingSafeEqualText({ received: sigHeader, expected })) {
     res.sendStatus(403);
     return;
   }

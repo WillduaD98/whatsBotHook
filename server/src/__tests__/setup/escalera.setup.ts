@@ -1,0 +1,36 @@
+// Preparación compartida de los tests de la escalera de processIncomingMessage (spec-03c; proyecto vitest
+// "escalera"): entorno mínimo para config/env.ts y los colaboradores aislados (WD 2026-11-11): whatsapp.service,
+// media.service, context.service, flows/*, campaignTouch.service y campaignKeyword.service (spec-06: el catálogo de
+// palabras activas sale de BD), conservando sus exports puros. Antes este bloque estaba copiado en cada
+// incomingMessage.*.test.ts; vitest aplica los `vi.mock` de setupFiles a cada archivo del proyecto. Los tests leen los colaboradores falsos importando `incomingMocks` de helpers/incomingMessageMocks.ts.
+import { vi } from 'vitest';
+
+// config/env.ts exige estas variables al importarse; dotenv neutralizado: nunca se carga el .env real (§14).
+vi.hoisted(() => {
+  process.env.VERIFY_TOKEN = 'test-verify-token';
+  process.env.WHATSAPP_TOKEN = 'test-whatsapp-token';
+  process.env.PHONE_NUMBER_ID = 'test-phone-number-id';
+  process.env.GRAPH_VERSION = 'v0.0';
+  process.env.META_APP_SECRET = 'test-meta-app-secret';
+  process.env.MONGODB_URI = 'mongodb://127.0.0.1:1/incoming-message-test';
+  process.env.JWT_SECRET = 'test-jwt-secret-incoming';
+});
+vi.mock('dotenv', () => ({ default: { config: () => ({ parsed: {} }) } }));
+
+// Una sola instancia de los colaboradores falsos para todo el archivo (estable entre vi.resetModules).
+const { withMocks } = await vi.hoisted(async () => import('../helpers/incomingMessageMocks.js'));
+type Original = Record<string, unknown>;
+vi.mock('../../services/whatsapp.service.js', async (orig) => withMocks({ group: 'whatsapp', original: await orig<Original>() }));
+vi.mock('../../services/media.service.js', async (orig) => withMocks({ group: 'media', original: await orig<Original>() }));
+vi.mock('../../services/context.service.js', async (orig) => withMocks({ group: 'context', original: await orig<Original>() }));
+vi.mock('../../flows/pilotoPago.flow.js', async (orig) => withMocks({ group: 'pilotoPago', original: await orig<Original>() }));
+vi.mock('../../flows/pilotoRacha.flow.js', async (orig) => withMocks({ group: 'pilotoRacha', original: await orig<Original>() }));
+vi.mock('../../flows/renovacion.flow.js', async (orig) => withMocks({ group: 'renovacion', original: await orig<Original>() }));
+vi.mock('../../flows/asesor.flow.js', async (orig) => withMocks({ group: 'asesor', original: await orig<Original>() }));
+vi.mock('../../flows/cliente.flow.js', async (orig) => withMocks({ group: 'cliente', original: await orig<Original>() }));
+vi.mock('../../flows/faq.flow.js', async (orig) => withMocks({ group: 'faq', original: await orig<Original>() }));
+// spec-11: todos los exports de flows/prospect.flow.ts se aíslan (no queda ninguno puro que conservar).
+vi.mock('../../flows/prospect.flow.js', () => withMocks({ group: 'prospect', original: {} }));
+vi.mock('../../services/clienteCredito.service.js', async (orig) => withMocks({ group: 'clienteCredito', original: await orig<Original>() }));
+vi.mock('../../services/campaignTouch.service.js', async (orig) => withMocks({ group: 'campaignTouch', original: await orig<Original>() }));
+vi.mock('../../services/campaignKeyword.service.js', async (orig) => withMocks({ group: 'campaignKeyword', original: await orig<Original>() }));

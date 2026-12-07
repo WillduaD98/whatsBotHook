@@ -22,7 +22,7 @@ const ConversationSchema = new mongoose.Schema(
         },
         verificationStatus: {
             type: String,
-            default: 'NONE' // NONE, PRE_SOLICITUD_COMPLETA
+            default: 'NONE' // valores viejos en BD se dejan tal cual (spec-12)
         },
         lastUserInteractionAt: {
             type: Date,
@@ -31,10 +31,6 @@ const ConversationSchema = new mongoose.Schema(
         lastMessageAt: {
             type: Date,
             default: Date.now
-        },
-        followUpLevel: {
-            type: Number,
-            default: 0 // 0=none, 1=3min, 2=2h, 3=24h
         },
         subscriptionStatus: {
             type: String,

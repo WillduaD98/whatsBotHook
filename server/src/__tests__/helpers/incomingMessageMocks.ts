@@ -2,7 +2,15 @@
 // cada archivo de test lo carga UNA vez dentro de `vi.hoisted` y sus fábricas de `vi.mock` usan esa misma
 // instancia, así los `vi.fn` son los mismos aunque `loadSubject` reinicie el registro de módulos.
 import { vi } from 'vitest';
-import type { MockedModuleGroup } from './incomingMessage.types.js';
+import type { CampaignKeyword } from '../../types/campaign.types.js';
+import type { MockedModuleGroup, WithMocksInput } from './incomingMessage.types.js';
+
+/**
+ * Catálogo de palabras activas que "devuelve la BD" por defecto (spec-06): las 4 que se siembran al arrancar
+ * (SURTIR, APLICAR, ASESOR, APLICO). Escrito a mano, no importado de la semilla: es el estado que el bot ve en
+ * producción recién desplegado. Un caso que necesita otro catálogo lo fija con `mockResolvedValue`.
+ */
+export const SEEDED_CAMPAIGN_CATALOG: readonly CampaignKeyword[] = ['SURTIR', 'APLICAR', 'ASESOR', 'APLICO'];
 
 /** Un `vi.fn` por export con efectos (Meta, BD, flujos). La pieza bajo prueba y los puros quedan reales. */
 export const incomingMocks = {
@@ -14,23 +22,25 @@ export const incomingMocks = {
   saveIncomingMessage: vi.fn(),
   saveOutgoingMessage: vi.fn(),
   updateConversationState: vi.fn(),
-  handleLocationFlow: vi.fn(),
-  sendActiveWeeklyTipImages: vi.fn(),
-  handlePilotoPagoBoton: vi.fn(),
-  recibirComprobanteLigado: vi.fn(),
-  explicarRacha: vi.fn(),
-  enterRenovacion: vi.fn(),
-  handleRenovacionFlow: vi.fn(),
+  handlePilotoPaymentButton: vi.fn(),
+  receiveLinkedReceipt: vi.fn(),
+  explainStreak: vi.fn(),
+  enterRenewal: vi.fn(),
+  handleRenewalFlow: vi.fn(),
   enterAsesor: vi.fn(),
   handleAsesorFlow: vi.fn(),
   enterClienteMenu: vi.fn(),
   handleClienteFlow: vi.fn(),
   sendFaqMenu: vi.fn(),
   handleFaqFlow: vi.fn(),
-  enterEngageFlow: vi.fn(),
-  handleEngageFlow: vi.fn(),
-  enterPreSolicitud: vi.fn(),
-  handlePreSolicitudFlow: vi.fn()
+  // spec-11: flujo de prospectos (reemplaza a Engage) y la búsqueda de cliente registrado para la palabra ASESOR.
+  enterProspectFlow: vi.fn(),
+  handleProspectFlow: vi.fn(),
+  handleProspectLocation: vi.fn(),
+  findClienteCreditoByWaId: vi.fn(),
+  recordCampaignTouch: vi.fn(),
+  // Con implementación propia: `mockReset` (en loadSubject) la restaura, así cada caso arranca con el catálogo sembrado.
+  getActiveCampaignKeywords: vi.fn(() => Promise.resolve(SEEDED_CAMPAIGN_CATALOG))
 };
 
 type MockName = keyof typeof incomingMocks;
@@ -40,27 +50,29 @@ const MOCKED_EXPORTS: Record<MockedModuleGroup, readonly MockName[]> = {
   whatsapp: ['sendText', 'sendButtons'],
   media: ['getMediaUrl', 'downloadMedia'],
   context: ['upsertConversation', 'saveIncomingMessage', 'saveOutgoingMessage', 'updateConversationState'],
-  location: ['handleLocationFlow'],
-  weeklyTip: ['sendActiveWeeklyTipImages'],
-  pilotoPago: ['handlePilotoPagoBoton', 'recibirComprobanteLigado'],
-  pilotoRacha: ['explicarRacha'],
-  renovacion: ['enterRenovacion', 'handleRenovacionFlow'],
+  pilotoPago: ['handlePilotoPaymentButton', 'receiveLinkedReceipt'],
+  pilotoRacha: ['explainStreak'],
+  renovacion: ['enterRenewal', 'handleRenewalFlow'],
   asesor: ['enterAsesor', 'handleAsesorFlow'],
   cliente: ['enterClienteMenu', 'handleClienteFlow'],
   faq: ['sendFaqMenu', 'handleFaqFlow'],
-  engage: ['enterEngageFlow', 'handleEngageFlow'],
-  preSolicitud: ['enterPreSolicitud', 'handlePreSolicitudFlow']
+  prospect: ['enterProspectFlow', 'handleProspectFlow', 'handleProspectLocation'],
+  clienteCredito: ['findClienteCreditoByWaId'],
+  // spec-03: el registro de origen de campaña escribe en BD (CampaignTouch).
+  campaignTouch: ['recordCampaignTouch'],
+  // spec-06: el catálogo de palabras activas se lee de BD (CampaignKeyword) en cada mensaje.
+  campaignKeyword: ['getActiveCampaignKeywords']
 };
 
 /** Todos los flujos que la escalera puede invocar (para revisar que se llamó SOLO uno). */
 export const FLOW_MOCK_NAMES: readonly MockName[] = [
-  'handleLocationFlow', 'sendActiveWeeklyTipImages', 'handlePilotoPagoBoton', 'recibirComprobanteLigado', 'explicarRacha',
-  'enterRenovacion', 'handleRenovacionFlow', 'enterAsesor', 'handleAsesorFlow', 'enterClienteMenu', 'handleClienteFlow',
-  'sendFaqMenu', 'handleFaqFlow', 'enterEngageFlow', 'handleEngageFlow', 'enterPreSolicitud', 'handlePreSolicitudFlow'
+  'handlePilotoPaymentButton', 'receiveLinkedReceipt', 'explainStreak',
+  'enterRenewal', 'handleRenewalFlow', 'enterAsesor', 'handleAsesorFlow', 'enterClienteMenu', 'handleClienteFlow',
+  'sendFaqMenu', 'handleFaqFlow', 'enterProspectFlow', 'handleProspectFlow', 'handleProspectLocation'
 ];
 
 /** Módulo original con sus exports con efectos sustituidos por los `vi.fn` de este archivo. */
-export function withMocks(group: MockedModuleGroup, original: Record<string, unknown>): Record<string, unknown> {
-  const replaced = Object.fromEntries(MOCKED_EXPORTS[group].map((name) => [name, incomingMocks[name]]));
-  return { ...original, ...replaced };
+export function withMocks(input: WithMocksInput): Record<string, unknown> {
+  const replaced = Object.fromEntries(MOCKED_EXPORTS[input.group].map((name) => [name, incomingMocks[name]]));
+  return { ...input.original, ...replaced };
 }

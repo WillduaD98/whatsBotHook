@@ -1,39 +1,13 @@
 // Caracterización de processIncomingMessage (spec-02 Fase 1b), parte 1 de 3: PREPARACIÓN del mensaje (inventario
 // P0–P8): ubicación, texto, botones, foto/documento con descarga, upsert de conversación, guardado del entrante,
-// y que un fallo de un colaborador no se traga. Fija el comportamiento ACTUAL (webhookController.ts:142-266).
+// y que un fallo de un colaborador no se traga. Fija el comportamiento ACTUAL (antes webhookController.ts:142-266;
+// desde spec-02 Fase 2: services/incomingMessage.service.ts, mappers/incomingMessage.mapper.ts e incomingMedia.service.ts).
 // Pieza bajo prueba real; aislados (WD 2026-11-11): whatsapp.service, media.service, context.service y flows/*,
 // conservando sus exports puros. Ver helpers/incomingMessageFixtures.ts.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-// config/env.ts exige estas variables al importarse; dotenv neutralizado: nunca se carga el .env real (§14).
-vi.hoisted(() => {
-  process.env.VERIFY_TOKEN = 'test-verify-token';
-  process.env.WHATSAPP_TOKEN = 'test-whatsapp-token';
-  process.env.PHONE_NUMBER_ID = 'test-phone-number-id';
-  process.env.GRAPH_VERSION = 'v0.0';
-  process.env.META_APP_SECRET = 'test-meta-app-secret';
-  process.env.MONGODB_URI = 'mongodb://127.0.0.1:1/incoming-prep-test';
-  process.env.JWT_SECRET = 'test-jwt-secret-incoming';
-});
-vi.mock('dotenv', () => ({ default: { config: () => ({ parsed: {} }) } }));
-
-// Una sola instancia de los colaboradores falsos para todo el archivo (estable entre vi.resetModules).
-const { incomingMocks, withMocks } = await vi.hoisted(async () => import('./helpers/incomingMessageMocks.js'));
-type Original = Record<string, unknown>;
-vi.mock('../services/whatsapp.service.js', async (orig) => withMocks('whatsapp', await orig<Original>()));
-vi.mock('../services/media.service.js', async (orig) => withMocks('media', await orig<Original>()));
-vi.mock('../services/context.service.js', async (orig) => withMocks('context', await orig<Original>()));
-vi.mock('../flows/location.flow.js', async (orig) => withMocks('location', await orig<Original>()));
-vi.mock('../flows/weeklyTip.flow.js', async (orig) => withMocks('weeklyTip', await orig<Original>()));
-vi.mock('../flows/pilotoPago.flow.js', async (orig) => withMocks('pilotoPago', await orig<Original>()));
-vi.mock('../flows/pilotoRacha.flow.js', async (orig) => withMocks('pilotoRacha', await orig<Original>()));
-vi.mock('../flows/renovacion.flow.js', async (orig) => withMocks('renovacion', await orig<Original>()));
-vi.mock('../flows/asesor.flow.js', async (orig) => withMocks('asesor', await orig<Original>()));
-vi.mock('../flows/cliente.flow.js', async (orig) => withMocks('cliente', await orig<Original>()));
-vi.mock('../flows/faq.flow.js', async (orig) => withMocks('faq', await orig<Original>()));
-vi.mock('../flows/engage.flow.js', async (orig) => withMocks('engage', await orig<Original>()));
-vi.mock('../flows/preSolicitud.flow.js', async (orig) => withMocks('preSolicitud', await orig<Original>()));
-
+// Entorno y colaboradores aislados: setup/escalera.setup.ts (proyecto vitest "escalera", spec-03c).
+import { incomingMocks } from './helpers/incomingMessageMocks.js';
 import {
   documentMsg,
   expectMainMenu,
@@ -44,6 +18,7 @@ import {
   MEDIA_URL,
   MESSAGE_ID,
   PHONE_NUMBER_ID,
+  SEND_OPTS,
   templateButtonMsg,
   textMsg,
   WAID
@@ -65,26 +40,37 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
+// spec-12 (paso 1): se borró el flujo de ubicación viejo. La ubicación se ofrece primero al flujo de prospectos (T7); si
+// no es suya, ya no se desvía: sigue el camino de cualquier mensaje (conversación, historial y escalera).
 describe('P0 · ubicación', () => {
-  it('location → handleLocationFlow con lat/lon como número; sin upsert, sin guardar el entrante, nada más', async () => {
+  it('location que no es del flujo de prospectos → camino normal: asegura la conversación y guarda el entrante', async () => {
     const { run, m } = subject;
     await run({ from: WAID, id: MESSAGE_ID, type: 'location', location: { latitude: '19.4326', longitude: '-99.1332' } });
 
-    expect(m.handleLocationFlow).toHaveBeenCalledWith({
-      waId: WAID, lat: 19.4326, lon: -99.1332, messageId: MESSAGE_ID, senderPhoneNumberId: PHONE_NUMBER_ID
-    });
-    expect(m.upsertConversation).not.toHaveBeenCalled();
-    expect(m.saveIncomingMessage).not.toHaveBeenCalled();
-    expectNoOtherFlow(m, 'handleLocationFlow');
+    // spec-11: primero se ofrece al flujo de prospectos (paso de ubicación, T7); devolvió false.
+    expect(m.handleProspectLocation).toHaveBeenCalledWith({ waId: WAID, opts: SEND_OPTS, location: { lat: 19.4326, lng: -99.1332 } });
+    expect(m.upsertConversation).toHaveBeenCalledWith(WAID);
+    expect(m.saveIncomingMessage).toHaveBeenCalledWith({ waId: WAID, text: '', type: 'location', messageId: MESSAGE_ID });
   });
 
-  it('type "location" sin objeto location → no es la rama de ubicación (sigue el flujo normal)', async () => {
+  it('location del prospecto en el paso de ubicación (handleProspectLocation → true) → ahí termina: ni conversación ni historial', async () => {
+    const { run, m } = subject;
+    m.handleProspectLocation.mockResolvedValue(true);
+    await run({ from: WAID, id: MESSAGE_ID, type: 'location', location: { latitude: '21.125', longitude: '-101.686' } });
+    expect(m.handleProspectLocation).toHaveBeenCalledWith({ waId: WAID, opts: SEND_OPTS, location: { lat: 21.125, lng: -101.686 } });
+    expect(m.upsertConversation).not.toHaveBeenCalled();
+    expect(m.saveIncomingMessage).not.toHaveBeenCalled();
+    expectNoOtherFlow(m, 'handleProspectLocation');
+  });
+
+  it('type "location" sin objeto location → no se ofrece al flujo de prospectos (sigue el flujo normal)', async () => {
     const { run, m } = subject;
     await run({ from: WAID, id: MESSAGE_ID, type: 'location' });
-    expect(m.handleLocationFlow).not.toHaveBeenCalled();
+    expect(m.handleProspectLocation).not.toHaveBeenCalled();
     expect(m.upsertConversation).toHaveBeenCalledWith(WAID);
   });
 });
+
 
 describe('P1/P6/P7 · texto, conversación y guardado del entrante', () => {
   it('texto con espacios → se guarda recortado, con type "text" y su messageId', async () => {
@@ -132,14 +118,14 @@ describe('P4 · foto', () => {
   it('con caption → pide URL, descarga como <waId normalizado>-<ahora>-<id>.<ext MIME> y guarda mediaUrl/mimeType/caption', async () => {
     const { m } = subject;
     // El waId llega con 521: el nombre del archivo usa normalizeTo (52…).
-    const { processIncomingMessage } = await import('../controllers/webhookController.js');
+    const { processIncomingMessage } = await import('../services/incomingMessage.service.js');
     await processIncomingMessage({
       waId: '5215512345678', messageId: MESSAGE_ID, inboundPhoneNumberId: PHONE_NUMBER_ID,
       msg: imageMsg({ id: 'img-1', mime_type: 'image/jpeg', caption: 'mi pago' })
     });
 
-    expect(m.getMediaUrl).toHaveBeenCalledWith('img-1');
-    expect(m.downloadMedia).toHaveBeenCalledWith(MEDIA_URL, `525512345678-${NOW}-img-1.jpeg`);
+    expect(m.getMediaUrl).toHaveBeenCalledWith({ mediaId: 'img-1' });
+    expect(m.downloadMedia).toHaveBeenCalledWith({ mediaUrl: MEDIA_URL, filename: `525512345678-${NOW}-img-1.jpeg` });
     expect(m.saveIncomingMessage).toHaveBeenCalledWith({
       waId: '5215512345678', text: 'mi pago', type: 'image', messageId: MESSAGE_ID,
       mediaUrl: `/uploads/525512345678-${NOW}-img-1.jpeg`, mimeType: 'image/jpeg', caption: 'mi pago'
@@ -149,7 +135,7 @@ describe('P4 · foto', () => {
   it('sin mime_type → extensión "jpg"', async () => {
     const { run, m } = subject;
     await run(imageMsg({ id: 'img-2' }));
-    expect(m.downloadMedia).toHaveBeenCalledWith(MEDIA_URL, `${WAID}-${NOW}-img-2.jpg`);
+    expect(m.downloadMedia).toHaveBeenCalledWith({ mediaUrl: MEDIA_URL, filename: `${WAID}-${NOW}-img-2.jpg` });
   });
 
   it.each([
@@ -174,7 +160,7 @@ describe('P5 · documento', () => {
   ])('%s (%s) → .%s', async (_label, filename, mimeType, ext) => {
     const { run, m } = subject;
     await run(documentMsg({ id: 'doc-1', filename, ...(mimeType ? { mime_type: mimeType } : {}) }));
-    expect(m.downloadMedia).toHaveBeenCalledWith(MEDIA_URL, `${WAID}-${NOW}-doc-1.${ext}`);
+    expect(m.downloadMedia).toHaveBeenCalledWith({ mediaUrl: MEDIA_URL, filename: `${WAID}-${NOW}-doc-1.${ext}` });
   });
 
   it('el nombre original es el texto y el caption; se guarda con mediaUrl y mimeType', async () => {

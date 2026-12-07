@@ -2,24 +2,12 @@
 // `public/`) y se devuelve la llave lógica `/uploads/<archivo>`. Sin mocks de axios ni de la pieza: la
 // "Graph API de Meta" es un servidor HTTP local real que sirve bytes; los directorios son tmp dirs reales.
 import fs from 'fs';
-import http from 'http';
 import path from 'path';
-import type { Server } from 'http';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { startHttpTestServer, stopHttpTestServer } from './helpers/httpTestServer.js';
+import type { HttpTestServer } from './helpers/httpTestServer.types.js';
 
-// config/env.ts exige estas variables al importarse. Valores de prueba ANTES de cualquier import y dotenv
-// neutralizado para que el test jamás cargue el .env real (CLAUDE.md §14).
-vi.hoisted(() => {
-  process.env.VERIFY_TOKEN = 'test-verify-token';
-  process.env.WHATSAPP_TOKEN = 'test-whatsapp-token';
-  process.env.PHONE_NUMBER_ID = 'test-phone-number-id';
-  process.env.GRAPH_VERSION = 'v0.0';
-  process.env.META_APP_SECRET = 'test-meta-app-secret';
-  process.env.MONGODB_URI = 'mongodb://127.0.0.1:1/media-service-test';
-  process.env.JWT_SECRET = 'test-jwt-secret-media-service';
-});
-
-vi.mock('dotenv', () => ({ default: { config: () => ({ parsed: {} }) } }));
+// Entorno de prueba y dotenv neutralizado: setup/app.setup.ts (proyecto vitest "app", spec-03c).
 
 // El privado NO se crea aquí: downloadMedia debe crearlo si falta (spec T4, tabla de archivos).
 vi.mock('../config/paths.js', async (importOriginal) => {
@@ -44,28 +32,25 @@ const MEDIA_BYTES = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46,
 /** Nombre con la forma que arma el webhook (`<waId>-<timestamp>-<id>.<ext>`, datos ficticios). */
 const FILENAME = '5210000000000-1700000000000-1234567890.jpeg';
 
-let metaServer: Server;
+let metaServer: HttpTestServer;
 let mediaUrl = '';
 /** Resultado de la única descarga del archivo; cada caso lo inspecciona sin depender de otro caso (R11). */
 let downloadResult: string | null = null;
 
 beforeAll(async () => {
-  metaServer = http.createServer((_req, res) => {
-    res.writeHead(200, { 'Content-Type': 'image/jpeg' });
-    res.end(MEDIA_BYTES);
+  metaServer = await startHttpTestServer({
+    handler: (_req, res) => {
+      res.writeHead(200, { 'Content-Type': 'image/jpeg' });
+      res.end(MEDIA_BYTES);
+    }
   });
-  await new Promise<void>((resolve) => {
-    metaServer.listen(0, '127.0.0.1', () => resolve());
-  });
-  const address = metaServer.address();
-  if (address === null || typeof address === 'string') throw new Error('El server de prueba no expuso un puerto TCP');
-  mediaUrl = `http://127.0.0.1:${address.port}/media/ficticia`;
+  mediaUrl = `${metaServer.baseUrl}/media/ficticia`;
   // F6b: el "Meta" local se permite de forma EXPLÍCITA (el default solo acepta https://lookaside.fbsbx.com).
-  downloadResult = await downloadMedia(mediaUrl, FILENAME, [new URL(mediaUrl).origin]);
+  downloadResult = await downloadMedia({ mediaUrl: mediaUrl, filename: FILENAME, allowedOrigins: [new URL(mediaUrl).origin] });
 });
 
 afterAll(async () => {
-  await new Promise<void>((resolve) => metaServer.close(() => resolve()));
+  await stopHttpTestServer(metaServer);
   fs.rmSync(path.dirname(path.dirname(privateMediaPath)), { recursive: true, force: true });
 });
 

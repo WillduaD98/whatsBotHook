@@ -1,89 +1,94 @@
 // Pagos del piloto ligados por waId (ClienteCredito → Credit): botones de due_date_action ("Ya pagué" /
 // "Pásame los datos de pago" / "Necesito ayuda"), el botón "🧾 Mandar comprobante" y el comprobante automático.
 // No se le pide al cliente su número de crédito. Si el waId no está en el piloto, sigue el flujo de cliente de siempre.
-import { PILOTO_MANDAR_COMPROBANTE_BOTON, type PilotoPagoBoton } from "../shared/pilotoTemplates.constants.js";
-import { findClienteConCredito } from "../services/clienteCredito.service.js";
+import { findClienteWithCredit } from "../services/clienteCredito.service.js";
+import { updateConversationState } from "../services/context.service.js";
+import { mergeClienteSlots, readClienteSlots } from "../mappers/cliente.mapper.js";
+import { ASESOR_STAGE } from "../shared/asesor.constants.js";
+import { CLIENTE_NO_ACTIVE_CREDIT_TEXT, CLIENTE_PURPOSES, CLIENTE_STAGES } from "../shared/cliente.constants.js";
+import { PILOTO_PAUSE_BEFORE_RECEIPT_BUTTON_MS } from "../shared/limits.constants.js";
+import { PILOTO_SEND_RECEIPT_TEXT } from "../shared/pilotoPago.constants.js";
+import { PILOTO_SEND_RECEIPT_BUTTON } from "../shared/pilotoTemplates.constants.js";
+import type { SendOptions } from "../shared/whatsapp.types.js";
+import type { ClientePaymentDataInput, ClienteReplyInput, ClienteSlots } from "../types/cliente.types.js";
+import type { LinkedReceiptInput, PilotoPaymentButtonInput } from "../types/piloto.types.js";
 import { sleep } from "../utils/sleep.js";
-import { sendButtonsAndLog, type SendOpts } from "./_shared.js";
+import { sendButtonsAndLog, sendTextAndLog } from "./_shared.js";
 import { enterAsesor } from "./asesor.flow.js";
 import {
-  CLIENTE_STAGE_ESPERA_COMPROBANTE,
   enterClienteMenu,
-  enterComprobanteConCredito,
+  enterReceiptWithCredit,
   handleClienteFlow,
-  sendDatosPago
+  sendPaymentData,
+  sendReceiptInReview
 } from "./cliente.flow.js";
 
-// Pausa entre los datos de pago y el botón del comprobante, para que el cliente alcance a copiar CLABE y referencia.
-const PAUSA_ANTES_DE_COMPROBANTE_MS = 4000;
-
-const MANDAR_COMPROBANTE_TEXT = "¿Ya hiciste tu pago? 🙌\nToca el botón y mándanos la foto o el PDF de tu comprobante 🧾";
-
-// Lo que el webhook le pasa al flujo cuando reconoce un botón de pago del piloto.
-export type PilotoPagoBotonParams = {
-  waId: string;
-  boton: PilotoPagoBoton;
-  slots: Record<string, unknown> | undefined;
-  senderPhoneNumberId?: string | undefined;
-};
-
-// Foto o PDF que mandó un cliente, para tomarlo como comprobante.
-export type ComprobanteLigadoParams = {
-  waId: string;
-  type: string;
-  mediaUrl: string;
-  mimeType: string | undefined;
-  slots: Record<string, unknown> | undefined;
-  senderPhoneNumberId?: string | undefined;
-};
-
-// CLABE, referencia e instrucción; unos segundos después, el botón para mandar el comprobante.
-async function sendDatosPagoYBotonComprobante(waId: string, credit: { clabe: string; referencia: string }, opts: SendOpts) {
-  await sendDatosPago(waId, credit, opts);
-  await sleep(PAUSA_ANTES_DE_COMPROBANTE_MS);
-  await sendButtonsAndLog(waId, MANDAR_COMPROBANTE_TEXT, [PILOTO_MANDAR_COMPROBANTE_BOTON], opts);
+/** CLABE, referencia e instrucción; unos segundos después, el botón para mandar el comprobante. */
+async function sendPaymentDataWithReceiptButton(input: ClientePaymentDataInput): Promise<void> {
+  await sendPaymentData(input);
+  await sleep(PILOTO_PAUSE_BEFORE_RECEIPT_BUTTON_MS);
+  await sendButtonsAndLog({
+    waId: input.waId,
+    body: PILOTO_SEND_RECEIPT_TEXT,
+    buttons: [PILOTO_SEND_RECEIPT_BUTTON],
+    opts: input.opts
+  });
 }
 
-// Atiende el botón tocado; siempre responde algo, así que el webhook termina ahí.
-export async function handlePilotoPagoBoton({ waId, boton, slots, senderPhoneNumberId }: PilotoPagoBotonParams) {
-  const opts: SendOpts = { senderPhoneNumberId };
-
-  if (boton === "AYUDA") {
-    await enterAsesor(waId, opts);
-    return;
-  }
-
-  const { credit } = await findClienteConCredito(waId);
-  if (!credit) {
-    await enterClienteMenu(waId, opts);
-    return;
-  }
-
-  if (boton === "DATOS_PAGO") {
-    await sendDatosPagoYBotonComprobante(waId, credit, opts);
-    return;
-  }
-
-  await enterComprobanteConCredito(waId, slots ?? {}, credit.numeroCredito, opts);
+/** Su número no tiene un crédito ligado (rareza #17): se le explica y va al menú de cliente. */
+async function sendNoActiveCredit(input: ClienteReplyInput): Promise<void> {
+  await sendTextAndLog({ waId: input.waId, text: CLIENTE_NO_ACTIVE_CREDIT_TEXT, opts: input.opts });
+  await enterClienteMenu(input);
 }
 
-// Comprobante automático: si el waId es de un cliente ligado, su foto/PDF se registra como comprobante con su crédito
-// y recibe la respuesta de siempre ("Recibimos tu comprobante…"). Reusa el paso "espera de comprobante" del flujo de
-// cliente tal cual. false = el waId no está ligado → el webhook sigue con el flujo normal.
-export async function recibirComprobanteLigado(params: ComprobanteLigadoParams): Promise<boolean> {
-  const { credit } = await findClienteConCredito(params.waId);
+/**
+ * Atiende el botón tocado; siempre responde algo, así que el webhook termina ahí. "Ya pagué" o "🧾 Mandar
+ * comprobante" con un comprobante en revisión no abren otro (rareza #14).
+ */
+export async function handlePilotoPaymentButton(input: PilotoPaymentButtonInput): Promise<void> {
+  const { waId, button } = input;
+  const opts: SendOptions = { senderPhoneNumberId: input.senderPhoneNumberId };
+  if (button === "AYUDA") return enterAsesor({ waId, sendOptions: opts });
+  if (button === "YA_PAGUE" && input.stage === CLIENTE_STAGES.RECEIPT_PENDING) {
+    return sendReceiptInReview({ waId, opts });
+  }
+
+  const { credit } = await findClienteWithCredit({ waId });
+  if (!credit) return sendNoActiveCredit({ waId, opts });
+  if (button === "DATOS_PAGO") return sendPaymentDataWithReceiptButton({ waId, credit, opts });
+  await enterReceiptWithCredit({ waId, opts, baseSlots: input.slots, creditNumber: credit.numeroCredito });
+}
+
+/**
+ * Comprobante automático: si el waId es de un cliente ligado, su foto/PDF se registra como comprobante con su crédito
+ * y recibe la respuesta de siempre ("Recibimos tu comprobante…"), reusando el paso "espera de comprobante" del flujo
+ * de cliente. Antes se guarda `slots.cliente` con su crédito (rareza #16). `false` = no aplica (no ligado, o está con
+ * un asesor: rareza #15) o el flujo de cliente no lo atendió → el webhook sigue con el flujo normal.
+ */
+export async function receiveLinkedReceipt(input: LinkedReceiptInput): Promise<boolean> {
+  if (input.stage === ASESOR_STAGE) return false;
+  const { credit } = await findClienteWithCredit({ waId: input.waId });
   if (!credit) return false;
 
-  const cliente = { attempts: 0, numeroCredito: credit.numeroCredito, purpose: "comprobante" };
-  await handleClienteFlow({
-    waId: params.waId,
-    stage: CLIENTE_STAGE_ESPERA_COMPROBANTE,
-    type: params.type,
+  // Se conserva la marca de "Reenviar comprobante" (#11): si no, el comprobante nuevo no reemplazaría al anterior.
+  const { replacesPending } = readClienteSlots({ slots: input.slots ?? {} });
+  const clientSlots: ClienteSlots = {
+    attempts: 0,
+    numeroCredito: credit.numeroCredito,
+    purpose: CLIENTE_PURPOSES.RECEIPT,
+    ...(replacesPending && { replacesPending })
+  };
+  const slots = mergeClienteSlots({ baseSlots: input.slots ?? {}, cliente: clientSlots });
+  await updateConversationState(input.waId, { slots });
+  const result = await handleClienteFlow({
+    waId: input.waId,
+    stage: CLIENTE_STAGES.WAITING_RECEIPT,
+    type: input.type,
     text: "",
-    slots: { ...(params.slots ?? {}), cliente },
-    senderPhoneNumberId: params.senderPhoneNumberId,
-    mediaUrl: params.mediaUrl,
-    mimeType: params.mimeType
+    slots,
+    senderPhoneNumberId: input.senderPhoneNumberId,
+    mediaUrl: input.mediaUrl,
+    mimeType: input.mimeType
   });
-  return true;
+  return result.handled;
 }

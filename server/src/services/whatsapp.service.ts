@@ -168,30 +168,6 @@ export async function sendTemplate(
   return res.data;
 }
 
-export const CONSENT_BODY_TEXT =
-  "🔒 *Protección de datos*\n\n" +
-  "Al tocar *Acepto* confirmas que autorizas el tratamiento de tus datos conforme al Aviso de Privacidad.\n\n" +
-  "Consulta el Aviso de Privacidad aquí:\n" +
-  "https://tandayaoficial.mx/aviso-de-privacidad-clientes-prospectos\n\n" +
-  "¿Deseas continuar?";
-
-export const CONSENT_BUTTONS: Array<{ id: string; title: string }> = [
-  { id: "PV_ACEPTO", title: "Acepto ✅" },
-  { id: "PV_REGRESAR", title: "Regresar al menú" }
-];
-
-export async function sendConsentButtons(
-  to: string,
-  opts?: { senderPhoneNumberId?: string | undefined }
-) {
-  try {
-    return await sendButtons(to, CONSENT_BODY_TEXT, CONSENT_BUTTONS, opts);
-  } catch (error: any) {
-    console.error("[whatsapp] sendConsentButtons error:", error?.response?.data || error);
-    throw error;
-  }
-}
-
 // Botón "Soy cliente" que se agrega al menú principal/bienvenida para entrar al flujo de cliente
 export const CLIENTE_SOY_BUTTON: { id: string; title: string } = { id: "CLIENTE_SOY", title: "👤 Soy cliente" };
 

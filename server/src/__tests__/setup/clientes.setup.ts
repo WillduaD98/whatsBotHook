@@ -1,0 +1,22 @@
+// Preparación compartida de los tests del módulo de clientes (spec-03c; proyecto vitest "clientes", spec-05 1b) y,
+// desde spec-08, de los controllers del panel que se quedan y de los flows de asesor y menú principal: se aísla solo
+// la frontera (modelos de Mongo, envío de WhatsApp, config, uploads en un tmp dir, disco del gancho y pausas); services y
+// flows corren reales encima. Antes este bloque estaba copiado en cada archivo del grupo; vitest aplica los
+// `vi.mock` de setupFiles a cada archivo del proyecto. Los tests leen la frontera falsa importando
+// helpers/clienteModuleMocks.ts.
+import { vi } from 'vitest';
+
+const harness = await vi.hoisted(async () => import('../helpers/clienteModuleMocks.js'));
+type Original = Record<string, unknown>;
+vi.mock('../../config/env.js', () => harness.mockedModule({ module: 'env', original: {} }));
+vi.mock('../../services/whatsapp.service.js', async (orig) => harness.mockedModule({ module: 'whatsapp', original: await orig<Original>() }));
+vi.mock('../../models/Conversation.js', async (orig) => harness.mockedModule({ module: 'conversation', original: await orig<Original>() }));
+vi.mock('../../models/Message.js', async (orig) => harness.mockedModule({ module: 'message', original: await orig<Original>() }));
+vi.mock('../../models/Credit.js', async (orig) => harness.mockedModule({ module: 'credit', original: await orig<Original>() }));
+vi.mock('../../models/ClienteCredito.js', async (orig) => harness.mockedModule({ module: 'clienteCredito', original: await orig<Original>() }));
+vi.mock('../../models/PaymentProof.js', async (orig) => harness.mockedModule({ module: 'paymentProof', original: await orig<Original>() }));
+vi.mock('../../services/ganchoImagen.service.js', async (orig) => harness.mockedModule({ module: 'gancho', original: await orig<Original>() }));
+vi.mock('../../utils/sleep.js', async (orig) => harness.mockedModule({ module: 'sleep', original: await orig<Original>() }));
+vi.mock('../../config/paths.js', async (orig) => harness.mockedModule({ module: 'paths', original: await orig<Original>() }));
+vi.mock('../../models/Prospect.js', async (orig) => harness.mockedModule({ module: 'prospect', original: await orig<Original>() }));
+vi.mock('../../models/RenovacionCita.js', async (orig) => harness.mockedModule({ module: 'renovacionCita', original: await orig<Original>() }));

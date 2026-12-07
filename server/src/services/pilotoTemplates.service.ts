@@ -3,71 +3,114 @@
 import axios from "axios";
 import fs from "fs/promises";
 import { PilotoError } from "../errors/PilotoErrores.js";
-import { pilotoErrorDesdeMeta } from "../mappers/metaTemplateError.mapper.js";
-import { armarPlantillaPiloto } from "../mappers/pilotoTemplate.mapper.js";
-import type { GanchoImagen, PilotoClienteDatos, PilotoTemplateInput } from "../types/piloto.types.js";
-import type { MetaErrorResponse, WhatsAppTemplateInput } from "../types/whatsapp.types.js";
-import { findClienteConCredito } from "./clienteCredito.service.js";
-import { findGanchoImagen } from "./ganchoImagen.service.js";
+import { toPilotoErrorFromMeta } from "../mappers/metaTemplateError.mapper.js";
+import { buildPilotoTemplate } from "../mappers/pilotoTemplate.mapper.js";
+import { metaErrorResponseSchema } from "../schemas/metaErrorResponse.schema.js";
+import type { UnknownValueInput } from "../shared/unknownReaders.types.js";
+import type { ClienteCreditoLookupInput } from "../types/clienteCredito.types.js";
+import type {
+  HookImage,
+  MetaTemplateSendInput,
+  PilotoClientData,
+  PilotoMetaRejection,
+  SendPilotoTemplateInput
+} from "../types/piloto.types.js";
+import { createLogger } from "../utils/logger.js";
+import { toSchemaIssueFields } from "../utils/schemaIssues.js";
+import { findClienteWithCredit } from "./clienteCredito.service.js";
 import { saveOutgoingMessage } from "./context.service.js";
+import { findHookImage } from "./ganchoImagen.service.js";
 import { sendTemplate, uploadImageMedia } from "./whatsapp.service.js";
 
-// Nombre (de Credit) + racha, nivel y límite (de ClienteCredito). Si falta alguno, el operador debe cargarlo por CSV.
-async function cargarDatosCliente(waId: string): Promise<PilotoClienteDatos> {
-  const { cliente, credit } = await findClienteConCredito(waId);
-  if (!cliente) throw new PilotoError("CLIENTE_NO_EN_PILOTO");
-  if (!credit) throw new PilotoError("CREDITO_NO_ENCONTRADO");
+const log = createLogger("piloto");
 
-  return { nombre: credit.nombre, racha: cliente.racha, nivel: cliente.nivel, limite: cliente.limite };
+/** Nombre (de Credit) + racha, nivel y límite (de ClienteCredito). Si falta alguno, el operador debe cargarlo por CSV. */
+async function loadClientData(input: ClienteCreditoLookupInput): Promise<PilotoClientData> {
+  const { cliente, credit } = await findClienteWithCredit(input);
+  if (!cliente) throw new PilotoError({ pilotoCode: "CLIENTE_NO_EN_PILOTO" });
+  if (!credit) throw new PilotoError({ pilotoCode: "CREDITO_NO_ENCONTRADO" });
+
+  return { name: credit.nombre, streak: cliente.racha, level: cliente.nivel, limit: cliente.limite };
 }
 
-// La imagen que subió el operador en el panel; sin ella no se puede mandar el gancho.
-async function requireGanchoImagen(): Promise<GanchoImagen> {
-  const imagen = await findGanchoImagen();
-  if (!imagen) throw new PilotoError("FALTA_IMAGEN_GANCHO");
-  return imagen;
+/** La imagen que subió el operador en el panel; sin ella no se puede mandar el gancho. */
+async function requireHookImage(): Promise<HookImage> {
+  const image = await findHookImage();
+  if (!image) throw new PilotoError({ pilotoCode: "FALTA_IMAGEN_GANCHO" });
+  return image;
 }
 
-// Meta pide un mediaId propio en cada envío (la imagen de muestra de la aprobación no se reutiliza).
-async function subirImagenGancho(imagen: GanchoImagen): Promise<string> {
-  const buffer = await fs.readFile(imagen.path);
-  const { id } = await uploadImageMedia({ buffer, filename: imagen.filename, mimeType: imagen.mimeType });
+/** Meta pide un mediaId propio en cada envío (la imagen de muestra de la aprobación no se reutiliza). */
+async function uploadHookImage(input: HookImage): Promise<string> {
+  const buffer = await fs.readFile(input.path);
+  const { id } = await uploadImageMedia({ buffer, filename: input.filename, mimeType: input.mimeType });
   return id;
 }
 
-// Si Meta rechaza la plantilla, el operador ve el motivo en el panel (PilotoError); sin respuesta de Meta sale 500.
-async function enviarAMeta(waId: string, template: WhatsAppTemplateInput) {
+/**
+ * El rechazo de Meta dentro del error del envío, o `null` si no lo hay: no es un error de axios, no hubo respuesta
+ * (red, timeout) o el body no tiene la forma de un error de Graph. El body se valida con Zod (§17); si no cumple, se
+ * deja rastro en el log solo con el código y la ruta de cada problema (sin el body: puede traer datos del cliente).
+ */
+function readMetaRejection(input: UnknownValueInput): PilotoMetaRejection | null {
+  if (!axios.isAxiosError<unknown>(input.value)) return null;
+  const body = input.value.response?.data;
+  if (body === undefined) return null;
+  const parsed = metaErrorResponseSchema.safeParse(body);
+  if (!parsed.success) {
+    log.warn("Meta respondió un error con forma desconocida", { issues: toSchemaIssueFields({ error: parsed.error }) });
+    return null;
+  }
+  return toPilotoErrorFromMeta({ response: parsed.data });
+}
+
+/**
+ * Si Meta rechaza la plantilla, el operador ve el motivo en el panel (PilotoError) y queda en el log (el logger
+ * redacta teléfonos); sin respuesta de Meta, o con un body que no se reconoce, el error sube tal cual (500).
+ */
+async function sendToMeta(input: MetaTemplateSendInput) {
   try {
-    return await sendTemplate(waId, template);
+    return await sendTemplate(input.waId, input.template);
   } catch (err) {
-    const deMeta = axios.isAxiosError<MetaErrorResponse>(err) ? pilotoErrorDesdeMeta(err.response?.data) : null;
-    if (!deMeta) throw err;
-    console.error(`[piloto] Meta rechazó ${template.name}:`, deMeta.detalle);
-    throw new PilotoError(deMeta.codigo, deMeta.detalle);
+    const metaRejection = readMetaRejection({ value: err });
+    if (!metaRejection) throw err;
+    log.warn("Meta rechazó la plantilla del piloto", {
+      template: input.template.name,
+      code: metaRejection.code,
+      detail: metaRejection.detail
+    });
+    throw new PilotoError({ pilotoCode: metaRejection.code, metaDetail: metaRejection.detail });
   }
 }
 
-// Valida y arma antes de subir la imagen o enviar, para no gastar envíos con datos incompletos.
-export async function enviarPlantillaPiloto(waId: string, input: PilotoTemplateInput) {
-  const datos = await cargarDatosCliente(waId);
-  const { bodyParams, headerText, preview } = armarPlantillaPiloto(datos, input);
-  const imagen = input.plantilla === "prox_credito_gancho" ? await requireGanchoImagen() : null;
-  const headerImageId = imagen ? await subirImagenGancho(imagen) : undefined;
+/**
+ * Manda una plantilla del piloto a un cliente y la guarda en su chat. Valida y arma antes de subir la imagen o enviar,
+ * para no gastar envíos con datos incompletos.
+ */
+export async function sendPilotoTemplateToClient(input: SendPilotoTemplateInput) {
+  const { waId, template } = input;
+  const client = await loadClientData({ waId });
+  const { bodyParams, headerText, preview } = buildPilotoTemplate({ client, template });
+  const image = template.name === "prox_credito_gancho" ? await requireHookImage() : null;
+  const headerImageId = image ? await uploadHookImage(image) : undefined;
 
-  const apiRes = await enviarAMeta(waId, {
-    name: input.plantilla,
-    bodyParams,
-    ...(headerImageId && { headerImageId }),
-    ...(headerText && { headerText })
+  const sendResponse = await sendToMeta({
+    waId,
+    template: {
+      name: template.name,
+      bodyParams,
+      ...(headerImageId && { headerImageId }),
+      ...(headerText && { headerText })
+    }
   });
-  const messageId = apiRes.messages?.[0]?.id;
+  const messageId = sendResponse.messages?.[0]?.id;
 
   return saveOutgoingMessage({
     waId,
     text: preview,
     type: "template",
     ...(messageId && { messageId }),
-    ...(imagen && { mediaUrl: imagen.url, mimeType: imagen.mimeType }),
-    metadata: { template: input.plantilla, variables: bodyParams }
+    ...(image && { mediaUrl: image.url, mimeType: image.mimeType }),
+    metadata: { template: template.name, variables: bodyParams }
   });
 }

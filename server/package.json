@@ -16,7 +16,6 @@
     "deps:check": "depcruise src --config .dependency-cruiser.cjs --ignore-known",
     "deps:baseline": "depcruise-baseline src --config .dependency-cruiser.cjs",
     "seed": "npm run build && node dist/seeds/index.js",
-    "migrate:pre-solicitud": "npx tsx src/scripts/migrate-pre-solicitud.ts",
     "migrate:last-message": "npx tsx src/scripts/backfill-last-message.ts"
   },
   "nodemonConfig": {
@@ -28,19 +27,19 @@
   },
   "license": "ISC",
   "dependencies": {
-    "@apollo/server": "^5.5.1",
-    "apollo-server-express": "^3.13.0",
+    "@date-fns/tz": "1.5.0",
     "axios": "^1.6.8",
     "bcrypt": "^6.0.0",
     "cors": "^2.8.5",
+    "date-fns": "4.4.0",
+    "date-holidays": "3.40.0",
     "dotenv": "^16.4.5",
     "express": "^4.19.2",
-    "graphql": "^16.11.0",
-    "graphql-depth-limit": "^1.1.0",
     "jsonwebtoken": "^9.0.2",
     "mongoose": "^8.16.0",
     "multer": "^2.1.1",
-    "node-cron": "^4.2.1"
+    "node-cron": "^4.2.1",
+    "zod": "4.6.7"
   },
   "devDependencies": {
     "@types/bcrypt": "^5.0.2",

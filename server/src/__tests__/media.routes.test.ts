@@ -4,26 +4,18 @@
 // (findRegisteredMedia, colaborador; no es la pieza bajo prueba). Sin dependencias nuevas: fetch nativo.
 import fs from 'fs';
 import path from 'path';
-import type { Server } from 'http';
 import express from 'express';
 import jwt from 'jsonwebtoken';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
-// config/env.ts exige estas variables al importarse. Se ponen valores de prueba ANTES de cualquier import
-// y se neutraliza dotenv para que el test jamás cargue el .env real (CLAUDE.md §14).
+// Entorno de prueba y dotenv neutralizado: setup/app.setup.ts (proyecto vitest "app", spec-03c).
+// Sobreescribe el JWT_SECRET común del setup: el test firma tokens con ESTE secreto y espera que requireAuth los
+// acepte (y que uno firmado con otro secreto se rechace). Va antes de importar config/env.
 const TEST_JWT_SECRET = vi.hoisted(() => {
   const secret = 'test-jwt-secret-media-routes';
-  process.env.VERIFY_TOKEN = 'test-verify-token';
-  process.env.WHATSAPP_TOKEN = 'test-whatsapp-token';
-  process.env.PHONE_NUMBER_ID = 'test-phone-number-id';
-  process.env.GRAPH_VERSION = 'v0.0';
-  process.env.META_APP_SECRET = 'test-meta-app-secret';
-  process.env.MONGODB_URI = 'mongodb://127.0.0.1:1/media-routes-test';
   process.env.JWT_SECRET = secret;
   return secret;
 });
-
-vi.mock('dotenv', () => ({ default: { config: () => ({ parsed: {} }) } }));
 
 // Dos directorios reales hermanos bajo un tmp común: la raíz legada (`uploadsPath`, T1) y el privado (T4).
 vi.mock('../config/paths.js', async () => {
@@ -44,6 +36,8 @@ import { privateMediaPath, uploadsPath } from '../config/paths.js';
 import { findRegisteredMedia } from '../services/mediaAccess.service.js';
 import { mediaRouter } from '../routes/api/media.routes.js';
 import { errorHandler } from '../middleware/errorHandler.js';
+import { startHttpTestServer, stopHttpTestServer } from './helpers/httpTestServer.js';
+import type { HttpTestServer } from './helpers/httpTestServer.types.js';
 
 const findRegisteredMediaMock = vi.mocked(findRegisteredMedia);
 
@@ -60,7 +54,7 @@ const BOTH_FILENAME = '5210000000000-1700000000002-3333333333.jpeg';
 const BOTH_PRIVATE_BYTES = Buffer.from('PRIVATE-COPY');
 const BOTH_LEGACY_BYTES = Buffer.from('LEGACY-COPY');
 
-let server: Server;
+let testServer: HttpTestServer;
 let baseUrl = '';
 
 /** Token como lo emite el login del panel (`{ sub: username }`), firmado con el secreto de prueba. */
@@ -83,16 +77,12 @@ beforeAll(async () => {
   app.use('/api', mediaRouter);
   app.use(errorHandler);
 
-  await new Promise<void>((resolve) => {
-    server = app.listen(0, '127.0.0.1', () => resolve());
-  });
-  const address = server.address();
-  if (address === null || typeof address === 'string') throw new Error('El server de prueba no expuso un puerto TCP');
-  baseUrl = `http://127.0.0.1:${address.port}`;
+  testServer = await startHttpTestServer({ handler: app });
+  baseUrl = testServer.baseUrl;
 });
 
 afterAll(async () => {
-  await new Promise<void>((resolve) => server.close(() => resolve()));
+  await stopHttpTestServer(testServer);
   fs.rmSync(path.dirname(uploadsPath), { recursive: true, force: true });
 });
 

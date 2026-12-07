@@ -284,28 +284,57 @@ body {
   opacity: 1;
 }
 
-.floating-stats-button {
+/* Menú ☰ del panel (spec-06 E3): un solo botón en la esquina, en lugar de los botones apilados de cada pantalla. */
+.floating-menu-button {
   bottom: 18px;
 }
 
-.floating-broadcast-button {
+/* Lista del menú ☰: se abre encima del botón, en la misma esquina. */
+.nav-menu {
+  position: fixed;
+  right: 18px;
   bottom: 72px;
+  z-index: 1000;
+  min-width: 240px;
+  max-width: calc(100vw - 36px);
+  max-height: calc(100vh - 96px);
+  overflow-y: auto;
+  background: white;
+  border: 1px solid #e6e8ee;
+  border-radius: 12px;
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.18);
+  padding: 6px;
 }
 
-.floating-weekly-tip-button {
-  bottom: 126px;
+.nav-menu__list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
 }
 
-.floating-credits-button {
-  bottom: 180px;
+.nav-menu__item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 10px 12px;
+  border: none;
+  border-radius: 8px;
+  background: transparent;
+  text-align: left;
+  font-size: 14px;
+  cursor: pointer;
 }
 
-.floating-payment-proofs-button {
-  bottom: 234px;
+.nav-menu__item:hover,
+.nav-menu__item:focus-visible {
+  background: #f0f2f5;
 }
 
-.floating-piloto-button {
-  bottom: 288px;
+.nav-menu__item--current {
+  background: #e7f3ef;
+  color: var(--primary-color);
+  font-weight: 700;
 }
 
 .stats-panel {
@@ -506,6 +535,7 @@ body {
   /* Boton de regreso solo en movil */
   .chat-back-button { display: inline-flex; }
   .floating-action-button { right: 12px; }
+  .nav-menu { right: 12px; }
 }
 
 .msg-ticks { margin-left: 3px; font-size: 11px; color: #667781; }
@@ -561,9 +591,7 @@ body {
 }
 .conversation-badges { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
 .mini-badge { padding: 1px 6px; border-radius: 6px; font-size: 10px; font-weight: 700; color: #fff; white-space: nowrap; }
-.mini-badge--ok { background: #4caf50; }
-.mini-badge--sub { background: #1976d2; }
-.mini-badge--cliente { background: #7b1fa2; } /* morado: se distingue del verde (PRE-SOL) y del azul (Suscrito) */
+.mini-badge--cliente { background: #7b1fa2; } /* morado */
 
 /* ===== Input estilo WhatsApp (MT4) ===== */
 .chat-input { border-radius: 21px; }
