@@ -10,7 +10,7 @@ import { upcomingVisitDay } from "../mappers/prospect.mapper.js";
 import { FUNNEL_BOT_ACTOR, FUNNEL_QUALIFYING_STAGE } from "../shared/funnel.constants.js";
 import { PROSPECT_AWAITING_CONFIRMATION, PROSPECT_IN_PROGRESS, PROSPECT_INTENT, PROSPECT_STAGE } from "../shared/prospect.constants.js";
 import { PROSPECT_WELCOME_TEXT } from "../shared/prospectMessages.constants.js";
-import type { FlowStepResult } from "../types/incomingMessage.types.js";
+import type { FlowStepResult } from "../types/flow.types.js";
 import type {
   EnterProspectFlowInput,
   HandleProspectFlowInput,

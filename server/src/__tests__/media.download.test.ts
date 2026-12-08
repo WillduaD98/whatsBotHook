@@ -31,7 +31,7 @@ vi.mock('../config/paths.js', async (importOriginal) => {
 import { privateMediaPath } from '../config/paths.js';
 import { downloadMedia } from '../services/media.service.js';
 import type { JsonBody } from './helpers/broadcastTest.types.js';
-import type { MediaFilenameInput } from './helpers/appTest.types.js';
+import type { MediaFilenameSuffixInput } from './helpers/appTest.types.js';
 import { startHttpTestServer, stopHttpTestServer } from './helpers/httpTestServer.js';
 import type { HttpTestServer } from './helpers/httpTestServer.types.js';
 import { parseJson } from './helpers/json.js';
@@ -43,7 +43,7 @@ const CHAIN_PATH = '/chain/';
 const MEDIA_BYTES = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46, 0x49, 0x46]);
 
 /** Nombre con la forma que arma el webhook (datos ficticios). */
-function mediaFilename(input: MediaFilenameInput): string {
+function mediaFilename(input: MediaFilenameSuffixInput): string {
   return `5210000000000-1700000000000-${input.suffix}.jpeg`;
 }
 

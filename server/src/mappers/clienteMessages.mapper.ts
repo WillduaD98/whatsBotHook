@@ -2,8 +2,8 @@
 // fallido, tope de intentos y datos de pago. Los textos fijos viven en shared/cliente.constants.ts.
 import { CLIENTE_CONTACT_HOURS, PAYMENT_DATA_INSTRUCTION_TEXT } from "../shared/cliente.constants.js";
 import { CLIENTE_CONTACT_FROM_ATTEMPT, MAX_CLIENTE_VERIFICATION_ATTEMPTS } from "../shared/limits.constants.js";
-import type { TextInput } from "../shared/text.types.js";
 import type { ClienteAttemptMessageInput, ClienteContactInput, ClientePaymentData } from "../types/cliente.types.js";
+import type { TextInput } from "../types/text.types.js";
 import { splitWords } from "../utils/normalize.js";
 
 /** Nombre que se muestra al confirmar identidad: "primer nombre + inicial" ("ana maría ruiz" → "ana M."). */

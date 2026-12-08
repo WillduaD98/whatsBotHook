@@ -9,9 +9,9 @@ import { CLIENTE_NO_ACTIVE_CREDIT_TEXT, CLIENTE_PURPOSES, CLIENTE_STAGES } from 
 import { PILOTO_PAUSE_BEFORE_RECEIPT_BUTTON_MS } from "../shared/limits.constants.js";
 import { PILOTO_SEND_RECEIPT_TEXT } from "../shared/pilotoPago.constants.js";
 import { PILOTO_SEND_RECEIPT_BUTTON } from "../shared/pilotoTemplates.constants.js";
-import type { SendOptions } from "../shared/whatsapp.types.js";
 import type { ClientePaymentDataInput, ClienteReplyInput, ClienteSlots } from "../types/cliente.types.js";
 import type { LinkedReceiptInput, PilotoPaymentButtonInput } from "../types/piloto.types.js";
+import type { SendOptions } from "../types/whatsapp.types.js";
 import { sleep } from "../utils/sleep.js";
 import { sendButtonsAndLog, sendTextAndLog } from "./_shared.js";
 import { enterAttention } from "./attention.flow.js";

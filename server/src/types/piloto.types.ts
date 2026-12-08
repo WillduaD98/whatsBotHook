@@ -1,13 +1,12 @@
 // Formas del piloto: envío de sus plantillas desde el panel, reconocimiento de sus botones y flujos de pago.
 import type { z } from "zod";
 import type { metaErrorResponseSchema } from "../schemas/metaErrorResponse.schema.js";
-import type { InvalidDataCode } from "../shared/domainError.types.js";
 import type { HOOK_IMAGE_FORMATS, PILOTO_PAYMENT_BUTTONS, PILOTO_TEMPLATES } from "../shared/pilotoTemplates.constants.js";
-import type { ConversationStage } from "../shared/conversation.types.js";
-import type { ConversationSlots } from "../shared/slots.types.js";
-import type { BusinessPhoneNumberId, WaId } from "../shared/whatsapp.types.js";
-import type { IncomingContent, IncomingMessageContext } from "./incomingMessage.types.js";
-import type { WhatsAppTemplateInput } from "./whatsapp.types.js";
+import type { ConversationStage } from "./conversation.types.js";
+import type { InvalidDataCode } from "./domainError.types.js";
+import type { IncomingMessageContext } from "./incomingMessage.types.js";
+import type { ConversationSlots } from "./slots.types.js";
+import type { BusinessPhoneNumberId, IncomingContent, WaId, WhatsAppTemplateInput } from "./whatsapp.types.js";
 
 /** Nombre de una plantilla del piloto, tal como está dada de alta en Meta (`PILOTO_TEMPLATES`). */
 export type PilotoTemplateName = (typeof PILOTO_TEMPLATES)[number];

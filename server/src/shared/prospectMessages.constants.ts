@@ -1,8 +1,8 @@
 // Textos del bot de prospectos (spec-11, parte 1), tal como los aprobó WD (T1 corregida, T2–T10, T7b sin salida y
 // T-AVISO), con sus botones y los títulos fijos de las listas. Lo que lleva datos (T10, listas de estados, ciudades,
 // montos y plazos) lo arma mappers/prospectMessages.mapper.ts con estos textos.
-import type { MenuButton } from "../types/incomingMessage.types.js";
 import type { BusinessAge, ResultCatByTerm } from "../types/prospect.types.js";
+import type { MenuButton } from "../types/whatsapp.types.js";
 import { PRIVACY_NOTICE_URL } from "./privacy.constants.js";
 import { PROSPECT_REPLY_IDS } from "./prospect.constants.js";
 

@@ -1,5 +1,5 @@
-// Types de entrada de las funciones de fecha de `utils/fecha.ts` (zona del negocio, México). Las usan varios dominios
-// (renovación, prospectos, panel), por eso viven en `shared/` (§2). Solo types.
+// Types de entrada de las funciones de fecha de `utils/fecha.ts` (zona del negocio, México), que usan varios dominios
+// (renovación, prospectos, panel). Solo types (§2).
 
 /** Día del calendario sin hora, "YYYY-MM-DD" (p. ej. el día de la visita que confirma el panel). */
 export type CalendarDay = string;

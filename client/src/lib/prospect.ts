@@ -7,8 +7,9 @@ import type {
   ConfirmVisitOutcome,
   ConfirmVisitRequestInput,
   ListTruncatedInput,
-  NowInput,
+  NowDateInput,
   OpenDays,
+  OpenDaysInput,
   PendingProspectInput,
   PendingProspectListDto,
   PendingProspectsRequestInput,
@@ -100,7 +101,7 @@ export async function confirmProspectVisit(input: ConfirmVisitRequestInput): Pro
 }
 
 /** Hoy en México (`YYYY-MM-DD`): el día más temprano que se puede elegir para la visita. */
-export function todayInMexico(input: NowInput): string {
+export function todayInMexico(input: NowDateInput): string {
   return MEXICO_DAY_FORMAT.format(input.now);
 }
 
@@ -118,9 +119,15 @@ export function formatRemaining(input: RemainingMsInput): string {
   return `Quedan ${hours} h ${minutes} min para escribirle`;
 }
 
+/** Texto de los días que abre (el mismo de la lista de WhatsApp); lo usan esta pantalla y la ficha del embudo. */
+export function openDaysText(input: OpenDaysInput): string {
+  return OPEN_DAYS_LABELS[input.openDays];
+}
+
 /** Días que abre, o "—" si no contestó. */
 export function openDaysLabel(input: PendingProspectInput): string {
-  return input.prospect.openDays ? OPEN_DAYS_LABELS[input.prospect.openDays] : '—';
+  const { openDays } = input.prospect;
+  return openDays ? openDaysText({ openDays }) : '—';
 }
 
 /** Marcas del expediente separadas por coma, o "Sin marcas". */

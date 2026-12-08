@@ -3,8 +3,8 @@
 // ante una respuesta fuera de lugar.
 import { botLostReasonForOutcome } from "../mappers/funnel.mapper.js";
 import { buildAmountList, buildBusinessAgeList, buildCityList, buildOpenDaysList, buildResultText, buildStateList, buildTermList } from "../mappers/prospectMessages.mapper.js";
+import { isPlazoSemanas } from "../mappers/clienteCredito.mapper.js";
 import { selectableCities, selectableStates } from "../mappers/prospect.mapper.js";
-import { isPlazoSemanas } from "../shared/clienteCredito.constants.js";
 import { CONVERSATION_START_INTENT, CONVERSATION_START_STAGE } from "../shared/conversation.constants.js";
 import { updateConversationState } from "../services/context.service.js";
 import { loadActiveCoverage } from "../services/coverageTree.service.js";
@@ -31,7 +31,7 @@ import {
   RESULT_BUTTONS,
   USE_BUTTONS_TEXT
 } from "../shared/prospectMessages.constants.js";
-import type { FlowStepResult } from "../types/incomingMessage.types.js";
+import type { FlowStepResult } from "../types/flow.types.js";
 import type {
   AskProspectStepInput,
   EndProspectInput,

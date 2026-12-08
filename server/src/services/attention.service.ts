@@ -5,7 +5,6 @@ import { isAllowedAttentionTransition, firstAttentionStatus } from "../mappers/a
 import { Conversation } from "../models/Conversation.js";
 import { ASESOR_STAGE } from "../shared/asesor.constants.js";
 import { ATTENTION_INTENT, ATTENTION_REASON_SEPARATOR, ATTENTION_STAGE } from "../shared/attention.constants.js";
-import type { AttentionStatus } from "../shared/attention.types.js";
 import { MAX_ATTENTION_REASON_LENGTH, MAX_ATTENTION_REASON_MESSAGES } from "../shared/limits.constants.js";
 import type {
   AttentionLookupInput,
@@ -13,6 +12,7 @@ import type {
   AttentionNameInput,
   AttentionReasonInput,
   AttentionStartInput,
+  AttentionStatus,
   PanelReplyInput,
   UnknownCountLean
 } from "../types/attention.types.js";

@@ -2,8 +2,8 @@
 // detiene en el primer carácter distinto y deja adivinar el secreto midiendo tiempos. La comparten la firma HMAC
 // del webhook y la verificación del GET de Meta.
 import crypto from "crypto";
-import type { SecretCompareInput } from "../shared/secretCompare.types.js";
-import type { TextInput } from "../shared/text.types.js";
+import type { SecretCompareInput } from "../types/secretCompare.types.js";
+import type { TextInput } from "../types/text.types.js";
 
 /** Huella SHA-256 de un texto: siempre 32 bytes, sea cual sea su largo. */
 function sha256Digest(input: TextInput): Buffer {

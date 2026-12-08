@@ -1,7 +1,7 @@
 // Base de los errores de dominio: un desenlace que se le explica a quien llama con un mensaje seguro. Casi siempre es
 // culpa de quien llama (4xx); el único 5xx es el 502 de un proveedor que falló cuando ya se dejó todo como estaba.
 // El middleware errorHandler los convierte en la respuesta HTTP; todo lo demás sale como 500 genérico.
-import type { DomainErrorInput, DomainErrorStatus, InvalidDataCode } from "../shared/domainError.types.js";
+import type { DomainErrorInput, DomainErrorStatus, InvalidDataCode } from "../types/domainError.types.js";
 
 /**
  * Código de "datos inválidos": el body o la petición no tienen la forma esperada. Lo comparten los errores de cobertura,

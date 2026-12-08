@@ -1,8 +1,8 @@
 // Mensajes de la parte 2 del bot de prospectos que llevan datos (spec-12): cuántas fotos lleva (F-faltan), la
 // solicitud recibida con su nombre (C1, o C1-finde con el próximo día hábil) y la visita confirmada con el día (C2).
 // Puro (la hora entra como dato): los textos fijos vienen de shared/prospectApplicationMessages.constants.ts.
-import type { NowInput } from "../shared/date.types.js";
 import { PROSPECT_PHOTO_COUNT } from "../shared/limits.constants.js";
+import type { NowInput } from "../types/date.types.js";
 import {
   PHOTOS_MISSING_PREFIX,
   PHOTOS_MISSING_SUFFIX,

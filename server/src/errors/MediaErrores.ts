@@ -1,5 +1,5 @@
 // Errores de media de clientes: acceso desde el panel (GET /api/media/:filename) y descarga desde Meta (downloadMedia).
-import type { DomainErrorStatus } from "../shared/domainError.types.js";
+import type { DomainErrorStatus } from "../types/domainError.types.js";
 import type { MediaErrorCode, MediaErrorInput } from "../types/media.types.js";
 import { DomainError } from "./DomainError.js";
 

@@ -1,14 +1,15 @@
-// Formas del tablero del embudo (spec-14 tarea A): lee lo que manda el panel (query, body e id de "Atendido", con Zod,
-// §17) y arma lo que responde (columnas con quién las mueve, tarjetas con su prospecto, campaña, etapas permitidas y,
-// en la pestaña de atención, su solicitud; ficha e historial: ids en texto y fechas en ISO, §3). Puro.
+// Formas del tablero del embudo (spec-14 tarea A): lee lo que manda el panel (query, body e id de conversación, con
+// Zod, §17) y arma lo que responde (columnas con quién las mueve, tarjetas con su prospecto, campaña, id de su
+// conversación, etapas permitidas y, en la pestaña de atención, su solicitud; ficha con historial, "Datos del
+// prospecto" y conversación: ids en texto y fechas en ISO, §3). Puro.
 import { FunnelError } from "../errors/FunnelErrores.js";
-import { funnelAttendedParamsSchema, funnelBoardQuerySchema, funnelMoveBodySchema } from "../schemas/funnel.schema.js";
-import type { AttendedConversationInput, AttendedParamsInput } from "../types/attention.types.js";
-import type { WaId } from "../shared/whatsapp.types.js";
+import { funnelBoardQuerySchema, funnelConversationParamsSchema, funnelMoveBodySchema } from "../schemas/funnel.schema.js";
+import type { ConversationIdInput, ConversationIdParamsInput } from "../types/attention.types.js";
 import type { FunnelBoardQuery, FunnelBoardQueryInput, FunnelMoveBody, FunnelMoveBodyInput } from "../types/funnel.types.js";
 import type {
   AsesorCardsInput,
   AttentionCardDtoInput,
+  ConversationRefsInput,
   FunnelAttentionCardDto,
   FunnelAttentionCardStatus,
   FunnelBoardDto,
@@ -31,7 +32,10 @@ import type {
   FunnelStageChangeDtoInput,
   LoadedClienteCardsInput
 } from "../types/funnelBoard.types.js";
+import type { WaId } from "../types/whatsapp.types.js";
+import { toConversationDto } from "./conversationDto.mapper.js";
 import { allowedManualMoves, isStaleInStage, movedByForColumn } from "./funnel.mapper.js";
+import { toFunnelProspectAnswersDto } from "./funnelDetail.mapper.js";
 
 /** Query de la lista del tablero; si no cumple el schema → 400 "Revisa los datos e intenta de nuevo." (sin detalles). */
 export function toFunnelBoardQuery(input: FunnelBoardQueryInput): FunnelBoardQuery {
@@ -47,9 +51,12 @@ export function toFunnelMoveBody(input: FunnelMoveBodyInput): FunnelMoveBody {
   return parsed.data;
 }
 
-/** Parámetros de "Atendido"; si el id no es de Mongo → 400 "Revisa los datos e intenta de nuevo." (sin detalles). */
-export function toAttendedConversation(input: AttendedParamsInput): AttendedConversationInput {
-  const parsed = funnelAttendedParamsSchema.safeParse(input.params);
+/**
+ * Parámetros de las rutas por conversación ("Atendido" y el detalle); si el id no es de Mongo → 400 "Revisa los datos
+ * e intenta de nuevo." (sin detalles).
+ */
+export function toConversationIdParams(input: ConversationIdParamsInput): ConversationIdInput {
+  const parsed = funnelConversationParamsSchema.safeParse(input.params);
   if (!parsed.success) throw new FunnelError({ funnelCode: "DATOS_INVALIDOS" });
   return parsed.data;
 }
@@ -62,6 +69,7 @@ export function toFunnelCard(input: FunnelCardInput): FunnelCard {
     waId,
     prospect: support.prospectsByWaId.get(waId) ?? null,
     campaignKeyword: support.campaignByWaId.get(waId) ?? null,
+    conversationId: support.conversationIdByWaId.get(waId) ?? null,
     conversation: null
   };
 }
@@ -79,6 +87,11 @@ export function toFunnelColumns(input: FunnelColumnsInput): FunnelColumn[] {
 /** Cada prospecto leído, por teléfono. */
 export function toProspectsByWaId(input: FunnelProspectSummariesInput): ReadonlyMap<WaId, FunnelProspectSummaryLean> {
   return new Map(input.rows.map((row) => [row.waId, row]));
+}
+
+/** El id (en texto) de cada conversación leída, por teléfono. */
+export function toConversationIdsByWaId(input: ConversationRefsInput): ReadonlyMap<WaId, string> {
+  return new Map(input.rows.map((row) => [row.waId, String(row._id)]));
 }
 
 /** Tarjetas de los clientes cargados: no están en el embudo (sin etapa) y el nombre vive en Créditos. */
@@ -173,6 +186,7 @@ export function toFunnelCardDto(input: FunnelCardDtoInput): FunnelCardDto {
   const { lead, prospect } = card;
   return {
     ...toCardLeadFieldsDto({ lead, now }),
+    conversationId: card.conversationId,
     waId: card.waId,
     displayName: prospect?.fullName ?? null,
     campaignKeyword: card.campaignKeyword,
@@ -208,11 +222,17 @@ export function toFunnelStageChangeDto(input: FunnelStageChangeDtoInput): Funnel
   };
 }
 
-/** Respuesta de la ficha: la tarjeta y su historial (lo más reciente primero). */
+/**
+ * Respuesta de la ficha: la tarjeta, su historial (lo más reciente primero), "Datos del prospecto" (`null` si nunca fue
+ * prospecto) y su conversación para el chat (`null` si no ha escrito).
+ */
 export function toFunnelLeadDetailDto(input: FunnelLeadDetailDtoInput): FunnelLeadDetailDto {
   const { detail, now } = input;
+  const { answers, conversation } = detail;
   return {
     card: toFunnelCardDto({ card: detail.card, now }),
-    history: detail.history.map((change) => toFunnelStageChangeDto({ change }))
+    history: detail.history.map((change) => toFunnelStageChangeDto({ change })),
+    answers: answers ? toFunnelProspectAnswersDto({ answers }) : null,
+    conversation: conversation ? toConversationDto({ conversation }) : null
   };
 }

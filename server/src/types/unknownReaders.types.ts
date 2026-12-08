@@ -1,5 +1,5 @@
-// Types de los lectores tolerantes de datos externos sin forma garantizada (payload de Meta, campos `Mixed` de BD):
-// los usan el webhook y el mapper de mensajes entrantes, por eso viven en `shared/` (§2). Solo types.
+// Types de los lectores tolerantes de datos externos sin forma garantizada (payload de Meta, campos `Mixed` de BD),
+// que usan el webhook y el mapper de mensajes entrantes. Solo types (§2).
 
 /** Objeto (no `null` ni arreglo) cuyas claves se pueden leer, sin saber todavía qué trae cada una. */
 export type UnknownRecord = Record<string, unknown>;

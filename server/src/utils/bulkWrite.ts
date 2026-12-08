@@ -8,7 +8,7 @@ import type {
   BulkWriteSummary,
   LoadSummaryInput,
   UpsertOperationInput
-} from "../shared/bulkWrite.types.js";
+} from "../types/bulkWrite.types.js";
 import type { UpsertCreditsResult } from "../types/credit.types.js";
 
 /** Motivo de una operación de `bulkWrite` que falló sin mensaje del driver. */

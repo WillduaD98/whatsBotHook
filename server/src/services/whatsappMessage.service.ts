@@ -4,7 +4,7 @@
 import axios from "axios";
 import { env } from "../config/env.js";
 import { WHATSAPP_SEND_TIMEOUT_MS } from "../shared/limits.constants.js";
-import type { PostWhatsAppMessageInput, SendLocationRequestInput, WhatsAppMessageId } from "../shared/whatsapp.types.js";
+import type { PostWhatsAppMessageInput, SendLocationRequestInput, WhatsAppMessageId } from "../types/whatsapp.types.js";
 import { normalizeTo } from "../utils/normalize.js";
 import { sentMessageIdOrWarn } from "./whatsappSendResult.service.js";
 

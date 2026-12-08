@@ -2,7 +2,6 @@
 // cómo correr las reglas de un grupo en orden, las opciones de envío por el número que recibió el mensaje y el
 // resultado de un flujo (menú principal, atendido o sigue).
 import { sendMainMenu } from "../../flows/mainMenu.flow.js";
-import type { SendOptions } from "../../shared/whatsapp.types.js";
 import type {
   HandledIfInput,
   IncomingMessageContext,
@@ -10,6 +9,7 @@ import type {
   RunRulesInput,
   StepOutcome
 } from "../../types/incomingMessage.types.js";
+import type { SendOptions } from "../../types/whatsapp.types.js";
 
 /** El grupo atendió el mensaje: la escalera termina aquí. */
 export const HANDLED: StepOutcome = { kind: "HANDLED" };

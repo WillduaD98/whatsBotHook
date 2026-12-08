@@ -4,7 +4,7 @@
 import type { InferSchemaType, Types } from "mongoose";
 import type { AuthUser } from "./auth.types.js";
 import type { z } from "zod";
-import type { InvalidDataCode } from "../shared/domainError.types.js";
+import type { InvalidDataCode } from "./domainError.types.js";
 import type { CoverageChangeSchema } from "../models/CoverageChange.js";
 import type { CoverageCircleSchema } from "../models/CoverageCircle.js";
 import type { CoverageCitySchema } from "../models/CoverageCity.js";

@@ -2,18 +2,21 @@
 // la foto del contexto que recibe cada grupo de la escalera y lo que cada grupo devuelve. Solo types (§2).
 import type { InferSchemaType } from "mongoose";
 import type { Conversation } from "../models/Conversation.js";
-import type { AttentionStatus } from "../shared/attention.types.js";
-import type { ConversationIntent, ConversationStage } from "../shared/conversation.types.js";
-import type { ConversationSlots } from "../shared/slots.types.js";
-import type { BusinessPhoneNumberId, WaId, WhatsAppMediaId, WhatsAppMessageId } from "../shared/whatsapp.types.js";
+import type { AttentionStatus } from "./attention.types.js";
+import type { ConversationIntent, ConversationStage } from "./conversation.types.js";
+import type { FlowStepResult } from "./flow.types.js";
+import type { ConversationSlots } from "./slots.types.js";
+import type {
+  BusinessPhoneNumberId,
+  ButtonId,
+  IncomingContent,
+  MenuButton,
+  WaId,
+  WhatsAppMediaId,
+  WhatsAppMessageId
+} from "./whatsapp.types.js";
 import type { Intent } from "./intent.types.js";
 import type { CampaignKeyword } from "./campaign.types.js";
-
-/**
- * Id de un botón o una opción de lista del bot (`NAV_MENU`, `MENU_FAQ`, `PRS_PRIVACY_ACCEPT`…): lo pone el bot al mandar el
- * mensaje interactivo y Meta lo devuelve cuando el cliente lo toca. Texto libre de hasta 256 caracteres (Meta).
- */
-export type ButtonId = string;
 
 /** Botón de una plantilla de Meta (type "button"): Meta manda el texto del botón como payload. */
 export type InboundTemplateButton = {
@@ -54,17 +57,6 @@ export type InboundWhatsAppMessage = {
   image: InboundMediaAttachment | undefined;
   document: InboundMediaAttachment | undefined;
   location: InboundLocation | undefined;
-};
-
-/** Lo que dice el mensaje (P1–P3 y el texto/caption de P4–P5): con esto decide la escalera. */
-export type IncomingContent = {
-  /** `type` de Meta, o `"text"` si no vino. */
-  type: string;
-  text: string;
-  interactiveBtnId: ButtonId | undefined;
-  interactiveBtnTitle: string | undefined;
-  mimeType: string | undefined;
-  caption: string | undefined;
 };
 
 /** Adjunto que hay que bajar de Meta (P4–P5): su id y la extensión con que se guarda. */
@@ -202,12 +194,6 @@ export type ReadTextSignalsInput = {
   campaignCatalog: readonly CampaignKeyword[];
 };
 
-/** Botón de un mensaje interactivo del bot. */
-export type MenuButton = {
-  id: ButtonId;
-  title: string;
-};
-
 /** Todo lo que un grupo de la escalera necesita saber del mensaje. Inmutable: ningún grupo lo modifica. */
 export type IncomingMessageContext = Readonly<{
   waId: WaId;
@@ -236,12 +222,6 @@ export type IncomingStep = IncomingRule;
 export type IntentReplyInput = {
   context: IncomingMessageContext;
   intent: Intent;
-};
-
-/** Resultado común de los flujos (`handle*Flow`): si atendió y si hay que mandar el menú principal. */
-export type FlowStepResult = {
-  handled: boolean;
-  goToMainMenu?: boolean;
 };
 
 /** Entrada de `handledIf`: si la regla actuó. */

@@ -1,7 +1,6 @@
 // Textos, botones y lista que el bot manda en cada paso del flujo de renovación (puro, sin envío).
 // Tono "de calle" del spec (PILOTO_DROGA_DEL_PAGO.md §1 y §3). Títulos de botón ≤ 20 caracteres (límite de Meta).
 import { RENEWAL_TERM_OPTION_PREFIX } from "../shared/renovacion.constants.js";
-import type { MenuButton } from "../types/incomingMessage.types.js";
 import type {
   RenewalLimitTextInput,
   RenewalOfferTextInput,
@@ -9,7 +8,7 @@ import type {
   RenewalTermListInput,
   RenewalTermsTextInput
 } from "../types/renovacion.types.js";
-import type { WhatsAppListInput } from "../types/whatsapp.types.js";
+import type { MenuButton, WhatsAppListInput } from "../types/whatsapp.types.js";
 import { formatPesos } from "../utils/money.js";
 import { calculateWeeklyPayment } from "./cuota.mapper.js";
 import { clientTerms } from "./renovacion.mapper.js";

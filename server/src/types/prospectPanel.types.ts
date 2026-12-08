@@ -1,14 +1,14 @@
 // Types del panel "Solicitudes por confirmar" (spec-12): lo que manda el panel al confirmar la visita, lo que se lee
 // de la BD para la lista y lo que sale al panel (DTO sin `_id` ni `__v`, fechas ISO). Solo types (§2).
 import type { z } from "zod";
-import type { InvalidDataCode } from "../shared/domainError.types.js";
 import type { prospectConfirmBodySchema } from "../schemas/prospectConfirm.schema.js";
-import type { CalendarDay } from "../shared/date.types.js";
-import type { WaId } from "../shared/whatsapp.types.js";
 import type { AuthUser } from "./auth.types.js";
+import type { CalendarDay } from "./date.types.js";
+import type { InvalidDataCode } from "./domainError.types.js";
+import type { WaId } from "./whatsapp.types.js";
 import type { CampaignKeywordDisplayText } from "./campaign.types.js";
 import type { ConversationLean } from "./conversation.types.js";
-import type { CoverageStateLean } from "./coverage.types.js";
+import type { CoverageNames } from "./coverageNames.types.js";
 import type { ProspectAddressProof, ProspectLean, ProspectPhoto } from "./prospect.types.js";
 
 /** Código de cada error del panel de solicitudes (texto y código HTTP en errors/ProspectPanelErrores.ts). */
@@ -56,32 +56,19 @@ export type VisitConfirmedSendInput = {
 /** Último mensaje del prospecto, leído de su conversación. */
 export type ConversationWindowLean = Pick<ConversationLean, "waId" | "lastUserInteractionAt">;
 
-/** Nombre de un estado o ciudad de la cobertura. */
-export type CoverageNameLean = Pick<CoverageStateLean, "_id" | "name">;
-
-/** Datos de apoyo de la lista, cada uno por su clave (`waId` o el id del estado o ciudad en texto). */
-export type PendingProspectLookups = {
+/**
+ * Datos de apoyo de la lista, cada uno por su clave (`waId` o el id del estado o ciudad en texto): el último mensaje,
+ * la campaña y los nombres de estado y ciudad.
+ */
+export type PendingProspectLookups = CoverageNames & {
   lastInteractionByWaId: ReadonlyMap<WaId, Date>;
   /** Lo que se muestra de su última campaña: la frase, o la llave si no la tiene o ya no está en el catálogo. */
   campaignByWaId: ReadonlyMap<WaId, CampaignKeywordDisplayText>;
-  stateNames: ReadonlyMap<string, string>;
-  cityNames: ReadonlyMap<string, string>;
 };
 
-/** Entrada de `catalogIdsOf` y `loadPendingLookups`: las solicitudes de la lista. */
+/** Entrada de `loadPendingLookups`: las solicitudes de la lista. */
 export type PendingProspectListInput = {
   prospects: ProspectLean[];
-};
-
-/** Ids (en texto, sin repetir) de los estados y ciudades elegidos de la lista, para pedir sus nombres. */
-export type CoverageCatalogIds = {
-  stateIds: string[];
-  cityIds: string[];
-};
-
-/** Entrada de `namesById`: estados o ciudades con su nombre. */
-export type CoverageNamesInput = {
-  entries: CoverageNameLean[];
 };
 
 /** Entrada de `findProspectByIdOrThrow`: el id que viene en la ruta (sin revisar su forma). */

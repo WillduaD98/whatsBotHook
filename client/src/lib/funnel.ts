@@ -1,6 +1,6 @@
 // Embudo en el panel (spec-14): llamadas al servidor (tablero de una pestaña, ficha, "Mover a…" y "Atendido") con la
-// respuesta revisada por su schema, el body de mover, qué abre soltar una tarjeta arrastrada y el buscador, que filtra
-// en el panel lo que ya se cargó.
+// respuesta revisada por su schema, cómo se abre la ficha de una tarjeta, el body de mover, qué abre soltar una
+// tarjeta arrastrada y el buscador, que filtra en el panel lo que ya se cargó.
 import { funnelBoardSchema, funnelLeadDetailSchema } from '../schemas/funnel.schema';
 import type { ApiOutcome } from '../types/api.types';
 import type {
@@ -8,11 +8,13 @@ import type {
   FunnelAttendedRequestInput,
   FunnelBoardDto,
   FunnelBoardRequestInput,
+  FunnelCardInput,
   FunnelCardQueryInput,
   FunnelColumnDto,
+  FunnelContactRequestInput,
+  FunnelContactTarget,
   FunnelDropInput,
   FunnelLeadDetailDto,
-  FunnelLeadRequestInput,
   FunnelMoveBody,
   FunnelMoveBodyInput,
   FunnelMoveOutcome,
@@ -48,10 +50,27 @@ export async function fetchFunnelBoard(input: FunnelBoardRequestInput): Promise<
   return readSchemaResponse({ response, schema: funnelBoardSchema, invalidMessage: FUNNEL_BOARD_ERROR_MESSAGE });
 }
 
-/** Pide la ficha de una persona con su historial. */
-export async function fetchFunnelLead(input: FunnelLeadRequestInput): Promise<ApiOutcome<FunnelLeadDetailDto>> {
-  const response = await apiFetch({ path: `/api/funnel/${encodeURIComponent(input.leadId)}`, token: input.authToken });
+/**
+ * Pide la ficha (tarjeta, historial, "Datos del prospecto" y conversación): por la persona del embudo o, si no está en
+ * él, por su conversación (spec-14 A5b).
+ */
+export async function fetchFunnelContact(input: FunnelContactRequestInput): Promise<ApiOutcome<FunnelLeadDetailDto>> {
+  const { target } = input;
+  const id = encodeURIComponent(target.id);
+  const path = target.kind === 'lead' ? `/api/funnel/${id}` : `/api/funnel/conversation/${id}`;
+  const response = await apiFetch({ path, token: input.authToken });
   return readSchemaResponse({ response, schema: funnelLeadDetailSchema, invalidMessage: FUNNEL_LEAD_ERROR_MESSAGE });
+}
+
+/**
+ * Cómo abrir la ficha de una tarjeta: por su persona del embudo si está en él; si no, por su conversación (la de su
+ * solicitud de atención o la de la tarjeta). Sin ninguna de las dos (un cliente cargado que nunca escribió) → `null`.
+ */
+export function contactTargetOf(input: FunnelCardInput): FunnelContactTarget | null {
+  const { card } = input;
+  if (card.leadId) return { kind: 'lead', id: card.leadId };
+  const conversationId = card.attention?.conversationId ?? card.conversationId;
+  return conversationId ? { kind: 'conversation', id: conversationId } : null;
 }
 
 /**

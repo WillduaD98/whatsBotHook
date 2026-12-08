@@ -1,8 +1,7 @@
-// Types del logger estructurado del server (spec-00 F6a, CLAUDE.md §22). Viven en shared/ porque los usan
-// varios dominios (media, API, y después onboarding y el resto de la barrida de console.*).
-
-/** Niveles de log, de menor a mayor severidad; fuente única de `LogLevel`. */
-export const LOG_LEVELS = ["debug", "info", "warn", "error"] as const;
+// Types del logger estructurado del server (spec-00 F6a, CLAUDE.md §22), que usan varios dominios (media, API, y
+// después onboarding y el resto de la barrida de console.*). Solo types (§2); los niveles viven en
+// shared/logger.constants.ts.
+import type { LOG_LEVELS } from "../shared/logger.constants.js";
 
 /** Severidad de una línea de log. `warn`/`error` van a stderr; `debug`/`info` a stdout. */
 export type LogLevel = (typeof LOG_LEVELS)[number];
@@ -21,8 +20,8 @@ export type Logger = Record<LogLevel, (message: string, fields?: LogFields) => v
  * Nunca `config`, headers, request ni URL (ahí viaja el token de Meta).
  */
 export type SafeErrorFields = {
-    name: string;
-    message: string;
-    status?: number;
-    code?: string;
+  name: string;
+  message: string;
+  status?: number;
+  code?: string;
 };

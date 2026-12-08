@@ -1,7 +1,7 @@
 // Piezas de Zod que comparten los schemas de lo que entra desde el panel (spec-08, "Zod para validar lo que entra").
 // Solo constructores de schema: la regla de negocio y los mensajes 400 viven en los mappers.
 import { z } from "zod";
-import type { TextSchemaInput } from "../shared/schema.types.js";
+import type { TextSchemaInput } from "../types/schema.types.js";
 
 /** Largo máximo de un waId (52 + 10 dígitos, con holgura para otros países). */
 export const MAX_WAID_LENGTH = 32;

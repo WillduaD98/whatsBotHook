@@ -18,9 +18,9 @@ import type {
   FUNNEL_STAGES,
   FUNNEL_TABS
 } from "../shared/funnel.constants.js";
-import type { InvalidDataCode } from "../shared/domainError.types.js";
-import type { WaId, WhatsAppMessageId } from "../shared/whatsapp.types.js";
+import type { InvalidDataCode } from "./domainError.types.js";
 import type { ProspectLean, ProspectOutcome } from "./prospect.types.js";
+import type { WaId, WhatsAppMessageId } from "./whatsapp.types.js";
 
 /** Etapa del prospecto (Nuevo → … → Crédito colocado), en orden. */
 export type FunnelProspectStage = (typeof FUNNEL_PROSPECT_STAGES)[number];
@@ -292,10 +292,14 @@ export type AdReferralAttemptInput = {
   messageId: WhatsAppMessageId | undefined;
 };
 
-/** Códigos de error del tablero del embudo (`ATENCION_YA_CERRADA`: "Atendido" sobre una conversación que ya salió). */
+/**
+ * Códigos de error del tablero del embudo (`ATENCION_YA_CERRADA`: "Atendido" sobre una conversación que ya salió;
+ * `CONVERSACION_NO_ENCONTRADA`: el detalle por conversación de una que no existe).
+ */
 export type FunnelErrorCode =
   | InvalidDataCode
   | "PERSONA_NO_ENCONTRADA"
+  | "CONVERSACION_NO_ENCONTRADA"
   | "MOVIMIENTO_NO_PERMITIDO"
   | "ETAPA_YA_CAMBIO"
   | "ATENCION_YA_CERRADA";

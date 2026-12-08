@@ -1,5 +1,7 @@
 // Types de los tests de caracterización de processIncomingMessage (spec-02 Fase 1b). Solo types (CLAUDE.md §2).
-import type { IncomingContent } from '../../types/incomingMessage.types.js';
+import type { IncomingContent } from '../../types/whatsapp.types.js';
+import type { incomingMocks } from './incomingMessageMocks.js';
+import type { OriginalModule } from './moduleMocks.types.js';
 
 /** Botón como lo arma el bot (id + título) en `sendButtons`. */
 export type TestButton = { id: string; title: string };
@@ -50,7 +52,7 @@ export type MockedModuleGroup =
 /** Entrada de `withMocks`: el grupo aislado y el módulo original, cuyos exports puros se conservan. */
 export type WithMocksInput = {
   group: MockedModuleGroup;
-  original: Record<string, unknown>;
+  original: OriginalModule;
 };
 
 /** Los colaboradores falsos (`vi.fn`) que usan las fábricas de `vi.mock` de un archivo de test. */
@@ -91,3 +93,6 @@ export type SentToClientInput = {
 
 /** Lo que el bot le mandó al cliente: las llamadas a `sendText` y a `sendButtons`, en ese orden. */
 export type SentToClientCalls = unknown[][][];
+
+/** Nombre de un colaborador falso de la escalera (una llave de `incomingMocks`). */
+export type IncomingMockName = keyof typeof incomingMocks;

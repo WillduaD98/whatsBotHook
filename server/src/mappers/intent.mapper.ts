@@ -2,8 +2,8 @@
 // normalizado; gana la primera que coincide y, si ninguna, `UNKNOWN`. Movida de router.service.detectIntent con el
 // mismo orden y los mismos patrones, salvo la regla de humano, que salió: "atención personalizada" la detecta solo
 // `isAttentionRequest`, en el grupo de atención de la escalera (un solo detector, §6). Puro.
-import type { TextInput } from "../shared/text.types.js";
 import type { Intent, IntentRule } from "../types/intent.types.js";
+import type { TextInput } from "../types/text.types.js";
 import {
   AMOUNTS_PATTERNS,
   APPLY_PATTERNS,

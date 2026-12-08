@@ -5,16 +5,15 @@
 import { describe, expect, it } from 'vitest';
 import { Message } from '../models/Message.js';
 import { PaymentProof } from '../models/PaymentProof.js';
-
-type IndexEntry = { keys: Record<string, unknown>; options: Record<string, unknown> };
+import type { SchemaIndexEntry } from './helpers/appTest.types.js';
 
 /** Índices del schema como pares { keys, options } (la forma que Mongoose manda a createIndex). */
-function readIndexes(schema: { indexes(): ReadonlyArray<readonly [object, object?]> }): IndexEntry[] {
+function readIndexes(schema: { indexes(): ReadonlyArray<readonly [object, object?]> }): SchemaIndexEntry[] {
   return schema.indexes().map(([keys, options]) => ({ keys: { ...keys }, options: { ...(options ?? {}) } }));
 }
 
 /** El único índice cuyas claves (y su orden) son exactamente `keys`. */
-function findIndex(entries: IndexEntry[], keys: Record<string, 1>): IndexEntry {
+function findIndex(entries: SchemaIndexEntry[], keys: Record<string, 1>): SchemaIndexEntry {
   const matches = entries.filter(
     (entry) => JSON.stringify(Object.entries(entry.keys)) === JSON.stringify(Object.entries(keys))
   );

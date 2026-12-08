@@ -13,9 +13,9 @@ import {
   FAQ_MORE_BUTTON_ID
 } from "../shared/faq.constants.js";
 import { NEXT_STEP_QUESTION_TEXT } from "../shared/navigation.constants.js";
-import type { SendOptions } from "../shared/whatsapp.types.js";
 import type { FaqFlowInput, FaqTopicReplyInput, SendFaqMenuInput } from "../types/faq.types.js";
-import type { FlowStepResult } from "../types/incomingMessage.types.js";
+import type { FlowStepResult } from "../types/flow.types.js";
+import type { SendOptions } from "../types/whatsapp.types.js";
 import { sendButtonsAndLog, sendTextAndLog } from "./_shared.js";
 
 /** Manda la página del menú de preguntas frecuentes y guarda la conversación en su stage (`FAQ_MENU:1` o `:2`). */

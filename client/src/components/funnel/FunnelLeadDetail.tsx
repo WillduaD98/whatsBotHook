@@ -1,41 +1,39 @@
-// Ficha de una persona del embudo: su etapa y cuánto lleva en ella, lo que contestó como prospecto, su campaña y el
-// historial de etapas. Desde aquí también se abre "Mover a…".
+// Columna "Ficha" de "Detalles del contacto" (spec-14 A5b): encabezado, el recuadro de atención primero (si está en
+// atención), "Datos del prospecto" (si fue prospecto), su campaña y el historial. En el celular, "Atendido" va como
+// botón grande al final. Mientras carga, siluetas; si falla, el error.
 import React from 'react';
-import { ArrowRightLeft } from 'lucide-react';
-import { cardTitle } from '../../lib/funnelLabels';
-import type { FunnelLeadBodyProps, FunnelLeadDetailProps } from '../../types/funnel.types';
-import { Dialog } from '../ui/Dialog';
-import { FunnelCardDetail } from './FunnelCardDetail';
+import type { FunnelContactBodyProps, FunnelContactFichaProps } from '../../types/funnelDetail.types';
+import { FunnelAttendedButton } from './FunnelAttendedButton';
+import { FunnelAttentionBox } from './FunnelAttentionBox';
+import { FunnelCampaignChip } from './FunnelCampaignChip';
+import { FunnelContactHeader } from './FunnelContactHeader';
+import { FunnelDetailSkeleton } from './FunnelDetailSkeleton';
 import { FunnelHistory } from './FunnelHistory';
-import { FunnelStagePill } from './FunnelStagePill';
+import { FunnelProspectAnswers } from './FunnelProspectAnswers';
 
-/** Lo ya cargado de la ficha: etapa, detalle, historial y "Mover a…" si tiene a dónde moverse. */
-const FunnelLeadBody: React.FC<FunnelLeadBodyProps> = ({ detail, onOpenMove }) => {
-  const { card } = detail;
+/** Lo ya cargado de la ficha, de arriba a abajo en el orden aprobado por WD. */
+const FunnelContactBody: React.FC<FunnelContactBodyProps> = ({ detail, onOpenAttended }) => {
+  const { card, answers } = detail;
+  const { attention } = card;
   return (
-    <div className="tw:flex tw:flex-col tw:gap-5">
-      <FunnelStagePill card={card} />
-      <FunnelCardDetail card={card} />
+    <div className="tw:flex tw:flex-col tw:gap-6">
+      <FunnelContactHeader card={card} />
+      {attention && <FunnelAttentionBox attention={attention} />}
+      {answers && <FunnelProspectAnswers answers={answers} />}
+      {card.campaignKeyword && <FunnelCampaignChip keyword={card.campaignKeyword} />}
       <FunnelHistory history={detail.history} />
-      {card.allowedMoves.length > 0 && (
-        <button
-          type="button"
-          onClick={() => onOpenMove({ card, to: null })}
-          className="tw:flex tw:min-h-11 tw:items-center tw:justify-center tw:gap-2 tw:rounded-lg tw:bg-accent tw:font-semibold tw:text-bg"
-        >
-          <ArrowRightLeft size={16} aria-hidden="true" />
-          Mover a…
-        </button>
+      {attention && (
+        <div className="tw:flex tw:flex-col tw:md:hidden">
+          <FunnelAttendedButton card={{ ...card, attention }} onOpenAttended={onOpenAttended} />
+        </div>
       )}
     </div>
   );
 };
 
-/** La ficha en un diálogo; mientras carga, "Cargando…", y si falla, el error. */
-export const FunnelLeadDetail: React.FC<FunnelLeadDetailProps> = ({ open, detail, error, onClose, onOpenMove }) => (
-  <Dialog open={open} title={detail ? cardTitle({ card: detail.card }) : 'Ficha'} onClose={onClose}>
-    {error && <p className="tw:m-0 tw:text-danger">{error}</p>}
-    {!detail && !error && <p className="tw:m-0 tw:text-muted">Cargando…</p>}
-    {detail && <FunnelLeadBody detail={detail} onOpenMove={onOpenMove} />}
-  </Dialog>
-);
+/** La ficha: el error, las siluetas mientras carga o lo ya cargado. */
+export const FunnelLeadDetail: React.FC<FunnelContactFichaProps> = ({ detail, error, onOpenAttended }) => {
+  if (error) return <p role="alert" className="tw:m-0 tw:text-danger">{error}</p>;
+  if (!detail) return <FunnelDetailSkeleton />;
+  return <FunnelContactBody detail={detail} onOpenAttended={onOpenAttended} />;
+};

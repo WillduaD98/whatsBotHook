@@ -1,11 +1,12 @@
 // Types del tablero del embudo (spec-14 tareas A y A2a): lo que se lee para armar las tarjetas (persona del embudo,
 // prospecto, campaña), las columnas y la ficha ya armadas, y lo que responde al panel (DTO: ids en texto, fechas en
 // ISO, §3). Las etapas, motivos y reglas viven en funnel.types. Solo types (§2).
-import type { CalendarDay } from "../shared/date.types.js";
 import type { FUNNEL_ATTENTION_CARD_STATUSES } from "../shared/funnel.constants.js";
-import type { WaId } from "../shared/whatsapp.types.js";
 import type { CampaignKeywordDisplayText } from "./campaign.types.js";
-import type { ConversationLean } from "./conversation.types.js";
+import type { ConversationDto, ConversationLean } from "./conversation.types.js";
+import type { CalendarDay } from "./date.types.js";
+import type { WaId } from "./whatsapp.types.js";
+import type { FunnelProspectAnswers, FunnelProspectAnswersDto } from "./funnelDetail.types.js";
 import type {
   FunnelActorKind,
   FunnelColumnKey,
@@ -83,10 +84,22 @@ export type FunnelProspectSummariesInput = {
   rows: readonly FunnelProspectSummaryLean[];
 };
 
-/** Datos de apoyo de las tarjetas, por teléfono: su prospecto (si lo fue) y lo que se muestra de su última campaña. */
+/** Id y teléfono de una conversación (para abrir la ficha por conversación, spec-14 A5a). */
+export type ConversationRefLean = Pick<ConversationLean, "_id" | "waId">;
+
+/** Entrada de `toConversationIdsByWaId`: las conversaciones leídas. */
+export type ConversationRefsInput = {
+  rows: readonly ConversationRefLean[];
+};
+
+/**
+ * Datos de apoyo de las tarjetas, por teléfono: su prospecto (si lo fue), lo que se muestra de su última campaña y el
+ * id (en texto) de su conversación, si ya escribió.
+ */
 export type FunnelCardSupport = {
   prospectsByWaId: ReadonlyMap<WaId, FunnelProspectSummaryLean>;
   campaignByWaId: ReadonlyMap<WaId, CampaignKeywordDisplayText>;
+  conversationIdByWaId: ReadonlyMap<WaId, string>;
 };
 
 /** Entrada de `toFunnelCard`: la persona del embudo (si está), su teléfono y los datos de apoyo. */
@@ -114,12 +127,16 @@ export type AsesorCardsInput = {
   support: FunnelCardSupport;
 };
 
-/** Una tarjeta del tablero ya armada, antes de pasar a DTO; `conversation` solo en la pestaña de atención. */
+/**
+ * Una tarjeta del tablero ya armada, antes de pasar a DTO. `conversationId`: el de su conversación, si ya escribió.
+ * `conversation`: su solicitud, solo si está en "Atención personalizada".
+ */
 export type FunnelCard = {
   lead: FunnelLeadLean | null;
   waId: WaId;
   prospect: FunnelProspectSummaryLean | null;
   campaignKeyword: CampaignKeywordDisplayText | null;
+  conversationId: string | null;
   conversation: AsesorConversationLean | null;
 };
 
@@ -159,10 +176,15 @@ export type FunnelBoardDtoInput = {
   now: Date;
 };
 
-/** La ficha ya leída: la tarjeta y su historial (lo más reciente primero). */
+/**
+ * La ficha ya leída: la tarjeta (con su solicitud si está en atención), su historial (lo más reciente primero; vacío
+ * si no está en el embudo), lo que contestó como prospecto y su conversación (`null` si no lo fue o no ha escrito).
+ */
 export type FunnelLeadDetail = {
   card: FunnelCard;
   history: FunnelStageChangeLean[];
+  answers: FunnelProspectAnswers | null;
+  conversation: ConversationLean | null;
 };
 
 /** Entrada de `toFunnelStageChangeDto`: un cambio del historial. */
@@ -191,11 +213,13 @@ export type FunnelProspectDetailDto = {
 
 /**
  * Tarjeta del tablero como la recibe el panel. `leadId` es `null` en un cliente cargado o en una conversación con
- * asesor que no está en el embudo; entonces tampoco hay etapa ni movimientos. `stale`: más de 24 horas en la misma
- * etapa. `allowedMoves`: las etapas a las que el panel la puede mover (la regla vive en el servidor).
+ * asesor que no está en el embudo; entonces tampoco hay etapa ni movimientos. `conversationId`: el de su conversación
+ * (para abrir la ficha sin `leadId`), `null` si nunca ha escrito. `stale`: más de 24 horas en la misma etapa.
+ * `allowedMoves`: las etapas a las que el panel la puede mover (la regla vive en el servidor).
  */
 export type FunnelCardDto = {
   leadId: string | null;
+  conversationId: string | null;
   waId: WaId;
   displayName: string | null;
   stage: FunnelStage | null;
@@ -242,8 +266,14 @@ export type FunnelStageChangeDto = {
   at: string;
 };
 
-/** Respuesta de `GET /api/funnel/:id` y de `POST /api/funnel/:id/move`: la tarjeta y su historial. */
+/**
+ * Respuesta de `GET /api/funnel/:id`, `GET /api/funnel/conversation/:conversationId` y `POST /api/funnel/:id/move`:
+ * la tarjeta, su historial, "Datos del prospecto" (`null` si nunca fue prospecto) y su conversación para el chat
+ * (`null` si no ha escrito).
+ */
 export type FunnelLeadDetailDto = {
   card: FunnelCardDto;
   history: FunnelStageChangeDto[];
+  answers: FunnelProspectAnswersDto | null;
+  conversation: ConversationDto | null;
 };

@@ -1,7 +1,7 @@
 // Logger estructurado propio, sin dependencias (spec-00 F6a, D-F6 = A; CLAUDE.md §22).
 // Cada log es UNA línea JSON { level, time, module, message, ...fields } y se REDACTA antes de escribirse:
 // claves sensibles, tokens `Bearer` y secuencias largas de dígitos (teléfonos / waId) nunca llegan a la salida.
-import type { LogFields, Logger, LogLevel } from "../shared/logger.types.js";
+import type { LogFields, Logger, LogLevel } from "../types/logger.types.js";
 
 /**
  * Palabras que, si aparecen DENTRO del nombre de una clave (sin mayúsculas ni `-`/`_`), hacen que su valor

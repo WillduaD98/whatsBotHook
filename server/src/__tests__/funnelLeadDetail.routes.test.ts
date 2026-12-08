@@ -1,0 +1,203 @@
+// Ficha "Detalles del contacto" por la persona del embudo, GET /api/funnel/:id (spec-14 A1, A2a y A5a). Frontera
+// falsa: setup/funnel.setup.ts y setup/funnelRoutes.setup.ts; router de /api, requireAuth, services, mappers y
+// errorHandler corren reales. Esperados desde spec-14:
+// - A1: la ficha es la tarjeta y su historial (lo más reciente primero, hasta 100); 404 si no existe.
+// - A2a: la tarjeta lleva el nombre (título, `cardTitle`), la última campaña y el resumen del prospecto.
+// - A5a punto 2 e Inventario A5: "Datos del prospecto" (`answers`): estado y ciudad (nombre del catálogo o el texto de
+//   "otro"), su negocio, monto, plazo, pago semanal y cobertura; `null` lo que no contestó y `answers: null` si nunca
+//   fue prospecto. Minimización (§18, §23): ni nombre completo, ni ubicación, ni fotos, ni comprobante, ni flags.
+// - A5a punto 3: `conversation` con el mapper de la lista de chats (spec-08 D10); `null` si nunca escribió.
+// - Anexo A5 (b): `conversationId` en la tarjeta; su solicitud (`attention`) solo si está en "Atención personalizada".
+import { Types } from 'mongoose';
+import { describe, expect, it } from 'vitest';
+import { funnelBoardDb, givenContactConversation } from './helpers/funnelBoardDbMocks.js';
+import { funnelDb } from './helpers/funnelDbMocks.js';
+import {
+  ANSWERED_PROSPECT, CITY_ID, CONTACT_CONVERSATION, CONTACT_CONVERSATION_DTO, CONVERSATION_ID, STATE_ID
+} from './helpers/funnelDetailFixtures.js';
+import { LEAD_ID, LEAD_WAID, leadAt } from './helpers/funnelFixtures.js';
+import { funnelRequest } from './helpers/funnelRoutesHarness.js';
+
+const ENTERED_AN_HOUR_AGO = new Date(Date.now() - 60 * 60 * 1000);
+const NOT_FOUND = { message: 'No encontramos a esa persona en el embudo.', code: 'PERSONA_NO_ENCONTRADA' };
+/** Movimientos del panel desde CALIFICANDO: adelante a cualquiera, atrás una, o a Perdido (spec-14 regla 4). */
+const MOVES_FROM_CALIFICANDO = ['NUEVO', 'SOLICITUD_COMPLETA', 'CITA_AGENDADA', 'EN_ANALISIS', 'APROBADO', 'CREDITO_COLOCADO', 'PERDIDO'];
+/** Filtro de la pestaña "Atención personalizada" (spec-14 A4a). */
+const ATTENTION_TAB = { $or: [{ stage: 'ASESOR' }, { 'attention.unansweredAt': { $ne: null } }] };
+/** Campos del prospecto que nunca se leen para la ficha (§18, §23). */
+const NEVER_READ = ['fullName', 'location', 'businessPhotos', 'addressProof', 'flags', 'matchedCircleId', 'privacyAcceptedAt', 'confirmedBy'];
+/** "Datos del prospecto" de quien empezó pero no ha contestado nada: todo `null`. */
+const NOTHING_ANSWERED = {
+  stateName: null, cityName: null, hasBusiness: null, businessDescription: null, businessAge: null, isMainActivity: null,
+  openDays: null, amount: null, termWeeks: null, weeklyPayment: null, coverageKind: null
+};
+
+/** La persona del embudo en CALIFICANDO desde hace una hora (no atorada). */
+function givenLeadInCalificando(): void {
+  funnelDb.leadByIdLean.mockResolvedValue(leadAt({ stage: 'CALIFICANDO', stageEnteredAt: ENTERED_AN_HOUR_AGO }));
+}
+
+describe('GET /api/funnel/:id · ficha completa', () => {
+  it('prospecto que contestó, llegó por campaña y escribió → tarjeta, historial, "Datos del prospecto" y conversación', async () => {
+    givenLeadInCalificando();
+    funnelBoardDb.prospectNamesLean.mockResolvedValue([
+      { waId: LEAD_WAID, fullName: 'María López', amount: 5000, termWeeks: 8, coverageKind: 'CON_COBERTURA', step: 'RESULT', visitDate: 'martes 9' }
+    ]);
+    funnelBoardDb.touchesLean.mockResolvedValue([{ waId: LEAD_WAID, lastKeyword: 'HOLAQUIEROAPLICAR' }]);
+    funnelBoardDb.phrasesLean.mockResolvedValue([{ keyword: 'HOLAQUIEROAPLICAR', phrase: '¡Hola! Quiero APLICAR' }]);
+    funnelBoardDb.answersLean.mockResolvedValue(ANSWERED_PROSPECT);
+    funnelBoardDb.stateNamesLean.mockResolvedValue([{ _id: new Types.ObjectId(STATE_ID), name: 'Guanajuato' }]);
+    funnelBoardDb.cityNamesLean.mockResolvedValue([{ _id: new Types.ObjectId(CITY_ID), name: 'León' }]);
+    givenContactConversation({ conversation: CONTACT_CONVERSATION, inAttention: null });
+
+    const result = await funnelRequest({ method: 'GET', path: `/funnel/${LEAD_ID}` });
+
+    expect(result.status).toBe(200);
+    expect(JSON.parse(result.text)).toStrictEqual({
+      card: {
+        leadId: LEAD_ID,
+        stage: 'CALIFICANDO',
+        lostReason: null,
+        stageEnteredAt: ENTERED_AN_HOUR_AGO.toISOString(),
+        stale: false,
+        allowedMoves: MOVES_FROM_CALIFICANDO,
+        conversationId: CONVERSATION_ID,
+        waId: LEAD_WAID,
+        displayName: 'María López',
+        campaignKeyword: '¡Hola! Quiero APLICAR',
+        prospect: { amount: 5000, termWeeks: 8, coverageKind: 'CON_COBERTURA', step: 'RESULT', visitDate: 'martes 9' },
+        attention: null
+      },
+      history: [],
+      answers: {
+        stateName: 'Guanajuato',
+        cityName: 'León',
+        hasBusiness: true,
+        businessDescription: 'Tienda de abarrotes',
+        businessAge: 'DE_1_A_3_ANOS',
+        isMainActivity: true,
+        openDays: 'LUNES_A_SABADO',
+        amount: 5000,
+        termWeeks: 8,
+        weeklyPayment: 750,
+        coverageKind: 'CON_COBERTURA'
+      },
+      conversation: CONTACT_CONVERSATION_DTO
+    });
+  });
+
+  it('historial: por su teléfono, lo más reciente primero, hasta 100', async () => {
+    givenLeadInCalificando();
+    const at = new Date('2026-12-07T18:00:00.000Z');
+    funnelDb.historyLean.mockResolvedValue([{ _id: new Types.ObjectId(), waId: LEAD_WAID, from: 'NUEVO', to: 'CALIFICANDO', actor: { kind: 'BOT' }, at }]);
+
+    const result = await funnelRequest({ method: 'GET', path: `/funnel/${LEAD_ID}` });
+
+    expect(JSON.parse(result.text).history).toStrictEqual([
+      { from: 'NUEVO', to: 'CALIFICANDO', lostReason: null, actor: { kind: 'BOT', username: null }, at: at.toISOString() }
+    ]);
+    expect(funnelDb.historyFind).toHaveBeenCalledWith({ waId: LEAD_WAID });
+    expect(funnelDb.historySort).toHaveBeenCalledWith({ at: -1, _id: -1 });
+    expect(funnelDb.historyLimit).toHaveBeenCalledWith(100);
+  });
+
+  it('eligió "Otro" estado y ciudad → sus textos, sin buscar nombres en el catálogo', async () => {
+    givenLeadInCalificando();
+    funnelBoardDb.answersLean.mockResolvedValue({ otherStateText: 'Texas', otherCityText: 'Houston' });
+
+    const result = await funnelRequest({ method: 'GET', path: `/funnel/${LEAD_ID}` });
+
+    expect(JSON.parse(result.text).answers).toStrictEqual({ ...NOTHING_ANSWERED, stateName: 'Texas', cityName: 'Houston' });
+    expect(funnelBoardDb.stateFind).toHaveBeenCalledWith({ _id: { $in: [] } }, { name: 1 });
+    expect(funnelBoardDb.cityFind).toHaveBeenCalledWith({ _id: { $in: [] } }, { name: 1 });
+  });
+
+  it('empezó como prospecto pero no ha contestado nada → "Datos del prospecto" con todo en null', async () => {
+    givenLeadInCalificando();
+    funnelBoardDb.answersLean.mockResolvedValue({});
+
+    const result = await funnelRequest({ method: 'GET', path: `/funnel/${LEAD_ID}` });
+
+    expect(JSON.parse(result.text).answers).toStrictEqual(NOTHING_ANSWERED);
+  });
+
+  it('nunca fue prospecto, ni llegó por campaña, ni escribió → answers, conversation, nombre y campaña en null', async () => {
+    givenLeadInCalificando();
+
+    const result = await funnelRequest({ method: 'GET', path: `/funnel/${LEAD_ID}` });
+
+    const body = JSON.parse(result.text);
+    expect([body.answers, body.conversation]).toStrictEqual([null, null]);
+    expect([body.card.displayName, body.card.campaignKeyword, body.card.conversationId, body.card.attention]).toStrictEqual([null, null, null, null]);
+    expect(body.card.prospect).toStrictEqual({ amount: null, termWeeks: null, coverageKind: null, step: null, visitDate: null });
+  });
+
+  it('está en "Atención personalizada" → la tarjeta trae su solicitud (lectura con el filtro de la pestaña)', async () => {
+    givenLeadInCalificando();
+    const asesorSince = new Date('2026-12-07T15:00:00.000Z');
+    const attention = { status: 'WRITING' as const, name: 'Ana', reason: 'no me llegó mi depósito', reasonMessages: 1, asesorSince, unansweredAt: null };
+    givenContactConversation({
+      conversation: { ...CONTACT_CONVERSATION, stage: 'ASESOR', attention },
+      inAttention: { _id: new Types.ObjectId(CONVERSATION_ID), waId: LEAD_WAID, lastUserInteractionAt: new Date('2026-12-07T15:59:00.000Z'), attention }
+    });
+
+    const result = await funnelRequest({ method: 'GET', path: `/funnel/${LEAD_ID}` });
+
+    expect(JSON.parse(result.text).card.attention).toStrictEqual({
+      conversationId: CONVERSATION_ID, name: 'Ana', reason: 'no me llegó mi depósito', waitingSince: asesorSince.toISOString(), status: 'WRITING'
+    });
+    expect(funnelBoardDb.conversation.findOne).toHaveBeenCalledWith(
+      { waId: LEAD_WAID, ...ATTENTION_TAB },
+      { _id: 1, waId: 1, lastUserInteractionAt: 1, attention: 1 }
+    );
+  });
+
+  it.each(['no-es-un-id', '64b7f0c2a1b2c3d4e5f6ffff'])('id %j que no es de nadie → 404', async (id) => {
+    const result = await funnelRequest({ method: 'GET', path: `/funnel/${id}` });
+    expect(result.status).toBe(404);
+    expect(JSON.parse(result.text)).toStrictEqual(NOT_FOUND);
+  });
+});
+
+describe('GET /api/funnel/:id · qué lee (minimización, §18 y §23)', () => {
+  it('lee por su teléfono: resumen de la tarjeta, "Datos del prospecto" y su conversación, cada uno con su proyección', async () => {
+    givenLeadInCalificando();
+    funnelBoardDb.answersLean.mockResolvedValue(ANSWERED_PROSPECT);
+
+    await funnelRequest({ method: 'GET', path: `/funnel/${LEAD_ID}` });
+
+    expect(funnelBoardDb.prospectFind.mock.calls).toStrictEqual([[
+      { waId: { $in: [LEAD_WAID] } },
+      { waId: 1, fullName: 1, amount: 1, termWeeks: 1, coverageKind: 1, step: 1, visitDate: 1, _id: 0 }
+    ]]);
+    expect(funnelBoardDb.prospectFindOne.mock.calls).toStrictEqual([[
+      { waId: LEAD_WAID },
+      {
+        stateId: 1, cityId: 1, otherStateText: 1, otherCityText: 1, hasBusiness: 1, businessDescription: 1, businessAge: 1,
+        isMainActivity: 1, openDays: 1, amount: 1, termWeeks: 1, weeklyPayment: 1, coverageKind: 1, _id: 0
+      }
+    ]]);
+    expect(funnelBoardDb.stateFind).toHaveBeenCalledWith({ _id: { $in: [STATE_ID] } }, { name: 1 });
+    expect(funnelBoardDb.cityFind).toHaveBeenCalledWith({ _id: { $in: [CITY_ID] } }, { name: 1 });
+    expect(funnelBoardDb.conversation.find).toHaveBeenCalledWith({ waId: { $in: [LEAD_WAID] } }, { _id: 1, waId: 1 });
+    expect(funnelBoardDb.conversation.findOne).toHaveBeenCalledWith({ waId: LEAD_WAID });
+  });
+
+  it.each(NEVER_READ)('"Datos del prospecto" no pide %s', async (field) => {
+    givenLeadInCalificando();
+
+    await funnelRequest({ method: 'GET', path: `/funnel/${LEAD_ID}` });
+
+    const [call] = funnelBoardDb.prospectFindOne.mock.calls;
+    expect(call?.[1]).not.toHaveProperty(field);
+  });
+
+  it.each(NEVER_READ.filter((field) => field !== 'fullName'))('el resumen de la tarjeta no pide %s (el nombre sí: es su título)', async (field) => {
+    givenLeadInCalificando();
+
+    await funnelRequest({ method: 'GET', path: `/funnel/${LEAD_ID}` });
+
+    const [call] = funnelBoardDb.prospectFind.mock.calls;
+    expect(call?.[1]).not.toHaveProperty(field);
+  });
+});

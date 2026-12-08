@@ -1,8 +1,17 @@
-// Types del catálogo de créditos (`Credit`): fila de carga, resultado de la carga, consulta paginada del panel y su
-// DTO de salida. Solo types (§2).
+// Types del crédito (spec-15: un concepto = un archivo, todo en types/): el número de crédito que liga varios dominios
+// y, del catálogo de créditos (`Credit`), la fila de carga, el resultado de la carga, la consulta paginada del panel y
+// su DTO de salida. Solo types (§2).
 import type { InferSchemaType, Types } from "mongoose";
 import type { Credit } from "../models/Credit.js";
-import type { ListPage, PageQueryInput, PageWindow } from "../shared/pagination.types.js";
+import type { ListPage, PageQueryInput, PageWindow } from "./pagination.types.js";
+
+/**
+ * Número de crédito del cliente (el `numeroCredito` del CSV de Créditos y de ClienteCredito): con él se ligan el
+ * perfil del piloto, los datos de pago, los comprobantes y las citas de renovación. Hoy lo usa renovacion.types;
+ * clienteCredito, cliente, credit y paymentProof.types lo repiten como `string` y se pasan a este type en su tarea
+ * propia (deuda escrita en spec-12).
+ */
+export type CreditNumber = string;
 
 /** Crédito tal como sale de BD con `.lean()`. */
 export type CreditLean = InferSchemaType<typeof Credit.schema> & { _id: Types.ObjectId };

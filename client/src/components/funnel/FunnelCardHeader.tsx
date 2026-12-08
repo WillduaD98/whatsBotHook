@@ -1,7 +1,8 @@
-// Encabezado de la tarjeta del embudo: el nombre o número (abre su ficha si está en el embudo) y el asa para arrastrar,
-// solo si tiene a dónde moverse.
+// Encabezado de la tarjeta del embudo: el nombre o número (abre "Detalles del contacto" si está en el embudo o ya
+// escribió, spec-14 A5b) y el asa para arrastrar, solo si tiene a dónde moverse.
 import React from 'react';
 import { GripVertical } from 'lucide-react';
+import { contactTargetOf } from '../../lib/funnel';
 import { cardTitle } from '../../lib/funnelLabels';
 import type { FunnelCardHeaderProps } from '../../types/funnel.types';
 
@@ -11,8 +12,8 @@ export const FunnelCardHeader: React.FC<FunnelCardHeaderProps> = ({ card, movabl
     <button
       type="button"
       onClick={() => onOpenDetail({ card })}
-      disabled={!card.leadId}
-      className="tw:min-w-0 tw:flex-1 tw:bg-transparent tw:p-0 tw:text-left tw:text-sm tw:font-semibold tw:text-ink tw:hover:text-accent-light"
+      disabled={contactTargetOf({ card }) === null}
+      className="tw:min-w-0 tw:flex-1 tw:bg-transparent tw:p-0 tw:text-left tw:text-sm tw:font-semibold tw:text-ink tw:hover:text-accent-light tw:focus-visible:outline-2 tw:focus-visible:outline-accent"
     >
       {cardTitle({ card })}
     </button>

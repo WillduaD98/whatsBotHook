@@ -12,7 +12,7 @@ import express from 'express';
 import { Types } from 'mongoose';
 import type { FilterQuery } from 'mongoose';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { TextInput } from '../shared/text.types.js';
+import type { TextInput } from '../types/text.types.js';
 import type { CreditLean } from '../types/credit.types.js';
 
 const { find, countDocuments, sort, skip, limit, lean } = vi.hoisted(() => {

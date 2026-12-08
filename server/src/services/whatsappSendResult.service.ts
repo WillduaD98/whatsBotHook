@@ -1,8 +1,8 @@
 // Resultado de un envío por WhatsApp desde el panel: el id del mensaje que dio Meta, dejando rastro en el log si Meta
 // respondió con otra forma (§17, regla 11: el schema falla ruidosamente, nunca en silencio).
 import { readSentMessageId } from "../mappers/whatsappSendResponse.mapper.js";
-import type { UnknownValueInput } from "../shared/unknownReaders.types.js";
-import type { WhatsAppMessageId } from "../shared/whatsapp.types.js";
+import type { UnknownValueInput } from "../types/unknownReaders.types.js";
+import type { WhatsAppMessageId } from "../types/whatsapp.types.js";
 import { createLogger } from "../utils/logger.js";
 
 const log = createLogger("whatsapp-send");

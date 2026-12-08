@@ -3,7 +3,7 @@
 import { describe, it, expect } from 'vitest';
 import { calculateWeeklyPayment } from '../mappers/cuota.mapper';
 import { round2 } from '../utils/money';
-import type { PlazoSemanas } from '../shared/clienteCredito.constants';
+import type { PlazoSemanas } from '../types/clienteCredito.types';
 
 describe('calculateWeeklyPayment', () => {
   const tablaDelNegocio: Array<[PlazoSemanas, number]> = [

@@ -4,3 +4,6 @@
 export type LoggedLevelInput = {
   level: 'warn' | 'error';
 };
+
+/** Una línea JSON del logger ya parseada: sus campos tal como salieron (el test revisa cuáles hay y cuáles no). */
+export type ParsedLogLine = Record<string, unknown>;

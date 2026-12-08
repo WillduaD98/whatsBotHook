@@ -1,6 +1,6 @@
 // Errores de la cobertura configurable del panel (spec-10): culpa de quien llama, con el texto exacto aprobado por WD
 // y su código HTTP. El errorHandler central los convierte en la respuesta.
-import type { DomainErrorStatus } from "../shared/domainError.types.js";
+import type { DomainErrorStatus } from "../types/domainError.types.js";
 import type { CoverageErrorCode, CoverageErrorInput } from "../types/coverage.types.js";
 import { DomainError, INVALID_DATA_CODE, INVALID_DATA_MESSAGE, INVALID_DATA_STATUS } from "./DomainError.js";
 

@@ -1,13 +1,13 @@
 // Filtros y actualizaciones de la cola de atención (spec-14 A4a, §15): constructores puros, sin BD. Un solo filtro de
 // "vencida" (más de 24 h sin movimiento) lo usan la liberación al llegar un mensaje, el barrido periódico y
-// `migrate:asesor`; la misma actualización de liberación también. El filtro de la pestaña lo usan el tablero, su conteo
-// y "Atendido".
+// `migrate:asesor`; la misma actualización de liberación también. El filtro de la pestaña (y su proyección) lo usan el
+// tablero, su conteo, la ficha y "Atendido".
 import type { UpdateWithAggregationPipeline } from "mongoose";
 import { ASESOR_STAGE } from "../shared/asesor.constants.js";
 import { CONVERSATION_START_STAGE } from "../shared/conversation.constants.js";
-import type { NowInput } from "../shared/date.types.js";
 import { ASESOR_IDLE_LIMIT_MS } from "../shared/limits.constants.js";
 import type { AsesorConversationFilter, AsesorExpiredFilterInput } from "../types/attention.types.js";
+import type { NowInput } from "../types/date.types.js";
 import { momentBefore } from "../utils/fecha.js";
 
 /**
@@ -36,6 +36,12 @@ const IN_QUEUE = { $eq: ["$stage", ASESOR_STAGE] };
 export const ATTENTION_TAB_FILTER: AsesorConversationFilter = {
   $or: [{ stage: ASESOR_STAGE }, { "attention.unansweredAt": { $ne: null } }]
 };
+
+/**
+ * Lo que se lee de cada conversación de la pestaña de atención (sin slots ni nada más): la usan el tablero y la ficha
+ * (spec-14 A5a).
+ */
+export const ATTENTION_CONVERSATION_PROJECTION = { _id: 1, waId: 1, lastUserInteractionAt: 1, attention: 1 } as const;
 
 /** Conversaciones en la cola con más de `ASESOR_IDLE_LIMIT_MS` sin movimiento (ver `WAITING_REFERENCE`). */
 export function buildAsesorExpiredFilter(input: AsesorExpiredFilterInput): AsesorConversationFilter {

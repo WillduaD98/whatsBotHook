@@ -3,7 +3,6 @@
 // Solo types (§2).
 import type { InferSchemaType, Types } from "mongoose";
 import type { ProspectAddressProofSchema, ProspectPhotoSchema, ProspectSchema } from "../models/Prospect.js";
-import type { PlazoSemanas } from "../shared/clienteCredito.constants.js";
 import type {
   ADDRESS_PROOF_KINDS,
   BUSINESS_AGES,
@@ -15,9 +14,11 @@ import type {
   PROSPECT_ROW_PREFIXES,
   PROSPECT_STEPS
 } from "../shared/prospect.constants.js";
-import type { SendOptions, WaId } from "../shared/whatsapp.types.js";
+import type { PlazoSemanas } from "./clienteCredito.types.js";
 import type { ActiveCoverage, CoverageAreaLean, CoverageCityLean, CoverageKind, CoverageStateLean, GeoPoint } from "./coverage.types.js";
-import type { FlowStepResult, IncomingContent, IncomingMessageContext } from "./incomingMessage.types.js";
+import type { FlowStepResult } from "./flow.types.js";
+import type { IncomingMessageContext } from "./incomingMessage.types.js";
+import type { IncomingContent, SendOptions, WaId } from "./whatsapp.types.js";
 
 // --- Valores con nombre ---
 

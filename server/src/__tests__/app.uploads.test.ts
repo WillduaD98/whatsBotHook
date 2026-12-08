@@ -26,7 +26,7 @@ vi.mock('../config/paths.js', async (importOriginal) => {
 import { privateMediaPath, repoRoot, uploadsPath } from '../config/paths.js';
 import { createApp } from '../app.js';
 import { startHttpTestServer, stopHttpTestServer } from './helpers/httpTestServer.js';
-import type { HttpTestServer } from './helpers/httpTestServer.types.js';
+import type { HttpTestServer, RawHttpResponse } from './helpers/httpTestServer.types.js';
 
 /** Subcarpetas que el spec declara públicas (marketing). Se listan aquí desde el spec, no desde app.ts. */
 const MARKETING_SUBDIRS = ['broadcast', 'template', 'weekly-tip', 'piloto'];
@@ -48,7 +48,6 @@ const MARKETING_FILENAME = 'banner.txt';
 /** Subcarpeta fuera de la allowlist, con archivo real en disco, para probar que no se sirve. */
 const UNLISTED_SUBDIR = 'otra';
 
-type RawResponse = { status: number; body: string };
 
 let testServer: HttpTestServer;
 let port = 0;
@@ -57,7 +56,7 @@ let port = 0;
  * GET por `http.request` mandando `rawPath` tal cual. `fetch` normaliza `../` antes de enviar; aquí no,
  * para que el traversal llegue realmente al servidor.
  */
-function rawGet(rawPath: string, accept = '*/*'): Promise<RawResponse> {
+function rawGet(rawPath: string, accept = '*/*'): Promise<RawHttpResponse> {
   return new Promise((resolve, reject) => {
     const request = http.request({ host: '127.0.0.1', port, path: rawPath, method: 'GET', headers: { accept } }, (res) => {
       const chunks: Buffer[] = [];
@@ -70,7 +69,7 @@ function rawGet(rawPath: string, accept = '*/*'): Promise<RawResponse> {
 }
 
 /** Espera que la respuesta no exponga la media de cliente ni el HTML de la SPA. */
-function expectNothingLeaked(response: RawResponse): void {
+function expectNothingLeaked(response: RawHttpResponse): void {
   expect(response.body).not.toContain(ROOT_MARKER);
   expect(response.body).not.toContain(PRIVATE_MARKER);
   expect(response.body).not.toContain(SPA_MARKER);

@@ -7,6 +7,9 @@ import { coverageKindSchema } from './coverage.schema';
 /** Días que abre el negocio (N2), como los guarda el servidor. */
 export const openDaysSchema = z.enum(['TODOS_LOS_DIAS', 'LUNES_A_SABADO', 'LUNES_A_VIERNES', 'OTROS_DIAS']);
 
+/** Antigüedad del negocio (T3), como la guarda el servidor. */
+export const businessAgeSchema = z.enum(['MENOS_6_MESES', 'DE_6_A_12_MESES', 'DE_1_A_3_ANOS', 'MAS_DE_3_ANOS']);
+
 /** Marcas del expediente: no rechazan, avisan al equipo. */
 export const prospectFlagSchema = z.enum(['NEGOCIO_MENOS_6_MESES', 'OTRA_ACTIVIDAD', 'UBICACION_FUERA_DE_CIUDAD', 'FOTO_REPETIDA']);
 

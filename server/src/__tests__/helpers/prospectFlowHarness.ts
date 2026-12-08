@@ -4,7 +4,7 @@
 // update literales que declaró el Implementador (spec-11 "Contrato" en su mensaje a Tests).
 import { afterEach, beforeEach, expect, vi } from 'vitest';
 import { enterProspectFlow, handleProspectFlow, handleProspectLocation } from '../../flows/prospect.flow.js';
-import type { FlowStepResult } from '../../types/incomingMessage.types.js';
+import type { FlowStepResult } from '../../types/flow.types.js';
 import type { ProspectMediaInput } from '../../types/prospectApplication.types.js';
 import { coverageDb, resetCoverageDb } from './coverageDbMocks.js';
 import { prospectMocks, resetProspectMocks } from './prospectFlowMocks.js';

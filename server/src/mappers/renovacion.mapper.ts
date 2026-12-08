@@ -2,8 +2,8 @@
 // autorizados del cliente. Se aplican al capturar y otra vez justo antes de agendar. También lee y arma
 // `slots.renovacion` con sus llaves de BD.
 import { renewalSlotsLeanSchema } from "../schemas/renewalSlots.schema.js";
-import { isPlazoSemanas, type PlazoSemanas } from "../shared/clienteCredito.constants.js";
 import { RENEWAL_SLOT_KEY, RENEWAL_TERM_OPTION_PREFIX } from "../shared/renovacion.constants.js";
+import type { PlazoSemanas } from "../types/clienteCredito.types.js";
 import type {
   AmountValidationInput,
   AmountValidationOutcome,
@@ -18,6 +18,7 @@ import type {
   TermOptionInput
 } from "../types/renovacion.types.js";
 import { parseMonto } from "../utils/money.js";
+import { isPlazoSemanas } from "./clienteCredito.mapper.js";
 import { calculateWeeklyPayment } from "./cuota.mapper.js";
 
 /** Plazos del cliente que también son plazos permitidos, sin repetidos y en orden (lo que se le muestra en la lista). */

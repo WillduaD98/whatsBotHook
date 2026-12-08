@@ -6,7 +6,7 @@ import { tz } from "@date-fns/tz";
 import { addDays, format, isBefore, isWeekend, parseISO, startOfDay, subMilliseconds } from "date-fns";
 import { es } from "date-fns/locale/es";
 import Holidays from "date-holidays";
-import type { CalendarDay, CalendarDayInput, CalendarDayNowInput, MomentBeforeInput, NowInput } from "../shared/date.types.js";
+import type { CalendarDay, CalendarDayInput, CalendarDayNowInput, MomentBeforeInput, NowInput } from "../types/date.types.js";
 
 /** Zona horaria del negocio. */
 const MEXICO_TIME_ZONE = "America/Mexico_City";

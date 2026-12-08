@@ -1,10 +1,14 @@
 // Schemas de Zod de lo que manda el servidor a la pantalla "Embudo" (spec-14): el tablero de una pestaña (con la
-// solicitud de atención en sus tarjetas), la ficha de una persona con su historial y la respuesta de "Mover a…". Sus types salen con `z.output` en types/funnel.types.ts.
+// solicitud de atención en sus tarjetas), la ficha de una persona (historial, "Datos del prospecto" y su
+// conversación) y la respuesta de "Mover a…". Sus types salen con `z.output` en types/funnel.types.ts y
+// types/funnelDetail.types.ts.
 // Las listas de etapas y motivos son las del servidor (shared/funnel.constants.ts): aquí solo sirven para revisar la
 // respuesta y ponerles texto; qué movimientos se permiten lo decide el servidor (`allowedMoves`). Sin topes `.max()`:
 // lo que manda el servidor no se limita (CLAUDE.md §4).
 import { z } from 'zod';
+import { conversationDtoSchema } from './conversation.schema';
 import { coverageKindSchema } from './coverage.schema';
+import { businessAgeSchema, openDaysSchema } from './prospect.schema';
 
 /** Etapas del prospecto, en el orden del tablero. */
 export const funnelProspectStageSchema = z.enum([
@@ -95,11 +99,12 @@ export const funnelAttentionCardSchema = z.object({
 });
 
 /**
- * Una tarjeta del tablero. Sin persona en el embudo (`leadId` null) no tiene etapa ni movimientos; `attention` solo
- * viene en la pestaña "Atención personalizada".
+ * Una tarjeta del tablero. Sin persona en el embudo (`leadId` null) no tiene etapa ni movimientos; `conversationId`
+ * es el de su conversación (null si nunca ha escrito); `attention` solo viene si está en "Atención personalizada".
  */
 export const funnelCardSchema = z.object({
   leadId: z.string().nullable(),
+  conversationId: z.string().nullable(),
   waId: z.string(),
   displayName: z.string().nullable(),
   stage: funnelStageSchema.nullable(),
@@ -141,8 +146,32 @@ export const funnelStageChangeSchema = z.object({
   at: z.string()
 });
 
-/** Respuesta de `GET /api/funnel/:id` y de `POST /api/funnel/:id/move`: la tarjeta y su historial. */
+/**
+ * "Datos del prospecto" (spec-14 A5): lo que contestó de su lugar, su negocio y su crédito; `null` lo que no
+ * contestó.
+ */
+export const funnelProspectAnswersSchema = z.object({
+  stateName: z.string().nullable(),
+  cityName: z.string().nullable(),
+  hasBusiness: z.boolean().nullable(),
+  businessDescription: z.string().nullable(),
+  businessAge: businessAgeSchema.nullable(),
+  isMainActivity: z.boolean().nullable(),
+  openDays: openDaysSchema.nullable(),
+  amount: z.number().nullable(),
+  termWeeks: z.number().nullable(),
+  weeklyPayment: z.number().nullable(),
+  coverageKind: coverageKindSchema.nullable()
+});
+
+/**
+ * Respuesta de la ficha (`GET /api/funnel/:id`, `GET /api/funnel/conversation/:conversationId`) y de `POST
+ * /api/funnel/:id/move`: la tarjeta, su historial, "Datos del prospecto" (null si nunca fue prospecto) y su
+ * conversación para el chat (null si no ha escrito).
+ */
 export const funnelLeadDetailSchema = z.object({
   card: funnelCardSchema,
-  history: z.array(funnelStageChangeSchema)
+  history: z.array(funnelStageChangeSchema),
+  answers: funnelProspectAnswersSchema.nullable(),
+  conversation: conversationDtoSchema.nullable()
 });

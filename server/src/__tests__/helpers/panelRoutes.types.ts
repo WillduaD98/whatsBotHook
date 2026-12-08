@@ -32,7 +32,7 @@ export type ApiRequestInput = Omit<PanelRequestInput, 'authorization'> & {
 };
 
 /** Entrada de un POST JSON de recordatorio de pago: el body tal como lo manda el panel (o una lista, para los bordes). */
-export type PaymentReminderBodyInput = {
+export type PaymentReminderPostInput = {
   body: PanelJsonBody;
 };
 

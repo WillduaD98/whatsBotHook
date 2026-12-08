@@ -14,8 +14,9 @@ import {
   readTextSignals,
   toTextForms
 } from '../mappers/incomingText.mapper';
-import type { TextInput } from '../shared/text.types';
-import type { IncomingContent, IncomingTextSignals } from '../types/incomingMessage.types';
+import type { TextInput } from '../types/text.types';
+import type { IncomingTextSignals } from '../types/incomingMessage.types';
+import type { IncomingContent } from '../types/whatsapp.types';
 import { toCompactText, toExitCandidate } from '../utils/normalize';
 import type { TestContentInput } from './helpers/incomingMessage.types';
 import { SEEDED_CAMPAIGN_CATALOG } from './helpers/incomingMessageMocks';

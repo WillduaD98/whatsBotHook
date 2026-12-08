@@ -1,20 +1,24 @@
-// Estado de la ficha de una persona del embudo: la pide al abrirla y la reemplaza con la que regresa "Mover a…".
+// Estado de la ficha "Detalles del contacto": la pide al abrirla (por la persona del embudo o por su conversación),
+// la reemplaza con la que regresa "Mover a…" y la vuelve a pedir después de "Atendido".
 import { useCallback, useEffect, useState } from 'react';
-import { fetchFunnelLead, FUNNEL_LEAD_ERROR_MESSAGE } from '../../lib/funnel';
+import { fetchFunnelContact, FUNNEL_LEAD_ERROR_MESSAGE } from '../../lib/funnel';
 import type { FunnelLeadDetailDto, FunnelLeadDetailInput, FunnelLeadHookInput, FunnelLeadState } from '../../types/funnel.types';
 
-/** La ficha de `leadId` (nada si no hay ficha abierta); si la sesión vence (401) avisa con `onUnauthorized`. */
+/** La ficha de `target` (nada si no hay ficha abierta); si la sesión vence (401) avisa con `onUnauthorized`. */
 export function useFunnelLead(input: FunnelLeadHookInput): FunnelLeadState {
-  const { authToken, onUnauthorized, leadId } = input;
+  const { authToken, onUnauthorized, target } = input;
   const [detail, setDetail] = useState<FunnelLeadDetailDto | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [version, setVersion] = useState(0);
+
+  // Otra ficha (o ninguna): se borra la anterior; al volver a pedir la misma, se queda a la vista mientras llega.
+  useEffect(() => setDetail(null), [target]);
 
   useEffect(() => {
-    setDetail(null);
     setError(null);
-    if (!leadId) return;
+    if (!target) return;
     let current = true;
-    fetchFunnelLead({ authToken, leadId })
+    fetchFunnelContact({ authToken, target })
       .then((outcome) => {
         if (!current) return;
         if (outcome.status === 'unauthorized') onUnauthorized();
@@ -26,9 +30,10 @@ export function useFunnelLead(input: FunnelLeadHookInput): FunnelLeadState {
     return () => {
       current = false;
     };
-  }, [authToken, onUnauthorized, leadId]);
+  }, [authToken, onUnauthorized, target, version]);
 
   const replace = useCallback((change: FunnelLeadDetailInput) => setDetail(change.detail), []);
+  const reload = useCallback(() => setVersion((value) => value + 1), []);
 
-  return { detail, error, replace };
+  return { detail, error, replace, reload };
 }

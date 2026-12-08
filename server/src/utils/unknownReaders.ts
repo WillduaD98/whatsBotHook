@@ -1,7 +1,7 @@
 // Lectores tolerantes de datos externos sin forma garantizada (payload de Meta, campos `Mixed` de BD): estrechan el
 // `unknown` con type guards, sin `any` ni `as` (§1). Nunca lanzan: lo que no tiene la forma esperada sale `undefined`.
 // Los comparten el webhook y el mapper de mensajes entrantes (antes eran privados del mapper).
-import type { UnknownFieldInput, UnknownRecord, UnknownValueInput } from "../shared/unknownReaders.types.js";
+import type { UnknownFieldInput, UnknownRecord, UnknownValueInput } from "../types/unknownReaders.types.js";
 
 /** El valor como objeto con claves legibles; `undefined` si es `null`, un arreglo o no es objeto. */
 export function readRecord(input: UnknownValueInput): UnknownRecord | undefined {

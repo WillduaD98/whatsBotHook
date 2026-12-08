@@ -30,7 +30,7 @@ const PANEL_PROSPECTOS_TESTS = ['src/__tests__/prospectPanel{,.confirmFailure,.f
 // Handler POST /webhook (spec-07): comparten la frontera falsa (cola, worker, estatus) y el servidor de prueba.
 const WEBHOOK_TESTS = ['src/__tests__/webhookController{,.batch}.test.ts'];
 // Rutas del tablero del embudo (spec-14 A1): router real de /api con los modelos del embudo y de las pestañas falsos.
-const EMBUDO_TESTS = ['src/__tests__/funnel{.routes,.backfill.service}.test.ts'];
+const EMBUDO_TESTS = ['src/__tests__/funnel{.routes,.backfill.service,LeadDetail.routes,ConversationDetail.routes}.test.ts'];
 // Cola de atención y su barrido (spec-14 A4a ronda 3): Conversation y node-cron falsos.
 const BARRIDO_TESTS = ['src/__tests__/asesorSweep.service.test.ts'];
 // Arranque del server (spec-14 A4a ronda 3, línea base): index.ts real con la BD, la siembra, el worker y la app falsos.

@@ -1,5 +1,5 @@
 // Errores del piloto de renovación (plantillas, imagen del gancho y citas en el panel), con su texto y código HTTP.
-import type { DomainErrorStatus } from "../shared/domainError.types.js";
+import type { DomainErrorStatus } from "../types/domainError.types.js";
 import type { PilotoErrorCode, PilotoErrorInput } from "../types/piloto.types.js";
 import { DomainError, INVALID_DATA_CODE, INVALID_DATA_MESSAGE, INVALID_DATA_STATUS } from "./DomainError.js";
 

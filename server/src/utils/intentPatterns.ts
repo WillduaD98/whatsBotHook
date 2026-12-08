@@ -3,7 +3,7 @@
 // (minúsculas, sin acentos ni signos). Lo único nuevo es la frase de atención personalizada, que reemplaza a las
 // palabras de "humano" (WD 2026-12-07: ni "asesor", ni "persona", ni "soporte", ni "atención" suelta); no es regla de
 // la tabla de intenciones: la usa solo `isAttentionRequest` (un solo detector, §6).
-import type { TextInput } from "../shared/text.types.js";
+import type { TextInput } from "../types/text.types.js";
 import type { PatternsMatchInput } from "../types/intent.types.js";
 import { normalizeText } from "./normalize.js";
 

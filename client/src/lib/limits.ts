@@ -49,3 +49,18 @@ export const CAMPAIGN_KEYWORD_MAX_LENGTH = 120;
  * que eso es un clic (abrir la ficha o "Mover a…"), no un arrastre.
  */
 export const FUNNEL_DRAG_ACTIVATION_DISTANCE_PX = 8;
+
+/** Cuántas iniciales lleva el avatar de "Detalles del contacto" (spec-14 A5b): las de las dos primeras palabras. */
+export const FUNNEL_AVATAR_INITIALS = 2;
+
+/** Sin actividad durante este tiempo (15 min), la sesión del panel se cierra. */
+export const IDLE_TIMEOUT_MS = 15 * 60 * 1000;
+
+/** Pase lo que pase, la sesión del panel se cierra a las 8 h de haber entrado. */
+export const ABSOLUTE_SESSION_TIMEOUT_MS = 8 * 60 * 60 * 1000;
+
+/** Cada cuánto se revisa si la sesión del panel venció. */
+export const SESSION_CHECK_INTERVAL_MS = 10_000;
+
+/** La última actividad se guarda como mucho una vez en este lapso (no en cada movimiento del mouse). */
+export const ACTIVITY_WRITE_THROTTLE_MS = 5_000;

@@ -1,13 +1,15 @@
-// Types de la solicitud de atención personalizada (spec-14 A4a): las entradas del flujo, del mapper puro
-// (transiciones, nombre, aviso del 3.er "no entendí") y del service que la guarda. Solo types (§2); el estado
-// (`AttentionStatus`) vive en shared/attention.types.ts y los valores en shared/attention.constants.ts.
+// Types de la solicitud de atención personalizada (spec-14 A4a; spec-15: un concepto = un archivo): su estado, las
+// entradas del flujo, del mapper puro (transiciones, nombre, aviso del 3.er "no entendí"), de la cola y del service que
+// la guarda. Solo types (§2); los valores del estado viven en shared/attention.constants.ts.
 import type { FilterQuery } from "mongoose";
-import type { AttentionStatus } from "../shared/attention.types.js";
-import type { NowInput } from "../shared/date.types.js";
-import type { ConversationStage } from "../shared/conversation.types.js";
-import type { SendOptions, WaId } from "../shared/whatsapp.types.js";
-import type { ConversationLean } from "./conversation.types.js";
-import type { FlowStepResult, IncomingContent } from "./incomingMessage.types.js";
+import type { ATTENTION_STATUSES } from "../shared/attention.constants.js";
+import type { ConversationLean, ConversationStage } from "./conversation.types.js";
+import type { NowInput } from "./date.types.js";
+import type { FlowStepResult } from "./flow.types.js";
+import type { IncomingContent, SendOptions, WaId } from "./whatsapp.types.js";
+
+/** Estado de una solicitud de atención personalizada (`Conversation.attention.status`). */
+export type AttentionStatus = (typeof ATTENTION_STATUSES)[number];
 
 /** Entrada de `isAllowedAttentionTransition`: de qué estado a qué estado. */
 export type AttentionTransitionInput = {
@@ -99,13 +101,16 @@ export type AsesorQueueScopeInput = Pick<AsesorExpiredFilterInput, "onlyRequests
 /** Lo que se lee de la conversación que "Atendido" cambió: solo su id. */
 export type ConversationIdLean = Pick<ConversationLean, "_id">;
 
-/** Entrada de "Atendido" del panel: el id de la conversación, ya validado como id de Mongo (24 hexadecimales). */
-export type AttendedConversationInput = {
+/**
+ * Entrada de "Atendido" y del detalle por conversación del panel: el id de la conversación, ya validado como id de
+ * Mongo (24 hexadecimales).
+ */
+export type ConversationIdInput = {
   conversationId: string;
 };
 
-/** Entrada de `toAttendedConversation`: los parámetros de la ruta tal como llegan. */
-export type AttendedParamsInput = {
+/** Entrada de `toConversationIdParams`: los parámetros de la ruta tal como llegan. */
+export type ConversationIdParamsInput = {
   params: unknown;
 };
 

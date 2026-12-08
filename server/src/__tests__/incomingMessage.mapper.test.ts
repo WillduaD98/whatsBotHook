@@ -15,8 +15,8 @@ import {
   asksForInformation,
   isInBotFlow
 } from '../mappers/incomingMessage.mapper';
-import type { IncomingContent } from '../types/incomingMessage.types';
-import type { UnknownValueInput } from '../shared/unknownReaders.types';
+import type { IncomingContent } from '../types/whatsapp.types';
+import type { UnknownValueInput } from '../types/unknownReaders.types';
 
 /** Contenido de un mensaje de texto simple; cada test cambia solo lo que le importa. */
 function contentOf(overrides: Partial<IncomingContent>): IncomingContent {

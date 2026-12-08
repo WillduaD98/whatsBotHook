@@ -6,8 +6,6 @@ import { ProspectPanelError } from "../errors/ProspectPanelErrores.js";
 import { isAllowedProspectTransition } from "../mappers/prospect.mapper.js";
 import { isConfirmWindowOpen } from "../mappers/prospectPanel.mapper.js";
 import { Conversation } from "../models/Conversation.js";
-import { CoverageCity } from "../models/CoverageCity.js";
-import { CoverageState } from "../models/CoverageState.js";
 import { Prospect } from "../models/Prospect.js";
 import { CONVERSATION_START_INTENT, CONVERSATION_START_STAGE } from "../shared/conversation.constants.js";
 import { MAX_PENDING_PROSPECTS_LISTED } from "../shared/limits.constants.js";
@@ -16,9 +14,6 @@ import type { ProspectLean, ProspectLookupInput, ProspectTransitionInput } from 
 import type {
   ConfirmProspectVisitInput,
   ConversationWindowLean,
-  CoverageCatalogIds,
-  CoverageNameLean,
-  CoverageNamesInput,
   PendingProspectListInput,
   PendingProspectLookups,
   PendingProspectsData,
@@ -27,6 +22,7 @@ import type {
 } from "../types/prospectPanel.types.js";
 import { isBeforeTodayInMexico } from "../utils/fecha.js";
 import { findCampaignDisplayByWaId } from "./campaignTouch.service.js";
+import { findCoverageNames } from "./coverageNames.service.js";
 
 /** Paso que da "Cita confirmada": de esperar la visita a terminado (validado contra la tabla de transiciones). */
 const CONFIRM_TRANSITION: ProspectTransitionInput = { from: "AWAITING_VISIT", to: "DONE" };
@@ -34,37 +30,21 @@ const CONFIRM_TRANSITION: ProspectTransitionInput = { from: "AWAITING_VISIT", to
 /** Reversa de "Cita confirmada" cuando C2 no salió: de terminado a esperar la visita otra vez (en la tabla). */
 const REVERT_CONFIRM_TRANSITION: ProspectTransitionInput = { from: "DONE", to: "AWAITING_VISIT" };
 
-/** Ids de estado y ciudad elegidos de la lista (sin repetir), para pedir sus nombres. */
-function catalogIdsOf(input: PendingProspectListInput): CoverageCatalogIds {
-  const { prospects } = input;
-  const stateIds = new Set(prospects.flatMap((prospect) => (prospect.stateId ? [String(prospect.stateId)] : [])));
-  const cityIds = new Set(prospects.flatMap((prospect) => (prospect.cityId ? [String(prospect.cityId)] : [])));
-  return { stateIds: [...stateIds], cityIds: [...cityIds] };
-}
-
-/** Nombre de cada estado o ciudad por su id en texto. */
-function namesById(input: CoverageNamesInput): ReadonlyMap<string, string> {
-  return new Map(input.entries.map((entry) => [String(entry._id), entry.name]));
-}
-
 /**
  * Último mensaje, última campaña (su frase, spec-13; o la llave si no está en el catálogo) y nombres de estado y ciudad
  * de las solicitudes de la lista (lecturas en paralelo).
  */
 async function loadPendingLookups(input: PendingProspectListInput): Promise<PendingProspectLookups> {
   const waIds = input.prospects.map((prospect) => prospect.waId);
-  const { stateIds, cityIds } = catalogIdsOf(input);
-  const [conversations, campaignByWaId, states, cities] = await Promise.all([
+  const [conversations, campaignByWaId, names] = await Promise.all([
     Conversation.find({ waId: { $in: waIds } }, { waId: 1, lastUserInteractionAt: 1 }).lean<ConversationWindowLean[]>(),
     findCampaignDisplayByWaId({ waIds }),
-    CoverageState.find({ _id: { $in: stateIds } }, { name: 1 }).lean<CoverageNameLean[]>(),
-    CoverageCity.find({ _id: { $in: cityIds } }, { name: 1 }).lean<CoverageNameLean[]>()
+    findCoverageNames({ places: input.prospects })
   ]);
   return {
     lastInteractionByWaId: new Map(conversations.map((conversation) => [conversation.waId, conversation.lastUserInteractionAt])),
     campaignByWaId,
-    stateNames: namesById({ entries: states }),
-    cityNames: namesById({ entries: cities })
+    ...names
   };
 }
 

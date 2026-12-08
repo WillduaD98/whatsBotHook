@@ -31,8 +31,8 @@ import { updateConversationState } from "../services/context.service.js";
 import { saveRenewalAppointment } from "../services/renovacionCita.service.js";
 import { CONVERSATION_START_INTENT, CONVERSATION_START_STAGE } from "../shared/conversation.constants.js";
 import { RENEWAL_APPOINTMENT_STATUS, RENEWAL_SLOT_KEY, RENEWAL_STAGES } from "../shared/renovacion.constants.js";
-import type { SendOptions } from "../shared/whatsapp.types.js";
-import type { FlowStepResult } from "../types/incomingMessage.types.js";
+import type { FlowStepResult } from "../types/flow.types.js";
+import type { SendOptions } from "../types/whatsapp.types.js";
 import type {
   EnterRenewalInput,
   RenewalAppointmentSaveInput,

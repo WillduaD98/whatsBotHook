@@ -532,3 +532,126 @@ Reemplaza en lo que choque a "Palabra ASESOR y paso con una persona" de spec-11 
   - Sin cambios en el servidor ni en las dependencias.
   - Deuda para una barrida: `FunnelMoveOutcome` y `FunnelAttendedOutcome` pueden ser alias de `DialogSubmitOutcome<T>`.
   - **A4a + A4b suben juntos.** Antes de prod: `migrate:asesor` en seco, conteo a WD y `--apply` con su OK. Después, las pruebas manuales de WD en el panel y en WhatsApp.
+- **2026-12-07: WD subió A4a + A4b a prod** (commit hecho; probó todo antes a mano). Los cambios de UI/UX van después, en una ronda aparte con su lista. Falta: `migrate:asesor -- --apply` (el conteo en seco dio 326) y revisar prod.
+- **2026-12-07: WD corrió `migrate:asesor -- --apply` en prod.** Después, en la lista de chats, los liberados (con mensajes desde abril) quedaron arriba de los de hoy.
+  - **Diagnóstico del Arquitecto (por confirmar):** la lista ordena por `$ifNull[lastMessageAt, updatedAt]` (conversationListPipeline.ts:11). Mongoose pone `updatedAt` = ahora en el `updateMany` (timestamps). Los chats sin `lastMessageAt` suben. No se perdió nada.
+  - **Propuesta a WD:**
+    1. confirmar en Atlas `{ lastMessageAt: { $exists: false } }`;
+    2. `npm run migrate:last-message` (script legado, sin modo en seco; se recomienda (a): correrlo así);
+    3. ronda chica para que la liberación no mueva el orden y todo chat tenga `lastMessageAt`.
+  - Espera el OK de WD.
+- **Ronda UI/UX después del deploy (WD, 2026-12-07, desde su sesión de mensajes):**
+  - **Aprobado:** "Sí: aprueba la vista de dos columnas (ficha + chat) en lugar del botón 'Abrir chat'". Se abre desde la tarjeta, sin salir del tablero, y reutiliza FunnelLeadDetail y ChatWindow.
+  - **Para después:** etiquetas editables y configurar el pase a humano.
+  - **En discusión:** resaltar estado, ciudad y tipo de negocio.
+  - **Pendientes de WD:** la ronda chica del orden de la lista, el punto doble en "Motivo:", `@types/node-cron` y si hay más cambios.
+
+### A5: ronda de UI/UX después del deploy (aprobada por WD, 2026-12-07)
+
+**OK final de WD (desde su sesión de mensajes):**
+> "1. Sí al bloque 'Datos del prospecto' en la ficha: que muestre lo que el prospecto contestó, como resumen para no leer todo el chat. 2. No resaltar la frase de campaña en el chat. 3. Sí a la ronda chica: que liberar la cola no mueva el orden de la lista. 4. Sí a quitar el punto doble en 'Motivo:'. 5. Sí a quitar `@types/node-cron`. 6. No hay más cambios por ahora. […] que la vista nueva (ficha + chat en dos columnas y el bloque de datos) se vea más amigable, con el estilo nuevo que estamos metiendo en el panel."
+
+Antes había aprobado: "Sí: aprueba la vista de dos columnas (ficha + chat) en lugar del botón 'Abrir chat'". Etiquetas editables y configurar el pase a humano quedan para después.
+
+**A5a: servidor**
+1. **Liberar no mueve el orden de la lista de chats.** Las escrituras de la cola de atención no cambian `updatedAt`:
+   - `releaseExpiredAttention`, `releaseExpiredQueue` (el barrido y `migrate:asesor`) y `markAttended`.
+   - Opción preferida: `{ timestamps: false }` en esas escrituras. El Implementador confirma en el inventario que Mongoose 8 la respeta con updates de pipeline.
+   - La lista ya ordena por `lastMessageAt`. Lo que llega de mensajes reales (context.service) no se toca; queda fuera de alcance, es la deuda de corrección completa.
+2. **Datos del prospecto en la ficha.** El detalle de `GET /api/funnel/:id` agrega lo que el prospecto contestó:
+   - estado y ciudad (nombre del catálogo de cobertura, o el texto de "otro");
+   - si tiene negocio, a qué se dedica, antigüedad del negocio, si es su actividad principal, días que abre;
+   - monto, plazo y pago semanal;
+   - tipo de cobertura.
+   - **Minimización (§18 y §23):** el bloque nuevo no agrega nombre completo, ubicación (lat/lng), fotos, comprobante de domicilio ni flags internos. El `displayName` que ya mandan la tarjeta y la ficha desde A1/A2a se queda como está: es el título de la tarjeta (`cardTitle`) y no se repite en el bloque. (Aclarado por el Arquitecto, 2026-12-07, a pregunta de Tests.)
+   - Va un DTO propio (`*Dto`), con su mapper y sus tests.
+   - Lo que falte sale como `null`, y el panel muestra "Sin dato".
+3. **La conversación para la columna del chat.** El panel necesita el `ConversationDto` de esa persona, y el Implementador propone en el inventario la forma más corta. Reglas:
+   - `requireAuth`;
+   - sin waId en la URL (decisión de A4);
+   - se reutiliza el mapper de `ConversationDto`, sin duplicarlo;
+   - una ruta nueva nace privada (§23).
+4. `npm uninstall @types/node-cron` en server/. El Revisor verifica package.json y lock, que tsc siga limpio y que `npm audit` no empeore.
+
+**A5b: panel**
+1. **Vista "Detalles del contacto"** dentro del Embudo, sin salir del tablero. Reemplaza la ventana actual de la ficha para todas las tarjetas.
+   - Escritorio: dos columnas. A la izquierda va la ficha (etapa, "Datos del prospecto", campaña, historial, "Mover a…" y, si está en atención, nombre, motivo, "Esperando" y "Atendido"). A la derecha va el chat (se reutiliza ChatWindow).
+   - Celular: se apila, o va en pestañas "Ficha" / "Chat".
+   - Flecha ← para volver al tablero.
+   - Se reutilizan FunnelLeadDetail y FunnelCardDetail y las piezas de ui/ (§6).
+2. **Bloque "Datos del prospecto":** el resumen de lo que contestó, con "Sin dato" en lo que falte.
+3. **"Motivo:" sin doble signo.** Si el motivo ya termina en `.`, `?`, `!` (o `…`), no se agrega el punto. La regex va en `lib/` (§4).
+4. **Estilo nuevo del panel** (Tailwind 4 con `tw:`, los tokens y lucide-react que ya están). Más aire, jerarquía clara y nada de Bootstrap nuevo.
+
+**Textos (los propone el Implementador en el inventario y los aprueba WD antes de editar):**
+- el título "Detalles del contacto";
+- el título del bloque "Datos del prospecto";
+- la etiqueta de cada campo;
+- "Sin dato";
+- las pestañas del celular.
+
+**Fuera de alcance:** etiquetas, configurar el pase a humano, resaltar palabras, ChatInput fuera de ASESOR, el PATCH legado del stage y context.service.
+
+**Orden:**
+1. Tests fija lo actual: escrituras de la cola y `updatedAt`, detalle de `/api/funnel/:id` y orden de la lista.
+2. El Revisor manda "foto lista".
+3. El Implementador manda el inventario y los textos.
+4. WD aprueba los textos.
+5. El Arquitecto da el OK de edición.
+6. IMPL LISTO → TESTS LISTOS → veredicto del Revisor.
+
+#### Inventario A5 (Implementador, 2026-12-07): decisiones del Arquitecto
+- **A5a.1:** se aprueba `QUEUE_WRITE_OPTIONS = { timestamps: false } as const`, privada con TSDoc, en asesorQueue.service, y se usa en releaseExpiredAttention, releaseExpiredQueue y markAttended. Va `timestamps: false` completo, porque con updates de pipeline Mongoose 8.24.8 ignora `{ updatedAt: false }`; Tests lo fija con un test.
+- **A5a.2:** se aprueba `FunnelProspectAnswersDto`.
+  - **Cambio:** cuando no hay prospecto, `answers` es `null` (no un objeto todo en null), y el panel no muestra el bloque. Un cliente sin prospecto no ve un bloque lleno de "Sin dato".
+  - Se aprueba sacar `stateNameOf`, `cityNameOf` y `namesById` a `mappers/coverageNames.mapper.ts`, y las lecturas a `services/coverageNames.service.ts` (§6). prospectPanel.mapper y prospectPanel.service se corrigen completos.
+- **A5a.3:** se aprueba `conversation: ConversationDto | null` dentro del mismo `GET /api/funnel/:id`, sin ruta nueva, reutilizando toConversationDto.
+- **A5a.4:** se aprueba (WD ya lo aprobó).
+- **A5b, la pregunta de las tarjetas sin leadId:** se decide **(b)**. La opción (a) dejaría fuera justo lo que WD pidió: abrir el chat desde "Atención personalizada", donde hay clientes sin persona del embudo.
+  - El Implementador manda un anexo con la forma más corta: una ruta privada nueva por `conversationId` (`requireAuth`, Zod con `isValidObjectId`, 404 de dominio) que regresa la misma forma de detalle, o el mismo endpoint aceptando los dos ids.
+  - También dice qué tarjetas no tienen ni leadId ni conversationId.
+  - Una ruta nueva y privada es decisión técnica (§23); se le avisa a WD.
+- **A5b, el resto:** se aprueban los archivos que se crean y se tocan, ChatWindow tal cual, `withClosingPeriod` en lib/text.ts (con su `TextInput` en un archivo de types) y el estilo con `tw:` y los tokens existentes.
+- **Textos:** pendientes de WD. También queda pendiente con WD la vista del celular: pestañas (recomendado) o apilado.
+- **Anexo A5 (b), decisiones del Arquitecto:**
+  - **Ruta privada nueva:** `GET /api/funnel/conversation/:conversationId` con `requireAuth`. Responde la misma forma de detalle `{ card, history, answers, conversation }`.
+  - **Renombres genéricos (§6):** `funnelConversationParamsSchema` y `toConversationIdParams`, compartidos con "Atendido". Tests ajusta los imports.
+  - **Error nuevo:** `CONVERSACION_NO_ENCONTRADA`, 404. Su texto queda pendiente de WD.
+  - **Un solo armador**, `readContactDetail`, en el nuevo `services/funnelDetail.service.ts`.
+  - **readCardSupport se mueve** a `services/funnelCardSupport.service.ts`, para evitar un ciclo.
+  - **Atención en la ficha:** se lee con `ATTENTION_TAB_FILTER` y `ATTENTION_CONVERSATION_PROJECTION`, y sale null si no está en la cola.
+  - **Clientes cargados:** `FunnelCardDto` gana `conversationId: string | null` en todas las tarjetas, con una lectura `$in` en readCardSupport. Así se cumple "todas las tarjetas" de lo aprobado. Un cliente que nunca escribió sigue sin abrir. `attention.conversationId` se conserva, porque es contrato de A4b.
+- **WD, 2026-12-07:** "Celular: aprueba tu recomendación, dos pestañas 'Ficha' / 'Chat'". "Textos: aprueba todos, incluido 'No encontramos esa conversación. Recarga el tablero.'" Diseño: "pide pulirlo más… algo más producido, fácil de entender de un vistazo y con la UX optimizada, dentro del estilo nuevo del panel".
+  - **A5a (servidor): OK de edición del Arquitecto.**
+  - **A5b (panel): espera** a que WD apruebe la propuesta de diseño (jerarquía y subtítulos nuevos).
+- **Diseño de A5b, aprobado por WD (2026-12-07):** "WD aprueba la propuesta de diseño completa: 1) la jerarquía tal como la propusiste; 2) los subtítulos 'Ubicación', 'Negocio', 'Historial' y 'Campaña:'; 3) los colores (azul/gris/rojo para atención; verde/ámbar/rojo para cobertura). Luz verde al panel."
+  - **Barra superior:** "← Detalles del contacto". A la derecha, "Mover a…" y "Atendido" (este último solo si está en atención), siempre visibles en escritorio. En celular, "Atendido" va como botón grande al final de la ficha, y la barra lleva las pestañas fijas "Ficha" / "Chat".
+  - **Columnas:** ficha 40 % y chat 60 %, cada una con su propio scroll.
+  - **Encabezado de la ficha:** avatar con iniciales (sin fotos), `cardTitle`, número, la pastilla de etapa y "lleva N días" (las etiquetas que ya existen).
+  - **Recuadro de atención**, primero si está en atención: etiqueta y "Esperando N", más el motivo. Colores: azul "En espera", gris "Escribiendo…", rojo "Sin contestar".
+  - **3 cuadros:** "Monto", "Plazo" y "Pago semanal" (los textos aprobados), con el número grande.
+  - **"Ubicación"** (MapPin): Estado, Ciudad y la cobertura como etiqueta verde/ámbar/rojo. Se reutilizan las etiquetas y colores de lib/coverage.ts.
+  - **"Negocio"** (Store): "¿Tiene negocio?", "A qué se dedica", "Antigüedad del negocio", "¿Es su actividad principal?" y "Días que abre". "Sin dato" va en gris suave.
+  - **"Campaña:"** como chip.
+  - **"Historial"** como línea de tiempo.
+  - **Cargando:** siluetas grises (skeleton).
+  - Sin `answers` (cliente sin prospecto), no se muestran los cuadros, Ubicación ni Negocio.
+  - **Accesibilidad:** objetivos de toque de 44 px como mínimo (`min-h-11`), aria-label en los íconos y foco visible.
+  - **A5b: OK de edición del Arquitecto**, después de A5a.
+- **Desvíos de A5b (IMPL LISTO), decisiones del Arquitecto:**
+  - (1) Se aprueba pasar `onBack` a ChatWindow: en el celular, regresa a la pestaña "Ficha".
+  - (2) "Va en:" y "Visita:" ya no salen en la ficha. **Pendiente de WD**: mi propuesta de jerarquía los omitió sin querer, y WD la aprobó sin saberlo. Recomendación: volver a ponerlos como líneas pequeñas en el encabezado.
+  - (3) Se aceptan las etiquetas de antigüedad del negocio repetidas en el panel. Servidor y panel se construyen por separado, y es el mismo patrón que los días que abre. Queda como deuda: que el servidor mande las etiquetas.
+  - (4) **A5a y A5b se despliegan juntos**, porque el schema del panel exige los campos nuevos.
+- **TESTS LISTOS A5a (3056/3056 ×3).** Decisiones del Arquitecto sobre lo que no tenía fuente:
+  - Si el estado o la ciudad elegidos del catálogo se borraron después, sale "Sin dato" y no cae al texto de "Otro". Es igual que en "Solicitudes por confirmar"; se queda así.
+  - Con "Otro" en los dos, findCoverageNames hace dos lecturas `$in: []`. Es deuda menor, para una barrida: saltar la lectura si la lista va vacía.
+  - Deuda (nota del Revisor): la ficha lee la conversación dos veces (completa y con el filtro de atención). Se pueden juntar en una barrida.
+- **A5 ✅ PASA FINAL del Revisor (2026-12-07)**, servidor y panel, contra la foto ronda14a5-antes. vitest 3056/3056 ×3; tsc, typecheck, lint, deps y gate en 0; @types/node-cron fuera; `npm audit` sin cambio.
+  - **Para subir:** A5a y A5b van juntos. A4 ya está en prod y `migrate:asesor --apply` ya se corrió.
+  - **Pendientes:** la decisión de WD sobre "Va en:" y "Visita:"; las pruebas manuales de WD.
+- **A5c, corrección chica (WD, 2026-12-08: "Si a las dos, hazlo"):** "Va en:" y "Visita:" regresan como dos líneas pequeñas en el encabezado de la ficha, debajo del nombre.
+  - Se reutilizan `stepLine` y `visitLine` de lib/funnelLabels.ts, con sus textos de siempre.
+  - Cada línea sale solo si hay dato.
+  - Solo panel. Sin tests de client: foto del Revisor → edición → veredicto. Sube junto con A5a y A5b.
+- **A5c ✅ PASA del Revisor (2026-12-08).** Cambió un solo archivo (FunnelContactHeader.tsx). Nota que no bloquea: si el patrón de "líneas opcionales" aparece una tercera vez, se saca un componente común. **A5a + A5b + A5c listos para subir juntos.**

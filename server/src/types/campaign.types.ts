@@ -6,7 +6,7 @@ import type { InferSchemaType, Types } from "mongoose";
 import type { CampaignKeywordHistorySchema, CampaignKeywordSchema } from "../models/CampaignKeyword.js";
 import type { CampaignTouchSchema } from "../models/CampaignTouch.js";
 import type { CAMPAIGN_KEYWORD_ACTIONS } from "../shared/campaign.constants.js";
-import type { WaId } from "../shared/whatsapp.types.js";
+import type { WaId } from "./whatsapp.types.js";
 
 /**
  * Llave de una palabra o frase del catálogo de campaña: su forma compactada en MAYÚSCULAS, solo `[A-Z0-9]`

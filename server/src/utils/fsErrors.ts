@@ -1,6 +1,6 @@
 // Errores del disco que se tratan como resultado esperado (spec-12): "el archivo no existe". Cualquier otra falla del
 // disco (permisos, demasiados archivos abiertos…) es nuestra y se relanza (§9). Sin `instanceof` ni `as`.
-import type { UnknownValueInput } from "../shared/unknownReaders.types.js";
+import type { UnknownValueInput } from "../types/unknownReaders.types.js";
 import { readField } from "./unknownReaders.js";
 
 /**

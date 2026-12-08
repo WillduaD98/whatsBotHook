@@ -4,9 +4,9 @@
 // (spec-13). Funciones puras. La normalización y las regex viven en utils/ (spec-03b, CLAUDE.md §4).
 import { SOLO_TEXT_IGNORED_MAX_LENGTH } from "../shared/limits.constants.js";
 import { RESUME_KEYWORD, RETURN_TO_MENU_SHORTCUT } from "../shared/navigation.constants.js";
-import type { TextInput } from "../shared/text.types.js";
 import type { CampaignKeyword, CampaignKeywordMatchInput } from "../types/campaign.types.js";
 import type { IncomingTextForms, IncomingTextSignals, ReadTextSignalsInput } from "../types/incomingMessage.types.js";
+import type { TextInput } from "../types/text.types.js";
 import { stripAccents, toCompactText, toExitCandidate } from "../utils/normalize.js";
 import { isClienteText, isMenuExitWord, isUnsignedInteger, matchesReturnToMenu, startsWithSoloWord } from "../utils/textPatterns.js";
 import { renewalEntryFromMessage } from "./pilotoBoton.mapper.js";

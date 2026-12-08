@@ -3,7 +3,7 @@
 // créditos.
 import { classifyPilotRows } from "../mappers/clienteCreditoCsv.mapper.js";
 import { ClienteCredito } from "../models/ClienteCredito.js";
-import type { BulkWriteSummary } from "../shared/bulkWrite.types.js";
+import type { BulkWriteSummary } from "../types/bulkWrite.types.js";
 import type {
   ClienteCreditoInput,
   ClienteCreditoLean,

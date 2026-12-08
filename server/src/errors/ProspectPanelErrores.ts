@@ -1,7 +1,7 @@
 // Errores del panel "Solicitudes por confirmar" (spec-12): culpa de quien llama, con el texto aprobado y su código
 // HTTP, y el de C2 que no salió (502) cuando la confirmación ya se deshizo. El errorHandler central los convierte en
 // la respuesta.
-import type { DomainErrorStatus } from "../shared/domainError.types.js";
+import type { DomainErrorStatus } from "../types/domainError.types.js";
 import type { ProspectPanelErrorCode, ProspectPanelErrorInput } from "../types/prospectPanel.types.js";
 import { DomainError, INVALID_DATA_CODE, INVALID_DATA_MESSAGE, INVALID_DATA_STATUS } from "./DomainError.js";
 

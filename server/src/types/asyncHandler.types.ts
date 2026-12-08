@@ -1,5 +1,5 @@
-// Types del envoltorio de handlers de Express (utils/asyncHandler.ts). Viven en `shared/` porque los usa cualquier
-// ruta (hoy el webhook). Solo types (§2).
+// Types del envoltorio de handlers de Express (utils/asyncHandler.ts), que usa cualquier ruta (hoy el webhook).
+// Solo types (§2).
 import type { Request, Response } from "express";
 
 /** Handler de una ruta, síncrono o `async` (lo que devuelve no se usa). */

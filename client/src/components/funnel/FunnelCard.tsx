@@ -3,12 +3,13 @@
 // moverse. Atorada (más de 24 h en la etapa) → fondo azul tenue.
 import React from 'react';
 import { useDraggable } from '@dnd-kit/core';
-import { ArrowRightLeft, Clock } from 'lucide-react';
+import { Clock } from 'lucide-react';
 import { daysInStageLabel } from '../../lib/funnelLabels';
 import type { FunnelCardProps } from '../../types/funnel.types';
 import { FunnelAttentionInfo } from './FunnelAttentionInfo';
 import { FunnelCardDetail } from './FunnelCardDetail';
 import { FunnelCardHeader } from './FunnelCardHeader';
+import { FunnelMoveButton } from './FunnelMoveButton';
 
 /** La tarjeta; mientras se arrastra sigue al puntero y al soltarla regresa sola a su lugar. */
 export const FunnelCard: React.FC<FunnelCardProps> = ({ card, onOpenDetail, onOpenMove, onOpenAttended }) => {
@@ -28,16 +29,7 @@ export const FunnelCard: React.FC<FunnelCardProps> = ({ card, onOpenDetail, onOp
       )}
       {card.attention && <FunnelAttentionInfo card={{ ...card, attention: card.attention }} onOpenAttended={onOpenAttended} />}
       <FunnelCardDetail card={card} />
-      {movable && (
-        <button
-          type="button"
-          onClick={() => onOpenMove({ card, to: null })}
-          className="tw:flex tw:min-h-11 tw:items-center tw:justify-center tw:gap-2 tw:rounded-lg tw:border tw:border-line-strong tw:bg-transparent tw:text-sm tw:text-ink tw:hover:border-accent"
-        >
-          <ArrowRightLeft size={16} aria-hidden="true" />
-          Mover a…
-        </button>
-      )}
+      {movable && <FunnelMoveButton card={card} onOpenMove={onOpenMove} />}
     </article>
   );
 };

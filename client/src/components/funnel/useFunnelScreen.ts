@@ -1,11 +1,14 @@
-// Estado de la pantalla "Embudo": junta la pestaña abierta, el buscador, el tablero, la ficha abierta, "Mover a…" y
-// "Atendido". Al confirmar un movimiento se pone la ficha que regresó el servidor y se recarga el tablero; al marcar
-// "Atendido", solo se recarga.
+// Estado de la pantalla "Embudo": junta la pestaña abierta, el buscador, el tablero, la ficha "Detalles del contacto"
+// (y su pestaña en el celular), "Mover a…" y "Atendido". Al confirmar un movimiento se pone la ficha que regresó el
+// servidor y se recarga el tablero; al marcar "Atendido", se recargan el tablero y la ficha abierta.
 import { useCallback, useMemo, useState } from 'react';
-import { filterColumns } from '../../lib/funnel';
+import { contactTargetOf, filterColumns } from '../../lib/funnel';
 import type { ApiAccessInput } from '../../types/api.types';
 import type {
   FunnelCardInput,
+  FunnelContactPane,
+  FunnelContactPaneInput,
+  FunnelContactTarget,
   FunnelLeadDetailInput,
   FunnelScreenState,
   FunnelSearchQueryInput,
@@ -22,10 +25,11 @@ export function useFunnelScreen(input: ApiAccessInput): FunnelScreenState {
   const { authToken, onUnauthorized } = input;
   const [tab, setTab] = useState<FunnelTab>('prospectos');
   const [query, setQueryText] = useState('');
-  const [leadId, setLeadId] = useState<string | null>(null);
+  const [target, setTarget] = useState<FunnelContactTarget | null>(null);
+  const [pane, setPane] = useState<FunnelContactPane>('ficha');
   const board = useFunnelBoard({ authToken, onUnauthorized, tab });
-  const lead = useFunnelLead({ authToken, onUnauthorized, leadId });
-  const { replace } = lead;
+  const lead = useFunnelLead({ authToken, onUnauthorized, target });
+  const { replace, reload: reloadLead } = lead;
   const { reload } = board;
 
   const onMoved = useCallback(
@@ -36,9 +40,16 @@ export function useFunnelScreen(input: ApiAccessInput): FunnelScreenState {
     [replace, reload]
   );
   const move = useFunnelMove({ authToken, onUnauthorized, onMoved });
-  const onAttended = useCallback(() => void reload(), [reload]);
+  const onAttended = useCallback(() => {
+    reloadLead();
+    void reload();
+  }, [reloadLead, reload]);
   const attended = useFunnelAttended({ authToken, onUnauthorized, onAttended });
   const columns = useMemo(() => filterColumns({ columns: board.board?.columns ?? [], query }), [board.board, query]);
+  const openDetail = useCallback((opened: FunnelCardInput) => {
+    setPane('ficha');
+    setTarget(contactTargetOf(opened));
+  }, []);
 
   return {
     tab,
@@ -48,9 +59,11 @@ export function useFunnelScreen(input: ApiAccessInput): FunnelScreenState {
     board,
     columns,
     lead,
-    leadOpen: leadId !== null,
-    openDetail: (opened: FunnelCardInput) => setLeadId(opened.card.leadId),
-    closeDetail: () => setLeadId(null),
+    contactOpen: target !== null,
+    openDetail,
+    closeDetail: () => setTarget(null),
+    pane,
+    selectPane: (selected: FunnelContactPaneInput) => setPane(selected.pane),
     move,
     attended
   };

@@ -2,7 +2,7 @@
 // respuesta del cliente a "¿Tu nombre es …?".
 import { clienteSlotsSchema } from "../schemas/clienteSlots.schema.js";
 import { CLIENTE_BUTTON_IDS, CLIENTE_NO_WORDS, CLIENTE_SLOT_KEY, CLIENTE_YES_WORDS } from "../shared/cliente.constants.js";
-import type { ConversationSlots } from "../shared/slots.types.js";
+import type { ConversationSlots } from "../types/slots.types.js";
 import type {
   ClienteNameAnswer,
   ClienteNameAnswerInput,

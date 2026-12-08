@@ -33,7 +33,7 @@ import type {
   QueueEscapeInput,
   QueueEscapeResult
 } from "../types/attention.types.js";
-import type { FlowStepResult } from "../types/incomingMessage.types.js";
+import type { FlowStepResult } from "../types/flow.types.js";
 import type { LoggedSendTarget } from "../types/whatsapp.types.js";
 import { createLogger } from "../utils/logger.js";
 import { sendButtonsAndLog, sendTextAndLog } from "./_shared.js";

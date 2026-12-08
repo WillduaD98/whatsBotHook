@@ -1,7 +1,7 @@
 // Normalizaciones puras de texto e identificadores (spec-01 Tarea 0e, spec-03b): viven aquí para que mappers,
 // services y flows las usen sin duplicarlas ni importar de un service (CLAUDE.md §4–§6). Toda regex de
 // normalización de texto es una constante con nombre de este archivo (CLAUDE.md §4).
-import type { TextInput } from "../shared/text.types.js";
+import type { TextInput } from "../types/text.types.js";
 
 /** Marcas diacríticas (acentos) que quedan sueltas tras `normalize("NFD")`: rango U+0300–U+036F. */
 const DIACRITIC_MARKS = /[\u{0300}-\u{036f}]/gu;

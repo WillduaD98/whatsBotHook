@@ -1,6 +1,7 @@
 // Schemas de Zod de lo que manda el panel al tablero del embudo (spec-14 tarea A, §17): la pestaña que pide, el body
-// de "Mover a…" y el id de la conversación de "Atendido" (spec-14 A4a). `z.object` descarta cualquier otra clave (lista blanca, §23 API3). Que el movimiento esté permitido
-// es regla nuestra y vive en mappers/funnel.mapper.ts.
+// de "Mover a…" y el id de la conversación de "Atendido" y del detalle por conversación (spec-14 A4a y A5a).
+// `z.object` descarta cualquier otra clave (lista blanca, §23 API3). Que el movimiento esté permitido es regla nuestra
+// y vive en mappers/funnel.mapper.ts.
 import { z } from "zod";
 import { FUNNEL_LOST_REASONS, FUNNEL_STAGES, FUNNEL_TABS } from "../shared/funnel.constants.js";
 import { isValidObjectId } from "mongoose";
@@ -18,7 +19,10 @@ export const funnelMoveBodySchema = z.object({
   lostReason: z.enum(FUNNEL_LOST_REASONS).optional()
 });
 
-/** Parámetros de "Atendido": el id de la conversación, válido como id de Mongo (misma regla que la ficha, A1). */
-export const funnelAttendedParamsSchema = z.object({
+/**
+ * Parámetros de las rutas por conversación ("Atendido" y el detalle por conversación): su id, válido como id de Mongo
+ * (misma regla que la ficha, A1).
+ */
+export const funnelConversationParamsSchema = z.object({
   conversationId: z.string().refine((value) => isValidObjectId(value))
 });

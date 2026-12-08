@@ -2,7 +2,7 @@
 // botones, propósitos y textos fijos. Solo valores: sus types viven en types/cliente.types.ts, los mensajes que se
 // arman con datos en mappers/clienteMessages.mapper.ts y los topes de intentos en shared/limits.constants.ts. Los
 // valores (stages guardados en BD, ids de botón y textos) no cambian aunque los nombres estén en inglés.
-import type { MenuButton } from "../types/incomingMessage.types.js";
+import type { MenuButton } from "../types/whatsapp.types.js";
 import { CREDIT_NUMBER_LENGTH } from "./credit.constants.js";
 
 /** Stages del flujo de cliente, tal como se guardan en `Conversation.stage`. */

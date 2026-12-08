@@ -7,17 +7,14 @@ import type { z } from "zod";
 import type { RenewalAppointmentSchema } from "../models/RenovacionCita.js";
 import type { appointmentStatusQuerySchema } from "../schemas/renovacionCita.schema.js";
 import type { renewalSlotsLeanSchema } from "../schemas/renewalSlots.schema.js";
-import type { PlazoSemanas } from "../shared/clienteCredito.constants.js";
-import type { ConversationStage } from "../shared/conversation.types.js";
-import type { CreditNumber } from "../shared/credit.types.js";
-import type { CalendarDay } from "../shared/date.types.js";
 import type { RENEWAL_APPOINTMENT_STATUS, RENEWAL_STAGES } from "../shared/renovacion.constants.js";
-import type { ConversationSlots } from "../shared/slots.types.js";
-import type { BusinessPhoneNumberId, SendOptions, WaId } from "../shared/whatsapp.types.js";
-import type { ClienteCreditoLean } from "./clienteCredito.types.js";
-import type { CreditLean } from "./credit.types.js";
-import type { ButtonId, IncomingContent } from "./incomingMessage.types.js";
+import type { ClienteCreditoLean, PlazoSemanas } from "./clienteCredito.types.js";
+import type { ConversationStage } from "./conversation.types.js";
+import type { CreditLean, CreditNumber } from "./credit.types.js";
+import type { CalendarDay } from "./date.types.js";
 import type { PlantillaBotonInput } from "./piloto.types.js";
+import type { ConversationSlots } from "./slots.types.js";
+import type { BusinessPhoneNumberId, ButtonId, IncomingContent, SendOptions, WaId } from "./whatsapp.types.js";
 
 /** Estado de una cita de renovación (un valor de `RENEWAL_APPOINTMENT_STATUS`, tal como se guarda en BD). */
 export type RenewalAppointmentStatus = (typeof RENEWAL_APPOINTMENT_STATUS)[keyof typeof RENEWAL_APPOINTMENT_STATUS];

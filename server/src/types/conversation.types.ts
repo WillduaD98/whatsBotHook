@@ -1,9 +1,27 @@
-// Types de las conversaciones en el panel (lista de chats y cambios que hace el equipo): la fila de la lista, lo que
-// el panel puede escribir y las entradas de su mapper y su service. Solo types (§2).
+// Types de la conversación del bot (spec-15: un concepto = un archivo, todo en types/): su etapa, intención y estado de
+// verificación (los usan la escalera, los flujos y el panel) y, del panel, la fila de la lista de chats, lo que el
+// equipo puede escribir y las entradas de su mapper y su service. Solo types (§2).
 import type { InferSchemaType, Types } from "mongoose";
 import type { Conversation } from "../models/Conversation.js";
-import type { ConversationStage, ConversationVerificationStatus } from "../shared/conversation.types.js";
-import type { WaId } from "../shared/whatsapp.types.js";
+import type { WaId } from "./whatsapp.types.js";
+
+/**
+ * Etapa de la conversación (`Conversation.stage`: `"start"`, `"ASESOR"`, las de cliente, renovación…). Valor libre:
+ * así lo guarda hoy el modelo `Conversation`, sin lista cerrada (spec-08, decisión WD C2).
+ */
+export type ConversationStage = string;
+
+/**
+ * Última intención detectada en la conversación (`Conversation.lastIntent`: `"SALUDO"`, `"ASESOR"`…). Valor libre:
+ * así lo guarda hoy el modelo `Conversation`, sin lista cerrada (spec-08, decisión WD C2).
+ */
+export type ConversationIntent = string;
+
+/**
+ * Estado de verificación de la conversación (`Conversation.verificationStatus`: `"NONE"`; los valores viejos en BD se
+ * dejan, spec-12). Valor libre: el panel lo escribe sin validar (spec-08, rareza r5 → deuda).
+ */
+export type ConversationVerificationStatus = string;
 
 /** Conversación tal como está guardada en Mongo (derivada del modelo). */
 export type ConversationLean = InferSchemaType<typeof Conversation.schema> & {

@@ -153,13 +153,9 @@ export type FunnelTabInput = {
 /** Entrada de `fetchFunnelBoard`: la sesión y la pestaña. */
 export type FunnelBoardRequestInput = Pick<ApiAccessInput, 'authToken'> & FunnelTabInput;
 
-/** Entrada de `fetchFunnelLead`: la sesión y qué persona. */
-export type FunnelLeadRequestInput = Pick<ApiAccessInput, 'authToken'> & {
+/** Entrada de `moveFunnelLead`: la sesión, qué persona del embudo (su id) y el body. */
+export type FunnelMoveRequestInput = Pick<ApiAccessInput, 'authToken'> & {
   leadId: string;
-};
-
-/** Entrada de `moveFunnelLead`: la sesión, qué persona y el body. */
-export type FunnelMoveRequestInput = FunnelLeadRequestInput & {
   body: FunnelMoveBody;
 };
 
@@ -217,16 +213,39 @@ export type FunnelBoardState = {
   reload: () => Promise<void>;
 };
 
-/** Entrada de `useFunnelLead`: la sesión y la persona abierta (o `null` si no hay ficha abierta). */
-export type FunnelLeadHookInput = ApiAccessInput & {
-  leadId: string | null;
+/** Cómo se pide la ficha (spec-14 A5b): por la persona del embudo o, si no está en él, por su conversación. */
+export type FunnelContactTarget = {
+  kind: 'lead' | 'conversation';
+  id: string;
 };
 
-/** Estado de la ficha: lo cargado (o `null`), el error y cómo poner la ficha que regresó "Mover a…". */
+/** Entrada de `fetchFunnelContact`: la sesión y qué ficha. */
+export type FunnelContactRequestInput = Pick<ApiAccessInput, 'authToken'> & {
+  target: FunnelContactTarget;
+};
+
+/** Pestaña de "Detalles del contacto" en el celular: la ficha o el chat. */
+export type FunnelContactPane = 'ficha' | 'chat';
+
+/** Entrada de la pestaña elegida. */
+export type FunnelContactPaneInput = {
+  pane: FunnelContactPane;
+};
+
+/** Entrada de `useFunnelLead`: la sesión y la ficha abierta (o `null` si no hay ficha abierta). */
+export type FunnelLeadHookInput = ApiAccessInput & {
+  target: FunnelContactTarget | null;
+};
+
+/**
+ * Estado de la ficha: lo cargado (o `null`), el error, cómo poner la ficha que regresó "Mover a…" y cómo volver a
+ * pedirla (después de "Atendido").
+ */
 export type FunnelLeadState = {
   detail: FunnelLeadDetailDto | null;
   error: string | null;
   replace: (input: FunnelLeadDetailInput) => void;
+  reload: () => void;
 };
 
 /** Entrada de `replace` y de `onMoved`: la ficha nueva. */
@@ -287,7 +306,10 @@ export type FunnelDragState = {
   onDragEnd: (event: DragEndEvent) => void;
 };
 
-/** Estado de la pantalla: pestaña, buscador, tablero (ya filtrado), ficha abierta, "Mover a…" y "Atendido". */
+/**
+ * Estado de la pantalla: pestaña, buscador, tablero (ya filtrado), "Detalles del contacto" abierto (su ficha y su
+ * pestaña en el celular), "Mover a…" y "Atendido".
+ */
 export type FunnelScreenState = FunnelTabInput & {
   attended: FunnelAttendedState;
   query: string;
@@ -296,9 +318,11 @@ export type FunnelScreenState = FunnelTabInput & {
   board: FunnelBoardState;
   columns: readonly FunnelColumnDto[];
   lead: FunnelLeadState;
-  leadOpen: boolean;
+  contactOpen: boolean;
   openDetail: (input: FunnelCardInput) => void;
   closeDetail: () => void;
+  pane: FunnelContactPane;
+  selectPane: (input: FunnelContactPaneInput) => void;
   move: FunnelMoveState;
 };
 
@@ -346,18 +370,6 @@ export type FunnelColumnProps = FunnelCardActions & {
 
 /** Props de una tarjeta. */
 export type FunnelCardProps = FunnelCardActions & FunnelCardInput;
-
-/** Props de la ficha: lo cargado, el error, cómo cerrarla y cómo abrir su "Mover a…". */
-export type FunnelLeadDetailProps = Pick<FunnelLeadState, 'detail' | 'error'> &
-  Pick<FunnelCardActions, 'onOpenMove'> & {
-    open: boolean;
-    onClose: () => void;
-  };
-
-/** Props de lo ya cargado de la ficha: la ficha y cómo abrir su "Mover a…". */
-export type FunnelLeadBodyProps = Pick<FunnelCardActions, 'onOpenMove'> & {
-  detail: FunnelLeadDetailDto;
-};
 
 /** Props del historial de la ficha. */
 export type FunnelHistoryProps = {

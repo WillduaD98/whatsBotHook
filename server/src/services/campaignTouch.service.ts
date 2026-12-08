@@ -1,13 +1,13 @@
 // Acceso a datos del origen de campaña de los prospectos (spec-03 tarea 0): registrar con qué palabra llegó y leer lo
 // que se muestra de su última campaña (lo comparten el panel de solicitudes y el tablero del embudo, spec-14).
 import { CampaignTouch } from "../models/CampaignTouch.js";
-import type { WaId } from "../shared/whatsapp.types.js";
 import type {
   CampaignDisplayLookupInput,
   CampaignKeywordDisplayText,
   CampaignTouchInput,
   CampaignTouchLastKeywordLean
 } from "../types/campaign.types.js";
+import type { WaId } from "../types/whatsapp.types.js";
 import { getCampaignKeywordDisplayTexts } from "./campaignKeyword.service.js";
 
 /**

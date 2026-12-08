@@ -1,6 +1,6 @@
 // Types de los tests del flujo de prospectos (spec-11, proyecto vitest "prospectos"). Se derivan de los types de
 // producción (`ProspectLean`, `ProspectStep`, `MenuButton`, `WhatsAppListInput`) sin repetir su forma.
-import type { MenuButton } from '../../types/incomingMessage.types.js';
+import type { MenuButton } from '../../types/whatsapp.types.js';
 import type { ActiveCoverage, GeoPoint } from '../../types/coverage.types.js';
 import type { ProspectFlag, ProspectLean, ProspectOutcome, ProspectPhoto, ProspectStep, ProspectStepPatch } from '../../types/prospect.types.js';
 import type { WhatsAppListInput } from '../../types/whatsapp.types.js';

@@ -17,7 +17,7 @@ import {
 import { FUNNEL_BOT_ACTOR, FUNNEL_SUBMITTED_STAGE } from "../shared/funnel.constants.js";
 import { ADDRESS_PROOF_KINDS, BUSINESS_PHOTO_KINDS, PROSPECT_AWAITING_CONFIRMATION } from "../shared/prospect.constants.js";
 import { ADDRESS_PROOF_RETRY_TEXT } from "../shared/prospectApplicationMessages.constants.js";
-import type { FlowStepResult } from "../types/incomingMessage.types.js";
+import type { FlowStepResult } from "../types/flow.types.js";
 import type { ProspectFlowInput, ProspectStepHandler } from "../types/prospect.types.js";
 import type { ProspectFileReplyInput } from "../types/prospectApplication.types.js";
 import { sha256Hex } from "../utils/fileHash.js";

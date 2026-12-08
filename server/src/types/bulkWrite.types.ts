@@ -1,6 +1,6 @@
 // Types de las cargas masivas con `bulkWrite` que comparten el catálogo de créditos y el perfil del piloto: lo que
 // dejó la escritura y el resumen de carga que ve el panel. Solo types (§2).
-import type { UpsertCreditsError, UpsertCreditsResult } from "../types/credit.types.js";
+import type { UpsertCreditsError, UpsertCreditsResult } from "./credit.types.js";
 
 /** Lo que dejó la escritura en BD: cuántos se crearon, cuántos cambiaron y las operaciones que fallaron. */
 export type BulkWriteSummary = Pick<UpsertCreditsResult, "insertados" | "actualizados" | "errores">;

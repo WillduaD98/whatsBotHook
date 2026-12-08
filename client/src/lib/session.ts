@@ -1,25 +1,15 @@
 // Sesión del panel guardada en el navegador (spec-06 E3): token, inicio y última actividad en localStorage, y el
-// cierre automático por inactividad (15 min) o por duración (8 h). Mismos tiempos y claves que antes.
+// cierre automático por inactividad (15 min) o por duración (8 h). Mismos tiempos y claves que antes; los tiempos
+// viven en lib/limits.ts (CLAUDE.md §4).
 import type {
   ActivityListenersInput,
   ActivityTracker,
   NewSessionInput,
-  NowInput,
+  NowMsInput,
   SessionStart,
   StopListening
 } from '../types/auth.types';
-
-/** Sin actividad durante este tiempo, la sesión se cierra. */
-const IDLE_TIMEOUT_MS = 15 * 60 * 1000;
-
-/** Pase lo que pase, la sesión se cierra a las 8 h de haber entrado. */
-const ABSOLUTE_SESSION_TIMEOUT_MS = 8 * 60 * 60 * 1000;
-
-/** Cada cuánto se revisa si la sesión venció. */
-export const SESSION_CHECK_INTERVAL_MS = 10_000;
-
-/** La última actividad se guarda como mucho una vez en este lapso (no en cada movimiento del mouse). */
-const ACTIVITY_WRITE_THROTTLE_MS = 5_000;
+import { ABSOLUTE_SESSION_TIMEOUT_MS, ACTIVITY_WRITE_THROTTLE_MS, IDLE_TIMEOUT_MS } from './limits';
 
 /** Claves de la sesión en localStorage. */
 const STORAGE_KEYS = { token: 'authToken', loginAt: 'authLoginAt', lastActivityAt: 'authLastActivityAt' } as const;
@@ -52,7 +42,7 @@ export function clearStoredSession(): void {
 }
 
 /** Inicio y última actividad guardados; si faltan, se toma este momento y se guarda. */
-export function readSessionStart(input: NowInput): SessionStart {
+export function readSessionStart(input: NowMsInput): SessionStart {
   const loginAtRaw = localStorage.getItem(STORAGE_KEYS.loginAt);
   const lastActivityAtRaw = localStorage.getItem(STORAGE_KEYS.lastActivityAt);
   const loginAt = loginAtRaw ? Number(loginAtRaw) : input.now;
@@ -76,7 +66,7 @@ export function createActivityTracker(input: SessionStart): ActivityTracker {
     localStorage.setItem(STORAGE_KEYS.lastActivityAt, String(now));
     lastWrite = now;
   };
-  const isExpired = (check: NowInput) => {
+  const isExpired = (check: NowMsInput) => {
     const loginAt = Number(localStorage.getItem(STORAGE_KEYS.loginAt)) || input.loginAt;
     const lastActivityAt = Number(localStorage.getItem(STORAGE_KEYS.lastActivityAt)) || lastActivity;
     return check.now - lastActivityAt > IDLE_TIMEOUT_MS || check.now - loginAt > ABSOLUTE_SESSION_TIMEOUT_MS;

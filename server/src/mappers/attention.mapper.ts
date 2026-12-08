@@ -3,16 +3,16 @@
 // entendí" seguido. Sin BD ni envíos.
 import { ATTENTION_MENU_BUTTON_ID } from "../shared/attention.constants.js";
 import { UNKNOWN_ESCALATION_OPENING_TEXT } from "../shared/attentionMessages.constants.js";
-import type { AttentionStatus } from "../shared/attention.types.js";
 import { CLIENTE_CONTACT_HOURS } from "../shared/cliente.constants.js";
 import { MAX_ATTENTION_NAME_LENGTH } from "../shared/limits.constants.js";
-import type { TextInput } from "../shared/text.types.js";
 import type {
   AttentionEntryInput,
   AttentionFirstStatusInput,
+  AttentionStatus,
   AttentionTransitionInput,
   UnknownEscalationInput
 } from "../types/attention.types.js";
+import type { TextInput } from "../types/text.types.js";
 import { isAttentionRequest } from "../utils/intentPatterns.js";
 
 /**

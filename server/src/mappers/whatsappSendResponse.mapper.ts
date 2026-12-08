@@ -2,8 +2,8 @@
 // Meta le dio al mensaje. Se valida con Zod (`schemas/whatsappSendResponse.schema.ts`), sin `any` ni `as`. Puro: el
 // rastro en el log cuando no cumple lo deja el service.
 import { whatsappSendResponseSchema } from "../schemas/whatsappSendResponse.schema.js";
-import type { UnknownValueInput } from "../shared/unknownReaders.types.js";
-import type { SentMessageIdOutcome } from "../shared/whatsapp.types.js";
+import type { UnknownValueInput } from "../types/unknownReaders.types.js";
+import type { SentMessageIdOutcome } from "../types/whatsapp.types.js";
 import { toSchemaIssueFields } from "../utils/schemaIssues.js";
 
 /**

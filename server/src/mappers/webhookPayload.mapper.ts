@@ -1,8 +1,8 @@
 // Lectura del body del webhook de Meta (spec-06 E1b, spec-07), pura y tolerante: estatus de entrega de todos los
 // cambios, todos los mensajes entrantes a encolar (en orden) y la verificación de la suscripción. Sin `any` ni `as`:
 // el `unknown` se estrecha con utils/unknownReaders.ts. Las rarezas que fijó la caracterización se conservan.
-import type { UnknownValueInput } from "../shared/unknownReaders.types.js";
-import type { BusinessPhoneNumberId } from "../shared/whatsapp.types.js";
+import type { UnknownValueInput } from "../types/unknownReaders.types.js";
+import type { BusinessPhoneNumberId } from "../types/whatsapp.types.js";
 import type {
   InboundMessageEnvelope,
   InboundMessageReadInput,

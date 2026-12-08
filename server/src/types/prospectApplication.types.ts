@@ -1,9 +1,9 @@
 // Types de la parte 2 del bot de prospectos (spec-12): las fotos y el comprobante que manda, los textos que llevan
 // datos (F-faltan, C1, C2) y las entradas de sus piezas. Lo común del flujo (pasos, `ProspectLean`, contexto) vive en
 // types/prospect.types.ts. Solo types (§2).
-import type { WaId } from "../shared/whatsapp.types.js";
 import type { ProspectFlowInput, ProspectLean, ProspectLookupInput, ProspectPhoto } from "./prospect.types.js";
 import type { FileKind } from "./upload.types.js";
+import type { WaId } from "./whatsapp.types.js";
 
 /** Huella sha256 de un archivo, en hexadecimal: identifica la misma imagen aunque llegue dos veces. */
 export type FileHash = string;

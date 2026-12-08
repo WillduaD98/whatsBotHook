@@ -22,7 +22,7 @@ import { clienteMocks as m, OUT_IDS, persistMessagesAs, savedMessages } from './
 import { parseJson } from './helpers/json.js';
 import { panelRequest } from './helpers/panelRoutesHarness.js';
 import type { HttpText } from './helpers/broadcastTest.types.js';
-import type { PaymentReminderBodyInput } from './helpers/panelRoutes.types.js';
+import type { PaymentReminderPostInput } from './helpers/panelRoutes.types.js';
 
 /** Marca dentro de lo que manda el usuario: ninguna respuesta 400 debe repetirla (WD, bordes Zod). */
 const USER_MARKER = 'USER-VALUE-MARKER';
@@ -38,7 +38,7 @@ const CLABE = '012345678901234567';
 const REFERENCIA = 'REF-0042';
 
 /** POST del recordatorio con ese body. */
-function postReminder(input: PaymentReminderBodyInput): Promise<HttpText> {
+function postReminder(input: PaymentReminderPostInput): Promise<HttpText> {
   return panelRequest({ method: 'POST', path: `/chats/${PANEL_WAID}/payment-reminder`, json: input.body });
 }
 

@@ -13,7 +13,7 @@ import {
   NO_COVERAGE_ZONE_TEXT,
   PRIVACY_REJECTED_TEXT
 } from "../shared/prospectMessages.constants.js";
-import type { FlowStepResult } from "../types/incomingMessage.types.js";
+import type { FlowStepResult } from "../types/flow.types.js";
 import type {
   OtherPlaceAnswerInput,
   ProspectStepHandler,

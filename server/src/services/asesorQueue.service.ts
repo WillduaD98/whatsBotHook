@@ -5,8 +5,8 @@ import { FunnelError } from "../errors/FunnelErrores.js";
 import { Conversation } from "../models/Conversation.js";
 import type {
   AsesorQueueScopeInput,
-  AttendedConversationInput,
   AttentionLookupInput,
+  ConversationIdInput,
   ConversationIdLean
 } from "../types/attention.types.js";
 import { normalizeTo } from "../utils/normalize.js";
@@ -18,6 +18,13 @@ import {
 } from "./asesorQueuePipeline.js";
 
 /**
+ * Opciones de las escrituras de la cola: sin tocar `updatedAt`, para que liberar o marcar "Atendido" no mueva el orden
+ * de la lista de chats (spec-14 A5a). Va `timestamps: false` completo: en updates de pipeline Mongoose ignora
+ * `{ updatedAt: false }`.
+ */
+const QUEUE_WRITE_OPTIONS = { timestamps: false } as const;
+
+/**
  * Si la solicitud de esta persona ya venció en la cola, la saca (atómico) para que su mensaje siga la escalera
  * normal. `true` si la sacó. La cola vieja, sin solicitud, no sale aquí: solo con `migrate:asesor`, "Atendido" o sus
  * escapes.
@@ -26,7 +33,8 @@ export async function releaseExpiredAttention(input: AttentionLookupInput): Prom
   const now = new Date();
   const result = await Conversation.updateOne(
     { waId: normalizeTo(input.waId), ...buildAsesorExpiredFilter({ now, onlyRequests: true }) },
-    buildAsesorReleaseUpdate({ now })
+    buildAsesorReleaseUpdate({ now }),
+    QUEUE_WRITE_OPTIONS
   );
   return result.modifiedCount > 0;
 }
@@ -36,7 +44,8 @@ export async function releaseExpiredQueue(input: AsesorQueueScopeInput): Promise
   const now = new Date();
   const result = await Conversation.updateMany(
     buildAsesorExpiredFilter({ now, onlyRequests: input.onlyRequests }),
-    buildAsesorReleaseUpdate({ now })
+    buildAsesorReleaseUpdate({ now }),
+    QUEUE_WRITE_OPTIONS
   );
   return result.modifiedCount;
 }
@@ -50,11 +59,11 @@ export async function countExpiredQueue(input: AsesorQueueScopeInput): Promise<n
  * "Atendido" del panel, en una sola escritura: si sigue en la cola la saca; si estaba "Sin contestar" quita la marca.
  * Si ya no está en ninguna de las dos (otro la atendió, o venció y ya se quitó), 409.
  */
-export async function markAttended(input: AttendedConversationInput): Promise<void> {
+export async function markAttended(input: ConversationIdInput): Promise<void> {
   const updated = await Conversation.findOneAndUpdate(
     { _id: input.conversationId, ...ATTENTION_TAB_FILTER },
     buildAttendedUpdate(),
-    { new: true, projection: { _id: 1 } }
+    { ...QUEUE_WRITE_OPTIONS, new: true, projection: { _id: 1 } }
   ).lean<ConversationIdLean>();
   if (!updated) throw new FunnelError({ funnelCode: "ATENCION_YA_CERRADA" });
 }

@@ -26,3 +26,9 @@ export type HttpTestServer = {
   port: number;
   baseUrl: string;
 };
+
+/** Respuesta de un GET crudo (sin normalizar la ruta): el status y el body en texto, para revisar que no se filtre nada. */
+export type RawHttpResponse = {
+  status: number;
+  body: string;
+};

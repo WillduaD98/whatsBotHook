@@ -3,7 +3,7 @@
 // instancia, así los `vi.fn` son los mismos aunque `loadSubject` reinicie el registro de módulos.
 import { vi } from 'vitest';
 import type { CampaignKeyword } from '../../types/campaign.types.js';
-import type { MockedModuleGroup, WithMocksInput } from './incomingMessage.types.js';
+import type { IncomingMockName, MockedModuleGroup, WithMocksInput } from './incomingMessage.types.js';
 
 /**
  * Catálogo de palabras activas que "devuelve la BD" por defecto (spec-06): las 4 que se siembran al arrancar
@@ -53,10 +53,8 @@ export const incomingMocks = {
   getActiveCampaignKeywords: vi.fn(() => Promise.resolve(SEEDED_CAMPAIGN_CATALOG))
 };
 
-type MockName = keyof typeof incomingMocks;
-
 /** Qué exports se sustituyen en cada módulo aislado. */
-const MOCKED_EXPORTS: Record<MockedModuleGroup, readonly MockName[]> = {
+const MOCKED_EXPORTS: Record<MockedModuleGroup, readonly IncomingMockName[]> = {
   whatsapp: ['sendText', 'sendButtons'],
   media: ['getMediaUrl', 'downloadMedia'],
   context: ['upsertConversation', 'saveIncomingMessage', 'saveOutgoingMessage', 'updateConversationState'],
@@ -77,7 +75,7 @@ const MOCKED_EXPORTS: Record<MockedModuleGroup, readonly MockName[]> = {
 };
 
 /** Todos los flujos que la escalera puede invocar (para revisar que se llamó SOLO uno). */
-export const FLOW_MOCK_NAMES: readonly MockName[] = [
+export const FLOW_MOCK_NAMES: readonly IncomingMockName[] = [
   'handlePilotoPaymentButton', 'receiveLinkedReceipt', 'explainStreak',
   'enterRenewal', 'handleRenewalFlow', 'enterAttention', 'answerAttentionQuestion', 'writeAttentionReason', 'handleQueueEscapes', 'enterClienteMenu', 'handleClienteFlow',
   'sendFaqMenu', 'handleFaqFlow', 'enterProspectFlow', 'handleProspectFlow', 'handleProspectLocation'

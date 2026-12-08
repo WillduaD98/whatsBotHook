@@ -1,7 +1,7 @@
 // Reduce un error a los campos que se pueden loguear sin filtrar credenciales (spec-00 F6a, CLAUDE.md §22/§24).
 // Un error de axios trae `config.headers.Authorization` (el token de Meta) y la URL: de ahí NO se toma nada de eso.
 import axios from "axios";
-import type { SafeErrorFields } from "../shared/logger.types.js";
+import type { SafeErrorFields } from "../types/logger.types.js";
 
 /** `code` de un error de Node/librería (`ENOENT`, `ECONNRESET`…), solo si es string. */
 function readErrorCode(err: Error): string | undefined {

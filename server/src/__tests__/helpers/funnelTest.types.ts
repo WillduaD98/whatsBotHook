@@ -1,5 +1,8 @@
 // Types de los tests del embudo de crédito (spec-14 A1). Solo types (CLAUDE.md §2).
 import type { FunnelLeadLean, FunnelLostReason, FunnelProspectStage, FunnelStage } from '../../types/funnel.types.js';
+import type { UpdateWithAggregationPipeline } from 'mongoose';
+import type { ConversationLean } from '../../types/conversation.types.js';
+import type { AsesorConversationLean } from '../../types/funnelBoard.types.js';
 
 /** Entrada de `leadAt`: la etapa de la persona y, si está en PERDIDO, su motivo y la etapa en que estaba. */
 export type LeadAtInput = {
@@ -76,3 +79,38 @@ export type GivenLoadedClientsInput = {
 
 /** Una etapa del aggregate tal como la recibe el fake (solo se mira si es la `$facet` de la columna). */
 export type AggregateStageFixture = Record<string, unknown>;
+
+/** Lo que el test mira de una query de Mongoose sin BD: correrla (corre sus hooks) y el update que quedó. */
+export type StampedQueryFixture = {
+  exec(): Promise<unknown>;
+  getUpdate(): unknown;
+};
+
+/** Entrada de cada escritura de la cola en el test de `updatedAt`: las opciones que se le pasan a Mongoose. */
+export type QueueWriteSendInput = {
+  options: QueueWriteOptionsFixture;
+};
+
+/** Las opciones de timestamps que prueba el caso (ninguna, `timestamps: false` o `timestamps: { updatedAt: false }`). */
+export type QueueWriteOptionsFixture = {
+  timestamps?: boolean | { updatedAt: boolean };
+};
+
+/** Una escritura de la cola de atención (spec-14 A5a punto 1), armada con las opciones del caso. */
+export type QueueWriteCase = {
+  write: string;
+  update: UpdateWithAggregationPipeline;
+  send: (input: QueueWriteSendInput) => StampedQueryFixture;
+};
+
+/**
+ * Entrada de `givenContactConversation`: la conversación de la persona tal como la devuelve `.lean()` y, si está en
+ * "Atención personalizada", lo que devuelve la lectura de la pestaña (si no, `null`).
+ */
+export type GivenContactConversationInput = {
+  conversation: ContactConversationFixture;
+  inAttention: AsesorConversationLean | null;
+};
+
+/** Conversación guardada de prueba (lo que devuelve `.lean()` sin proyección): el documento completo. */
+export type ContactConversationFixture = ConversationLean;

@@ -2,9 +2,9 @@
 // revisión desde el panel, y su salida (DTO). Solo types (§2); los valores viven en shared/paymentProof.constants.ts.
 import type { InferSchemaType, Types } from "mongoose";
 import type { PaymentProofSchema } from "../models/PaymentProof.js";
-import type { PageQueryInput, PageWindow } from "../shared/pagination.types.js";
 import type { PAYMENT_PROOF_STATUS } from "../shared/paymentProof.constants.js";
-import type { WaId } from "../shared/whatsapp.types.js";
+import type { PageQueryInput, PageWindow } from "./pagination.types.js";
+import type { WaId } from "./whatsapp.types.js";
 
 /** Uno de los estados de un comprobante. */
 export type PaymentProofStatus = (typeof PAYMENT_PROOF_STATUS)[keyof typeof PAYMENT_PROOF_STATUS];

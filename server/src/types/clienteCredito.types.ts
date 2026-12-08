@@ -1,10 +1,16 @@
-// Types del perfil de crédito del cliente (piloto de renovación): persistido, filas del CSV, validación, carga y
-// búsquedas. Solo types (§2).
+// Types del perfil de crédito del cliente (piloto de renovación): plazos y niveles permitidos, persistido, filas del
+// CSV, validación, carga y búsquedas. Solo types (§2); los valores viven en shared/clienteCredito.constants.ts.
 import type { InferSchemaType, Types } from "mongoose";
 import type { ClienteCreditoSchema } from "../models/ClienteCredito.js";
-import type { NivelConfianza, PlazoSemanas } from "../shared/clienteCredito.constants.js";
-import type { WaId } from "../shared/whatsapp.types.js";
+import type { NIVELES_CONFIANZA, PLAZOS_SEMANAS } from "../shared/clienteCredito.constants.js";
 import type { CreditLean, UpsertCreditsError, UpsertCreditsResult } from "./credit.types.js";
+import type { WaId } from "./whatsapp.types.js";
+
+/** Plazo (en semanas) que se le puede autorizar a un cliente: uno de `PLAZOS_SEMANAS`. */
+export type PlazoSemanas = (typeof PLAZOS_SEMANAS)[number];
+
+/** Nivel de confianza del cliente: uno de `NIVELES_CONFIANZA` (1 Arranque → 4 Socio). */
+export type NivelConfianza = (typeof NIVELES_CONFIANZA)[number];
 
 /** Perfil tal como sale de BD con `.lean()`: derivado del schema para no re-tiparlo a mano. */
 export type ClienteCreditoLean = InferSchemaType<typeof ClienteCreditoSchema> & { _id: Types.ObjectId };

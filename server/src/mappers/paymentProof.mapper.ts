@@ -1,8 +1,8 @@
 // Transformaciones puras de los comprobantes de pago (sin BD ni envío): lectura de lo que manda el panel (listado y
 // revisión), cuándo y qué se le avisa al cliente, sus mensajes y la salida al panel (lean → DTO).
 import { PAYMENT_PROOF_STATUS, PAYMENT_PROOF_STATUSES } from "../shared/paymentProof.constants.js";
-import type { ListPage } from "../shared/pagination.types.js";
 import type { ClienteContactInput } from "../types/cliente.types.js";
+import type { ListPage } from "../types/pagination.types.js";
 import type {
   PaymentProofDto,
   PaymentProofLean,

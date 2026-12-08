@@ -51,7 +51,7 @@ import type {
   ClienteStageLookupInput,
   ClienteStepHandler
 } from "../types/cliente.types.js";
-import type { FlowStepResult } from "../types/incomingMessage.types.js";
+import type { FlowStepResult } from "../types/flow.types.js";
 import { normalizeCreditNumber } from "../utils/normalize.js";
 import { withoutSlot } from "../utils/slots.js";
 import { sendButtonsAndLog, sendTextAndLog } from "./_shared.js";

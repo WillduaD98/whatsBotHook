@@ -5,8 +5,8 @@ import {
   FAQ_HOW_IT_WORKS_BUTTON_ID,
   FAQ_REQUIREMENTS_BUTTON_ID
 } from "../shared/faq.constants.js";
-import type { ConversationStage } from "../shared/conversation.types.js";
 import { FAQ_MENU_STAGE_PREFIX } from "../shared/navigation.constants.js";
+import type { ConversationStage } from "../types/conversation.types.js";
 import type { FaqMenuPageInput, FaqTopicButtonInput, FaqTopicIntentMap, FaqTopicReplyInput } from "../types/faq.types.js";
 
 /** Intención que responde cada botón de tema del menú (los de página y "Atrás" no son tema). */

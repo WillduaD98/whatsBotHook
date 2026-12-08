@@ -3,6 +3,7 @@
 import type { Types } from 'mongoose';
 import type { handleClienteFlow } from '../../flows/cliente.flow.js';
 import type { RenewalEntry, RenewalFlowInput } from '../../types/renovacion.types.js';
+import type { OriginalModule } from './moduleMocks.types.js';
 
 /** Módulos de frontera que se sustituyen: modelos (BD), envío de WhatsApp, config, uploads, disco del gancho y pausas. */
 export type ClienteMockedModule =
@@ -22,7 +23,7 @@ export type ClienteMockedModule =
 /** Entrada de la fábrica de un módulo aislado: cuál es y sus exports reales (se conservan los que no se sustituyen). */
 export type ClienteMockedModuleInput = {
   module: ClienteMockedModule;
-  original: Record<string, unknown>;
+  original: OriginalModule;
 };
 
 /** Filtro con el que se busca o actualiza un documento en los modelos falsos. */

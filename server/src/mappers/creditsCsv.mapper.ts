@@ -2,8 +2,7 @@
 // para que un valor nunca caiga en la columna equivocada, reporta las filas que no se pueden alinear y arma el
 // resumen que ve el panel.
 import { CREDIT_REQUIRED_COLUMNS, CREDITS_CSV_COLUMN_BY_HEADER } from "../shared/credit.constants.js";
-import { isPlazoSemanas } from "../shared/clienteCredito.constants.js";
-import type { TextInput } from "../shared/text.types.js";
+import type { TextInput } from "../types/text.types.js";
 import type {
   AdjustCsvSummaryInput,
   CreditsCsvHeaderOutcome,
@@ -20,6 +19,7 @@ import type {
 } from "../types/creditsCsv.types.js";
 import { parseCsv } from "../utils/csv.js";
 import { toCsvHeaderKey } from "../utils/normalize.js";
+import { isPlazoSemanas } from "./clienteCredito.mapper.js";
 
 /**
  * Columna de cada posición del encabezado (sin importar acentos, mayúsculas, espacios, `_` ni `-`), o las columnas

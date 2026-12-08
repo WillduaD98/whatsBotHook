@@ -1,6 +1,6 @@
 // Reglas de texto del bot (spec-03b, CLAUDE.md §4: toda regex vive en utils/ como constante con nombre y se usa a
 // través de una función). Funciones puras sobre texto normalizado con utils/normalize.ts.
-import type { TextInput } from "../shared/text.types.js";
+import type { TextInput } from "../types/text.types.js";
 import { normalizeText } from "./normalize.js";
 
 /** Palabras que, escritas solas, sacan al cliente de un flujo y lo regresan al menú principal. */

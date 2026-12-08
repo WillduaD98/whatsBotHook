@@ -8,12 +8,12 @@ import { createLogger } from '../utils/logger.js';
 import { toSafeErrorFields } from '../utils/safeError.js';
 import { startHttpTestServer, stopHttpTestServer } from './helpers/httpTestServer.js';
 import type { HttpTestServer } from './helpers/httpTestServer.types.js';
+import type { ParsedLogLine } from './helpers/loggedLines.types.js';
 
 /** Credencial y teléfono ficticios que jamás deben aparecer en una línea de log. */
 const SECRET_TOKEN = 'EAAG-test-token-must-not-leak';
 const FULL_PHONE = '5215512345678';
 
-type ParsedLine = Record<string, unknown>;
 
 let stdoutLines: string[] = [];
 let stderrLines: string[] = [];
@@ -27,18 +27,18 @@ function captureStream(stream: NodeJS.WriteStream, sink: () => string[]): void {
 }
 
 /** Narrowing real del resultado de `JSON.parse` (que es `any`): solo un objeto plano es una línea de log (R24). */
-function isRecord(value: unknown): value is ParsedLine {
+function isRecord(value: unknown): value is ParsedLogLine {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
-function parseLine(line: string): ParsedLine {
+function parseLine(line: string): ParsedLogLine {
   const parsed: unknown = JSON.parse(line);
   if (!isRecord(parsed)) throw new Error('La línea de log no es un objeto JSON');
   return parsed;
 }
 
 /** La única línea escrita a stderr, ya parseada. */
-function onlyStderrLine(): ParsedLine {
+function onlyStderrLine(): ParsedLogLine {
   expect(stderrLines).toHaveLength(1);
   return parseLine(stderrLines[0]);
 }

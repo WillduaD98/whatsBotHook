@@ -2,7 +2,7 @@
 // negocio, montos, plazos y días que abre, el resultado de la calculadora (T10), y la lectura de la opción que tocó el
 // prospecto. Cada lista se arma y se lee con las mismas opciones (una sola fuente del id). Puro: los textos fijos
 // vienen de shared/prospectMessages.constants.ts y shared/prospectApplicationMessages.constants.ts.
-import { PLAZOS_SEMANAS, type PlazoSemanas } from "../shared/clienteCredito.constants.js";
+import { PLAZOS_SEMANAS } from "../shared/clienteCredito.constants.js";
 import { WHATSAPP_LIST_ROW_TITLE_MAX_LENGTH } from "../shared/limits.constants.js";
 import { BUSINESS_AGES, OPEN_DAYS, PROSPECT_AMOUNTS, PROSPECT_REPLY_IDS, PROSPECT_ROW_PREFIXES } from "../shared/prospect.constants.js";
 import { OPEN_DAYS_LIST_BUTTON, OPEN_DAYS_TEXT, OPEN_DAYS_TITLES } from "../shared/prospectApplicationMessages.constants.js";
@@ -24,6 +24,7 @@ import {
   TERM_ROW_SUFFIX,
   TERM_TEXT
 } from "../shared/prospectMessages.constants.js";
+import type { PlazoSemanas } from "../types/clienteCredito.types.js";
 import type { CoverageAreaLean, CoverageCityLean, CoverageStateLean } from "../types/coverage.types.js";
 import type {
   AreaOptionsInput,

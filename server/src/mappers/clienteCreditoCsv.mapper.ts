@@ -1,8 +1,5 @@
 // Convierte las columnas del piloto del CSV de créditos en perfiles ClienteCredito validados (puro, sin BD). Los
 // motivos de rechazo son el texto que ve quien sube el CSV en el panel.
-import { isNivelConfianza, isPlazoSemanas } from "../shared/clienteCredito.constants.js";
-import type { PlazoSemanas } from "../shared/clienteCredito.constants.js";
-import type { WaId } from "../shared/whatsapp.types.js";
 import type {
   ClienteCreditoCsvRow,
   ClienteCreditoOptionalOutcome,
@@ -11,11 +8,14 @@ import type {
   CsvCellInput,
   PilotRowsClassification,
   PilotRowsInput,
+  PlazoSemanas,
   PlazosForLimitInput
 } from "../types/clienteCredito.types.js";
+import type { WaId } from "../types/whatsapp.types.js";
 import { parseMonto } from "../utils/money.js";
 import { normalizeCreditNumber, normalizeTo, splitListCell } from "../utils/normalize.js";
 import { isMexicanWaId, isUnsignedInteger } from "../utils/textPatterns.js";
+import { isNivelConfianza, isPlazoSemanas } from "./clienteCredito.mapper.js";
 
 /** Columnas que hacen que una fila sea del piloto (además de su Credit). */
 const PILOTO_COLUMNS = ["waId", "limite", "plazos", "nivel", "racha", "renovaciones"] as const;

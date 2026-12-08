@@ -1,5 +1,5 @@
-// Types de la base de errores de dominio (errors/DomainError.ts): los usan todos los dominios que tienen errores
-// propios (cobertura, media, piloto, panel de prospectos), por eso viven en shared/ (§2). Solo types.
+// Types de la base de errores de dominio (errors/DomainError.ts), que usan todos los dominios con errores propios
+// (cobertura, media, piloto, panel de prospectos, embudo). Solo types (§2).
 
 /**
  * Códigos HTTP que puede tener un error de dominio. 4xx: culpa de quien llama. Único 5xx: 502, cuando un proveedor

@@ -6,8 +6,8 @@ import { PilotoError } from "../errors/PilotoErrores.js";
 import { toPilotoErrorFromMeta } from "../mappers/metaTemplateError.mapper.js";
 import { buildPilotoTemplate } from "../mappers/pilotoTemplate.mapper.js";
 import { metaErrorResponseSchema } from "../schemas/metaErrorResponse.schema.js";
-import type { UnknownValueInput } from "../shared/unknownReaders.types.js";
 import type { ClienteCreditoLookupInput } from "../types/clienteCredito.types.js";
+import type { UnknownValueInput } from "../types/unknownReaders.types.js";
 import type {
   HookImage,
   MetaTemplateSendInput,

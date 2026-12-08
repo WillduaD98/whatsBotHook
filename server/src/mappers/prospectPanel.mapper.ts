@@ -4,6 +4,7 @@
 import { ProspectPanelError } from "../errors/ProspectPanelErrores.js";
 import { prospectConfirmBodySchema } from "../schemas/prospectConfirm.schema.js";
 import { PROSPECT_CONFIRM_WINDOW_MS } from "../shared/limits.constants.js";
+import { cityNameOf, stateNameOf } from "./coverageNames.mapper.js";
 import type {
   ConfirmedProspectDto,
   ConfirmedProspectDtoInput,
@@ -46,20 +47,6 @@ function toProspectFileDto(input: ProspectFileDtoInput): ProspectFileDto {
   return { mediaUrl: input.file.mediaUrl, kind: input.file.kind };
 }
 
-/** Estado: el nombre del catálogo si eligió uno de la lista; si escribió "Otro estado", su texto. */
-function stateNameOf(input: PendingProspectDtoInput): string | null {
-  const { prospect, lookups } = input;
-  if (prospect.stateId) return lookups.stateNames.get(String(prospect.stateId)) ?? null;
-  return prospect.otherStateText ?? null;
-}
-
-/** Ciudad: el nombre del catálogo si eligió una de la lista; si escribió "Otra ciudad", su texto. */
-function cityNameOf(input: PendingProspectDtoInput): string | null {
-  const { prospect, lookups } = input;
-  if (prospect.cityId) return lookups.cityNames.get(String(prospect.cityId)) ?? null;
-  return prospect.otherCityText ?? null;
-}
-
 /** Una solicitud por confirmar como sale al panel, con su campaña, lugar y la hora de su último mensaje. */
 export function toPendingProspectDto(input: PendingProspectDtoInput): PendingProspectDto {
   const { prospect, lookups } = input;
@@ -68,8 +55,8 @@ export function toPendingProspectDto(input: PendingProspectDtoInput): PendingPro
     waId: prospect.waId,
     fullName: prospect.fullName ?? null,
     campaignKeyword: lookups.campaignByWaId.get(prospect.waId) ?? null,
-    stateName: stateNameOf(input),
-    cityName: cityNameOf(input),
+    stateName: stateNameOf({ place: prospect, names: lookups }),
+    cityName: cityNameOf({ place: prospect, names: lookups }),
     coverageKind: prospect.coverageKind ?? null,
     flags: prospect.flags,
     businessDescription: prospect.businessDescription ?? null,

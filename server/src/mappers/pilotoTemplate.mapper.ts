@@ -4,7 +4,7 @@
 import { PilotoError } from "../errors/PilotoErrores.js";
 import { MAX_PILOTO_BENEFIT_LENGTH } from "../shared/limits.constants.js";
 import { PILOTO_TEMPLATES } from "../shared/pilotoTemplates.constants.js";
-import type { TextInput } from "../shared/text.types.js";
+import type { TextInput } from "../types/text.types.js";
 import type {
   BuiltPilotoTemplate,
   PilotoAmountAndDueDate,

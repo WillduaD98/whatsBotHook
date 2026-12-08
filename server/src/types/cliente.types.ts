@@ -2,12 +2,12 @@
 // comparte con los flujos del piloto. Solo types (§2); los valores viven en shared/cliente.constants.ts. "Cliente" se
 // queda como palabra del dominio (WD, spec-12); lo demás de cada nombre va en inglés.
 import type { CLIENTE_PURPOSES, CLIENTE_STAGES } from "../shared/cliente.constants.js";
-import type { ConversationStage } from "../shared/conversation.types.js";
-import type { CreditNumber } from "../shared/credit.types.js";
-import type { ConversationSlots } from "../shared/slots.types.js";
-import type { BusinessPhoneNumberId, SendOptions, WaId } from "../shared/whatsapp.types.js";
-import type { CreditLean } from "./credit.types.js";
-import type { ButtonId, FlowStepResult, IncomingContent, IncomingMessageContext } from "./incomingMessage.types.js";
+import type { ConversationStage } from "./conversation.types.js";
+import type { CreditLean, CreditNumber } from "./credit.types.js";
+import type { FlowStepResult } from "./flow.types.js";
+import type { IncomingMessageContext } from "./incomingMessage.types.js";
+import type { ConversationSlots } from "./slots.types.js";
+import type { BusinessPhoneNumberId, ButtonId, IncomingContent, SendOptions, WaId } from "./whatsapp.types.js";
 
 /** Uno de los stages del flujo de cliente (`CLIENTE:*`). */
 export type ClienteStage = (typeof CLIENTE_STAGES)[keyof typeof CLIENTE_STAGES];

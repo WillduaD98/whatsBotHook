@@ -4,7 +4,7 @@ import type { InferSchemaType, Types } from "mongoose";
 import type { z } from "zod";
 import type { Message } from "../models/Message.js";
 import type { panelTextBodySchema } from "../schemas/panelMessage.schema.js";
-import type { WaId } from "../shared/whatsapp.types.js";
+import type { WaId } from "./whatsapp.types.js";
 
 /** Mensaje tal como está guardado en Mongo (derivado del modelo). */
 export type MessageLean = InferSchemaType<typeof Message.schema> & {

@@ -1,6 +1,6 @@
 // Lectura de errores de MongoDB (puro): reconoce los que el negocio convierte en un desenlace esperado (§9), para
 // atrapar solo esos y relanzar todo lo demás. Lo comparten la cola del webhook y el catálogo de palabras de campaña.
-import type { DuplicateKeyErrorInput } from "../shared/mongoError.types.js";
+import type { DuplicateKeyErrorInput } from "../types/mongoError.types.js";
 
 /** Código de MongoDB de "clave duplicada": se violó un índice único. */
 const MONGO_DUPLICATE_KEY_CODE = 11000;

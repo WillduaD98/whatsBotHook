@@ -64,7 +64,7 @@ export type TimedFetchInput = {
 };
 
 /** Entrada de `mediaFilename` (media.download.test.ts): lo que distingue el nombre de cada caso. */
-export type MediaFilenameInput = {
+export type MediaFilenameSuffixInput = {
   suffix: string;
 };
 
@@ -78,4 +78,10 @@ export type LoginAttemptInput = {
 export type RepeatedRequestInput = {
   times: number;
   request: Omit<ApiRequestInput, 'baseUrl'>;
+};
+
+/** Un índice declarado en un schema de Mongoose (mediaUrl.indexes.test.ts): sus llaves y sus opciones. */
+export type SchemaIndexEntry = {
+  keys: Record<string, unknown>;
+  options: Record<string, unknown>;
 };

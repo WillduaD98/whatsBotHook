@@ -5,7 +5,8 @@ import { CLIENTE_SOY_BUTTON } from "../services/whatsapp.service.js";
 import { CONVERSATION_START_INTENT, CONVERSATION_START_STAGE } from "../shared/conversation.constants.js";
 import { MAIN_MENU_BODY_TEXT, MAIN_MENU_FAQ_BUTTON } from "../shared/navigation.constants.js";
 import { APPLY_MENU_BUTTON } from "../shared/prospectMessages.constants.js";
-import type { MainMenuInput, MenuButton } from "../types/incomingMessage.types.js";
+import type { MainMenuInput } from "../types/incomingMessage.types.js";
+import type { MenuButton } from "../types/whatsapp.types.js";
 import { sendButtonsAndLog } from "./_shared.js";
 
 /** Botones del menú principal: preguntas frecuentes, "Soy cliente" y "Quiero un crédito" (spec-12). */

@@ -35,7 +35,9 @@ describe('FunnelError · textos y códigos del panel (WD 2026-12-07)', () => {
     ['PERSONA_NO_ENCONTRADA', 404, 'No encontramos a esa persona en el embudo.'],
     ['MOVIMIENTO_NO_PERMITIDO', 400, 'Ese cambio de etapa no está permitido.'],
     ['ETAPA_YA_CAMBIO', 409, 'Alguien más ya cambió la etapa de esta persona. Recarga el tablero.'],
-    ['DATOS_INVALIDOS', 400, 'Revisa los datos e intenta de nuevo.']
+    ['DATOS_INVALIDOS', 400, 'Revisa los datos e intenta de nuevo.'],
+    // spec-14 A5 (WD: "Textos: aprueba todos, incluido 'No encontramos esa conversación. Recarga el tablero.'").
+    ['CONVERSACION_NO_ENCONTRADA', 404, 'No encontramos esa conversación. Recarga el tablero.']
   ] as const)('%s → %i %j', (funnelCode, status, message) => {
     expect(new FunnelError({ funnelCode })).toMatchObject({ status, code: funnelCode, message });
   });
@@ -72,14 +74,17 @@ describe('toFunnelMoveBody · body de "Mover a…"', () => {
 // mover (la regla del servidor, regla 4), su última campaña, el nombre y el detalle de su prospecto (monto, plazo,
 // zona, en qué pregunta va y la fecha de visita; null lo que no ha contestado). Cada columna dice quién la mueve (P1).
 const NO_DETAIL = { amount: null, termWeeks: null, coverageKind: null, step: null, visitDate: null };
-const NO_SUPPORT = { prospectsByWaId: new Map(), campaignByWaId: new Map() };
+const NO_SUPPORT = { prospectsByWaId: new Map(), campaignByWaId: new Map(), conversationIdByWaId: new Map() };
+/** Id de la conversación de la persona (spec-14 Anexo A5 b: va en todas las tarjetas, `null` si nunca escribió). */
+const CONVERSATION_ID = '64b7f0c2a1b2c3d4e5f66001';
 const PROSPECT = {
   waId: LEAD_WAID, fullName: 'María', amount: 5000, termWeeks: 8, coverageKind: 'CON_COBERTURA' as const, step: 'AWAITING_VISIT' as const, visitDate: '2026-12-10'
 };
 
 describe('tarjetas y columnas para el panel', () => {
   it('tarjeta con persona: id y fechas en texto, su etapa, no atorada antes de 24 h, sus movimientos, campaña y detalle', () => {
-    const card = { lead: leadAt({ stage: 'CALIFICANDO', stageEnteredAt: ENTERED }), waId: LEAD_WAID, prospect: PROSPECT, campaignKeyword: 'SURTIR', conversation: null };
+    const lead = leadAt({ stage: 'CALIFICANDO', stageEnteredAt: ENTERED });
+    const card = { lead, waId: LEAD_WAID, prospect: PROSPECT, campaignKeyword: 'SURTIR', conversationId: CONVERSATION_ID, conversation: null };
     expect(toFunnelCardDto({ card, now: new Date('2026-12-07T14:00:00.000Z') })).toStrictEqual({
       leadId: LEAD_ID,
       stage: 'CALIFICANDO',
@@ -87,6 +92,7 @@ describe('tarjetas y columnas para el panel', () => {
       stageEnteredAt: '2026-12-06T15:00:00.000Z',
       stale: false,
       allowedMoves: ['NUEVO', 'SOLICITUD_COMPLETA', 'CITA_AGENDADA', 'EN_ANALISIS', 'APROBADO', 'CREDITO_COLOCADO', 'PERDIDO'],
+      conversationId: CONVERSATION_ID,
       waId: LEAD_WAID,
       displayName: 'María',
       campaignKeyword: 'SURTIR',
@@ -97,15 +103,15 @@ describe('tarjetas y columnas para el panel', () => {
 
   it('tarjeta en PERDIDO con más de 24 h en la etapa → su motivo, atorada y solo puede volver a la etapa en que estaba', () => {
     const lead = leadAt({ stage: 'PERDIDO', lostReason: 'NO_CONTESTA', stageBeforeLost: 'CITA_AGENDADA', stageEnteredAt: ENTERED });
-    const card = { lead, waId: LEAD_WAID, prospect: null, campaignKeyword: null, conversation: null };
+    const card = { lead, waId: LEAD_WAID, prospect: null, campaignKeyword: null, conversationId: null, conversation: null };
     const dto = toFunnelCardDto({ card, now: new Date('2026-12-07T16:00:00.000Z') });
     expect(dto).toMatchObject({ stage: 'PERDIDO', lostReason: 'NO_CONTESTA', stale: true, allowedMoves: ['CITA_AGENDADA'] });
   });
 
   it('tarjeta sin persona en el embudo (cliente cargado) → sin etapa, sin fecha, nunca atorada, sin movimientos ni detalle', () => {
-    const card = { lead: null, waId: LEAD_WAID, prospect: null, campaignKeyword: null, conversation: null };
+    const card = { lead: null, waId: LEAD_WAID, prospect: null, campaignKeyword: null, conversationId: null, conversation: null };
     expect(toFunnelCardDto({ card, now: ENTERED })).toStrictEqual({
-      leadId: null, stage: null, lostReason: null, stageEnteredAt: null, stale: false, allowedMoves: [],
+      leadId: null, stage: null, lostReason: null, stageEnteredAt: null, stale: false, allowedMoves: [], conversationId: null,
       waId: LEAD_WAID, displayName: null, campaignKeyword: null, prospect: NO_DETAIL, attention: null
     });
   });
@@ -124,11 +130,15 @@ describe('tarjetas y columnas para el panel', () => {
   it('las columnas salen en el orden pedido, con 0 y sin tarjetas las vacías; cada tarjeta con su prospecto y campaña', () => {
     const lead = leadAt({ stage: 'CALIFICANDO' });
     const rows = [{ _id: 'CALIFICANDO' as const, count: 7, leads: [lead] }];
-    const support = { prospectsByWaId: new Map([[LEAD_WAID, PROSPECT]]), campaignByWaId: new Map([[LEAD_WAID, 'SURTIR']]) };
+    const support = {
+      prospectsByWaId: new Map([[LEAD_WAID, PROSPECT]]),
+      campaignByWaId: new Map([[LEAD_WAID, 'SURTIR']]),
+      conversationIdByWaId: new Map([[LEAD_WAID, CONVERSATION_ID]])
+    };
     const columns = toFunnelColumns({ rows, keys: ['NUEVO', 'CALIFICANDO'], support });
     expect(columns).toStrictEqual([
       { key: 'NUEVO', count: 0, cards: [] },
-      { key: 'CALIFICANDO', count: 7, cards: [{ lead, waId: LEAD_WAID, prospect: PROSPECT, campaignKeyword: 'SURTIR', conversation: null }] }
+      { key: 'CALIFICANDO', count: 7, cards: [{ lead, waId: LEAD_WAID, prospect: PROSPECT, campaignKeyword: 'SURTIR', conversationId: CONVERSATION_ID, conversation: null }] }
     ]);
     const tabCounts = { prospectos: 7, perdidos: 0, clientes: 0, asesor: 0 };
     const dto = toFunnelBoardDto({ tab: 'prospectos', board: { columns, tabCounts }, now: ENTERED });
@@ -137,10 +147,10 @@ describe('tarjetas y columnas para el panel', () => {
       .toStrictEqual([['NUEVO', 0, 'BOT', 0], ['CALIFICANDO', 7, 'BOT', 1]]);
   });
 
-  it('una tarjeta sin prospecto ni campaña en los datos de apoyo → null en los dos', () => {
+  it('una tarjeta sin prospecto, campaña ni conversación en los datos de apoyo → null en los tres', () => {
     const lead = leadAt({ stage: 'NUEVO' });
     const [column] = toFunnelColumns({ rows: [{ _id: 'NUEVO', count: 1, leads: [lead] }], keys: ['NUEVO'], support: NO_SUPPORT });
-    expect(column?.cards).toStrictEqual([{ lead, waId: LEAD_WAID, prospect: null, campaignKeyword: null, conversation: null }]);
+    expect(column?.cards).toStrictEqual([{ lead, waId: LEAD_WAID, prospect: null, campaignKeyword: null, conversationId: null, conversation: null }]);
   });
 
   it('historial: from null en la entrada a NUEVO; el usuario solo cuando lo movió el panel; fecha ISO', () => {

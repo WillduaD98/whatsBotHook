@@ -39,6 +39,7 @@ import { errorHandler } from '../middleware/errorHandler.js';
 import { downloadMedia, getMediaUrl } from '../services/media.service.js';
 import { startHttpTestServer, stopHttpTestServer } from './helpers/httpTestServer.js';
 import type { HttpTestServer } from './helpers/httpTestServer.types.js';
+import type { ParsedLogLine } from './helpers/loggedLines.types.js';
 
 const FULL_PHONE = '5215512345678';
 const GRAPH_ORIGIN = 'https://graph.facebook.com';
@@ -53,7 +54,6 @@ const META_ROUTES: Record<string, { status: number; contentType: string; body: s
   'download-500': { status: 500, contentType: 'application/json', body: JSON.stringify({ error: 'boom' }) }
 };
 
-type ParsedLine = Record<string, unknown>;
 
 let metaServer: HttpTestServer;
 let metaBase = '';
@@ -63,11 +63,11 @@ let stderrLines: string[] = [];
 const originalAdapter = axios.defaults.adapter;
 
 /** Narrowing real del resultado de `JSON.parse` (que es `any`): solo un objeto plano es una línea de log (R24). */
-function isRecord(value: unknown): value is ParsedLine {
+function isRecord(value: unknown): value is ParsedLogLine {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
-function parseLine(line: string): ParsedLine {
+function parseLine(line: string): ParsedLogLine {
   const parsed: unknown = JSON.parse(line);
   if (!isRecord(parsed)) throw new Error('La línea de log no es un objeto JSON');
   return parsed;
@@ -126,7 +126,7 @@ afterEach(() => {
 });
 
 /** Lo escrito a stderr no lleva token, headers, config ni teléfono completo; devuelve la línea parseada. */
-function expectSafeErrorLine(module: string): ParsedLine {
+function expectSafeErrorLine(module: string): ParsedLogLine {
   const output = stderrLines.join('');
   expect(output).not.toContain(SECRET_TOKEN);
   expect(output).not.toContain(FULL_PHONE);

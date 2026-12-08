@@ -1,7 +1,7 @@
 // Types de la entrada del webhook de Meta (spec-06 E1b, spec-07): el body crudo, los estatus de entrega, los mensajes
 // entrantes que se encolan y la verificación de la suscripción (GET). Solo types (§2).
-import type { UnknownRecord } from "../shared/unknownReaders.types.js";
-import type { BusinessPhoneNumberId, WaId, WhatsAppMessageId } from "../shared/whatsapp.types.js";
+import type { UnknownRecord } from "./unknownReaders.types.js";
+import type { BusinessPhoneNumberId, WaId, WhatsAppMessageId } from "./whatsapp.types.js";
 
 /** Body crudo de un POST de Meta (frontera, §17): se lee con tolerancia en `webhookPayload.mapper`. */
 export type WebhookPayloadInput = {

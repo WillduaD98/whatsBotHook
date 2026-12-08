@@ -1,6 +1,6 @@
 // Lectura de la paginación que manda el panel en el query string (puro): la comparten todos los listados.
 import { LIST_DEFAULT_PAGE, LIST_DEFAULT_PAGE_SIZE, LIST_MAX_PAGE_SIZE } from "../shared/pagination.constants.js";
-import type { PageQueryInput, PageWindow, QueryIntegerInput } from "../shared/pagination.types.js";
+import type { PageQueryInput, PageWindow, QueryIntegerInput } from "../types/pagination.types.js";
 
 /** Entero del query string; si no es un número, el valor por defecto (`"abc"`, vacío o ausente). */
 function readQueryInteger(input: QueryIntegerInput): number {

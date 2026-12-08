@@ -2,9 +2,9 @@
 // ve el prospecto según lo activo en el panel, cómo se clasifica su ubicación, el estimado de su pago semanal y el
 // recorte de los textos libres que escribe. Sin BD ni envíos.
 import { TASA_SEMANAL_DEFAULT } from "../shared/clienteCredito.constants.js";
-import type { CalendarDay } from "../shared/date.types.js";
 import { PROSPECT_VISIT_CONFIRMED } from "../shared/prospect.constants.js";
 import type { CoverageCircleLean, CoverageCityLean, CoverageStateLean } from "../types/coverage.types.js";
+import type { CalendarDay } from "../types/date.types.js";
 import type {
   ActiveCoverageInput,
   ProspectEstimateInput,

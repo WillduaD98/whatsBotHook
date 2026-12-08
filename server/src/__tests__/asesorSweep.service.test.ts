@@ -13,6 +13,8 @@ import { resetSweepBoundary, sweepBoundary as db } from './helpers/asesorSweepMo
 import { loggedLinesAt } from './helpers/loggedLines.js';
 
 const NOW = new Date('2026-12-08T12:00:00.000Z');
+/** Opción de las escrituras de la cola (spec-14 A5a punto 1). */
+const NO_TIMESTAMPS = { timestamps: false };
 
 beforeEach(() => {
   resetSweepBoundary();
@@ -33,7 +35,8 @@ describe('releaseExpiredAttention · al llegar el mensaje de esa persona', () =>
     expect(await releaseExpiredAttention({ waId: '5215512345678' })).toBe(true);
     expect(db.updateOne.mock.calls).toStrictEqual([[
       { waId: '525512345678', ...buildAsesorExpiredFilter({ now: NOW, onlyRequests: true }) },
-      buildAsesorReleaseUpdate({ now: NOW })
+      buildAsesorReleaseUpdate({ now: NOW }),
+      NO_TIMESTAMPS
     ]]);
   });
 
@@ -46,7 +49,7 @@ describe('releaseExpiredQueue / countExpiredQueue · todas las vencidas', () => 
   it.each([true, false])('onlyRequests %j → updateMany con ese filtro; devuelve cuántas salieron', async (onlyRequests) => {
     db.updateMany.mockResolvedValue({ acknowledged: true, matchedCount: 3, modifiedCount: 3 });
     expect(await releaseExpiredQueue({ onlyRequests })).toBe(3);
-    expect(db.updateMany.mock.calls).toStrictEqual([[buildAsesorExpiredFilter({ now: NOW, onlyRequests }), buildAsesorReleaseUpdate({ now: NOW })]]);
+    expect(db.updateMany.mock.calls).toStrictEqual([[buildAsesorExpiredFilter({ now: NOW, onlyRequests }), buildAsesorReleaseUpdate({ now: NOW }), NO_TIMESTAMPS]]);
   });
 
   it('countExpiredQueue (migrate:asesor en seco) → cuenta con el mismo filtro, sin escribir', async () => {
@@ -57,10 +60,24 @@ describe('releaseExpiredQueue / countExpiredQueue · todas las vencidas', () => 
   });
 });
 
+// spec-14 A5a punto 1 ("liberar no mueve el orden de la lista"): las liberaciones mandan `{ timestamps: false }` para
+// que Mongoose no les agregue `updatedAt` (queueWriteTimestamps.test.ts fija por qué esa opción y no `updatedAt: false`).
+describe('A5a · las liberaciones no mueven updatedAt', () => {
+  it('releaseExpiredAttention → updateOne con { timestamps: false }', async () => {
+    await releaseExpiredAttention({ waId: '525512345678' });
+    expect(db.updateOne.mock.calls[0]?.[2]).toStrictEqual(NO_TIMESTAMPS);
+  });
+
+  it.each([true, false])('releaseExpiredQueue (onlyRequests %j) → updateMany con { timestamps: false }', async (onlyRequests) => {
+    await releaseExpiredQueue({ onlyRequests });
+    expect(db.updateMany.mock.calls[0]?.[2]).toStrictEqual(NO_TIMESTAMPS);
+  });
+});
+
 describe('startAsesorSweep · barrido', () => {
   it('primera pasada al arrancar (solo solicitudes) y luego se programa cada 10 minutos', async () => {
     await startAsesorSweep();
-    expect(db.updateMany).toHaveBeenCalledWith(buildAsesorExpiredFilter({ now: NOW, onlyRequests: true }), expect.anything());
+    expect(db.updateMany).toHaveBeenCalledWith(buildAsesorExpiredFilter({ now: NOW, onlyRequests: true }), expect.anything(), NO_TIMESTAMPS);
     expect(db.schedule).toHaveBeenCalledWith('*/10 * * * *', expect.any(Function));
     const [firstPass = Number.POSITIVE_INFINITY] = db.updateMany.mock.invocationCallOrder;
     const [scheduled = Number.NEGATIVE_INFINITY] = db.schedule.mock.invocationCallOrder;

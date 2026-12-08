@@ -1,9 +1,11 @@
 // BD falsa de las lecturas del tablero del embudo que no son del embudo mismo (spec-14 A1, proyecto vitest "embudo"):
 // Prospect (el nombre y el detalle de cada tarjeta), ClienteCredito (clientes cargados), Conversation (pestaña Asesor)
-// y la última campaña de cada tarjeta (CampaignTouch y CampaignKeyword, spec-14 A2a). Los
-// `vi.mock` están en setup/funnelRoutes.setup.ts. Este archivo NO importa código de la app.
+// y la última campaña de cada tarjeta (CampaignTouch y CampaignKeyword, spec-14 A2a). La ficha (spec-14 A5a) suma: el
+// id de la conversación de cada tarjeta, "Datos del prospecto" (`Prospect.findOne`), los nombres de estado y ciudad
+// (CoverageState y CoverageCity) y la conversación de la persona (`Conversation.findOne` / `findById`). Los `vi.mock`
+// están en setup/funnelRoutes.setup.ts. Este archivo NO importa código de la app.
 import { vi } from 'vitest';
-import type { AggregateStageFixture, GivenLoadedClientsInput } from './funnelTest.types.js';
+import type { AggregateStageFixture, GivenContactConversationInput, GivenLoadedClientsInput } from './funnelTest.types.js';
 
 /** Consulta encadenada `find().sort().limit().lean()` falsa, con su `countDocuments`. */
 function createSortedListFake() {
@@ -11,7 +13,14 @@ function createSortedListFake() {
     listLean: vi.fn(),
     limit: vi.fn((_max: number) => ({ lean: fake.listLean })),
     sort: vi.fn((_order: object) => ({ limit: fake.limit })),
-    find: vi.fn((_filter: object, _projection: object) => ({ sort: fake.sort })),
+    // spec-14 A5a: la misma lectura sin orden (`find({ waId: { $in } }, { _id, waId }).lean()`) da el id de cada conversación.
+    refsLean: vi.fn(),
+    find: vi.fn((_filter: object, _projection: object) => ({ sort: fake.sort, lean: fake.refsLean })),
+    // spec-14 A5a: la ficha lee una conversación por teléfono o por id.
+    oneLean: vi.fn(),
+    findOne: vi.fn((_filter: object, _projection?: object) => ({ lean: () => fake.oneLean() })),
+    byIdLean: vi.fn(),
+    findById: vi.fn((_id: string, _projection: object) => ({ lean: fake.byIdLean })),
     countDocuments: vi.fn(),
     exists: vi.fn(),
     // spec-14 A2a: los clientes cargados que no están ya en Crédito colocado (columna y conteo) salen de un aggregate.
@@ -27,6 +36,12 @@ function createSortedListFake() {
 export const funnelBoardDb = {
   prospectNamesLean: vi.fn(),
   prospectFind: vi.fn((_filter: object, _projection: object) => ({ lean: funnelBoardDb.prospectNamesLean })),
+  answersLean: vi.fn(),
+  prospectFindOne: vi.fn((_filter: object, _projection: object) => ({ lean: funnelBoardDb.answersLean })),
+  stateNamesLean: vi.fn(),
+  stateFind: vi.fn((_filter: object, _projection: object) => ({ lean: funnelBoardDb.stateNamesLean })),
+  cityNamesLean: vi.fn(),
+  cityFind: vi.fn((_filter: object, _projection: object) => ({ lean: funnelBoardDb.cityNamesLean })),
   clienteCredito: createSortedListFake(),
   conversation: createSortedListFake(),
   touchesLean: vi.fn(),
@@ -35,8 +50,12 @@ export const funnelBoardDb = {
   keywordFind: vi.fn((_filter: object, _projection: object) => ({ lean: funnelBoardDb.phrasesLean }))
 };
 
-/** Módulo falso de models/Prospect.ts: solo el nombre de cada tarjeta. */
-export const fakeProspectModule = { Prospect: { find: funnelBoardDb.prospectFind } };
+/** Módulo falso de models/Prospect.ts: el resumen de cada tarjeta y "Datos del prospecto" de la ficha. */
+export const fakeProspectModule = { Prospect: { find: funnelBoardDb.prospectFind, findOne: funnelBoardDb.prospectFindOne } };
+/** Módulo falso de models/CoverageState.ts: los nombres de los estados. */
+export const fakeCoverageStateModule = { CoverageState: { find: funnelBoardDb.stateFind } };
+/** Módulo falso de models/CoverageCity.ts: los nombres de las ciudades. */
+export const fakeCoverageCityModule = { CoverageCity: { find: funnelBoardDb.cityFind } };
 /** Módulo falso de models/ClienteCredito.ts. */
 export const fakeClienteCreditoModule = { ClienteCredito: funnelBoardDb.clienteCredito };
 /** Módulo falso de models/Conversation.ts. */
@@ -53,7 +72,10 @@ export function resetFunnelBoardDb(): void {
   funnelBoardDb.prospectNamesLean.mockReset();
   funnelBoardDb.prospectNamesLean.mockResolvedValue([]);
   funnelBoardDb.prospectFind.mockClear();
-  for (const lean of [funnelBoardDb.touchesLean, funnelBoardDb.phrasesLean]) {
+  funnelBoardDb.answersLean.mockReset();
+  funnelBoardDb.answersLean.mockResolvedValue(null);
+  for (const find of [funnelBoardDb.prospectFindOne, funnelBoardDb.stateFind, funnelBoardDb.cityFind]) find.mockClear();
+  for (const lean of [funnelBoardDb.touchesLean, funnelBoardDb.phrasesLean, funnelBoardDb.stateNamesLean, funnelBoardDb.cityNamesLean]) {
     lean.mockReset();
     lean.mockResolvedValue([]);
   }
@@ -71,6 +93,15 @@ export function resetFunnelBoardDb(): void {
     fake.updatedLean.mockReset();
     fake.updatedLean.mockResolvedValue(null);
     fake.findOneAndUpdate.mockClear();
+    fake.refsLean.mockReset();
+    fake.refsLean.mockResolvedValue([]);
+    for (const lean of [fake.oneLean, fake.byIdLean]) {
+      lean.mockReset();
+      lean.mockResolvedValue(null);
+    }
+    fake.findOne.mockReset();
+    fake.findOne.mockImplementation(() => ({ lean: () => fake.oneLean() }));
+    fake.findById.mockClear();
     fake.find.mockClear();
     fake.sort.mockClear();
     fake.limit.mockClear();
@@ -87,4 +118,17 @@ export function givenLoadedClientsNotPlaced(input: GivenLoadedClientsInput): voi
     if ('$facet' in last) return Promise.resolve([{ total: [{ count: input.total }], clientes: input.waIds.map((waId) => ({ waId })) }]);
     return Promise.resolve(input.total === 0 ? [] : [{ count: input.total }]);
   });
+}
+
+/**
+ * La BD responde la conversación de la persona de la ficha (spec-14 A5a): la búsqueda por teléfono devuelve la
+ * conversación completa; la de "Atención personalizada" (filtro con `$or`), la misma solo si está en atención. Y la
+ * lectura de ids de las tarjetas la encuentra.
+ */
+export function givenContactConversation(input: GivenContactConversationInput): void {
+  const { conversation } = funnelBoardDb;
+  conversation.findOne.mockImplementation((filter: object) => ({
+    lean: () => Promise.resolve('$or' in filter ? input.inAttention : input.conversation)
+  }));
+  conversation.refsLean.mockResolvedValue([{ _id: input.conversation._id, waId: input.conversation.waId }]);
 }

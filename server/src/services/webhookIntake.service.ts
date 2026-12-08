@@ -2,8 +2,8 @@
 // de los mensajes salientes y encolar todos los mensajes entrantes del envío para que los procese el worker. Responder
 // rápido es del controller; aquí no se procesa ningún mensaje (eso es webhookWorker → incomingMessage.service, §7).
 import { WebhookEvent } from "../models/WebhookEvent.js";
-import type { WaId } from "../shared/whatsapp.types.js";
 import type { InboundMessageEnvelope, InboundMessagesInput, WebhookStatusUpdatesInput } from "../types/webhook.types.js";
+import type { WaId } from "../types/whatsapp.types.js";
 import { createLogger } from "../utils/logger.js";
 import { isDuplicateKeyError } from "../utils/mongoErrors.js";
 import { toSafeErrorFields } from "../utils/safeError.js";

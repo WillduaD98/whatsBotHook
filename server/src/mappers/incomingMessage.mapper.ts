@@ -3,8 +3,6 @@
 // historial. Funciones puras: sin BD ni red (la descarga vive en incomingMedia.service). Los lectores tolerantes
 // del `unknown` viven en utils/unknownReaders.ts (spec-06 E1b).
 import { PROSPECT_STAGE } from "../shared/prospect.constants.js";
-import type { TextInput } from "../shared/text.types.js";
-import type { UnknownValueInput } from "../shared/unknownReaders.types.js";
 import type {
   AttachmentTextInput,
   ConversationSnapshot,
@@ -19,7 +17,6 @@ import type {
   InboundTemplateButton,
   InboundWhatsAppMessage,
   IncomingAttachmentText,
-  IncomingContent,
   IncomingMediaDownload,
   IncomingMessageRecord,
   IncomingMessageRecordInput,
@@ -28,6 +25,9 @@ import type {
   MediaFilenameInput,
   TemplateButtonContentInput
 } from "../types/incomingMessage.types.js";
+import type { TextInput } from "../types/text.types.js";
+import type { UnknownValueInput } from "../types/unknownReaders.types.js";
+import type { IncomingContent } from "../types/whatsapp.types.js";
 import { keepLowercaseAlphanumeric } from "../utils/normalize.js";
 import { readField, readRecord, readString } from "../utils/unknownReaders.js";
 

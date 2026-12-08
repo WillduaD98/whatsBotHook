@@ -3,7 +3,7 @@
 import type { z } from "zod";
 import type { paymentReminderBodySchema } from "../schemas/paymentReminder.schema.js";
 import type { PAYMENT_REMINDER_KINDS } from "../shared/paymentReminder.constants.js";
-import type { WaId } from "../shared/whatsapp.types.js";
+import type { WaId } from "./whatsapp.types.js";
 
 /** Tipo de recordatorio (`antes`, `hoy`, `atraso`, `atraso2`, `atrasolargo`). */
 export type PaymentReminderKind = (typeof PAYMENT_REMINDER_KINDS)[number];

@@ -63,13 +63,13 @@ export type SessionTimeoutInput = {
   onExpire: () => void;
 };
 
-/** Entrada que solo lleva la hora actual (epoch ms). */
-export type NowInput = {
+/** Entrada que solo lleva la hora actual en milisegundos desde 1970 (epoch ms, `Date.now()`). */
+export type NowMsInput = {
   now: number;
 };
 
 /** Entrada de `storeNewSession`: el token recién recibido y la hora actual. */
-export type NewSessionInput = AuthTokenInput & NowInput;
+export type NewSessionInput = AuthTokenInput & NowMsInput;
 
 /** Función que deja de escuchar la actividad del usuario. */
 export type StopListening = () => void;
@@ -83,7 +83,7 @@ export type SessionStart = {
 /** Registro de actividad de la sesión: marcar actividad y saber si ya venció. */
 export type ActivityTracker = {
   markActivity: () => void;
-  isExpired: (input: NowInput) => boolean;
+  isExpired: (input: NowMsInput) => boolean;
 };
 
 /** Entrada de `addActivityListeners`: qué hacer cada vez que el usuario muestra actividad. */

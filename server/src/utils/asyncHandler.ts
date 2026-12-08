@@ -2,7 +2,7 @@
 // petición se queda colgada sin respuesta. Con esto cualquier error (síncrono o asíncrono) llega a `next(err)` y lo
 // responde `errorHandler` (500 con mensaje seguro, sin PII en el log).
 import type { RequestHandler } from "express";
-import type { AsyncHandlerInput } from "../shared/asyncHandler.types.js";
+import type { AsyncHandlerInput } from "../types/asyncHandler.types.js";
 
 /**
  * Middleware que ejecuta el handler y manda a `next(err)` cualquier error que lance o cualquier promesa que

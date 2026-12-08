@@ -2,7 +2,7 @@
 // listado paginado del panel.
 import { classifyCreditRows, toCreditSearchFilter } from "../mappers/credit.mapper.js";
 import { Credit } from "../models/Credit.js";
-import type { BulkWriteSummary } from "../shared/bulkWrite.types.js";
+import type { BulkWriteSummary } from "../types/bulkWrite.types.js";
 import type {
   CreditLean,
   CreditListInput,

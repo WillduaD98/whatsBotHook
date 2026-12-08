@@ -1,6 +1,6 @@
 // Parser CSV mínimo y puro (spec-03b paso 2a): separa líneas y campos respetando comillas dobles. Lo usa la carga
 // de créditos del panel; vive en utils/ para que el controller quede delgado (§7) y sus regex tengan nombre (§4).
-import type { TextInput } from "../shared/text.types.js";
+import type { TextInput } from "../types/text.types.js";
 
 /**
  * Marca de orden de bytes (BOM, U+FEFF) que Excel pone al inicio de un CSV en UTF-8. Se arma desde su código

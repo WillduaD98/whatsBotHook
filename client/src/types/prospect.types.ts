@@ -2,6 +2,7 @@
 // Zod), las entradas de lib/prospect.ts, el estado de los hooks y las props de las piezas. Solo types (§25).
 import type { z } from 'zod';
 import type {
+  businessAgeSchema,
   confirmedProspectSchema,
   openDaysSchema,
   pendingProspectListSchema,
@@ -29,6 +30,14 @@ export type ProspectFileDto = z.output<typeof prospectFileSchema>;
 /** Días que abre el negocio. */
 export type OpenDays = z.output<typeof openDaysSchema>;
 
+/** Entrada de `openDaysText`: los días que abre el negocio. */
+export type OpenDaysInput = {
+  openDays: OpenDays;
+};
+
+/** Antigüedad del negocio. */
+export type BusinessAge = z.output<typeof businessAgeSchema>;
+
 /** Una marca del expediente. */
 export type ProspectFlag = z.output<typeof prospectFlagSchema>;
 
@@ -47,13 +56,13 @@ export type ConfirmVisitRequestInput = PendingProspectsRequestInput & {
   visitDate: string;
 };
 
-/** Entrada de las cuentas con la hora: el momento actual. */
-export type NowInput = {
+/** Entrada de las cuentas con la hora: el momento actual como fecha (`new Date()`). */
+export type NowDateInput = {
   now: Date;
 };
 
 /** Entrada de `remainingWindowMs`: el último mensaje del prospecto (ISO, si se sabe) y el momento actual. */
-export type RemainingWindowInput = NowInput & {
+export type RemainingWindowInput = NowDateInput & {
   lastUserInteractionAt: string | null;
 };
 

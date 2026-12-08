@@ -1,5 +1,5 @@
 // Types de las piezas comunes de los schemas de Zod (server/src/schemas/) y de cómo se registra un dato que no cumple
-// su schema: los usan varios dominios, por eso viven en shared/ (§2). Solo types.
+// su schema; los usan varios dominios. Solo types (§2).
 import type { z } from "zod";
 
 /** Entrada de los constructores de schema de texto: el largo máximo que se acepta (tope, §17). */

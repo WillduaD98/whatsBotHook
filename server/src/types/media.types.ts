@@ -4,7 +4,7 @@ import type { InferSchemaType } from "mongoose";
 import type { Readable } from "stream";
 import type { Message } from "../models/Message.js";
 import type { PaymentProof } from "../models/PaymentProof.js";
-import type { WhatsAppMediaId } from "../shared/whatsapp.types.js";
+import type { WhatsAppMediaId } from "./whatsapp.types.js";
 
 /**
  * Proyección `.lean()` del registro (mensaje o comprobante) que apunta a un archivo de media.

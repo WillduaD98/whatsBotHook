@@ -9,6 +9,9 @@ vi.mock('../../models/ClienteCredito.js', () => board.fakeClienteCreditoModule);
 vi.mock('../../models/Conversation.js', () => board.fakeConversationModule);
 vi.mock('../../models/CampaignTouch.js', () => board.fakeCampaignTouchModule);
 vi.mock('../../models/CampaignKeyword.js', () => board.fakeCampaignKeywordModule);
+// spec-14 A5a: los nombres de estado y ciudad de "Datos del prospecto".
+vi.mock('../../models/CoverageState.js', () => board.fakeCoverageStateModule);
+vi.mock('../../models/CoverageCity.js', () => board.fakeCoverageCityModule);
 
 beforeEach(() => {
   board.resetFunnelBoardDb();

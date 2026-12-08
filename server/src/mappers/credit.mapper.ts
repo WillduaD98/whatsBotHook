@@ -2,7 +2,7 @@
 // del panel, filtro de búsqueda y salida al panel (lean → DTO).
 import type { FilterQuery } from "mongoose";
 import { CREDIT_MISSING_COLUMN_REASONS, CREDIT_REQUIRED_COLUMNS } from "../shared/credit.constants.js";
-import type { TextInput } from "../shared/text.types.js";
+import type { TextInput } from "../types/text.types.js";
 import type {
   CreditDto,
   CreditLean,

@@ -6,8 +6,8 @@ import { env } from "../config/env.js";
 import { sendTextAndLog } from "../flows/_shared.js";
 import { buildRejectedMessage, buildValidatedMessage, toReviewResult } from "../mappers/paymentProof.mapper.js";
 import { PaymentProof } from "../models/PaymentProof.js";
-import type { ListPage } from "../shared/pagination.types.js";
 import { PAYMENT_PROOF_STATUS } from "../shared/paymentProof.constants.js";
+import type { ListPage } from "../types/pagination.types.js";
 import type {
   CreatePaymentProofInput,
   PaymentProofLean,
