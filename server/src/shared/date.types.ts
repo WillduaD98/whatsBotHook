@@ -14,5 +14,10 @@ export type CalendarDayInput = {
   day: CalendarDay;
 };
 
+/** Entrada de `momentBefore`: el momento actual y cuántos milisegundos antes. */
+export type MomentBeforeInput = NowInput & {
+  ms: number;
+};
+
 /** Entrada de `isBeforeTodayInMexico`: el día que se revisa y el momento actual. */
 export type CalendarDayNowInput = CalendarDayInput & NowInput;

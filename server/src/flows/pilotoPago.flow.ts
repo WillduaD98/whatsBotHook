@@ -14,7 +14,7 @@ import type { ClientePaymentDataInput, ClienteReplyInput, ClienteSlots } from ".
 import type { LinkedReceiptInput, PilotoPaymentButtonInput } from "../types/piloto.types.js";
 import { sleep } from "../utils/sleep.js";
 import { sendButtonsAndLog, sendTextAndLog } from "./_shared.js";
-import { enterAsesor } from "./asesor.flow.js";
+import { enterAttention } from "./attention.flow.js";
 import {
   enterClienteMenu,
   enterReceiptWithCredit,
@@ -48,7 +48,7 @@ async function sendNoActiveCredit(input: ClienteReplyInput): Promise<void> {
 export async function handlePilotoPaymentButton(input: PilotoPaymentButtonInput): Promise<void> {
   const { waId, button } = input;
   const opts: SendOptions = { senderPhoneNumberId: input.senderPhoneNumberId };
-  if (button === "AYUDA") return enterAsesor({ waId, sendOptions: opts });
+  if (button === "AYUDA") return enterAttention({ waId, sendOptions: opts });
   if (button === "YA_PAGUE" && input.stage === CLIENTE_STAGES.RECEIPT_PENDING) {
     return sendReceiptInReview({ waId, opts });
   }

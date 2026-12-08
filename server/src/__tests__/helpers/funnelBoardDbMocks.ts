@@ -15,7 +15,10 @@ function createSortedListFake() {
     countDocuments: vi.fn(),
     exists: vi.fn(),
     // spec-14 A2a: los clientes cargados que no están ya en Crédito colocado (columna y conteo) salen de un aggregate.
-    aggregate: vi.fn()
+    aggregate: vi.fn(),
+    // spec-14 A4a ronda 3: "Atendido" (`Conversation.findOneAndUpdate(...).lean()`).
+    updatedLean: vi.fn(),
+    findOneAndUpdate: vi.fn((_filter: object, _update: object, _options: object) => ({ lean: fake.updatedLean }))
   };
   return fake;
 }
@@ -65,6 +68,9 @@ export function resetFunnelBoardDb(): void {
     fake.exists.mockResolvedValue(null);
     fake.aggregate.mockReset();
     fake.aggregate.mockResolvedValue([]);
+    fake.updatedLean.mockReset();
+    fake.updatedLean.mockResolvedValue(null);
+    fake.findOneAndUpdate.mockClear();
     fake.find.mockClear();
     fake.sort.mockClear();
     fake.limit.mockClear();

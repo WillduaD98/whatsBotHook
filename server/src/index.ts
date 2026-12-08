@@ -1,7 +1,9 @@
-// Arranque del server: conecta la BD, siembra las palabras de campaña iniciales, inicia el worker del webhook y levanta Express.
+// Arranque del server: conecta la BD, siembra las palabras de campaña iniciales, inicia el worker del webhook y el
+// barrido de la cola de atención, y levanta Express.
 import { createApp } from "./app.js";
 import { env } from "./config/env.js";
 import { connectDB } from "./config/db.js";
+import { startAsesorSweep } from "./services/asesorSweep.service.js";
 import { seedCampaignKeywords } from "./services/campaignKeyword.service.js";
 import { startWebhookWorker } from "./services/webhookWorker.service.js";
 import { createLogger } from "./utils/logger.js";
@@ -19,6 +21,9 @@ async function main() {
   // Con await: primero recupera los eventos que quedaron a medias por un reinicio y solo después
   // el servidor empieza a recibir webhooks (app.listen), para no procesar nada dos veces.
   await startWebhookWorker();
+
+  // Barrido de la cola de atención (spec-14 A4a): primera pasada ahora y luego periódica. Si falla, no se escucha.
+  await startAsesorSweep();
 
   const app = createApp();
   log.info("Creando aplicación express...");

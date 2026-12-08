@@ -21,13 +21,14 @@ import type {
 } from "../types/incomingMessage.types.js";
 import { createLogger } from "../utils/logger.js";
 import { recordAdReferralSafely } from "./adReferral.service.js";
+import { resetUnknownCount } from "./attention.service.js";
 import { getActiveCampaignKeywords } from "./campaignKeyword.service.js";
 import { recordCampaignTouch } from "./campaignTouch.service.js";
 import { saveIncomingMessage, upsertConversation } from "./context.service.js";
 import { registerFunnelEntrySafely } from "./funnel.service.js";
 import { downloadIncomingMedia } from "./incomingMedia.service.js";
 import { activeFlowsStep } from "./incomingSteps/activeFlows.step.js";
-import { asesorStep } from "./incomingSteps/asesor.step.js";
+import { attentionStep } from "./incomingSteps/attention.step.js";
 import { intentsStep } from "./incomingSteps/intents.step.js";
 import { keywordsStep } from "./incomingSteps/keywords.step.js";
 import { menuShortcutsStep } from "./incomingSteps/menuShortcuts.step.js";
@@ -42,7 +43,7 @@ const log = createLogger("incoming-message");
  */
 const INCOMING_STEPS: readonly IncomingStep[] = [
   specialButtonsStep, // E1–E6
-  asesorStep, // E7
+  attentionStep, // E7: atención personalizada (spec-14 A4a)
   navigationStep, // E8–E11
   activeFlowsStep, // E12–E14
   keywordsStep, // E15–E18
@@ -74,11 +75,16 @@ async function recordCampaignTouchSafely(input: CampaignTouchAttemptInput): Prom
   }
 }
 
-/** Recorre los grupos en orden: el primero que atiende termina la escalera. */
+/**
+ * Recorre los grupos en orden: el primero que atiende termina la escalera. Un mensaje atendido que no fue "no te
+ * entendí" reinicia el contador de "no entendí" seguidos (spec-14 A4a).
+ */
 async function runIncomingSteps(context: IncomingMessageContext): Promise<void> {
   for (const step of INCOMING_STEPS) {
     const outcome = await step(context);
-    if (outcome.kind === "HANDLED") return;
+    if (outcome.kind === "NEXT") continue;
+    if (outcome.kind === "HANDLED") await resetUnknownCount({ waId: context.waId });
+    return;
   }
 }
 

@@ -1,14 +1,12 @@
-// Valores fijos de la atención con asesor que comparten varios flujos: el stage y la intención con que se guarda la
-// conversación mientras la atiende una persona, y los pedazos de texto que la sacan al menú principal.
+// Valores fijos de la cola de atención con el equipo (stage ASESOR) que comparten varios flujos: el stage con que se
+// guarda la conversación mientras la atiende una persona y los pedazos de texto que, ya en espera, la sacan al menú
+// principal. La solicitud que la mete a la cola vive en shared/attention.constants.ts (spec-14 A4a).
 
-/** Stage de la conversación mientras la atiende un asesor humano (lo pone `enterAsesor`). */
+/** Stage de la conversación en la cola de atención (lo pone el flujo de atención con el primer mensaje del motivo). */
 export const ASESOR_STAGE = "ASESOR";
 
-/** Intención con que se guarda la conversación al pasar a un asesor, y la de la respuesta de bienvenida. */
-export const ASESOR_INTENT = "ASESOR";
-
 /**
- * Pedazos que, contenidos en el texto del cliente (forma `exitCandidate`), lo sacan del modo asesor al menú principal:
- * "menú" y "regresar"/"regreso"… (basta con que el texto los contenga).
+ * Pedazos que, contenidos en el texto del cliente (forma `exitCandidate`), lo sacan de la cola al menú principal
+ * cuando ya está en espera: "menú" y "regresar"/"regreso"… (basta con que el texto los contenga).
  */
 export const ASESOR_MENU_TEXT_FRAGMENTS = ["menu", "regres"] as const;

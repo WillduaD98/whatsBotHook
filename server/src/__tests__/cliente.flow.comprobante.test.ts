@@ -1,6 +1,6 @@
 // Caracterización del comprobante de pago y de los botones de pago del piloto (spec-05 Fase 1b; inventario C13–C16,
 // C18–C22 y P1–P6). Fija el comportamiento ACTUAL, rarezas incluidas ("rareza #N" del inventario); la Fase 2 cambia
-// a propósito algunos esperados y lo declara. Corren reales cliente.flow, pilotoPago.flow, asesor.flow,
+// a propósito algunos esperados y lo declara. Corren reales cliente.flow, pilotoPago.flow, attention.flow,
 // context.service, paymentProof.service, clienteCredito.service, credit.service y los puros; solo se aísla la
 // frontera (modelos, envío de WhatsApp, config y la pausa entre mensajes). Textos copiados del código.
 import { Types } from 'mongoose';
@@ -11,7 +11,7 @@ import * as harness from './helpers/clienteModuleMocks.js';
 import { enterClienteMenu, enterReceiptWithCredit, handleClienteFlow, sendPaymentData } from '../flows/cliente.flow.js';
 import { handlePilotoPaymentButton, receiveLinkedReceipt } from '../flows/pilotoPago.flow.js';
 import { formatClienteDisplayName } from '../mappers/clienteMessages.mapper.js';
-import { buildReply } from '../services/router.service.js';
+import { ATTENTION_REASON_QUESTION, expectAttentionStarted } from './helpers/attentionExpectations.js';
 import type { ClienteFlowTestInput, FakeClienteCredito, FakeCredit } from './helpers/clienteModule.types.js';
 import { PHONE_NUMBER_ID, SEND_OPTS, WAID } from './helpers/incomingMessageFixtures.js';
 
@@ -210,16 +210,17 @@ describe('C18–C22 · funciones exportadas de cliente.flow', () => {
 });
 
 describe('P1–P4 · handlePilotoPaymentButton', () => {
-  it('P1 · "Necesito ayuda" → asesor sin consultar el piloto', async () => {
+  // spec-14 A4a punto 1 (WD 2026-12-07): "Necesito ayuda" entra a la atención personalizada. Para saber si ya tenemos
+  // su nombre se consulta su crédito (antes no se consultaba el piloto). Entrar cierra el prospecto en curso (spec-11).
+  it('P1 · "Necesito ayuda" de un cliente con crédito → atención personalizada con su nombre: pregunta el motivo', async () => {
+    withCatalog({ clientes: [PILOTO], credits: [CREDIT] });
     await handlePilotoPaymentButton({ waId: WAID, button: 'AYUDA', stage: 'start', slots: {}, senderPhoneNumberId: PHONE_NUMBER_ID });
-    expect(clienteMocks.clienteCreditoFindOne).not.toHaveBeenCalled();
-    // spec-11: entrar con una persona cierra el prospecto en curso (si lo hay).
     expect(clienteMocks.prospectUpdateOne).toHaveBeenCalledWith(
       { waId: WAID, outcome: 'EN_CURSO' },
       { $set: { step: 'DONE', outcome: 'PASO_A_PERSONA', finishedAt: expect.any(Date) } }
     );
-    expect(statePatches()).toEqual([{ stage: 'ASESOR', lastIntent: 'ASESOR' }]);
-    expect(sentTexts()).toEqual([buildReply('ASESOR')]);
+    expectAttentionStarted({ status: 'ASKING_REASON', name: CREDIT.nombre });
+    expect(sentTexts()).toEqual([ATTENTION_REASON_QUESTION]);
   });
 
   it.each([

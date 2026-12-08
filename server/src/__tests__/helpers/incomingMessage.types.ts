@@ -17,6 +17,13 @@ export type ConversationFixture = {
   slots?: Record<string, unknown>;
   /** spec-14: la conversación ya verificó su crédito en el chat (es cliente y no entra al embudo). */
   clienteVerificado?: boolean;
+  /** spec-14 A4a: la solicitud de atención personalizada en curso (solo su estado), o `null` si no hay. */
+  attention?: AttentionFixture | null;
+};
+
+/** Solicitud de atención personalizada guardada en la conversación (spec-14 A4a): solo su estado. */
+export type AttentionFixture = {
+  status: 'ASKING_NAME' | 'ASKING_REASON' | 'WRITING' | 'QUEUED';
 };
 
 /** Resultado de un flujo `handle*` (asesor, cliente, renovación, faq, prospectos, pre-solicitud). */
@@ -30,7 +37,9 @@ export type MockedModuleGroup =
   | 'pilotoPago'
   | 'pilotoRacha'
   | 'renovacion'
-  | 'asesor'
+  | 'attention'
+  | 'attentionService'
+  | 'asesorQueue'
   | 'cliente'
   | 'faq'
   | 'prospect'

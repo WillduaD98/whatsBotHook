@@ -139,3 +139,9 @@ export type RenewalGuardrailCase = Pick<RenewalFlowInput, 'stage'> & {
   interactiveBtnId: string;
   profile: RenovacionProfileChange;
 };
+
+/** Entrada de `expectAttentionStarted`: con qué estado y qué nombre empezó la solicitud de atención personalizada. */
+export type AttentionStartedInput = {
+  status: 'ASKING_NAME' | 'ASKING_REASON';
+  name: string | null;
+};

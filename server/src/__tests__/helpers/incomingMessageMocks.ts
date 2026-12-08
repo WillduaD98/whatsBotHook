@@ -27,8 +27,16 @@ export const incomingMocks = {
   explainStreak: vi.fn(),
   enterRenewal: vi.fn(),
   handleRenewalFlow: vi.fn(),
-  enterAsesor: vi.fn(),
-  handleAsesorFlow: vi.fn(),
+  // spec-14 A4a: atención personalizada (reemplaza a enterAsesor / handleAsesorFlow).
+  enterAttention: vi.fn(),
+  answerAttentionQuestion: vi.fn(),
+  writeAttentionReason: vi.fn(),
+  handleQueueEscapes: vi.fn(),
+  sendUnknownEscalation: vi.fn(),
+  registerUnknownMessage: vi.fn(),
+  resetUnknownCount: vi.fn(),
+  // spec-14 A4a ronda 3: al llegar el mensaje, la conversación vencida en la cola (24 h) sale primero.
+  releaseExpiredAttention: vi.fn(),
   enterClienteMenu: vi.fn(),
   handleClienteFlow: vi.fn(),
   sendFaqMenu: vi.fn(),
@@ -55,7 +63,9 @@ const MOCKED_EXPORTS: Record<MockedModuleGroup, readonly MockName[]> = {
   pilotoPago: ['handlePilotoPaymentButton', 'receiveLinkedReceipt'],
   pilotoRacha: ['explainStreak'],
   renovacion: ['enterRenewal', 'handleRenewalFlow'],
-  asesor: ['enterAsesor', 'handleAsesorFlow'],
+  attention: ['enterAttention', 'answerAttentionQuestion', 'writeAttentionReason', 'handleQueueEscapes', 'sendUnknownEscalation'],
+  attentionService: ['registerUnknownMessage', 'resetUnknownCount'],
+  asesorQueue: ['releaseExpiredAttention'],
   cliente: ['enterClienteMenu', 'handleClienteFlow'],
   faq: ['sendFaqMenu', 'handleFaqFlow'],
   prospect: ['enterProspectFlow', 'handleProspectFlow', 'handleProspectLocation'],
@@ -69,7 +79,7 @@ const MOCKED_EXPORTS: Record<MockedModuleGroup, readonly MockName[]> = {
 /** Todos los flujos que la escalera puede invocar (para revisar que se llamó SOLO uno). */
 export const FLOW_MOCK_NAMES: readonly MockName[] = [
   'handlePilotoPaymentButton', 'receiveLinkedReceipt', 'explainStreak',
-  'enterRenewal', 'handleRenewalFlow', 'enterAsesor', 'handleAsesorFlow', 'enterClienteMenu', 'handleClienteFlow',
+  'enterRenewal', 'handleRenewalFlow', 'enterAttention', 'answerAttentionQuestion', 'writeAttentionReason', 'handleQueueEscapes', 'enterClienteMenu', 'handleClienteFlow',
   'sendFaqMenu', 'handleFaqFlow', 'enterProspectFlow', 'handleProspectFlow', 'handleProspectLocation'
 ];
 

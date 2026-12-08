@@ -1,0 +1,10 @@
+// Preparación del test del arranque del server (proyecto vitest "arranque", spec-14 A4a ronda 3): se aíslan la BD, la
+// siembra, el worker y la app; index.ts corre real. El entorno viene de setup/app.setup.ts.
+import { vi } from 'vitest';
+
+const fakes = await vi.hoisted(async () => import('../helpers/serverStartMocks.js'));
+vi.mock('../../config/db.js', () => ({ connectDB: fakes.serverStart.connectDB }));
+vi.mock('../../services/campaignKeyword.service.js', () => ({ seedCampaignKeywords: fakes.serverStart.seedCampaignKeywords }));
+vi.mock('../../services/webhookWorker.service.js', () => ({ startWebhookWorker: fakes.serverStart.startWebhookWorker }));
+vi.mock('../../services/asesorSweep.service.js', () => ({ startAsesorSweep: fakes.serverStart.startAsesorSweep }));
+vi.mock('../../app.js', () => ({ createApp: fakes.serverStart.createApp }));

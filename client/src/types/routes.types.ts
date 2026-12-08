@@ -14,9 +14,14 @@ export type NavigationMenuItem = {
 /** Una pantalla del panel en la tabla de rutas: su opción de menú y el componente que se muestra en esa ruta. */
 export type AdminScreenDefinition = NavigationMenuItem & {
   Component: ComponentType<AdminPanelProps>;
+  /**
+   * La pantalla ocupa todo el ancho y no se muestra la lista de chats (spec-14 A3, WD: el Embudo). Sin el campo, la
+   * lista se ve como siempre.
+   */
+  hidesChatList?: true;
 };
 
-/** Entrada de `findAdminScreen`: la ruta actual. */
+/** Entrada de `findAdminScreen` y `hidesChatList`: la ruta actual. */
 export type AdminScreenLookupInput = {
   path: PanelPath;
 };

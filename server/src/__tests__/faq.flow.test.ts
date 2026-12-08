@@ -32,7 +32,12 @@ const PAGE_2 = [
   { id: 'FAQ_ATRAS', title: '⬅ Atrás' }
 ];
 const NEXT_BODY = '¿Qué quieres hacer ahora?';
-const NEXT_BUTTONS = [{ id: 'NAV_FAQ', title: 'Tengo dudas 📌' }, { id: 'NAV_MENU', title: 'Menú Inicial' }];
+// spec-14 A4a (WD 2026-12-07, "2.- B"): "Atención personal" se agrega como 3.er botón después de cada respuesta.
+const NEXT_BUTTONS = [
+  { id: 'NAV_FAQ', title: 'Tengo dudas 📌' },
+  { id: 'NAV_MENU', title: 'Menú Inicial' },
+  { id: 'ATTENTION_MENU', title: 'Atención personal' }
+];
 
 const SAVED_PAGE_1 = `${MENU_BODY}\n\nOpciones: Requisitos ✅ | Montos 💰 | Más ➜`;
 const SAVED_PAGE_2 = `${MENU_BODY}\n\nOpciones: ¿Cómo funciona? | ¿Quiénes somos? | ⬅ Atrás`;
@@ -82,7 +87,7 @@ describe('handleFaqFlow · temas', () => {
     { interactiveBtnId: 'FAQ_MONTOS', intent: 'MONTOS_PLAZOS' },
     { interactiveBtnId: 'FAQ_FUNC', intent: 'EXPLICACION' },
     { interactiveBtnId: 'FAQ_QUIEN', intent: 'CONFIANZA' }
-  ])('$interactiveBtnId → respuesta de $intent y luego [Tengo dudas 📌] [Menú Inicial]', async ({ interactiveBtnId, intent }) => {
+  ])('$interactiveBtnId → respuesta de $intent y luego [Tengo dudas 📌] [Menú Inicial] [Atención personal]', async ({ interactiveBtnId, intent }) => {
     const result = await handleFaqFlow({ waId: WAID, stage: 'FAQ_MENU:1', type: 'interactive', interactiveBtnId, ...SEND_OPTS });
     expect(result).toStrictEqual({ handled: true });
     expect(statePatches()).toStrictEqual([{ lastIntent: intent }]);
@@ -95,7 +100,7 @@ describe('handleFaqFlow · temas', () => {
     const [savedReply, savedNext] = savedMessages();
     expect(savedReply).toMatchObject({ waId: WAID, text: reply });
     expect(savedReply.messageId).toBe(OUT_IDS.text);
-    expect(savedNext).toMatchObject({ waId: WAID, text: `${NEXT_BODY}\n\nOpciones: Tengo dudas 📌 | Menú Inicial`, messageId: OUT_IDS.buttons, type: 'interactive' });
+    expect(savedNext).toMatchObject({ waId: WAID, text: `${NEXT_BODY}\n\nOpciones: Tengo dudas 📌 | Menú Inicial | Atención personal`, messageId: OUT_IDS.buttons, type: 'interactive' });
     expect(m.sendText.mock.invocationCallOrder[0]).toBeLessThan(m.sendButtons.mock.invocationCallOrder[0]);
   });
 });

@@ -2,6 +2,7 @@
 // prospecto, campaña), las columnas y la ficha ya armadas, y lo que responde al panel (DTO: ids en texto, fechas en
 // ISO, §3). Las etapas, motivos y reglas viven en funnel.types. Solo types (§2).
 import type { CalendarDay } from "../shared/date.types.js";
+import type { FUNNEL_ATTENTION_CARD_STATUSES } from "../shared/funnel.constants.js";
 import type { WaId } from "../shared/whatsapp.types.js";
 import type { CampaignKeywordDisplayText } from "./campaign.types.js";
 import type { ConversationLean } from "./conversation.types.js";
@@ -27,8 +28,28 @@ export type FunnelProspectSummaryLean = Pick<
   "waId" | "fullName" | "amount" | "termWeeks" | "coverageKind" | "step" | "visitDate"
 >;
 
-/** Conversación que está con una persona (pestaña "Asesor"). */
-export type AsesorConversationLean = Pick<ConversationLean, "waId" | "lastUserInteractionAt">;
+/** Conversación de la pestaña "Atención personalizada": su id, teléfono, último mensaje y su solicitud. */
+export type AsesorConversationLean = Pick<ConversationLean, "_id" | "waId" | "lastUserInteractionAt" | "attention">;
+
+/** Estado de la solicitud en la tarjeta: escribiendo, en espera o "Sin contestar". */
+export type FunnelAttentionCardStatus = (typeof FUNNEL_ATTENTION_CARD_STATUSES)[number];
+
+/**
+ * La solicitud de atención en la tarjeta como la recibe el panel: el id de la conversación (para "Atendido"), nombre y
+ * motivo (`null` si no los dio), desde cuándo espera (ISO) y su estado.
+ */
+export type FunnelAttentionCardDto = {
+  conversationId: string;
+  name: string | null;
+  reason: string | null;
+  waitingSince: string;
+  status: FunnelAttentionCardStatus;
+};
+
+/** Entrada de `toAttentionCardDto`: la conversación de la tarjeta. */
+export type AttentionCardDtoInput = {
+  conversation: AsesorConversationLean;
+};
 
 /** Teléfono de un cliente ya cargado del reporte del Piloto. */
 export type LoadedClienteLean = { waId: WaId };
@@ -93,12 +114,13 @@ export type AsesorCardsInput = {
   support: FunnelCardSupport;
 };
 
-/** Una tarjeta del tablero ya armada, antes de pasar a DTO. */
+/** Una tarjeta del tablero ya armada, antes de pasar a DTO; `conversation` solo en la pestaña de atención. */
 export type FunnelCard = {
   lead: FunnelLeadLean | null;
   waId: WaId;
   prospect: FunnelProspectSummaryLean | null;
   campaignKeyword: CampaignKeywordDisplayText | null;
+  conversation: AsesorConversationLean | null;
 };
 
 /** Cuántas personas hay en cada pestaña del tablero. */
@@ -183,6 +205,8 @@ export type FunnelCardDto = {
   allowedMoves: FunnelStage[];
   campaignKeyword: CampaignKeywordDisplayText | null;
   prospect: FunnelProspectDetailDto;
+  /** Solo en la pestaña "Atención personalizada" (spec-14 A4a); `null` en las demás. */
+  attention: FunnelAttentionCardDto | null;
 };
 
 /** Lo que aporta a la tarjeta su persona del embudo (todo vacío si no está en él). */

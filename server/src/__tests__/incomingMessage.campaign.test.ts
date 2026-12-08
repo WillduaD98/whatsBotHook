@@ -48,11 +48,12 @@ describe('spec-03/spec-11 · palabra de campaña → flujo de prospectos + regis
     expect(subject.m.recordCampaignTouch).toHaveBeenCalledWith({ waId: WAID, keyword });
   });
 
-  it('"quiero hablar con un asesor" (frase, no la palabra sola) de un cliente → atención humana y no registra', async () => {
+  // spec-14 A4 (WD 2026-12-07): "quiero hablar con un asesor" ya no pide una persona (antes: enterAttention). Sigue sin
+  // ser la palabra de campaña sola, así que no registra.
+  it('"quiero hablar con un asesor" (frase, no la palabra sola) de un cliente → no registra y no pasa con el asesor', async () => {
     subject.m.findClienteCreditoByWaId.mockResolvedValue({ waId: WAID });
     await subject.run(textMsg('quiero hablar con un asesor'));
-    expect(subject.m.enterAsesor).toHaveBeenCalledWith({ waId: WAID, sendOptions: SEND_OPTS });
-    expectOnlyFlow(subject.m, 'enterAsesor');
+    expect(subject.m.enterAttention).not.toHaveBeenCalled();
     expect(subject.m.recordCampaignTouch).not.toHaveBeenCalled();
   });
 
@@ -80,13 +81,13 @@ describe('spec-11 · ASESOR es solo palabra de campaña: flujo de prospectos par
   it.each([
     { label: 'cliente registrado', cliente: { waId: WAID } },
     { label: 'teléfono que no es cliente', cliente: null }
-  ])('"ASESOR" de un $label → enterProspectFlow y registra la palabra; nunca enterAsesor', async ({ cliente }) => {
+  ])('"ASESOR" de un $label → enterProspectFlow y registra la palabra; nunca enterAttention', async ({ cliente }) => {
     const { run, m } = subject;
     m.findClienteCreditoByWaId.mockResolvedValue(cliente);
     await run(textMsg('ASESOR'));
     expect(m.enterProspectFlow).toHaveBeenCalledWith({ waId: WAID, opts: SEND_OPTS });
     expectOnlyFlow(m, 'enterProspectFlow');
-    expect(m.enterAsesor).not.toHaveBeenCalled();
+    expect(m.enterAttention).not.toHaveBeenCalled();
     expect(m.recordCampaignTouch).toHaveBeenCalledWith({ waId: WAID, keyword: 'ASESOR' });
   });
 });
@@ -95,10 +96,10 @@ describe('spec-11 · ASESOR es solo palabra de campaña: flujo de prospectos par
 describe('spec-11 · un solo flujo activo: la palabra de campaña no abre prospectos encima de otro flujo', () => {
   it('mientras una persona atiende (stage ASESOR), "SURTIR" no abre el flujo de prospectos: lo ve el asesor', async () => {
     const { run, m } = await withConversation({ stage: 'ASESOR', lastIntent: 'ASESOR' });
-    m.handleAsesorFlow.mockResolvedValue({ handled: true });
+    m.handleQueueEscapes.mockReturnValue({ handled: true });
     await run(textMsg('SURTIR'));
     expect(m.enterProspectFlow).not.toHaveBeenCalled();
-    expectOnlyFlow(m, 'handleAsesorFlow');
+    expectOnlyFlow(m, 'handleQueueEscapes');
   });
 });
 
@@ -117,20 +118,20 @@ describe('spec-03 · palabra de campaña a media conversación: se registra aunq
   // el origen de campaña igual se registra. spec-12 borró la pre-solicitud, que antes cubría este mismo caso.
   it.each(['SURTIR', 'APLICO'])('stage ASESOR + %j → sigue con el asesor y sí registra', async (keyword) => {
     const { run, m } = await withConversation({ stage: 'ASESOR', lastIntent: 'ASESOR' });
-    m.handleAsesorFlow.mockResolvedValue({ handled: true });
+    m.handleQueueEscapes.mockReturnValue({ handled: true });
     await run(textMsg(keyword));
     expect(m.enterProspectFlow).not.toHaveBeenCalled();
-    expectOnlyFlow(m, 'handleAsesorFlow');
+    expectOnlyFlow(m, 'handleQueueEscapes');
     expect(m.recordCampaignTouch).toHaveBeenCalledWith({ waId: WAID, keyword });
   });
 
   // La misma regla aplica a todo E27, incluido INFORMACIÓN (no es campaña: no se registra).
   it('stage ASESOR + "quiero información" → sigue con el asesor, sin flujo de prospectos y sin registro', async () => {
     const { run, m } = await withConversation({ stage: 'ASESOR', lastIntent: 'ASESOR' });
-    m.handleAsesorFlow.mockResolvedValue({ handled: true });
+    m.handleQueueEscapes.mockReturnValue({ handled: true });
     await run(textMsg('quiero información'));
     expect(m.enterProspectFlow).not.toHaveBeenCalled();
-    expectOnlyFlow(m, 'handleAsesorFlow');
+    expectOnlyFlow(m, 'handleQueueEscapes');
     expect(m.recordCampaignTouch).not.toHaveBeenCalled();
   });
 });

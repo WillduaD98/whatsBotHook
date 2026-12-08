@@ -1,11 +1,12 @@
 // Helpers genéricos de fechas en la zona horaria del negocio (centro de México), sobre date-fns + @date-fns/tz (WD,
 // spec-12): el día de hoy y de mañana, el día escrito en español, si un día es hábil y el siguiente día hábil. Día no
-// hábil = sábado, domingo o festivo oficial o bancario de México (date-holidays, tipos "public" y "bank").
+// hábil = sábado, domingo o festivo oficial o bancario de México (date-holidays, tipos "public" y "bank"). Además, el
+// momento que fue cierto tiempo antes (cortes por antigüedad).
 import { tz } from "@date-fns/tz";
-import { addDays, format, isBefore, isWeekend, parseISO, startOfDay } from "date-fns";
+import { addDays, format, isBefore, isWeekend, parseISO, startOfDay, subMilliseconds } from "date-fns";
 import { es } from "date-fns/locale/es";
 import Holidays from "date-holidays";
-import type { CalendarDay, CalendarDayInput, CalendarDayNowInput, NowInput } from "../shared/date.types.js";
+import type { CalendarDay, CalendarDayInput, CalendarDayNowInput, MomentBeforeInput, NowInput } from "../shared/date.types.js";
 
 /** Zona horaria del negocio. */
 const MEXICO_TIME_ZONE = "America/Mexico_City";
@@ -73,4 +74,9 @@ export function nextBusinessDayInMexico(input: NowInput): CalendarDay {
 /** El día ya pasó en México (es anterior a hoy). Hoy no cuenta como pasado (spec-12: "de hoy en adelante"). */
 export function isBeforeTodayInMexico(input: CalendarDayNowInput): boolean {
   return isBefore(toMexicoDate(input), startOfDay(input.now, { in: IN_MEXICO }));
+}
+
+/** El momento que fue `ms` milisegundos antes de `now` (p. ej. el corte de "más de 24 horas"). No depende de la zona. */
+export function momentBefore(input: MomentBeforeInput): Date {
+  return subMilliseconds(input.now, input.ms);
 }

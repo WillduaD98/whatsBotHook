@@ -292,8 +292,13 @@ export type AdReferralAttemptInput = {
   messageId: WhatsAppMessageId | undefined;
 };
 
-/** Códigos de error del tablero del embudo. */
-export type FunnelErrorCode = InvalidDataCode | "PERSONA_NO_ENCONTRADA" | "MOVIMIENTO_NO_PERMITIDO" | "ETAPA_YA_CAMBIO";
+/** Códigos de error del tablero del embudo (`ATENCION_YA_CERRADA`: "Atendido" sobre una conversación que ya salió). */
+export type FunnelErrorCode =
+  | InvalidDataCode
+  | "PERSONA_NO_ENCONTRADA"
+  | "MOVIMIENTO_NO_PERMITIDO"
+  | "ETAPA_YA_CAMBIO"
+  | "ATENCION_YA_CERRADA";
 
 /** Entrada de `FunnelError`: qué desenlace de error fue. */
 export type FunnelErrorInput = {

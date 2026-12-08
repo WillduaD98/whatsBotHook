@@ -193,13 +193,17 @@ export function buildIncomingMessageRecord(input: IncomingMessageRecordInput): I
   };
 }
 
-/** Foto de la conversación (P6): etapa `"start"` y `lastIntent` vacío por default; `slots` solo si es objeto. */
+/**
+ * Foto de la conversación (P6): etapa `"start"` y `lastIntent` vacío por default; `slots` solo si es objeto; estado de
+ * la solicitud de atención personalizada, `null` si no tiene una.
+ */
 export function toConversationSnapshot(input: ConversationSnapshotInput): ConversationSnapshot {
   const { conversation } = input;
   return {
     stage: conversation?.stage || "start",
     lastIntent: conversation?.lastIntent || "",
-    slots: readRecord({ value: conversation?.slots })
+    slots: readRecord({ value: conversation?.slots }),
+    attentionStatus: conversation?.attention?.status ?? null
   };
 }
 

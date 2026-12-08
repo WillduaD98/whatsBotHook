@@ -7,7 +7,7 @@ import type { FunnelColumnProps } from '../../types/funnel.types';
 import { FunnelCard } from './FunnelCard';
 
 /** Encabezado y tarjetas; se aclara mientras una tarjeta pasa por encima. */
-export const FunnelColumn: React.FC<FunnelColumnProps> = ({ column, onOpenDetail, onOpenMove }) => {
+export const FunnelColumn: React.FC<FunnelColumnProps> = ({ column, onOpenDetail, onOpenMove, onOpenAttended }) => {
   const { setNodeRef, isOver } = useDroppable({ id: column.key });
 
   return (
@@ -26,7 +26,13 @@ export const FunnelColumn: React.FC<FunnelColumnProps> = ({ column, onOpenDetail
       </header>
       {column.items.length === 0 && <p className="tw:m-0 tw:px-1 tw:text-xs tw:text-muted">Sin personas</p>}
       {column.items.map((card) => (
-        <FunnelCard key={card.leadId ?? card.waId} card={card} onOpenDetail={onOpenDetail} onOpenMove={onOpenMove} />
+        <FunnelCard
+          key={card.leadId ?? card.waId}
+          card={card}
+          onOpenDetail={onOpenDetail}
+          onOpenMove={onOpenMove}
+          onOpenAttended={onOpenAttended}
+        />
       ))}
     </section>
   );

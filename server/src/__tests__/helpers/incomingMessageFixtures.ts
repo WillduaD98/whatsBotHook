@@ -74,13 +74,19 @@ export async function loadSubject(m: IncomingMocks, conversation: ConversationFi
   m.downloadMedia.mockImplementation(async (input: MediaDownloadInput) => `/uploads/${input.filename}`);
   m.upsertConversation.mockResolvedValue(conversation);
   m.receiveLinkedReceipt.mockResolvedValue(false);
-  for (const flow of [m.handleAsesorFlow, m.handleRenewalFlow, m.handleClienteFlow, m.handleFaqFlow, m.handleProspectFlow]) {
+  for (const flow of [m.answerAttentionQuestion, m.handleRenewalFlow, m.handleClienteFlow, m.handleFaqFlow, m.handleProspectFlow]) {
     flow.mockResolvedValue({ handled: false });
   }
   // spec-11: por defecto la ubicación no es del flujo de prospectos y el teléfono no es de un cliente registrado.
   m.handleProspectLocation.mockResolvedValue(false);
   m.findClienteCreditoByWaId.mockResolvedValue(null);
   m.existsClienteCredito.mockResolvedValue(false);
+  // spec-14 A4a: en la cola el bot se calla (los escapes los decide handleQueueEscapes); cada "no entendí" es el 1.º.
+  m.handleQueueEscapes.mockReturnValue({ handled: true });
+  m.registerUnknownMessage.mockResolvedValue(1);
+  m.resetUnknownCount.mockResolvedValue(undefined);
+  // spec-14 A4a ronda 3: por defecto la conversación en la cola no ha vencido (sigue en la cola).
+  m.releaseExpiredAttention.mockResolvedValue(false);
 
   return {
     m,

@@ -1,12 +1,16 @@
-// Formas del tablero del embudo (spec-14 tarea A): lee lo que manda el panel (query y body, con Zod, §17) y arma lo
-// que responde (columnas con quién las mueve, tarjetas con su prospecto, campaña y etapas permitidas, ficha e
-// historial: ids en texto y fechas en ISO, §3). Puro.
+// Formas del tablero del embudo (spec-14 tarea A): lee lo que manda el panel (query, body e id de "Atendido", con Zod,
+// §17) y arma lo que responde (columnas con quién las mueve, tarjetas con su prospecto, campaña, etapas permitidas y,
+// en la pestaña de atención, su solicitud; ficha e historial: ids en texto y fechas en ISO, §3). Puro.
 import { FunnelError } from "../errors/FunnelErrores.js";
-import { funnelBoardQuerySchema, funnelMoveBodySchema } from "../schemas/funnel.schema.js";
+import { funnelAttendedParamsSchema, funnelBoardQuerySchema, funnelMoveBodySchema } from "../schemas/funnel.schema.js";
+import type { AttendedConversationInput, AttendedParamsInput } from "../types/attention.types.js";
 import type { WaId } from "../shared/whatsapp.types.js";
 import type { FunnelBoardQuery, FunnelBoardQueryInput, FunnelMoveBody, FunnelMoveBodyInput } from "../types/funnel.types.js";
 import type {
   AsesorCardsInput,
+  AttentionCardDtoInput,
+  FunnelAttentionCardDto,
+  FunnelAttentionCardStatus,
   FunnelBoardDto,
   FunnelBoardDtoInput,
   FunnelCard,
@@ -43,6 +47,13 @@ export function toFunnelMoveBody(input: FunnelMoveBodyInput): FunnelMoveBody {
   return parsed.data;
 }
 
+/** Parámetros de "Atendido"; si el id no es de Mongo → 400 "Revisa los datos e intenta de nuevo." (sin detalles). */
+export function toAttendedConversation(input: AttendedParamsInput): AttendedConversationInput {
+  const parsed = funnelAttendedParamsSchema.safeParse(input.params);
+  if (!parsed.success) throw new FunnelError({ funnelCode: "DATOS_INVALIDOS" });
+  return parsed.data;
+}
+
 /** Una tarjeta con su prospecto (si lo fue) y su última campaña (si llegó por una). */
 export function toFunnelCard(input: FunnelCardInput): FunnelCard {
   const { lead, waId, support } = input;
@@ -50,7 +61,8 @@ export function toFunnelCard(input: FunnelCardInput): FunnelCard {
     lead,
     waId,
     prospect: support.prospectsByWaId.get(waId) ?? null,
-    campaignKeyword: support.campaignByWaId.get(waId) ?? null
+    campaignKeyword: support.campaignByWaId.get(waId) ?? null,
+    conversation: null
   };
 }
 
@@ -75,13 +87,41 @@ export function toLoadedClienteCards(input: LoadedClienteCardsInput): FunnelCard
   return clientes.map((cliente) => toFunnelCard({ lead: null, waId: cliente.waId, support }));
 }
 
-/** Tarjetas de las conversaciones con asesor, con su persona del embudo si la tienen (los clientes no). */
+/**
+ * Tarjetas de la pestaña "Atención personalizada": cada conversación con su solicitud, y su persona del embudo si la
+ * tiene (los clientes no).
+ */
 export function toAsesorCards(input: AsesorCardsInput): FunnelCard[] {
   const { conversations, leads, support } = input;
   const leadsByWaId = new Map(leads.map((lead) => [lead.waId, lead]));
-  return conversations.map((conversation) =>
-    toFunnelCard({ lead: leadsByWaId.get(conversation.waId) ?? null, waId: conversation.waId, support })
-  );
+  return conversations.map((conversation) => ({
+    ...toFunnelCard({ lead: leadsByWaId.get(conversation.waId) ?? null, waId: conversation.waId, support }),
+    conversation
+  }));
+}
+
+/** Estado de la tarjeta: "Sin contestar" si tiene la marca; si no, escribiendo o en espera (la cola vieja, en espera). */
+function attentionCardStatus(input: AttentionCardDtoInput): FunnelAttentionCardStatus {
+  const { attention } = input.conversation;
+  if (attention?.unansweredAt) return "UNANSWERED";
+  return attention?.status === "WRITING" ? "WRITING" : "QUEUED";
+}
+
+/**
+ * La solicitud en la tarjeta: espera desde que entró a la cola (la cola vieja, sin solicitud, desde su último
+ * mensaje).
+ */
+export function toAttentionCardDto(input: AttentionCardDtoInput): FunnelAttentionCardDto {
+  const { conversation } = input;
+  const { attention } = conversation;
+  const waitingSince = attention?.asesorSince ?? conversation.lastUserInteractionAt;
+  return {
+    conversationId: String(conversation._id),
+    name: attention?.name ?? null,
+    reason: attention?.reason ?? null,
+    waitingSince: waitingSince.toISOString(),
+    status: attentionCardStatus(input)
+  };
 }
 
 /** Detalle de quien nunca fue prospecto: nada contestado. */
@@ -136,7 +176,8 @@ export function toFunnelCardDto(input: FunnelCardDtoInput): FunnelCardDto {
     waId: card.waId,
     displayName: prospect?.fullName ?? null,
     campaignKeyword: card.campaignKeyword,
-    prospect: toFunnelProspectDetailDto({ prospect })
+    prospect: toFunnelProspectDetailDto({ prospect }),
+    attention: card.conversation ? toAttentionCardDto({ conversation: card.conversation }) : null
   };
 }
 

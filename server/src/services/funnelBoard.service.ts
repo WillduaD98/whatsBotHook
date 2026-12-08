@@ -8,7 +8,6 @@ import { Conversation } from "../models/Conversation.js";
 import { FunnelLead } from "../models/FunnelLead.js";
 import { FunnelStageChange } from "../models/FunnelStageChange.js";
 import { Prospect } from "../models/Prospect.js";
-import { ASESOR_STAGE } from "../shared/asesor.constants.js";
 import {
   FUNNEL_ASESOR_COLUMN,
   FUNNEL_LOADED_CLIENTS_COLUMN,
@@ -40,6 +39,7 @@ import type {
   FunnelWaIdsInput,
   LoadedClientsColumnRow
 } from "../types/funnelBoard.types.js";
+import { ATTENTION_TAB_FILTER } from "./asesorQueuePipeline.js";
 import { findCampaignDisplayByWaId } from "./campaignTouch.service.js";
 import { buildFunnelColumnsPipeline, buildLoadedClientsColumnPipeline, buildLoadedClientsCountPipeline } from "./funnelListPipeline.js";
 import { findFunnelLeadOrThrow } from "./funnel.service.js";
@@ -90,17 +90,21 @@ async function countLoadedClientsNotPlaced(): Promise<number> {
   return row?.count ?? 0;
 }
 
+/** Lo que se lee de cada conversación de la pestaña de atención (sin slots ni nada más). */
+const ATTENTION_CONVERSATION_PROJECTION = { _id: 1, waId: 1, lastUserInteractionAt: 1, attention: 1 } as const;
+
 /**
- * Conversaciones que están con una persona (WD, P2: apartado propio para saber a quién atender), las de actividad
- * más reciente primero, cruzadas con el embudo para mostrar su etapa si tienen.
+ * Pestaña "Atención personalizada" (WD, P2: apartado propio para saber a quién atender; spec-14 A4a): las
+ * conversaciones en la cola o "Sin contestar", las de actividad más reciente primero, cada una con su solicitud y
+ * cruzada con el embudo para mostrar su etapa si tiene.
  */
 async function readAsesorColumn(): Promise<FunnelColumn> {
   const [conversations, count] = await Promise.all([
-    Conversation.find({ stage: ASESOR_STAGE }, { waId: 1, lastUserInteractionAt: 1, _id: 0 })
+    Conversation.find(ATTENTION_TAB_FILTER, ATTENTION_CONVERSATION_PROJECTION)
       .sort({ lastUserInteractionAt: -1 })
       .limit(MAX_FUNNEL_ITEMS_PER_STAGE)
       .lean<AsesorConversationLean[]>(),
-    Conversation.countDocuments({ stage: ASESOR_STAGE })
+    Conversation.countDocuments(ATTENTION_TAB_FILTER)
   ]);
   const waIds = conversations.map((conversation) => conversation.waId);
   const [leads, support] = await Promise.all([
@@ -129,7 +133,7 @@ async function countTabs(): Promise<FunnelTabCounts> {
     FunnelLead.countDocuments({ stage: FUNNEL_LOST_STAGE }),
     FunnelLead.countDocuments({ stage: FUNNEL_PLACED_STAGE }),
     countLoadedClientsNotPlaced(),
-    Conversation.countDocuments({ stage: ASESOR_STAGE })
+    Conversation.countDocuments(ATTENTION_TAB_FILTER)
   ]);
   return { prospectos, perdidos, clientes: placed + loaded, asesor };
 }

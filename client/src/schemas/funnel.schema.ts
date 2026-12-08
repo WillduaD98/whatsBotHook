@@ -1,5 +1,5 @@
-// Schemas de Zod de lo que manda el servidor a la pantalla "Embudo" (spec-14): el tablero de una pestaña, la ficha de
-// una persona con su historial y la respuesta de "Mover a…". Sus types salen con `z.output` en types/funnel.types.ts.
+// Schemas de Zod de lo que manda el servidor a la pantalla "Embudo" (spec-14): el tablero de una pestaña (con la
+// solicitud de atención en sus tarjetas), la ficha de una persona con su historial y la respuesta de "Mover a…". Sus types salen con `z.output` en types/funnel.types.ts.
 // Las listas de etapas y motivos son las del servidor (shared/funnel.constants.ts): aquí solo sirven para revisar la
 // respuesta y ponerles texto; qué movimientos se permiten lo decide el servidor (`allowedMoves`). Sin topes `.max()`:
 // lo que manda el servidor no se limita (CLAUDE.md §4).
@@ -79,7 +79,25 @@ export const funnelProspectDetailSchema = z.object({
   visitDate: z.string().nullable()
 });
 
-/** Una tarjeta del tablero. Sin persona en el embudo (`leadId` null) no tiene etapa ni movimientos. */
+/** Estado de una solicitud de atención personalizada: escribiendo su motivo, en espera o sin contestar. */
+export const funnelAttentionCardStatusSchema = z.enum(['WRITING', 'QUEUED', 'UNANSWERED']);
+
+/**
+ * La solicitud de atención de una tarjeta (solo en la pestaña "Atención personalizada"): el id de la conversación
+ * para "Atendido", nombre y motivo si los dio, desde cuándo espera (ISO) y su estado.
+ */
+export const funnelAttentionCardSchema = z.object({
+  conversationId: z.string(),
+  name: z.string().nullable(),
+  reason: z.string().nullable(),
+  waitingSince: z.string(),
+  status: funnelAttentionCardStatusSchema
+});
+
+/**
+ * Una tarjeta del tablero. Sin persona en el embudo (`leadId` null) no tiene etapa ni movimientos; `attention` solo
+ * viene en la pestaña "Atención personalizada".
+ */
 export const funnelCardSchema = z.object({
   leadId: z.string().nullable(),
   waId: z.string(),
@@ -90,7 +108,8 @@ export const funnelCardSchema = z.object({
   stale: z.boolean(),
   allowedMoves: z.array(funnelStageSchema),
   campaignKeyword: z.string().nullable(),
-  prospect: funnelProspectDetailSchema
+  prospect: funnelProspectDetailSchema,
+  attention: funnelAttentionCardSchema.nullable()
 });
 
 /** Una columna: su clave, cuántas hay en total, quién la mueve y sus primeras tarjetas. */

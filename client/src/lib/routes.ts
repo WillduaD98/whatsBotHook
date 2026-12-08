@@ -1,6 +1,6 @@
 // Tabla de rutas del panel (spec-06 E3): cada pantalla una sola vez, con su ruta, ícono, nombre y componente. De
-// aquí salen la pantalla que se muestra (AdminScreen) y las opciones del menú ☰ (NavigationMenu): agregar o quitar
-// una pantalla es agregar o quitar una fila.
+// aquí salen la pantalla que se muestra (AdminScreen), las opciones del menú ☰ (NavigationMenu) y si la pantalla
+// esconde la lista de chats (App): agregar o quitar una pantalla es agregar o quitar una fila.
 import { CampaignsPanel } from '../components/campaigns/CampaignsPanel';
 import { CoveragePanel } from '../components/coverage/CoveragePanel';
 import { CreditsAdminPanel } from '../components/CreditsAdminPanel';
@@ -22,7 +22,7 @@ const CHATS_MENU_ITEM: NavigationMenuItem = { path: CHATS_PATH, icon: '💬', la
 
 /** Pantallas del panel, en el orden del menú. Los nombres son los títulos que ya tenían sus botones. */
 export const ADMIN_SCREENS: readonly AdminScreenDefinition[] = [
-  { path: '/funnel', icon: '🧭', label: 'Embudo', Component: FunnelPanel },
+  { path: '/funnel', icon: '🧭', label: 'Embudo', Component: FunnelPanel, hidesChatList: true },
   { path: '/prospects', icon: '📝', label: 'Solicitudes por confirmar', Component: ProspectsPanel },
   { path: '/stats', icon: '📊', label: 'Estadísticas', Component: StatsPanel },
   { path: '/credits', icon: '💳', label: 'Créditos', Component: CreditsAdminPanel },
@@ -38,4 +38,9 @@ export const NAVIGATION_MENU_ITEMS: readonly NavigationMenuItem[] = [CHATS_MENU_
 /** Pantalla de esa ruta, o `undefined` si la ruta no es de ninguna (se muestran los chats). */
 export function findAdminScreen(input: AdminScreenLookupInput): AdminScreenDefinition | undefined {
   return ADMIN_SCREENS.find((screen) => screen.path === input.path);
+}
+
+/** La pantalla de esa ruta se muestra a todo el ancho, sin la lista de chats (lo dice su fila de la tabla). */
+export function hidesChatList(input: AdminScreenLookupInput): boolean {
+  return findAdminScreen(input)?.hidesChatList === true;
 }

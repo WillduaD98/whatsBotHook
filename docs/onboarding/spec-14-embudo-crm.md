@@ -271,3 +271,264 @@ Sigue A2 (panel). El OK se da después de la nueva "foto lista" del Revisor, que
   3. `npm run migrate:funnel` en seco y ver el conteo, y `--apply` solo con su OK;
   4. prueba manual: arrastrar y el botón abren el mismo diálogo; Cancelar y Esc no mueven nada; un 409 muestra su texto; las columnas bajan de fila y en el celular quedan una debajo de otra; las pantallas viejas se ven igual; Clientes sin duplicados.
 - **Siguiente en el plan:** tarea de seguridad (WD), tarea B (cartera), los KPIs, tarea C (eventos a Meta) y quitar Bootstrap.
+- **Acomodo en prod (WD, 2026-12-07):** corrido en seco contra la BD de producción (WD: "si, fue con la de produccion"). Salida: total 1, clientes 1, sin nada que acomodar. No hace falta `--apply`. Los prospectos nuevos entran solos al embudo.
+
+## A3: corrección del panel, el Embudo a pantalla completa (2026-12-07)
+WD: "1 correccion, no me gusta que cuando abro 'embudo', los chats se siguen viendo a la izquierda, no los quiero ver si abro embudo. meteno en un casmbio para el spec."
+- Al abrir **Embudo**, la lista de chats de la izquierda **no se muestra** y el Embudo ocupa todo el ancho.
+- Al salir del Embudo (con "Volver" o el menú ☰), la lista de chats regresa como hoy.
+- **Solo cambia la pantalla Embudo.** Las demás pantallas siguen igual, salvo que WD pida otra cosa.
+- **Librerías:** ninguna; es un cambio de layout.
+- `client/` no tiene tests: la verificación es con tsc, lint y build, la revisión del Revisor y la prueba de WD.
+- **A3, decisiones técnicas del Arquitecto:**
+  - la fila `/funnel` de `ADMIN_SCREENS` lleva `hidesChatList: true`, y `hidesChatList({path})` vive en `lib/routes.ts`;
+  - App no muestra el Sidebar en esa pantalla;
+  - "todo el ancho" incluye `tw:max-w-none` en el contenedor, solo en esa pantalla;
+  - index.css no se toca.
+  - Condición: si el polling del Sidebar alimenta algo más que la lista (aviso de mensajes nuevos, sonido, título), el Implementador se detiene y lo reporta antes de desmontarlo.
+- **A3 ✅ PASA del Revisor (2026-12-07).** Solo App.tsx, lib/routes.ts y routes.types.ts. tsc 0, lint 0 y build OK. **Falta:** la prueba de WD y subirlo.
+
+## A4: 333 conversaciones atascadas en ASESOR. APROBADO POR WD (2026-12-07)
+**Diagnóstico (2026-12-07):**
+- `ASESOR_STAGE` no tiene salida automática: el bot calla (`handleAsesorFlow`) hasta que la persona dice "menú" o saluda, o hasta que alguien la cambia a mano en el panel, chat por chat.
+- La detección de "humano" en `router.service` es muy amplia: basta "persona", "atención", "soporte", "asesor", "humano", "ejecutivo" o "representante" sueltas. *Corrección (Tests, 2026-12-07): "hablar" sola NO cuenta; necesita "con asesor/persona/humano" o "quiero hablar con".*
+- Un no-cliente que pide a una persona va al flujo de prospectos (E29), no a ASESOR.
+- WD ve 333 conversaciones en la pestaña Asesor.
+
+**Propuesta:**
+1. Limpieza única de ASESOR con más de 48 h sin interacción → `start`, sin mandar mensaje. Primero en seco.
+2. Salida automática de ASESOR a las 24 h sin respuesta humana.
+3. Botón "Atendido / devolver al bot" en la pestaña Asesor.
+4. Afinar la detección de humano para que solo cuenten frases claras y el botón.
+
+**Decisión de WD (2026-12-07):** "1.- diria 24 horas, por que como quiera despues de 24 horas no le podemos mandar mensaje si no es plantilla. 2.- si, 3.- si, 4.- si, 5.- si".
+1. **Limpieza única:** las conversaciones en ASESOR con **más de 24 h** sin interacción del usuario pasan a `start`. Se corre primero en seco y `--apply` solo con el OK de WD.
+2. **Sin mensaje** al liberar.
+3. **Salida automática de ASESOR a las 24 h** sin respuesta humana. La ventana de 24 h de Meta coincide: después de ese plazo solo se puede escribir con plantilla.
+4. **Botón "Atendido / devolver al bot"** en la pestaña Asesor, con confirmación.
+5. **Detección de humano:** solo frases claras ("hablar con un asesor", "quiero un asesor", etc.) y el botón. Una palabra suelta ("persona", "atención", "soporte") ya no basta. El texto exacto de las frases se le muestra a WD en el inventario.
+
+**Librerías (especialista, 2026-12-07):** ninguna nueva.
+- **Diseño recomendado, en dos partes:**
+  - liberación al llegar el siguiente mensaje, con un `findOneAndUpdate` atómico; es la fuente de verdad;
+  - más un barrido periódico con **node-cron, ya instalado**, con un `updateMany` idempotente cada 5–15 min, para que el panel y los conteos se vean bien sin esperar a que el cliente escriba.
+- El filtro de vencido es un solo constructor, compartido por el bot, el barrido, el panel y el script (§6).
+- El corte de 24 h se calcula con date-fns 4.4.0, ya instalada, a través de `utils/fecha.ts`.
+- Las 24 h y el intervalo del barrido van en `limits.constants.ts`.
+- **Descartados:** croner (duplica a node-cron), agenda (demasiado para esto) y bullmq (pide Redis).
+- **PENDIENTE DE WD:** fijar `node-cron` en `4.6.0` exacta (hoy está como `^4.2.1`, contra §13). Quitar `@types/node-cron` v3 va como higiene aparte.
+- **Aparte:** mongoose `^8.16.0` tiene avisos high y moderate (GHSA-25v4-hrwm-qj9f y GHSA-xfcm-rmv3-crmq). Ya está en la tarea de seguridad.
+
+### Inventario A4 (Implementador, 2026-12-07) y decisiones
+**Decidido por el Arquitecto (técnico):**
+- **Marcas de tiempo:** dos campos opcionales en Conversation, `asesorSince` (lo escribe `enterAsesor`) y `lastPanelReplyAt` (lo escribe `sendPanelText`).
+  - La referencia es el más reciente de los dos. Si falta `asesorSince` (conversación vieja), se usa `lastUserInteractionAt`.
+  - `asesorExpired({conversation, now})` es pura. `ASESOR_IDLE_LIMIT_MS = 24 h` va en limits.
+  - **Un solo constructor del filtro de vencido**, que comparten el bot, el barrido, el panel y el script (§6).
+- **Diseño:** las dos partes del especialista.
+  - **(a) Liberación al llegar el siguiente mensaje,** con un `findOneAndUpdate` atómico. El contexto en memoria se actualiza para los pasos que siguen.
+  - **(b) Barrido periódico** con node-cron (ya instalado), con `updateMany` idempotente. El intervalo va en limits y el log solo lleva el conteo.
+  - **Nombre:** "asesorSweep" / "barrido". La palabra "scheduler" no puede aparecer en archivo, función ni comentario, porque el grep de "scheduler" de spec-12 debe seguir en 0.
+  - Con (b), la pestaña no necesita filtro, pero se filtra igual con el mismo constructor, por si un tick no corrió.
+- **Conversation.ts se corrige completo:** es código que se queda (regla de WD 2026-12-01).
+- **`enterAsesor`** escribe con una función nueva tipada del conversation service, sin tocar `context.service`.
+- **Botón:** ruta nueva `POST /api/funnel/asesor/:conversationId/release`, con requireAuth y sin body.
+  - Usa el `_id` de Conversation, validado con Zod como ObjectId, y **no el waId**, para que el teléfono no viaje en la URL ni quede en logs (§18/§22). Es el mismo criterio que A1 (corrección del Revisor, 2026-12-07).
+  - Las tarjetas de la columna ASESOR del board agregan `conversationId`.
+  - Responde 204, o 409 si ya no estaba en ASESOR.
+  - No mueve el FunnelLead ni manda mensaje.
+  - No se reusa el PATCH legado.
+- **Script** `migrate:asesor`: usa el mismo filtro de vencido; en seco por defecto, con `--apply` hace `updateMany`, es idempotente y no manda mensajes.
+
+**PENDIENTE DE WD:**
+- fijar node-cron en 4.6.0;
+- la lista de frases de humano, incluido "asesor" suelto;
+- el texto del 409;
+- detectIntent: reescribirla completa o poner un parche.
+- si una frase clara le gana al saludo. Hoy "hola, quiero un asesor" da SALUDO, porque el saludo va primero.
+
+### Respuestas de WD sobre A4 (2026-12-07)
+WD: "1.- que es node-cron? es seguro/estable?, 2.- necesito ver la lista antes de aprobar. 3.- Si. 4.- A. 5.- te dije hace tiempo que la palabra 'asesor' iba a generar confusiones y bugs, que definieramos una palabra para uno y otro para el otro".
+- **Texto del 409, aprobado:** "Esta conversación ya no está con asesor. Recarga el tablero." (se revisa si cambia el nombre de la pestaña, ver abajo).
+- **detectIntent: opción A, aprobada.** Se reescribe completa como tabla de reglas, con las regex en utils/ y *Input, cambiando **solo** la conducta de humano. Las demás intenciones dan lo mismo que fijó Tests. Del resto de router.service solo se mueve esa pieza, como isClienteText en spec-13.
+- **node-cron:** WD pide explicación antes de decidir el pin.
+- **"asesor" (corrección de WD):** ya estaba decidido en spec-11 ("Palabra ASESOR y paso con una persona"): **ASESOR es solo palabra de campaña** y "asesor" sale de las palabras de humano. El inventario de A4 la proponía otra vez como entrada a humano. **Error del Arquitecto, corregido:**
+  - las frases de humano **no llevan "asesor" en ninguna forma**;
+  - la nueva lista se le presenta a WD para aprobarla.
+- **WD (2026-12-07):** "1.- fijala. 2.- no me gusta la palabra persona / humano, no creo que alguien nunca jamas diga eso haha, buscame otro sinonimo que quede mejor. 5.- depende de lo que definamos en la 2".
+  - **node-cron se fija en `4.6.0` exacta: aprobado.**
+  - **Frases de humano:** WD rechaza "persona/humano". El Arquitecto propone otra palabra; pendiente.
+  - **El saludo:** depende de la palabra que se elija.
+- **WD (2026-12-07):** "vamos a dejarlo como 'atencion personalizada'" y "podemos definir el flujo para que en un punto muerto, o despues de tantos 'mensajes sin entender' le mande la opcion … busca el estandar REAL y optimizado de la industria".
+
+#### Propuesta del Arquitecto: escalera de "no te entendí" (PENDIENTE DE WD)
+**Lo que hace el bot hoy:**
+- cada mensaje que no entiende fuera de un flujo recibe "Ups, no te entendí…" más el menú principal, una y otra vez, sin contador (`intents.step`);
+- no hay una opción visible para pedir atención.
+
+**Lo que dice la industria:**
+- **Política de Meta:** con respuestas automáticas, el negocio debe tener una vía "prompt, clear and direct" a una persona (transferencia en el chat, teléfono o email).
+- **Lo más usado:** escalar después de **2 "no entendí" seguidos** (3 como máximo).
+- **Escalones:** primero aclarar, luego dar botones, y luego ofrecer a una persona.
+- **Pedido explícito:** se escala de inmediato; nadie debería tener que pedirlo dos veces.
+
+**Propuesta:**
+1. **Primer "no entendí":** como hoy.
+2. ~~**Segundo seguido:** "Parece que no te estoy entendiendo 🙏" con botones; a un cliente le sale el botón **"Atención personalizada"**.~~ **→ REEMPLAZADO:** WD ("2.- despues de 3") lo movió al **3.er** "no entendí". El 1.º y el 2.º quedan como hoy.
+3. **El contador vuelve a 0** con cualquier mensaje entendido. Dentro de un flujo de preguntas (prospectos) no cuenta, porque ahí el paso vuelve a preguntar.
+4. **"Atención personalizada" como frase y como opción fija en el menú principal para clientes:** cumple la vía clara que pide Meta.
+5. **No cliente:** pendiente de WD.
+- **WD (2026-12-07):** "si a los 5 puntos, 2.- despues de 3, 3.- despues de 3.-".
+  - **Puntos 1 a 5: aprobados.** El escalón de ofrecer atención llega con el **3.er** "no entendí" seguido, no con el 2.º. El límite `MAX_CONSECUTIVE_UNKNOWN = 3` va en limits.
+  - **No cliente:** también con el 3.er "no entendí" seguido. Le sale el botón "Quiero mi crédito" y el contacto de la oficina. **Falta que WD diga cuál es el teléfono o email y confirme lo que entendí.**
+  - **La frase de entrada para clientes:** solo "atención personalizada" (sola o dentro del mensaje), además de la opción del menú y el botón del piloto. Nada más cuenta: ni "asesor", ni "ayuda", ni "persona", ni "hablar con alguien" (WD: "vamos a dejarlo como 'atencion personalizada'").
+- **WD (2026-12-07):** "Al tercer, pasamos el numero (ese ya lo tenemos aqui en el repo si no estoy mal) y ademas damos una opcion de solicitar atencion personalizada. Donde deje su problema, su nombre, o algun dato para que cuando entre un 'asesor' a chatear con el, tenga el contexto".
+  - **El número ya existe:** `CONTACTO_TEL` (config/env.ts) + `CLIENTE_CONTACT_HOURS` ("de lunes a viernes de 8:30 a.m. a 5:30 p.m."), los mismos de "Comunícate al …" de spec-05. Se reusan. *Ojo: `4777180504` está escrito a mano en paymentReminderPreview.mapper; es deuda aparte.*
+
+#### Propuesta del Arquitecto: solicitud de atención personalizada con contexto (PENDIENTE DE WD)
+Es lo estándar: antes de pasar con una persona, el bot junta los datos para que nadie tenga que volver a preguntar.
+1. **Al 3.er "no entendí":** *(borrador; el texto literal aprobado es el de "A4: alcance final aprobado", punto 3)*. Botones: "Atención personalizada" y "Menú".
+2. **Al pedir atención** (botón, frase, opción del menú, o "Necesito ayuda" del piloto):
+   - el bot pregunta el **nombre**, salvo que ya lo tenga (cliente con crédito o prospecto con nombre);
+   - luego pregunta: "Cuéntanos en un mensaje en qué te podemos ayudar";
+   - confirma: "Listo ✅ Alguien del equipo te escribe por aquí {horario}";
+   - solo entonces la conversación entra a la cola (ASESOR) y el bot calla.
+3. **Panel:** la tarjeta de la pestaña "Atención personalizada" muestra el nombre, el motivo y cuánto lleva esperando.
+4. **Datos:** se guardan en la conversación (nombre, motivo y fecha). No salen en logs. El motivo tiene tope de largo en limits.
+- **WD (2026-12-07):** "meteria un paso en el 2 donde le pregunte, es todo o quieres agregar algo mas? por que las personas luego no escriben en un solo menszaje, escriben en varios".
+  - **Propuesta del Arquitecto (pendiente de WD):**
+    - después del primer mensaje del motivo, el bot responde **una sola vez** "¿Es todo o quieres agregar algo más?" con los botones "Es todo ✅" y "Agregar algo más";
+    - cada mensaje extra se suma al motivo **sin que el bot vuelva a contestar**, para no repetir la pregunta en cada mensaje;
+    - "Es todo" manda la confirmación final; "Agregar algo más" responde "Adelante, te leo 👂";
+    - la solicitud aparece en el panel **desde el primer mensaje**, con la etiqueta "Escribiendo…" hasta que aprieta "Es todo". Así ninguna solicitud se pierde aunque nunca apriete el botón;
+    - un tope de mensajes y de largo del motivo va en limits.
+- **WD (2026-12-07), sobre el paso "¿es todo?":** "me parece bien" (después de ver el ejemplo del chat y la recomendación de dejar solo "Es todo ✅").
+  - **Aprobado:**
+    - "¿Es todo o quieres agregar algo más?" se manda una sola vez, después del primer mensaje del motivo, con **un solo botón: "Es todo ✅"**;
+    - los mensajes extra se suman al motivo sin respuesta del bot;
+    - "Es todo" manda la confirmación;
+    - la solicitud está en el panel desde el primer mensaje, con la etiqueta "Escribiendo…".
+  - **Siguen pendientes:** el flujo y los textos (3.er "no entendí" con el teléfono; nombre, motivo y confirmación), si los no clientes pueden pedir atención, y la etiqueta "Sin contestar" a las 24 h.
+- **WD (2026-12-07):** "1.- si, 2.- si, 3.- si". Aprobados: el flujo y sus textos, la atención para no clientes y la etiqueta "Sin contestar".
+
+### A4: alcance final aprobado (2026-12-07)
+Reemplaza en lo que choque a "Palabra ASESOR y paso con una persona" de spec-11 punto 3: **ya no son solo clientes**, ahora pueden pedir atención todos. Lo demás de spec-11 sigue: ASESOR es solo palabra de campaña y hay un solo flujo activo por conversación.
+
+**A4a: servidor**
+1. **Entradas a la atención personalizada:**
+   - la frase "atención personalizada", sola o dentro del mensaje;
+   - la opción fija "Atención personalizada" en el menú principal, para todos;
+   - el botón del 3.er "no entendí";
+   - el botón "Necesito ayuda" del piloto;
+   - la salida de renovación, hoy `enterAsesor`.
+
+   Ya **no** cuentan "asesor", "persona", "humano", "soporte", "atención" suelta, etc. `detectIntent` se reescribe completa (opción A): las demás intenciones dan lo mismo que fijó Tests, y "hola, quiero atención personalizada" pasa a atención.
+2. **Solicitud con contexto (flujo nuevo con estados tipados, §16 regla 9):**
+   - pregunta "¿Cuál es tu nombre?", salvo que ya se tenga (cliente con crédito o prospecto con nombre);
+   - pregunta "Cuéntanos en qué te podemos ayudar";
+   - después del 1.er mensaje del motivo, una sola vez: "¿Es todo o quieres agregar algo más?" con el botón "Es todo ✅";
+   - los mensajes extra se suman sin respuesta;
+   - "Es todo" responde "Listo ✅ Alguien del equipo te escribe por aquí {CLIENTE_CONTACT_HOURS}." y la conversación queda en la cola (ASESOR), con el bot callado.
+   - Entrar cierra el Prospect abierto (PASO_A_PERSONA, regla existente).
+   - Los datos (nombre, motivo, fechas y estado ESCRIBIENDO/COMPLETA) van en Conversation. Fuera de logs. Topes de largo y de cantidad de mensajes en limits.
+3. **Escalera de "no entendí"** (fuera de flujos de preguntas):
+   - 1.º y 2.º: como hoy;
+   - 3.º seguido (`MAX_CONSECUTIVE_UNKNOWN = 3`): "Parece que no te estoy entendiendo 🙏 Puedes llamarnos al {CONTACTO_TEL} {CLIENTE_CONTACT_HOURS}, o pedir atención personalizada aquí mismo." con los botones "Atención personalizada" y "Menú". Si `CONTACTO_TEL` está vacío, se omite la parte del teléfono (patrón de spec-05);
+   - el contador vuelve a 0 con cualquier mensaje entendido.
+4. **Salida a las 24 h:** marcas `asesorSince` / `lastPanelReplyAt`; liberación al llegar el siguiente mensaje (atómica) + `asesorSweep` con node-cron (**4.6.0 exacta**, aprobado); un solo constructor del filtro de vencido. Al liberarse, la solicitud queda marcada como **"Sin contestar"** hasta que alguien aprieta "Atendido". No se manda mensaje.
+5. **Botón "Atendido":** `POST /api/funnel/asesor/:conversationId/release`, con requireAuth. Saca de la cola y quita "Sin contestar". 409: "Esta conversación ya no está en atención personalizada. Recarga el tablero."
+6. **Limpieza única** `migrate:asesor`: en seco por defecto; `--apply` solo con el OK de WD.
+7. **Board:** la pestaña se llama "Atención personalizada". Cada tarjeta trae `conversationId`, nombre, motivo, cuánto lleva esperando y su estado (Escribiendo… / En espera / Sin contestar).
+
+**A4b: panel**
+- La pestaña renombrada.
+- La tarjeta con nombre, motivo, tiempo y etiqueta.
+- El botón "Atendido" con `<dialog>` de confirmación.
+
+### Inventario A4a (Implementador, 2026-12-07) y decisiones
+**Decidido por el Arquitecto (técnico):**
+- Se aprueba el inventario: estados `ASKING_NAME/ASKING_REASON/WRITING/QUEUED` con tabla de transiciones pura, el subdocumento `Conversation.attention`, `attentionStep` (absorbe asesor.step) y `enterAttention` como único punto de entrada (reemplaza a `enterAsesor`).
+- `detectIntent` se mueve a `mappers/intent.mapper.ts` como tabla; las regex van en `utils/intentPatterns.ts`; la regla de atención va antes de SALUDO. El intent `ASESOR` se reemplaza por `ATENCION`.
+- **`buildReply` se corrige completo** en la ronda 1. Quitar el intent ASESOR obliga a tocarla, y no se deja un case muerto. Sus textos quedan **idénticos**, fijados por Tests.
+- El contador `consecutiveUnknown` vuelve a 0 con cualquier paso que no sea UNKNOWN (`HANDLED_UNKNOWN`) y también después del 3.º, así que el 6.º vuelve a ofrecer. Es la misma regla de WD aplicada en ciclo.
+- "Sin contestar" se marca solo si nadie del panel respondió después de `asesorSince`. Es la regla de WD: "si nadie le contesta en 24 horas".
+- Se trabaja en **3 rondas de servidor + A4b**, como propuso el Implementador.
+
+**PENDIENTE DE WD (límites de WhatsApp):**
+- el texto del botón: 20 caracteres como máximo, y "Atención personalizada" tiene 22;
+- el lugar de la opción fija: el menú principal ya tiene los 3 botones máximos;
+- el saludo mientras escribe su motivo.
+- **A4a ronda 1 ✅ PASA intermedio del Revisor (2026-12-07):** 2910/2910. detectIntent nuevo comparado con el viejo en 939 textos: 0 diferencias fuera de humano. Los textos de buildReply son idénticos.
+  - **Condiciones para el PASA final:** AttentionStatus, los 4 límites, isAttentionRequest e INTENT_REPLIES.ATENCION quedan en uso o salen. `noCoverageLocation: any` sale de context.service en la ronda 2.
+  - **⚠️ NO SE SUBE A PROD hasta que A4a esté completa:** hoy "quiero hablar con un asesor" recibe "no te entendí", y todavía no existen el menú ni la escalera.
+- **WD (2026-12-07):** "1.- atencion personal, 2.- B, 3.- no me gusta detectar 'holas' siento es muy hardcodeado".
+  - **Texto del botón:** "Atención personal". La frase escrita y la pestaña siguen siendo "atención personalizada".
+  - **Opción fija, B:** el menú principal se queda con sus 3 botones. "Atención personal" se agrega como 3.er botón de `FAQ_AFTER_TOPIC_BUTTONS`, después de cada respuesta de "Tengo dudas", junto a "Tengo dudas 📌" y "Menú Inicial".
+  - **Mientras escribe el motivo (WRITING):** no se detecta ninguna palabra. **Todo texto se suma al motivo**, también "hola" y "menú". Solo el botón "Es todo ✅" cambia el estado. En la cola (QUEUED) los escapes siguen como hoy.
+- **A4a ronda 2, IMPL LISTO (2026-12-07). Decisiones del Arquitecto:**
+  - **A. Un solo detector (§6).** La rama E29 de intents.step ya no se alcanza, porque attentionStep toma la frase antes. Se quita, y también la regla ATENCION de `INTENT_RULES`: la frase solo la detecta `isAttentionRequest`, en attentionStep. Si el type `Intent` pierde ATENCION, `ReplyIntent` deja de hacer falta.
+  - **B. Texto sin teléfono:** "Parece que no te estoy entendiendo 🙏 Puedes pedir atención personalizada aquí mismo." Es el texto literal aprobado sin la parte del teléfono, con el patrón de spec-05 ya aprobado por WD.
+  - **Desviaciones 1–7, aceptadas:**
+    1. un solo stage `ATENCION` y el paso en `attention.status`;
+    2. los textos en attentionMessages.constants, para evitar un ciclo;
+    3. el waId normalizado;
+    4. `lastIntent` "ATENCION";
+    5. mientras pregunta, el texto es la respuesta y un botón sigue la escalera;
+    6. en WRITING, la media y otros botones se ignoran;
+    7. la carrera se suma al motivo.
+  - **Deuda nueva:** stats.controller (legado) cuenta `lastIntent === "ASESOR"`; las conversaciones nuevas dicen "ATENCION". Va en su tarea.
+  - **ASKING_NAME / ASKING_REASON (decisión del Arquitecto, aplicando el criterio de WD "no me gusta detectar 'holas' siento es muy hardcodeado"):** mientras el bot pregunta, **no se detecta ninguna palabra**. Todo texto es la respuesta. Solo un botón ("Menú", etc.) sale a la escalera. Se le informa a WD; si pide escapes por texto, se agregan reusando `wantsMainMenu`.
+  - **Conductas que reportó Tests, con su fuente:**
+    1. el contador vuelve a 0 después del 3.º → ya estaba en "Inventario A4a… decisiones" (el ciclo: el 6.º vuelve a ofrecer);
+    2. entra a la cola con el 1.er mensaje del motivo → WD aprobó "la solicitud aparece en el panel desde el primer mensaje, con la etiqueta 'Escribiendo…'" (respuesta "me parece bien");
+    3. desde el 11.º mensaje del motivo no se suma ni se avisa → **decisión del Arquitecto:** es el tope aprobado en limits, sin respuesta del bot para no repetir mensajes (el criterio de WD en el paso "¿es todo?"). Los mensajes completos siguen en el chat del panel.
+- **A4a ronda 2: NO PASA del Revisor por un solo hallazgo.** Se tocó context.service (quitar `noCoverageLocation: any`) sin corregirlo completo, contra la regla de WD de estado-actual.md:75. **Decisión del Arquitecto: opción (a).** Se revierte esa línea: context.service queda sin tocar, y la llave muerta en el type legado no tiene efecto. Corregir context.service completo sigue en su tarea, con updateMessageStatusByWamid atómica y WebhookStatusUpdate.status con nombre.
+  - **Punto 2 del Revisor:** manda el punto 7, como aprobó WD ("Escribiendo…" desde el 1.er mensaje). "Queda en la cola" en el punto 2 se lee como el paso a QUEUED.
+  - **Punto 3:** ya está escrito arriba, en "Conductas que reportó Tests".
+- **A4a ronda 2 ✅ PASA intermedio (2026-12-07):** 2968/2968, y context.service sin tocar. Sigue la ronda 3 (salida a las 24 h, asesorSweep, Atendido, board y migrate:asesor).
+- **Ronda 3, arranque (decisión del Arquitecto):**
+  - el orden pasa a connectDB → seedCampaignKeywords → startWebhookWorker → **startAsesorSweep** → createApp → listen;
+  - si el barrido falla al arrancar, se trata igual que el worker: no escucha y `process.exit(1)`;
+  - **no** se agregan manejadores de SIGTERM/SIGINT en esta ronda (hoy no existen). El barrido es idempotente: si Render corta a la mitad, el siguiente tick lo completa;
+  - el tick de arranque hace la primera pasada. La limpieza de los 333 sigue siendo `migrate:asesor`, con el OK de WD.
+- **Ronda 3, node-cron:** fijado en 4.6.0 exacta; el lock ya resolvía a 4.6.0. Ningún aviso nuevo de audit. `@types/node-cron` 3.0.11 sobra (TS usa los tipos propios de v4): **PENDIENTE DE WD** quitarlo.
+- **A4a ronda 3, IMPL LISTO (2026-12-07). Decisiones del Arquitecto:**
+  - **A. Aceptada.** asesorSweep solo toca solicitudes del flujo nuevo (`onlyRequests`). La cola vieja (~333) solo sale con `migrate:asesor`, con el OK de WD; así el deploy no libera nada por su cuenta. Mismo constructor, con un parámetro.
+    - Efecto aceptado: la cola vieja no se libera al llegar un mensaje, porque `lastUserInteractionAt` se actualiza antes. Hasta migrate:asesor sale como hoy ("menú" o saludo).
+  - **B. Aceptada:** `lastPanelReplyAt` se escribe aparte, en paralelo, porque context.service no se toca.
+  - **C. Aceptada:** el tablero usa el filtro de la pestaña sin recalcular el vencido. El barrido cada 10 min lo mantiene al día; un desfase de 10 min como máximo es aceptable. Reemplaza el "se filtra igual" del inventario anterior.
+  - **D. El orden:** se mantiene.
+  - **E. Aceptada:** "Atendido" sobre la cola borra la solicitud (el chat completo sigue en el panel). Sobre "Sin contestar" solo quita la marca.
+- **Hallazgos del Revisor, ronda 3:**
+  - **H1 (§6):** el id de "Atendido" se valida con `isValidObjectId` de mongoose, como en A1. Salen `OBJECT_ID_HEX_PATTERN` e `isObjectIdHex`.
+  - **P2 (decisión del Arquitecto): opción (i).** La liberación al llegar el mensaje también usa `onlyRequests: true`. La cola vieja **solo** sale con `migrate:asesor` (OK de WD), con "Atendido" o con sus escapes de hoy. Ya era así en la práctica (su referencia es `lastUserInteractionAt`, que se actualiza antes), y ahora queda explícito. Si después del primer `--apply` quedan conversaciones viejas en la cola, se puede volver a correr (es idempotente).
+- **Barrido cada 10 min (decisión del Arquitecto):** `ASESOR_SWEEP_EVERY_MINUTES = 10`, dentro del rango de 5–15 min que recomendó el especialista.
+- **migrate:asesor sin test propio (aceptado):** se conecta a Mongo al importarse, igual que `migrate:funnel`. Sus piezas (filtro, actualización y conteo) están cubiertas. WD lo verifica con la corrida en seco.
+- **A4a ✅ PASA FINAL del Revisor (2026-12-07):** 3001/3001. **No sube a prod sin A4b.** Antes de prod: `migrate:asesor` en seco, contarle a WD y correr `--apply` con su OK. (`migrate:funnel` ya está hecho: WD lo corrió en prod, sin nada que acomodar.)
+
+### Inventario A4b (Implementador, 2026-12-07)
+- **Decidido por el Arquitecto (técnico):**
+  - se aprueba el inventario, con el id interno `asesor` y el label "Atención personalizada" en la pestaña y en la columna;
+  - el motivo va cortado a 2 líneas con tooltip, y completo en el diálogo de "Atendido" (en el celular no hay hover, y los clientes no tienen ficha);
+  - `waitingLabel` es propio, con `DAY_MS` (pocas líneas, mismo patrón que `daysInStageLabel`; sin librería);
+  - FunnelCard se parte (FunnelCardHeader).
+- **Riesgo fuera de alcance (deuda, no se toca en A4b):** ChatInput solo deja escribir en stage ASESOR. Una "Sin contestar" ya está en `start`; ponerla a mano en ASESOR la vuelve a meter en la cola sin `attention`, y el barrido no la libera.
+  - En la práctica, pasadas 24 h la ventana de Meta ya cerró y solo se puede escribir con plantilla. Si la persona vuelve a escribir, el bot la atiende y puede pedir atención otra vez.
+  - Va como deuda, junto con el PATCH legado del stage.
+- **Textos del panel A4b, aprobados por WD (2026-12-07, "apruebo"):**
+  - pestaña y columna: "Atención personalizada";
+  - tarjeta: nombre (o número si no dio nombre); etiqueta "Escribiendo…" / "En espera" / "Sin contestar"; tiempo "Esperando 5 min" / "Esperando 3 h" / "Esperando 2 días"; motivo cortado a 2 líneas; botón "Atendido";
+  - diálogo: título "Marcar como atendido"; cuerpo "**{nombre}** sale de Atención personalizada y el bot vuelve a contestarle. Motivo: {motivo completo}."; variante Sin contestar: "**{nombre}** deja de aparecer como Sin contestar."; botones "Cancelar" / "Atendido"; mientras guarda "Guardando…";
+  - 409: el texto del servidor, "Esta conversación ya no está en atención personalizada. Recarga el tablero."
+- **A4b ronda 1: NO PASA del Revisor (2026-12-07).** Hallazgos: (1) la tarjeta no usa `attention.name`; (2) botones duplicados con FunnelMoveDialog (§6); (3) envío duplicado entre useFunnelAttended y useFunnelMove (§6).
+  - **Decidido por el Arquitecto (1):** el nombre se elige en este orden: `attention.name` (el que la persona acaba de dar), luego el nombre del prospecto y al final el número. Es lo que dice el texto aprobado por WD. El mismo orden aplica a la tarjeta y al diálogo.
+  - Pendiente de WD (no bloquea): evitar el doble signo en "Motivo: {motivo}." cuando el motivo ya termina en signo.
+- **PENDIENTE DE WD:** quitar `@types/node-cron` (no entra en A4b hasta que WD lo confirme).
+- **A4b ✅ PASA FINAL del Revisor (2026-12-07).** Corrigió los 3 hallazgos:
+  - `cardTitle` es la única función para el nombre;
+  - `ui/DialogActions.tsx` es la pieza de botones que comparten los dos diálogos;
+  - `ui/useDialogSubmit.ts` es la pieza de envío que comparten los dos hooks.
+  - Toolchain: tsc limpio, lint 0 en los 19 archivos y build ok.
+  - Sin cambios en el servidor ni en las dependencias.
+  - Deuda para una barrida: `FunnelMoveOutcome` y `FunnelAttendedOutcome` pueden ser alias de `DialogSubmitOutcome<T>`.
+  - **A4a + A4b suben juntos.** Antes de prod: `migrate:asesor` en seco, conteo a WD y `--apply` con su OK. Después, las pruebas manuales de WD en el panel y en WhatsApp.

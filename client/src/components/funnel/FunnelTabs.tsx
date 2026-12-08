@@ -1,4 +1,4 @@
-// Pestañas del embudo (Prospectos, Clientes, Perdidos y Asesor), cada una con cuántas personas tiene.
+// Pestañas del embudo (Prospectos, Clientes, Perdidos y Atención personalizada), cada una con cuántas personas tiene.
 import React from 'react';
 import { FUNNEL_TABS } from '../../lib/funnelLabels';
 import type { FunnelTabsProps } from '../../types/funnel.types';

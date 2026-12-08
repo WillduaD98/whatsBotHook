@@ -50,7 +50,7 @@ import { tomorrowInMexico } from "../utils/fecha.js";
 import { withoutSlot } from "../utils/slots.js";
 import { isMenuExitWord } from "../utils/textPatterns.js";
 import { sendButtonsAndLog, sendListAndLog, sendTextAndLog } from "./_shared.js";
-import { enterAsesor } from "./asesor.flow.js";
+import { enterAttention } from "./attention.flow.js";
 
 /** Cambia de paso guardando monto/plazo en `slots.renovacion` sin pisar los demás slots de la conversación. */
 async function goToStep(input: RenewalStepChangeInput): Promise<void> {
@@ -105,7 +105,7 @@ async function askAppointment(context: RenewalContext): Promise<void> {
 /** GUARDRAIL fallido: no se agenda nada con datos que el bot no ofreció; lo toma un humano. */
 async function handOffToAdvisor(context: RenewalContext): Promise<void> {
   await exitFlow(context);
-  await enterAsesor({ waId: context.waId, sendOptions: context.opts });
+  await enterAttention({ waId: context.waId, sendOptions: context.opts });
 }
 
 /** Guarda la cita (o la solicitud de "otro día") con la solicitud ya revalidada y termina el flujo. */
@@ -216,7 +216,7 @@ export async function enterRenewal(input: EnterRenewalInput): Promise<void> {
   const { waId } = input;
   const opts: SendOptions = { senderPhoneNumberId: input.senderPhoneNumberId };
   const { cliente: client, credit } = await findClienteWithCredit({ waId });
-  if (!client) return enterAsesor({ waId, sendOptions: opts });
+  if (!client) return enterAttention({ waId, sendOptions: opts });
 
   const context: RenewalContext = {
     waId,
@@ -249,7 +249,7 @@ export async function handleRenewalFlow(input: RenewalFlowInput): Promise<FlowSt
   const client = await findClienteCreditoByWaId({ waId: input.waId });
   if (!client) {
     await exitFlow({ waId: input.waId, baseSlots });
-    await enterAsesor({ waId: input.waId, sendOptions: opts });
+    await enterAttention({ waId: input.waId, sendOptions: opts });
     return { handled: true };
   }
   // El límite pudo pasar a 0 (CSV nuevo) mientras el cliente iba a medio flujo.

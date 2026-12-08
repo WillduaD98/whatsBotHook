@@ -4,6 +4,7 @@ import React from 'react';
 import { cardTitle, FUNNEL_COLUMN_LABELS, FUNNEL_META_NOTICE } from '../../lib/funnelLabels';
 import type { FunnelMoveDialogProps } from '../../types/funnel.types';
 import { Dialog } from '../ui/Dialog';
+import { DialogActions } from '../ui/DialogActions';
 import { FunnelMoveOptions } from './FunnelMoveOptions';
 
 /** Etapa actual, opciones, aviso de Meta, error y los botones Cancelar / Confirmar. */
@@ -23,19 +24,14 @@ export const FunnelMoveDialog: React.FC<FunnelMoveDialogProps> = ({ move }) => {
           <FunnelMoveOptions card={card} choice={pending.choice} choose={choose} />
           <p className="tw:m-0 tw:rounded-lg tw:bg-stale tw:px-3 tw:py-2.5 tw:text-xs tw:text-accent-light">{FUNNEL_META_NOTICE}</p>
           {error && <p role="alert" className="tw:m-0 tw:text-sm tw:text-danger">{error}</p>}
-          <div className="tw:flex tw:justify-end tw:gap-2.5">
-            <button type="button" onClick={close} className="tw:min-h-11 tw:rounded-lg tw:border tw:border-line-strong tw:bg-transparent tw:px-4 tw:text-sm tw:text-ink">
-              Cancelar
-            </button>
-            <button
-              type="button"
-              onClick={() => void confirm()}
-              disabled={!pending.choice || saving}
-              className="tw:min-h-11 tw:rounded-lg tw:bg-accent tw:px-4 tw:text-sm tw:font-semibold tw:text-bg tw:disabled:opacity-50"
-            >
-              {saving ? 'Moviendo…' : 'Confirmar'}
-            </button>
-          </div>
+          <DialogActions
+            confirmLabel="Confirmar"
+            savingLabel="Moviendo…"
+            saving={saving}
+            disabled={!pending.choice}
+            onCancel={close}
+            onConfirm={confirm}
+          />
         </div>
       )}
     </Dialog>

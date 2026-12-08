@@ -104,15 +104,15 @@ describe('spec-08 · los textos de suscripción y baja siguen la escalera como c
 
   it('"quiero bajar mi pago" sigue a su intención normal (PAGOS)', async () => {
     await subject.run(textMsg('quiero bajar mi pago'));
-    expectTextReply(subject.m, buildReply('PAGOS'));
+    expectTextReply(subject.m, buildReply({ intent: 'PAGOS' }));
   });
 
   it.each(['mi esposo trabaja', 'dame de baja', 'quiero suscribirme'])('con asesor, %j llega al flujo de asesor sin señales de suscripción', async (text) => {
     const { run, m } = await withConversation({ stage: 'ASESOR' });
-    m.handleAsesorFlow.mockResolvedValue({ handled: true });
+    m.handleQueueEscapes.mockReturnValue({ handled: true });
     await run(textMsg(text));
-    expect(m.handleAsesorFlow).toHaveBeenCalledTimes(1);
-    const [asesorInput] = m.handleAsesorFlow.mock.calls[0] ?? [];
+    expect(m.handleQueueEscapes).toHaveBeenCalledTimes(1);
+    const [asesorInput] = m.handleQueueEscapes.mock.calls[0] ?? [];
     expect(asesorInput).not.toHaveProperty('wantsSubscribe');
     expect(asesorInput).not.toHaveProperty('wantsUnsubscribe');
     expect(asesorInput).not.toHaveProperty('unsubscribeReply');
@@ -174,27 +174,34 @@ describe('E28–E29 · flujo de prospectos y asesor', () => {
     expectOnlyFlow(m, 'handleProspectFlow');
   });
 
-  // spec-11 "Alcance real en esta tarea" (WD): pasar con una persona es solo para clientes registrados; un no cliente
-  // que la pide entra a la bienvenida del flujo de prospectos. router.service no cambia: "asesor" sigue siendo ASESOR.
-  it.each(['quiero hablar con un asesor', 'necesito un humano', 'quiero hablar con una persona'])(
-    'E29 %j de un cliente registrado → enterAsesor',
+  // spec-14 A4 "alcance final aprobado" (WD 2026-12-07): cualquiera puede pedir atención personalizada (reemplaza el
+  // punto 3 de spec-11, que la limitaba a clientes registrados). La frase, sola, dentro del mensaje o con saludo.
+  it.each([
+    { text: 'atención personalizada', cliente: true },
+    { text: 'Quiero atención personalizada', cliente: true },
+    { text: 'hola, quiero atención personalizada', cliente: true },
+    { text: 'atención personalizada', cliente: false },
+    { text: 'hola, quiero atención personalizada', cliente: false }
+  ])('E29 $text (cliente: $cliente) → enterAttention, sin flujo de prospectos', async ({ text, cliente }) => {
+    const { run, m } = subject;
+    if (cliente) m.findClienteCreditoByWaId.mockResolvedValue({ waId: WAID });
+    await run(textMsg(text));
+    expect(m.enterAttention).toHaveBeenCalledWith({ waId: WAID, sendOptions: SEND_OPTS });
+    expectOnlyFlow(m, 'enterAttention');
+  });
+
+  // spec-14 A4: ya no piden una persona; antes de A4 (línea base) un cliente con estos textos pasaba con el asesor.
+  it.each(['quiero hablar con un asesor', 'necesito un humano', 'persona', 'soporte', 'atención'])(
+    '%j de un cliente registrado → ya no pasa con el asesor: "no te entendí" + menú',
     async (text) => {
       const { run, m } = subject;
       m.findClienteCreditoByWaId.mockResolvedValue({ waId: WAID });
       await run(textMsg(text));
-      expect(m.findClienteCreditoByWaId).toHaveBeenCalledWith({ waId: WAID });
-      expect(m.enterAsesor).toHaveBeenCalledWith({ waId: WAID, sendOptions: SEND_OPTS });
-      expectOnlyFlow(m, 'enterAsesor');
+      expect(m.enterAttention).not.toHaveBeenCalled();
+      expectTextReply(m, UNKNOWN_REPLY);
+      expectMainMenu(m);
     }
   );
-
-  it.each(['quiero hablar con un asesor', 'necesito un humano'])('E29 %j de un teléfono que no es cliente → bienvenida del flujo de prospectos', async (text) => {
-    const { run, m } = subject;
-    await run(textMsg(text));
-    expect(m.findClienteCreditoByWaId).toHaveBeenCalledWith({ waId: WAID });
-    expect(m.enterProspectFlow).toHaveBeenCalledWith({ waId: WAID, opts: SEND_OPTS });
-    expectOnlyFlow(m, 'enterProspectFlow');
-  });
 });
 
 // spec-12 grupo C (WD): la intención SOLICITUD ("solicitud", "pre solicitud", "verificación"…) reemplaza a la de la
@@ -236,7 +243,7 @@ describe('E32–E35 · intención general', () => {
     const { run, m } = subject;
     await run(textMsg('requisitos'));
     const buttons = [NEXT_STEP_FAQ, NAV_MENU_BUTTON];
-    expectTextReply(m, buildReply('REQUISITOS'));
+    expectTextReply(m, buildReply({ intent: 'REQUISITOS' }));
     expect(m.updateConversationState).toHaveBeenCalledTimes(1);
     expect(m.updateConversationState).toHaveBeenCalledWith(WAID, { lastIntent: 'REQUISITOS' });
     expect(m.sendButtons).toHaveBeenCalledWith(WAID, NEXT_STEP_BODY, buttons, SEND_OPTS);

@@ -84,7 +84,7 @@ describe('E3–E6 · botones del piloto (van ANTES de asesor y de cualquier stag
     const { run, m } = await withStage('ASESOR');
     await run(templateButtonMsg(PILOTO_PAYMENT_BUTTONS.YA_PAGUE));
     expect(m.handlePilotoPaymentButton).toHaveBeenCalledTimes(1);
-    expect(m.handleAsesorFlow).not.toHaveBeenCalled();
+    expect(m.handleQueueEscapes).not.toHaveBeenCalled();
   });
 
   it('E3 interactivo "🧾 Mandar comprobante" equivale a YA_PAGUE', async () => {
@@ -105,7 +105,7 @@ describe('E3–E6 · botones del piloto (van ANTES de asesor y de cualquier stag
     const { run, m } = await withStage('ASESOR');
     await run(templateButtonMsg(PILOTO_STREAK_BUTTON));
     expect(m.explainStreak).toHaveBeenCalledWith({ waId: WAID, opts: SEND_OPTS });
-    expect(m.handleAsesorFlow).not.toHaveBeenCalled();
+    expect(m.handleQueueEscapes).not.toHaveBeenCalled();
   });
 
   it('E5 PDF descargado de cliente ligado → receiveLinkedReceipt como documento con su tipo y termina', async () => {
@@ -162,37 +162,77 @@ describe('E3–E6 · botones del piloto (van ANTES de asesor y de cualquier stag
 describe('E7 · stage ASESOR', () => {
   it('pasa al flujo de asesor solo el texto, el botón y el exitCandidate', async () => {
     const { run, m } = await withStage('ASESOR');
-    m.handleAsesorFlow.mockResolvedValue({ handled: true });
+    m.handleQueueEscapes.mockReturnValue({ handled: true });
     await run(textMsg('Hola'));
     // spec-12 (paso 1): sin teléfono ni número del negocio; el flujo de asesor no manda nada por su cuenta.
-    expect(m.handleAsesorFlow).toHaveBeenCalledWith({ text: 'Hola', interactiveBtnId: undefined, exitCandidate: 'hola' });
-    expectOnlyFlow(m, 'handleAsesorFlow');
+    expect(m.handleQueueEscapes).toHaveBeenCalledWith({ text: 'Hola', interactiveBtnId: undefined, exitCandidate: 'hola' });
+    expectOnlyFlow(m, 'handleQueueEscapes');
   });
 
   it('goToMainMenu → menú principal', async () => {
     const { run, m } = await withStage('ASESOR');
-    m.handleAsesorFlow.mockResolvedValue({ handled: true, goToMainMenu: true });
+    m.handleQueueEscapes.mockReturnValue({ handled: true, goToMainMenu: true });
     await run(textMsg('menu'));
     expectMainMenu(m);
   });
 
   it('goToFaqMenu → sendFaqMenu página 1', async () => {
     const { run, m } = await withStage('ASESOR');
-    m.handleAsesorFlow.mockResolvedValue({ handled: true, goToFaqMenu: true });
+    m.handleQueueEscapes.mockReturnValue({ handled: true, goToFaqMenu: true });
     await run(textMsg('dudas'));
     expect(m.sendFaqMenu).toHaveBeenCalledWith({ waId: WAID, page: 1, opts: SEND_OPTS });
   });
 
-  it('no atendido → sigue la escalera ("hola" → menú principal)', async () => {
-    const { run, m } = await withStage('ASESOR');
+  // spec-14 A4a (WD 2026-12-07): en espera, fuera de los escapes de menú y FAQ el bot se queda callado; ya no hay
+  // "no atendido" que siga la escalera (antes el flujo de asesor podía no atenderlo).
+  it('en espera (QUEUED), cualquier otro mensaje → calla: no responde ni pasa a otro flujo', async () => {
+    const { run, m } = await withStage('ASESOR', { attention: { status: 'QUEUED' } });
+    await run(textMsg('ya pagué?'));
+    expect(m.handleQueueEscapes).toHaveBeenCalledTimes(1);
+    expectOnlyFlow(m, 'handleQueueEscapes');
+    expect(m.sendText).not.toHaveBeenCalled();
+    expect(m.sendButtons).not.toHaveBeenCalled();
+  });
+
+  // spec-14 A4a "1.- atencion personal, 2.- B, 3.- …" (WD): mientras escribe su motivo, todo texto se suma, también
+  // "hola" y "menú"; solo "Es todo ✅" cambia el estado. Eso lo decide writeAttentionReason (attention.flow.test).
+  it.each(['hola', 'menú', 'ATTENTION_DONE'])('escribiendo su motivo (WRITING), %j → writeAttentionReason; no hay escapes', async (input) => {
+    const { run, m } = await withStage('ASESOR', { attention: { status: 'WRITING' } });
+    await run(input === 'ATTENTION_DONE' ? interactiveMsg('ATTENTION_DONE', 'Es todo ✅') : textMsg(input));
+    expect(m.writeAttentionReason).toHaveBeenCalledTimes(1);
+    expectOnlyFlow(m, 'writeAttentionReason');
+    expect(m.handleQueueEscapes).not.toHaveBeenCalled();
+  });
+
+  // spec-14 A4a punto 4 (salida a las 24 h): al llegar el mensaje, si la conversación ya venció en la cola sale primero
+  // (atómico, releaseExpiredAttention) y el mensaje sigue la escalera normal; si no venció, la cola como siempre.
+  it('venció en la cola y escribe "hola" → sale de la cola y el saludo lleva al menú principal (sin escapes de la cola)', async () => {
+    const { run, m } = await withStage('ASESOR', { attention: { status: 'QUEUED' } });
+    m.releaseExpiredAttention.mockResolvedValue(true);
     await run(textMsg('hola'));
-    expect(m.handleAsesorFlow).toHaveBeenCalledTimes(1);
+    expect(m.releaseExpiredAttention).toHaveBeenCalledWith({ waId: WAID });
+    expect(m.handleQueueEscapes).not.toHaveBeenCalled();
     expectMainMenu(m);
+  });
+
+  it('venció en la cola y escribe "atención personalizada" → empieza una solicitud nueva', async () => {
+    const { run, m } = await withStage('ASESOR', { attention: { status: 'QUEUED' } });
+    m.releaseExpiredAttention.mockResolvedValue(true);
+    await run(textMsg('atención personalizada'));
+    expect(m.enterAttention).toHaveBeenCalledWith({ waId: WAID, sendOptions: SEND_OPTS });
+    expectOnlyFlow(m, 'enterAttention');
+  });
+
+  it('no ha vencido → la cola como siempre (se pregunta primero si venció)', async () => {
+    const { run, m } = await withStage('ASESOR', { attention: { status: 'QUEUED' } });
+    await run(textMsg('¿ya me van a contestar?'));
+    expect(m.releaseExpiredAttention).toHaveBeenCalledWith({ waId: WAID });
+    expectOnlyFlow(m, 'handleQueueEscapes');
   });
 
   it('"renovar" escrito con asesor → lo ve el asesor (la entrada por texto va DESPUÉS de ASESOR)', async () => {
     const { run, m } = await withStage('ASESOR');
-    m.handleAsesorFlow.mockResolvedValue({ handled: true });
+    m.handleQueueEscapes.mockReturnValue({ handled: true });
     await run(textMsg('renovar'));
     expect(m.enterRenewal).not.toHaveBeenCalled();
   });

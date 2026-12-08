@@ -1,5 +1,6 @@
 // Raíz del panel (spec-06 E3): se lee como índice. Sin sesión muestra el login; con sesión, la lista de chats, la
-// pantalla de la ruta actual y el menú ☰. La navegación, la sesión y su cierre automático viven en components/app/;
+// pantalla de la ruta actual y el menú ☰. Las pantallas marcadas en la tabla (el Embudo, spec-14 A3) van a todo el
+// ancho y sin la lista de chats; al salir de ellas todo vuelve a como estaba. La navegación, la sesión y su cierre automático viven en components/app/;
 // la tabla de pantallas, en lib/routes.ts.
 import { useCallback, useState } from 'react';
 import { AdminScreen } from './components/app/AdminScreen';
@@ -9,7 +10,7 @@ import { useAuthSession } from './components/app/useAuthSession';
 import { useNavigation } from './components/app/useNavigation';
 import { useSessionTimeout } from './components/app/useSessionTimeout';
 import { Sidebar } from './components/Sidebar';
-import { CHATS_PATH } from './lib/routes';
+import { CHATS_PATH, hidesChatList } from './lib/routes';
 import type { ConversationDto } from './types/conversation.types';
 import './index.css';
 
@@ -28,15 +29,18 @@ function App() {
   if (!authToken) return <LoginForm login={login} />;
 
   const hasSelection = selectedConversation !== null || path !== CHATS_PATH;
+  const fullScreen = hidesChatList({ path });
   return (
-    <div className={`app-container ${hasSelection ? 'has-selection' : ''}`}>
-      <Sidebar
-        onSelectConversation={setSelectedConversation}
-        selectedConversationId={selectedConversation?.id}
-        authToken={authToken}
-        onUnauthorized={handleUnauthorized}
-        onLogout={handleUnauthorized}
-      />
+    <div className={`app-container ${hasSelection ? 'has-selection' : ''} ${fullScreen ? 'tw:max-w-none' : ''}`}>
+      {!fullScreen && (
+        <Sidebar
+          onSelectConversation={setSelectedConversation}
+          selectedConversationId={selectedConversation?.id}
+          authToken={authToken}
+          onUnauthorized={handleUnauthorized}
+          onLogout={handleUnauthorized}
+        />
+      )}
       <AdminScreen
         path={path}
         onNavigate={navigate}

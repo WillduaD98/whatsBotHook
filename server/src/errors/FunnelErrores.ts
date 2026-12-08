@@ -12,18 +12,20 @@ const FUNNEL_ERROR_MESSAGES: Readonly<Record<FunnelErrorCode, string>> = {
   [INVALID_DATA_CODE]: INVALID_DATA_MESSAGE,
   PERSONA_NO_ENCONTRADA: "No encontramos a esa persona en el embudo.",
   MOVIMIENTO_NO_PERMITIDO: "Ese cambio de etapa no está permitido.",
-  ETAPA_YA_CAMBIO: "Alguien más ya cambió la etapa de esta persona. Recarga el tablero."
+  ETAPA_YA_CAMBIO: "Alguien más ya cambió la etapa de esta persona. Recarga el tablero.",
+  ATENCION_YA_CERRADA: "Esta conversación ya no está en atención personalizada. Recarga el tablero."
 };
 
 /**
  * Código HTTP de cada error: forma o movimiento no permitido → 400, inexistente → 404, la etapa ya no es la que vio
- * el panel → 409.
+ * el panel, o la conversación ya no está en atención personalizada → 409.
  */
 const FUNNEL_ERROR_STATUS: Readonly<Record<FunnelErrorCode, DomainErrorStatus>> = {
   [INVALID_DATA_CODE]: INVALID_DATA_STATUS,
   PERSONA_NO_ENCONTRADA: 404,
   MOVIMIENTO_NO_PERMITIDO: 400,
-  ETAPA_YA_CAMBIO: 409
+  ETAPA_YA_CAMBIO: 409,
+  ATENCION_YA_CERRADA: 409
 };
 
 /** Error del tablero del embudo: mensaje seguro y su código de dominio. */

@@ -69,3 +69,9 @@ export const FUNNEL_LOADED_CLIENTS_COLUMN = "CLIENTES_CARGADOS";
 
 /** Columna única de la pestaña "Asesor": las conversaciones que están con una persona. */
 export const FUNNEL_ASESOR_COLUMN = "ASESOR";
+
+/**
+ * Estado de la solicitud en la tarjeta de la pestaña "Atención personalizada" (spec-14 A4a): escribiendo su motivo,
+ * en espera, o "Sin contestar" (salió de la cola a las 24 h sin respuesta del panel).
+ */
+export const FUNNEL_ATTENTION_CARD_STATUSES = ["WRITING", "QUEUED", "UNANSWERED"] as const;

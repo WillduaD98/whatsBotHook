@@ -18,7 +18,6 @@ const RETURN_TO_MENU_PATTERN = /^(regresa|regresar|regreso|regresame)(al|l|a)?(m
 
 /** waId mexicano en el formato interno: `52` + 10 dígitos, nada más. */
 const MEXICAN_WAID_PATTERN = /^52\d{10}$/;
-
 /** Entero sin signo escrito solo con dígitos ("0", "12"; no "1.5", "-3" ni "siete"). */
 const UNSIGNED_INTEGER_PATTERN = /^\d+$/;
 

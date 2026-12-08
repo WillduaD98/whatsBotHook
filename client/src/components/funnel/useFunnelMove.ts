@@ -9,18 +9,21 @@ import type {
   FunnelOpenMoveInput,
   FunnelPendingMove
 } from '../../types/funnel.types';
+import { useDialogSubmit } from '../ui/useDialogSubmit';
 
 /** Abre, elige, cancela y confirma un movimiento; al confirmarlo avisa con `onMoved` y la ficha nueva. */
 export function useFunnelMove(input: FunnelMoveHookInput): FunnelMoveState {
   const { authToken, onUnauthorized, onMoved } = input;
   const [pending, setPending] = useState<FunnelPendingMove | null>(null);
-  const [saving, setSaving] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const { saving, error, clearError, run } = useDialogSubmit({ onUnauthorized, fallbackMessage: FUNNEL_MOVE_ERROR_MESSAGE });
 
-  const open = useCallback((request: FunnelOpenMoveInput) => {
-    setError(null);
-    setPending({ card: request.card, choice: request.to ? { to: request.to, lostReason: null } : null });
-  }, []);
+  const open = useCallback(
+    (request: FunnelOpenMoveInput) => {
+      clearError();
+      setPending({ card: request.card, choice: request.to ? { to: request.to, lostReason: null } : null });
+    },
+    [clearError]
+  );
   const choose = useCallback((picked: FunnelMoveChoiceInput) => {
     setPending((current) => (current ? { ...current, choice: picked.choice } : current));
   }, []);
@@ -28,23 +31,16 @@ export function useFunnelMove(input: FunnelMoveHookInput): FunnelMoveState {
 
   const confirm = useCallback(async () => {
     const { leadId, stage } = pending?.card ?? {};
-    if (!pending?.choice || !leadId || !stage) return;
-    setSaving(true);
-    setError(null);
-    try {
-      const outcome = await moveFunnelLead({ authToken, leadId, body: toMoveBody({ from: stage, choice: pending.choice }) });
-      if (outcome.status === 'unauthorized') onUnauthorized();
-      else if (outcome.status === 'rejected') setError(outcome.message);
-      else {
+    const choice = pending?.choice;
+    if (!choice || !leadId || !stage) return;
+    await run({
+      send: () => moveFunnelLead({ authToken, leadId, body: toMoveBody({ from: stage, choice }) }),
+      onDone: ({ data }) => {
         setPending(null);
-        onMoved({ detail: outcome.data });
+        onMoved({ detail: data });
       }
-    } catch (e: unknown) {
-      setError(e instanceof Error ? e.message : FUNNEL_MOVE_ERROR_MESSAGE);
-    } finally {
-      setSaving(false);
-    }
-  }, [pending, authToken, onUnauthorized, onMoved]);
+    });
+  }, [pending, authToken, run, onMoved]);
 
   return { pending, saving, error, open, choose, close, confirm };
 }

@@ -1,0 +1,25 @@
+// Frontera falsa del arranque del server (src/index.ts, línea base de spec-14 A4a ronda 3): la BD, la siembra de
+// palabras de campaña, el worker del webhook y la app Express. Los `vi.mock` están en setup/serverStart.setup.ts. Este
+// archivo NO importa código de la app.
+import { vi } from 'vitest';
+
+/** Un `vi.fn` por pieza que arranca index.ts. */
+export const serverStart = {
+  connectDB: vi.fn(),
+  seedCampaignKeywords: vi.fn(),
+  startWebhookWorker: vi.fn(),
+  startAsesorSweep: vi.fn(),
+  listen: vi.fn(),
+  createApp: vi.fn(() => ({ listen: serverStart.listen }))
+};
+
+/** Cada caso arranca con todo respondiendo bien y `listen` llamando a su callback. */
+export function resetServerStart(): void {
+  for (const fake of Object.values(serverStart)) fake.mockReset();
+  serverStart.connectDB.mockResolvedValue(undefined);
+  serverStart.seedCampaignKeywords.mockResolvedValue(undefined);
+  serverStart.startWebhookWorker.mockResolvedValue(undefined);
+  serverStart.startAsesorSweep.mockResolvedValue(undefined);
+  serverStart.listen.mockImplementation((_port: number, onListening: () => void) => onListening());
+  serverStart.createApp.mockImplementation(() => ({ listen: serverStart.listen }));
+}

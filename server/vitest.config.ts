@@ -3,15 +3,15 @@ import { configDefaults, defineConfig } from 'vitest/config';
 // Un proyecto por grupo de tests con su preparación compartida (spec-03c): los `vi.mock` de setupFiles aplican a
 // cada archivo del proyecto, así ningún archivo repite el bloque. Cada test cae en UN solo proyecto.
 // incomingMessage.mapper.test.ts es puro: queda en "unit".
-const ESCALERA_TESTS = ['src/__tests__/incomingMessage.{text,buttons,prep,campaign,funnel}.test.ts'];
+const ESCALERA_TESTS = ['src/__tests__/incomingMessage.{text,buttons,prep,campaign,funnel,unknown}.test.ts'];
 const CLIENTES_TESTS = [
   'src/__tests__/cliente.flow.*.test.ts',
   'src/__tests__/piloto.services.test.ts',
   'src/__tests__/paymentProof.routes.test.ts',
-  // spec-08: controllers del panel que se quedan y flows de asesor/menú, sobre la misma frontera falsa.
+  // spec-08: controllers del panel que se quedan y flows de atención personalizada (spec-14 A4a)/menú, sobre la misma frontera falsa.
   'src/__tests__/{messages,conversations}.routes.test.ts',
   'src/__tests__/messages.paymentReminder.test.ts',
-  'src/__tests__/{asesor,mainMenu}.flow.test.ts',
+  'src/__tests__/{attention,mainMenu}.flow.test.ts',
   'src/__tests__/piloto.citas.routes.test.ts',
   // spec-12 ronda 5d: el flujo de renovación, sobre la misma frontera falsa.
   'src/__tests__/renovacion.flow.test.ts',
@@ -31,6 +31,10 @@ const PANEL_PROSPECTOS_TESTS = ['src/__tests__/prospectPanel{,.confirmFailure,.f
 const WEBHOOK_TESTS = ['src/__tests__/webhookController{,.batch}.test.ts'];
 // Rutas del tablero del embudo (spec-14 A1): router real de /api con los modelos del embudo y de las pestañas falsos.
 const EMBUDO_TESTS = ['src/__tests__/funnel{.routes,.backfill.service}.test.ts'];
+// Cola de atención y su barrido (spec-14 A4a ronda 3): Conversation y node-cron falsos.
+const BARRIDO_TESTS = ['src/__tests__/asesorSweep.service.test.ts'];
+// Arranque del server (spec-14 A4a ronda 3, línea base): index.ts real con la BD, la siembra, el worker y la app falsos.
+const ARRANQUE_TESTS = ['src/__tests__/serverStart.test.ts'];
 // Worker de la cola del webhook (spec-14, línea base): la cola en BD y el procesamiento del mensaje falsos.
 const WORKER_TESTS = ['src/__tests__/webhookWorker.service.test.ts'];
 // Tests que importan la app o módulos con config/env: comparten el entorno de prueba y dotenv neutralizado.
@@ -107,6 +111,18 @@ export default defineConfig({
       },
       {
         extends: true,
+        test: { name: 'barrido', include: BARRIDO_TESTS, setupFiles: ['src/__tests__/setup/asesorSweep.setup.ts'] }
+      },
+      {
+        extends: true,
+        test: {
+          name: 'arranque',
+          include: ARRANQUE_TESTS,
+          setupFiles: ['src/__tests__/setup/app.setup.ts', 'src/__tests__/setup/serverStart.setup.ts']
+        }
+      },
+      {
+        extends: true,
         test: { name: 'worker', include: WORKER_TESTS, setupFiles: ['src/__tests__/setup/webhookWorker.setup.ts'] }
       },
       {
@@ -118,7 +134,7 @@ export default defineConfig({
         test: {
           name: 'unit',
           include: ['src/**/*.test.ts'],
-          exclude: [...configDefaults.exclude, ...ESCALERA_TESTS, ...CLIENTES_TESTS, ...CAMPANAS_TESTS, ...COBERTURA_TESTS, ...PROSPECTOS_TESTS, ...PANEL_PROSPECTOS_TESTS, ...WEBHOOK_TESTS, ...WORKER_TESTS, ...EMBUDO_TESTS, ...APP_TESTS]
+          exclude: [...configDefaults.exclude, ...ESCALERA_TESTS, ...CLIENTES_TESTS, ...CAMPANAS_TESTS, ...COBERTURA_TESTS, ...PROSPECTOS_TESTS, ...PANEL_PROSPECTOS_TESTS, ...WEBHOOK_TESTS, ...WORKER_TESTS, ...EMBUDO_TESTS, ...ARRANQUE_TESTS, ...BARRIDO_TESTS, ...APP_TESTS]
         }
       }
     ]

@@ -1,0 +1,66 @@
+// Arranque del server (src/index.ts). Fuente: spec-14 "Ronda 3, arranque (decisión del Arquitecto)":
+// - Orden: conecta la BD → siembra las palabras de campaña → arranca el worker del webhook (con await: recupera los
+//   eventos a medias antes de recibir webhooks) → arranca el barrido de la cola de atención (primera pasada) → crea la
+//   app → escucha en env.PORT. Antes de la ronda 3 (línea base) no había barrido.
+// - Si algo falla al arrancar (el worker o el barrido): log de error y el proceso sale con código 1; no se escucha.
+// - Apagado: no se agregan manejadores de SIGTERM / SIGINT.
+// Frontera falsa: setup/serverStart.setup.ts (proyecto vitest "arranque").
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { resetServerStart, serverStart } from './helpers/serverStartMocks.js';
+
+/** El `process.exit` real, para restaurarlo después de cada caso. */
+const REAL_EXIT = process.exit;
+
+/** Carga index.ts desde cero (arranca solo al importarse) y deja correr su promesa. */
+async function startServer(): Promise<void> {
+  vi.resetModules();
+  await import('../index.js');
+  await vi.waitFor(() => expect(serverStart.connectDB).toHaveBeenCalled());
+  await new Promise((resolve) => setImmediate(resolve));
+}
+
+beforeEach(() => {
+  resetServerStart();
+  vi.spyOn(process.stdout, 'write').mockImplementation(() => true);
+  vi.spyOn(process.stderr, 'write').mockImplementation(() => true);
+});
+
+afterEach(() => {
+  Object.defineProperty(process, 'exit', { value: REAL_EXIT, configurable: true, writable: true });
+  vi.restoreAllMocks();
+});
+
+describe('arranque del server (hoy)', () => {
+  it('BD → siembra → worker → barrido → app → escucha en el puerto, en ese orden', async () => {
+    await startServer();
+    const order = [
+      serverStart.connectDB, serverStart.seedCampaignKeywords, serverStart.startWebhookWorker, serverStart.startAsesorSweep,
+      serverStart.createApp, serverStart.listen
+    ]
+      .map((fake) => fake.mock.invocationCallOrder[0] ?? Number.NaN);
+    expect(order).toStrictEqual([...order].sort((a, b) => a - b));
+    expect(order.every((value) => Number.isFinite(value))).toBe(true);
+    expect(serverStart.listen).toHaveBeenCalledWith(3000, expect.any(Function));
+  });
+
+  it.each([
+    ['el worker', () => serverStart.startWebhookWorker.mockRejectedValue(new Error('Mongo caído'))],
+    ['el barrido (primera pasada)', () => serverStart.startAsesorSweep.mockRejectedValue(new Error('Mongo caído'))]
+  ])('falla %s al arrancar → no escucha y sale con código 1', async (_label, fail) => {
+    fail();
+    // process.exit se sustituye por un registro (`vi.fn`) para que vitest no salga; no lanza, porque index.ts lo llama
+    // dentro de su `.catch` y un error ahí quedaría como rechazo sin atrapar. Se reemplaza la propiedad (y se restaura
+    // en afterEach) en lugar de `vi.spyOn`, cuyo tipo exige una función que nunca regresa.
+    const exitCalls = vi.fn();
+    Object.defineProperty(process, 'exit', { value: exitCalls, configurable: true, writable: true });
+    await startServer();
+    await vi.waitFor(() => expect(exitCalls).toHaveBeenCalledWith(1));
+    expect(serverStart.listen).not.toHaveBeenCalled();
+  });
+
+  it('no registra manejadores de apagado (SIGTERM / SIGINT)', async () => {
+    const before = [process.listenerCount('SIGTERM'), process.listenerCount('SIGINT')];
+    await startServer();
+    expect([process.listenerCount('SIGTERM'), process.listenerCount('SIGINT')]).toStrictEqual(before);
+  });
+});

@@ -1,9 +1,12 @@
 // Textos de la pantalla "Embudo" (spec-14): el nombre de cada etapa, motivo, columna, pestaña, pregunta del bot y de
-// quién mueve, más las líneas cortas de la tarjeta y la ficha. Solo texto: qué se puede mover lo decide el servidor.
+// quién mueve, más las líneas cortas de la tarjeta y la ficha, y los de "Atención personalizada" (estado, tiempo
+// esperando y el diálogo de "Atendido"). Solo texto: qué se puede mover lo decide el servidor.
 import { funnelLostReasonSchema } from '../schemas/funnel.schema';
 import type {
   FunnelActorInput,
   FunnelActorKind,
+  FunnelAttentionCardStatus,
+  FunnelAttentionInput,
   FunnelCardInput,
   FunnelColumnKey,
   FunnelDaysInStageInput,
@@ -12,13 +15,20 @@ import type {
   FunnelProspectDetailInput,
   FunnelStage,
   FunnelTabOption,
+  FunnelWaitingInput,
   ProspectStep
 } from '../types/funnel.types';
 import { kindStyle } from './coverage';
 import { formatFechaCita, formatPesos } from './pilotoPanel';
 
-/** Milisegundos de un día, para contar los días en la etapa. */
-const DAY_MS = 24 * 60 * 60 * 1000;
+/** Milisegundos de un minuto, para el tiempo esperando atención. */
+const MINUTE_MS = 60 * 1000;
+
+/** Milisegundos de una hora, para el tiempo esperando atención. */
+const HOUR_MS = 60 * MINUTE_MS;
+
+/** Milisegundos de un día, para contar los días en la etapa y los de espera. */
+const DAY_MS = 24 * HOUR_MS;
 
 /** Nombre de cada columna: las etapas, los motivos de Perdido, los clientes cargados y la de asesor. */
 export const FUNNEL_COLUMN_LABELS: Readonly<Record<FunnelColumnKey, string>> = {
@@ -37,16 +47,32 @@ export const FUNNEL_COLUMN_LABELS: Readonly<Record<FunnelColumnKey, string>> = {
   DESISTIO: 'Desistió',
   NO_CONTESTA: 'No contesta',
   CLIENTES_CARGADOS: 'Clientes cargados',
-  ASESOR: 'Con asesor'
+  ASESOR: 'Atención personalizada'
 };
 
-/** Pestañas en el orden de la pantalla, con su nombre (WD: la de asesor se llama "Asesor"). */
+/** Pestañas en el orden de la pantalla, con su nombre (WD, spec-14 A4b: la de asesor es "Atención personalizada"). */
 export const FUNNEL_TABS: readonly FunnelTabOption[] = [
   { tab: 'prospectos', label: 'Prospectos' },
   { tab: 'clientes', label: 'Clientes' },
   { tab: 'perdidos', label: 'Perdidos' },
-  { tab: 'asesor', label: 'Asesor' }
+  { tab: 'asesor', label: 'Atención personalizada' }
 ];
+
+/** Etiqueta del estado de una solicitud de atención en su tarjeta (textos de WD, spec-14 A4b). */
+export const FUNNEL_ATTENTION_STATUS_LABELS: Readonly<Record<FunnelAttentionCardStatus, string>> = {
+  WRITING: 'Escribiendo…',
+  QUEUED: 'En espera',
+  UNANSWERED: 'Sin contestar'
+};
+
+/** Título del diálogo de "Atendido" (texto de WD). */
+export const FUNNEL_ATTENDED_TITLE = 'Marcar como atendido';
+
+/** Botón de la tarjeta y del diálogo para confirmar (texto de WD). */
+export const FUNNEL_ATTENDED_BUTTON = 'Atendido';
+
+/** Lo que dice el diálogo si la solicitud no trae motivo (cola vieja). */
+const FUNNEL_NO_REASON = 'Sin motivo';
 
 /** La etapa Perdido: en "Mover a…" se elige junto con su motivo. */
 export const FUNNEL_LOST_STAGE: FunnelStage = 'PERDIDO';
@@ -86,9 +112,13 @@ const STEP_LABELS: Readonly<Record<ProspectStep, string>> = {
 /** Aviso del diálogo "Mover a…" (texto del diseño aprobado): los eventos a Meta son la tarea C. */
 export const FUNNEL_META_NOTICE = 'Algunas etapas (Cita, Aprobado, Colocado) avisarán a Meta cuando se active esa parte. Revisa antes de confirmar.';
 
-/** Nombre de la tarjeta: el que dio como prospecto o, si no, su número. */
+/**
+ * Nombre de la tarjeta (spec-14 A4b, orden del Arquitecto sobre el texto de WD "nombre, o número si no dio nombre"):
+ * el que dio al pedir atención personalizada; si no, el que dio como prospecto; si no, su número.
+ */
 export function cardTitle(input: FunnelCardInput): string {
-  return input.card.displayName ?? `+${input.card.waId}`;
+  const { card } = input;
+  return card.attention?.name ?? card.displayName ?? `+${card.waId}`;
 }
 
 /** Cuánto lleva en la etapa: "Hoy", "1 día" o "N días". */
@@ -96,6 +126,20 @@ export function daysInStageLabel(input: FunnelDaysInStageInput): string {
   const days = Math.floor((input.now.getTime() - new Date(input.stageEnteredAt).getTime()) / DAY_MS);
   if (days <= 0) return 'Hoy';
   return days === 1 ? '1 día' : `${days} días`;
+}
+
+/** Cuánto lleva esperando atención: "Esperando 5 min", "Esperando 3 h" o "Esperando 2 días" (textos de WD). */
+export function waitingLabel(input: FunnelWaitingInput): string {
+  const elapsed = Math.max(0, input.now.getTime() - new Date(input.waitingSince).getTime());
+  if (elapsed < HOUR_MS) return `Esperando ${Math.floor(elapsed / MINUTE_MS)} min`;
+  if (elapsed < DAY_MS) return `Esperando ${Math.floor(elapsed / HOUR_MS)} h`;
+  const days = Math.floor(elapsed / DAY_MS);
+  return days === 1 ? 'Esperando 1 día' : `Esperando ${days} días`;
+}
+
+/** Motivo completo de la solicitud, o "Sin motivo" si no lo dio (para el diálogo de "Atendido"). */
+export function attentionReasonText(input: FunnelAttentionInput): string {
+  return input.attention.reason ?? FUNNEL_NO_REASON;
 }
 
 /** Quién hizo el cambio: su usuario si fue el equipo. */

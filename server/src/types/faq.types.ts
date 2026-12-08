@@ -1,6 +1,6 @@
 // Types del flujo de preguntas frecuentes (FAQ): la página del menú, la entrada para mandarlo, la de la máquina de
 // estados FAQ_MENU:* y la de la respuesta a un tema. Solo types (§2).
-import type { Intent } from "../services/router.service.js";
+import type { Intent } from "./intent.types.js";
 import type { ConversationStage } from "../shared/conversation.types.js";
 import type { BusinessPhoneNumberId, SendOptions, WaId } from "../shared/whatsapp.types.js";
 import type { ButtonId, IncomingContent } from "./incomingMessage.types.js";

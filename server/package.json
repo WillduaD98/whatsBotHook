@@ -17,7 +17,8 @@
     "deps:baseline": "depcruise-baseline src --config .dependency-cruiser.cjs",
     "seed": "npm run build && node dist/seeds/index.js",
     "migrate:last-message": "npx tsx src/scripts/backfill-last-message.ts",
-    "migrate:funnel": "npx tsx src/scripts/backfill-funnel-stages.ts"
+    "migrate:funnel": "npx tsx src/scripts/backfill-funnel-stages.ts",
+    "migrate:asesor": "npx tsx src/scripts/release-stale-asesor.ts"
   },
   "nodemonConfig": {
     "watch": [
@@ -39,7 +40,7 @@
     "jsonwebtoken": "^9.0.2",
     "mongoose": "^8.16.0",
     "multer": "^2.1.1",
-    "node-cron": "^4.2.1",
+    "node-cron": "4.6.0",
     "zod": "4.6.7"
   },
   "devDependencies": {

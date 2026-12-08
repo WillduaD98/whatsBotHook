@@ -7,14 +7,20 @@ import { FunnelColumn } from './FunnelColumn';
 import { useFunnelDrag } from './useFunnelDrag';
 
 /** Las columnas de la pestaña con sus tarjetas. */
-export const FunnelBoard: React.FC<FunnelBoardProps> = ({ columns, onOpenDetail, onOpenMove }) => {
+export const FunnelBoard: React.FC<FunnelBoardProps> = ({ columns, onOpenDetail, onOpenMove, onOpenAttended }) => {
   const drag = useFunnelDrag({ columns, onDrop: onOpenMove });
 
   return (
     <DndContext sensors={drag.sensors} onDragEnd={drag.onDragEnd}>
       <div className="tw:grid tw:grid-cols-[repeat(auto-fill,minmax(240px,1fr))] tw:items-start tw:gap-4">
         {columns.map((column) => (
-          <FunnelColumn key={column.key} column={column} onOpenDetail={onOpenDetail} onOpenMove={onOpenMove} />
+          <FunnelColumn
+            key={column.key}
+            column={column}
+            onOpenDetail={onOpenDetail}
+            onOpenMove={onOpenMove}
+            onOpenAttended={onOpenAttended}
+          />
         ))}
       </div>
     </DndContext>

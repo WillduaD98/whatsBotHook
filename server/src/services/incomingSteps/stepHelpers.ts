@@ -14,6 +14,9 @@ import type {
 /** El grupo atendió el mensaje: la escalera termina aquí. */
 export const HANDLED: StepOutcome = { kind: "HANDLED" };
 
+/** El grupo contestó "no te entendí": la escalera termina sin reiniciar el contador de "no entendí" seguidos. */
+export const HANDLED_UNKNOWN: StepOutcome = { kind: "HANDLED_UNKNOWN" };
+
 /** El grupo no aplica: sigue el siguiente. */
 export const NEXT: StepOutcome = { kind: "NEXT" };
 

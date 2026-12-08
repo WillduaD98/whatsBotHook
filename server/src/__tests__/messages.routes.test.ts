@@ -155,6 +155,19 @@ describe('POST /api/messages/send · el asesor escribe desde el panel', () => {
     });
   });
 
+  // spec-14 A4a punto 4 (salida a las 24 h, marca `lastPanelReplyAt`): además de la hora del último mensaje
+  // (saveOutgoingMessage), marca que el panel contestó, solo si la conversación tiene una solicitud de atención. No toca
+  // el stage. Antes de la ronda 3 (línea base) solo escribía lastMessageAt.
+  it('en la conversación escribe lastMessageAt y la respuesta del panel (si tiene solicitud de atención); nada más', async () => {
+    await panelRequest({ method: 'POST', path: '/messages/send', json: { waId: PANEL_WAID, text: 'Ya quedó tu pago' } });
+    expect(m.conversationUpdateOne.mock.calls).toHaveLength(2);
+    expect(m.conversationUpdateOne.mock.calls).toEqual(expect.arrayContaining([
+      [{ waId: SAVED_WAID }, { $set: { lastMessageAt: expect.any(Date) } }],
+      [{ waId: SAVED_WAID, attention: { $type: 'object' } }, { $set: { 'attention.lastPanelReplyAt': expect.any(Date) } }]
+    ]));
+    expect(m.conversationFindOneAndUpdate).not.toHaveBeenCalled();
+  });
+
   it('waId y text numéricos → se mandan y guardan como texto (bordes Zod, WD)', async () => {
     await panelRequest({ method: 'POST', path: '/messages/send', json: { waId: 5215512345678, text: 123 } });
     expect(m.sendText).toHaveBeenCalledWith(SAVED_WAID, '123');

@@ -1,7 +1,10 @@
 // Tests de caracterización: fijan el comportamiento ACTUAL de router.service.ts.
 // No corrigen bugs; si algo se ve raro, se congela con un comentario // FIXME.
 import { describe, it, expect } from 'vitest';
-import { detectIntent, buildReply, normalizeText, type Intent } from '../services/router.service';
+import { buildReply, normalizeText } from '../services/router.service';
+// spec-14 A4a ronda 1: detectIntent se mudó a mappers/intent.mapper y recibe `{ text }`; buildReply recibe `{ intent }`.
+import { detectIntent } from '../mappers/intent.mapper';
+import type { Intent } from '../types/intent.types';
 // spec-13: isClienteText se mudó a utils/textPatterns (solo cambia de dónde sale y que recibe `{ text }`).
 import { isClienteText } from '../utils/textPatterns';
 
@@ -74,10 +77,6 @@ describe('detectIntent: casos principales', () => {
     ['gracias', 'GRACIAS'],
     ['muchas gracias', 'GRACIAS'],
     ['perfecto', 'GRACIAS'],
-    // Humano / asesor
-    ['quiero hablar con un asesor', 'ASESOR'],
-    ['necesito un humano', 'ASESOR'],
-    ['quiero hablar con una persona', 'ASESOR'],
     // Requisitos
     ['requisitos', 'REQUISITOS'],
     ['que necesito', 'REQUISITOS'],
@@ -117,7 +116,7 @@ describe('detectIntent: casos principales', () => {
   ];
 
   it.each(casos)('detectIntent(%s) -> %s', (input, expected) => {
-    expect(detectIntent(input)).toBe(expected);
+    expect(detectIntent({ text: input })).toBe(expected);
   });
 
   // Fuera de la tabla porque el título auto-generado de it.each ("%s") corrompe
@@ -125,11 +124,11 @@ describe('detectIntent: casos principales', () => {
   // nombre del test, aunque la aserción en sí corría bien). Se escriben aparte con
   // título manual para tener nombres de test legibles.
   it('detectIntent("$8,000") -> MONTOS_PLAZOS (monto con símbolo $ y separador de miles)', () => {
-    expect(detectIntent('$8,000')).toBe('MONTOS_PLAZOS');
+    expect(detectIntent({ text: '$8,000' })).toBe('MONTOS_PLAZOS');
   });
 
   it('detectIntent("$ 10000") -> MONTOS_PLAZOS (monto con símbolo $ y espacio)', () => {
-    expect(detectIntent('$ 10000')).toBe('MONTOS_PLAZOS');
+    expect(detectIntent({ text: '$ 10000' })).toBe('MONTOS_PLAZOS');
   });
 });
 
@@ -151,7 +150,7 @@ describe('detectIntent: atajos de menú por número ("1".."6")', () => {
   ];
 
   it.each(casos)('detectIntent(%s) -> %s (sin mapeo numérico, ver FIXME arriba)', (input, expected) => {
-    expect(detectIntent(input)).toBe(expected);
+    expect(detectIntent({ text: input })).toBe(expected);
   });
 });
 
@@ -174,19 +173,19 @@ describe('detectIntent: regex sospechosa (QUIERO_CREDITO opaca a SOLICITUD)', ()
   ];
 
   it.each(casos)('detectIntent(%s) -> %s (no SOLICITUD, ver FIXME arriba)', (input, expected) => {
-    expect(detectIntent(input)).toBe(expected);
+    expect(detectIntent({ text: input })).toBe(expected);
   });
 });
 
 describe('buildReply', () => {
   it('buildReply(SALUDO) contiene el saludo de TandaYa y la instrucción de MENÚ', () => {
-    const reply = buildReply('SALUDO');
+    const reply = buildReply({ intent: 'SALUDO' });
     expect(reply).toContain('TandaYa');
     expect(reply).toContain('MENÚ');
   });
 
   it('buildReply(REQUISITOS) contiene los requisitos básicos', () => {
-    const reply = buildReply('REQUISITOS');
+    const reply = buildReply({ intent: 'REQUISITOS' });
     expect(reply).toContain('Requisitos básicos');
     expect(reply).toContain('INE vigente');
   });
@@ -196,21 +195,50 @@ describe('buildReply', () => {
     // pero el switch de buildReply no tiene un case "PAGOS" activo (está comentado en el
     // código fuente), así que siempre cae al "default" con el mensaje genérico de
     // "Te entendí a medias". Se congela el comportamiento actual tal cual.
-    const reply = buildReply('PAGOS');
+    const reply = buildReply({ intent: 'PAGOS' });
     expect(reply).toContain('Te entendí a medias');
   });
 
   // spec-12 grupo C: SOLICITUD no tiene texto propio (lo atiende intents.step: bienvenida del flujo de prospectos o
   // menú principal); el texto viejo de la pre-solicitud (fotos, INE, ubicación) ya no existe.
   it('buildReply(SOLICITUD) cae en el mensaje genérico, sin el texto viejo de la pre-solicitud', () => {
-    const reply = buildReply('SOLICITUD');
+    const reply = buildReply({ intent: 'SOLICITUD' });
     expect(reply).toContain('Te entendí a medias');
     expect(reply).not.toContain('Pre-Solicitud');
     expect(reply).not.toContain('INE');
   });
 
   it('buildReply(UNKNOWN) devuelve el mensaje genérico por defecto', () => {
-    const reply = buildReply('UNKNOWN');
+    const reply = buildReply({ intent: 'UNKNOWN' });
     expect(reply).toContain('Te entendí a medias');
+  });
+});
+
+// spec-14 A4 "alcance final aprobado" (WD 2026-12-07), A4a punto 1, y la corrección "A. Un solo detector (§6)" de la
+// ronda 2: la frase "atención personalizada" ya no es una intención de detectIntent; la detecta solo
+// isAttentionRequest en el paso de atención (intentPatterns.test, incomingMessage.text E29). Aquí la frase da lo que le
+// toque por las demás reglas. Ya no cuentan "asesor", "persona", "humano", "soporte", "atención" suelta, etc.: caen en
+// la regla que les toque o en UNKNOWN. Antes de A4 (línea base fijada por Tests) todas estas daban ASESOR.
+describe('detectIntent · sin regla de humano ni de atención (spec-14 A4)', () => {
+  it.each([
+    ['atención personalizada', 'UNKNOWN'],
+    ['Quiero atención personalizada', 'UNKNOWN'],
+    ['hola, quiero atención personalizada', 'SALUDO']
+  ] as const)('%j → %s (la frase la toma el paso de atención, no detectIntent)', (text, expected) => {
+    expect(detectIntent({ text })).toBe(expected);
+  });
+
+  it.each([
+    'persona', 'atención', 'soporte', 'asesor', 'humano', 'ejecutivo', 'representante',
+    'Atención a clientes', 'necesito soporte', 'una persona por favor',
+    'hablar con un asesor', 'quiero un asesor', 'llamar a un asesor', 'quiero hablar con alguien', 'contactar a una persona',
+    'quiero hablar con un asesor', 'necesito un humano', 'quiero hablar con una persona',
+    'hablar', 'necesito hablar', 'personal', 'soportes', 'asesoria'
+  ])('%j → ya no es atención: UNKNOWN (ninguna otra regla la toma)', (text) => {
+    expect(detectIntent({ text })).toBe('UNKNOWN');
+  });
+
+  it('"hola, quiero un asesor" → SALUDO (el saludo sigue antes que las demás reglas)', () => {
+    expect(detectIntent({ text: 'hola, quiero un asesor' })).toBe('SALUDO');
   });
 });

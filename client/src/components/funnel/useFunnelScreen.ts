@@ -1,5 +1,6 @@
-// Estado de la pantalla "Embudo": junta la pestaña abierta, el buscador, el tablero, la ficha abierta y "Mover a…".
-// Al confirmar un movimiento se pone la ficha que regresó el servidor y se recarga el tablero.
+// Estado de la pantalla "Embudo": junta la pestaña abierta, el buscador, el tablero, la ficha abierta, "Mover a…" y
+// "Atendido". Al confirmar un movimiento se pone la ficha que regresó el servidor y se recarga el tablero; al marcar
+// "Atendido", solo se recarga.
 import { useCallback, useMemo, useState } from 'react';
 import { filterColumns } from '../../lib/funnel';
 import type { ApiAccessInput } from '../../types/api.types';
@@ -11,6 +12,7 @@ import type {
   FunnelTab,
   FunnelTabInput
 } from '../../types/funnel.types';
+import { useFunnelAttended } from './useFunnelAttended';
 import { useFunnelBoard } from './useFunnelBoard';
 import { useFunnelLead } from './useFunnelLead';
 import { useFunnelMove } from './useFunnelMove';
@@ -34,6 +36,8 @@ export function useFunnelScreen(input: ApiAccessInput): FunnelScreenState {
     [replace, reload]
   );
   const move = useFunnelMove({ authToken, onUnauthorized, onMoved });
+  const onAttended = useCallback(() => void reload(), [reload]);
+  const attended = useFunnelAttended({ authToken, onUnauthorized, onAttended });
   const columns = useMemo(() => filterColumns({ columns: board.board?.columns ?? [], query }), [board.board, query]);
 
   return {
@@ -47,6 +51,7 @@ export function useFunnelScreen(input: ApiAccessInput): FunnelScreenState {
     leadOpen: leadId !== null,
     openDetail: (opened: FunnelCardInput) => setLeadId(opened.card.leadId),
     closeDetail: () => setLeadId(null),
-    move
+    move,
+    attended
   };
 }

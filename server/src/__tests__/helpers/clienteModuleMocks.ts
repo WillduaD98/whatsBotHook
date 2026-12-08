@@ -71,6 +71,8 @@ export const clienteMocks = {
   renovacionCitaFindOneAndUpdate: vi.fn(),
   // spec-11: toda entrada a asesor cierra el prospecto en curso (`Prospect.updateOne`, PASO_A_PERSONA).
   prospectUpdateOne: vi.fn(),
+  // spec-14 A4a: la atención personalizada busca el nombre del prospecto (`Prospect.findOne().lean()`).
+  prospectFindOne: vi.fn(),
   clienteCreditoFindOne: vi.fn(),
   clienteCreditoBulkWrite: vi.fn(),
   paymentProofCreate: vi.fn(),
@@ -215,7 +217,12 @@ const MODULE_OVERRIDES: Record<ClienteMockedModule, () => Record<string, unknown
   gancho: () => ({ findHookImage: clienteMocks.findHookImage }),
   sleep: () => ({ sleep: clienteMocks.sleep }),
   paths: () => tmpUploads,
-  prospect: () => ({ Prospect: { updateOne: clienteMocks.prospectUpdateOne } })
+  prospect: () => ({
+    Prospect: {
+      updateOne: clienteMocks.prospectUpdateOne,
+      findOne: (filter: FakeFilter) => ({ lean: () => clienteMocks.prospectFindOne(filter) })
+    }
+  })
 };
 
 /** Módulo aislado: sus exports reales con los de frontera sustituidos. */
@@ -255,6 +262,7 @@ export function resetClienteMocks(): void {
   m.creditFindOne.mockResolvedValue(null);
   m.clienteCreditoFindOne.mockResolvedValue(null);
   m.prospectUpdateOne.mockResolvedValue({ acknowledged: true, matchedCount: 0, modifiedCount: 0 });
+  m.prospectFindOne.mockResolvedValue(null);
   m.clienteCreditoBulkWrite.mockResolvedValue({ upsertedCount: 0, modifiedCount: 0 });
   m.paymentProofCreate.mockImplementation((doc: FakeFilter) => Promise.resolve(doc));
   m.paymentProofFindOneAndUpdate.mockResolvedValue(null);
@@ -296,4 +304,22 @@ export function persistMessagesAs(input: PersistedMessageInput): void {
 /** Cada mensaje saliente guardado en el historial (`saveOutgoingMessage`), en orden. */
 export function savedMessages(): SavedOutgoingMessage[] {
   return clienteMocks.messageCreate.mock.calls.map(([doc]) => doc);
+}
+
+/**
+ * Los `$set` con que empezó una solicitud de atención personalizada (`startAttention`: `Conversation.updateOne` al stage
+ * ATENCION), en orden. Las demás escrituras de la conversación no se cuentan.
+ */
+export function attentionStarts(): Array<Record<string, unknown>> {
+  return clienteMocks.conversationUpdateOne.mock.calls
+    .map(([, update]) => update.$set)
+    .filter((set) => set?.stage === 'ATENCION');
+}
+
+/**
+ * Las escrituras de la solicitud de atención en la conversación (`Conversation.updateOne` que no es el `lastMessageAt`
+ * de cada mensaje guardado en el historial), en orden: [filtro, cambio].
+ */
+export function attentionWrites(): unknown[][] {
+  return clienteMocks.conversationUpdateOne.mock.calls.filter(([, update]) => !('$set' in update && 'lastMessageAt' in update.$set));
 }

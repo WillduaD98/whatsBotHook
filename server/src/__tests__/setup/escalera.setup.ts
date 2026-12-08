@@ -26,7 +26,11 @@ vi.mock('../../services/context.service.js', async (orig) => withMocks({ group: 
 vi.mock('../../flows/pilotoPago.flow.js', async (orig) => withMocks({ group: 'pilotoPago', original: await orig<Original>() }));
 vi.mock('../../flows/pilotoRacha.flow.js', async (orig) => withMocks({ group: 'pilotoRacha', original: await orig<Original>() }));
 vi.mock('../../flows/renovacion.flow.js', async (orig) => withMocks({ group: 'renovacion', original: await orig<Original>() }));
-vi.mock('../../flows/asesor.flow.js', async (orig) => withMocks({ group: 'asesor', original: await orig<Original>() }));
+// spec-14 A4a: la atención personalizada reemplaza al flujo de asesor; el flujo y sus escrituras (contador de "no
+// entendí") se aíslan, sus piezas puras quedan reales.
+vi.mock('../../flows/attention.flow.js', async (orig) => withMocks({ group: 'attention', original: await orig<Original>() }));
+vi.mock('../../services/attention.service.js', async (orig) => withMocks({ group: 'attentionService', original: await orig<Original>() }));
+vi.mock('../../services/asesorQueue.service.js', async (orig) => withMocks({ group: 'asesorQueue', original: await orig<Original>() }));
 vi.mock('../../flows/cliente.flow.js', async (orig) => withMocks({ group: 'cliente', original: await orig<Original>() }));
 vi.mock('../../flows/faq.flow.js', async (orig) => withMocks({ group: 'faq', original: await orig<Original>() }));
 // spec-11: todos los exports de flows/prospect.flow.ts se aíslan (no queda ninguno puro que conservar).

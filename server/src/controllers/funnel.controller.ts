@@ -1,9 +1,16 @@
-// Endpoints REST del tablero del embudo (spec-14 tarea A): la lista de una pestaña, la ficha con su historial y
-// "Mover a…". Handlers delgados (§7): leen `req` con su mapper (Zod), delegan y responden el DTO. Los `FunnelError`
+// Endpoints REST del tablero del embudo (spec-14 tarea A): la lista de una pestaña, la ficha con su historial,
+// "Mover a…" y "Atendido" de la atención personalizada (spec-14 A4a). Handlers delgados (§7): leen `req` con su mapper (Zod), delegan y responden el DTO. Los `FunnelError`
 // (400/404/409) y cualquier falla llegan al errorHandler por `asyncHandler`.
 import type { Request, Response } from "express";
 import { panelActorOf } from "../mappers/authUser.mapper.js";
-import { toFunnelBoardDto, toFunnelBoardQuery, toFunnelLeadDetailDto, toFunnelMoveBody } from "../mappers/funnelDto.mapper.js";
+import {
+  toAttendedConversation,
+  toFunnelBoardDto,
+  toFunnelBoardQuery,
+  toFunnelLeadDetailDto,
+  toFunnelMoveBody
+} from "../mappers/funnelDto.mapper.js";
+import { markAttended } from "../services/asesorQueue.service.js";
 import { moveFunnelStageByPanel } from "../services/funnel.service.js";
 import { getFunnelBoard, getFunnelLeadDetail } from "../services/funnelBoard.service.js";
 
@@ -34,4 +41,13 @@ export async function moveFunnelLeadHandler(req: Request, res: Response) {
   await moveFunnelStageByPanel({ id, ...body, username });
   const detail = await getFunnelLeadDetail({ id });
   return res.status(200).json(toFunnelLeadDetailDto({ detail, now: new Date() }));
+}
+
+/**
+ * POST /api/funnel/asesor/:conversationId/release → 204. "Atendido": saca la conversación de la cola o le quita
+ * "Sin contestar". 400 si el id no es válido, 409 si ya no está en atención personalizada.
+ */
+export async function releaseAttentionHandler(req: Request, res: Response) {
+  await markAttended(toAttendedConversation({ params: req.params }));
+  return res.status(204).end();
 }

@@ -183,3 +183,26 @@ export const MAX_FUNNEL_HISTORY_LISTED = 100;
  * largo no es un clid válido y no se guarda (tope de lo que entra, §17).
  */
 export const MAX_CTWA_CLID_LENGTH = 512;
+
+// --- Atención personalizada (spec-14 A4a) ---
+
+/** Largo máximo del nombre que da la persona al pedir atención (lo que entra, §17); más largo se ignora. */
+export const MAX_ATTENTION_NAME_LENGTH = 120;
+
+/** Largo máximo del motivo ya juntado (todos sus mensajes); lo que pase del tope se ignora sin contestar. */
+export const MAX_ATTENTION_REASON_LENGTH = 2000;
+
+/** Mensajes que se suman al motivo mientras la persona escribe; los que pasen del tope se ignoran sin contestar. */
+export const MAX_ATTENTION_REASON_MESSAGES = 10;
+
+/** "No entendí" seguidos con que el bot ofrece el teléfono y la atención personalizada (WD 2026-12-07). */
+export const MAX_CONSECUTIVE_UNKNOWN = 3;
+
+/**
+ * Tiempo sin movimiento con que una conversación sale sola de la cola de atención: 24 horas desde lo más reciente entre
+ * su entrada a la cola y la última respuesta del panel (WD 2026-12-07: "si nadie le contesta en 24 horas").
+ */
+export const ASESOR_IDLE_LIMIT_MS = 24 * 60 * 60 * 1000;
+
+/** Cada cuántos minutos corre el barrido que saca de la cola las conversaciones vencidas (spec-14 A4: entre 5 y 15). */
+export const ASESOR_SWEEP_EVERY_MINUTES = 10;

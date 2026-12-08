@@ -13,6 +13,8 @@
 // - GUARDRAIL: antes de agendar se revalida contra el perfil actual; si el monto ya pasa del límite o el plazo ya no es
 //   suyo → asesor y no se agenda. Si a medio flujo ya no hay perfil → asesor; si el límite pasó a 0 → NO RENOVACIÓN.
 // - "menu" por texto sale en cualquier paso; los demás slots de la conversación nunca se pisan.
+// spec-14 A4a (WD 2026-12-07, "alcance final aprobado" punto 1): "asesor" aquí es la solicitud de atención
+// personalizada (enterAttention): pide el nombre si no lo tenemos, si no el motivo.
 // El texto de NO RENOVACIÓN (y que con límite 0 se cierra sin asesor) y el de "Otro día" los confirmó WD
 // (2026-12-07: "2.- si. 3.- si"), escritos en spec-12 como esperado aprobado.
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -20,6 +22,7 @@ import { enterRenewal, handleRenewalFlow } from '../flows/renovacion.flow.js';
 import type { FakeClienteCredito, NoRenewalCase, RenewalGuardrailCase, RenovacionStepPatchInput, RenovacionTurnInput } from './helpers/clienteModule.types.js';
 import { clienteMocks as m, OUT_IDS, savedMessages, statePatches, withCatalog } from './helpers/clienteModuleMocks.js';
 import './helpers/clienteQuietReset.js';
+import { expectAttentionStarted } from './helpers/attentionExpectations.js';
 
 const WAID = '525512345678';
 const SEND_OPTS = { senderPhoneNumberId: 'test-inbound-phone-number-id' };
@@ -79,7 +82,6 @@ const GUARDRAIL_CASES: RenewalGuardrailCase[] = [
 ];
 
 const EXIT_PATCH = { stage: 'start', lastIntent: 'SALUDO', slots: OTHER_SLOTS };
-const ASESOR_PATCH = { stage: 'ASESOR', lastIntent: 'ASESOR' };
 
 /** Cambio de paso: el stage nuevo y lo que queda en `slots.renovacion`, sin tocar los demás slots. */
 function stepPatch(input: RenovacionStepPatchInput) {
@@ -127,7 +129,9 @@ describe('enterRenewal', () => {
   it.each(['TEMPLATE', 'TEXT'] as const)('sin perfil del piloto (%s) → asesor, sin renovación', async (entry) => {
     withCatalog({ clientes: [], credits: [MARIA_CREDIT] });
     await enterRenewal({ waId: WAID, entry, slots: OTHER_SLOTS, ...SEND_OPTS });
-    expect(statePatches()).toStrictEqual([ASESOR_PATCH]);
+    // spec-14 A4a: la salida a asesor es la solicitud de atención personalizada; sin crédito ni prospecto, pide el nombre.
+    expect(statePatches()).toStrictEqual([]);
+    expectAttentionStarted({ status: 'ASKING_NAME', name: null });
     expect(m.sendButtons).not.toHaveBeenCalled();
     expect(m.sendText.mock.calls.map(([, text]) => text)).not.toContain(PEDIR_MONTO);
   });
@@ -314,7 +318,9 @@ describe('handleRenewalFlow · guardrail y perfil que cambió a medio flujo', ()
       waId: WAID, stage, type: 'interactive', text: '', interactiveBtnId, slots: { ...OTHER_SLOTS, renovacion }, ...SEND_OPTS
     });
     expect(result).toStrictEqual({ handled: true });
-    expect(statePatches()).toStrictEqual([EXIT_PATCH, ASESOR_PATCH]);
+    // spec-14 A4a: sale del flujo y empieza la atención personalizada; ya tenemos su nombre (el de su crédito).
+    expect(statePatches()).toStrictEqual([EXIT_PATCH]);
+    expectAttentionStarted({ status: 'ASKING_REASON', name: 'María López' });
     expect(m.renovacionCitaFindOneAndUpdate).not.toHaveBeenCalled();
   });
 
@@ -325,7 +331,9 @@ describe('handleRenewalFlow · guardrail y perfil que cambió a medio flujo', ()
       slots: { ...OTHER_SLOTS, renovacion: {} }, ...SEND_OPTS
     });
     expect(result).toStrictEqual({ handled: true });
-    expect(statePatches()).toStrictEqual([EXIT_PATCH, ASESOR_PATCH]);
+    // spec-14 A4a: sin perfil del piloto ni prospecto no tenemos su nombre: se lo pregunta.
+    expect(statePatches()).toStrictEqual([EXIT_PATCH]);
+    expectAttentionStarted({ status: 'ASKING_NAME', name: null });
     expect(m.sendList).not.toHaveBeenCalled();
   });
 

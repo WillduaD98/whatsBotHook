@@ -2,10 +2,11 @@
 // la foto del contexto que recibe cada grupo de la escalera y lo que cada grupo devuelve. Solo types (§2).
 import type { InferSchemaType } from "mongoose";
 import type { Conversation } from "../models/Conversation.js";
+import type { AttentionStatus } from "../shared/attention.types.js";
 import type { ConversationIntent, ConversationStage } from "../shared/conversation.types.js";
 import type { ConversationSlots } from "../shared/slots.types.js";
 import type { BusinessPhoneNumberId, WaId, WhatsAppMediaId, WhatsAppMessageId } from "../shared/whatsapp.types.js";
-import type { Intent } from "../services/router.service.js";
+import type { Intent } from "./intent.types.js";
 import type { CampaignKeyword } from "./campaign.types.js";
 
 /**
@@ -95,7 +96,7 @@ export type IncomingMessageRecordInput = {
 /** Lo que se lee de la conversación guardada (derivado del modelo). */
 export type ConversationStateLean = Pick<
   InferSchemaType<typeof Conversation.schema>,
-  "stage" | "lastIntent" | "slots"
+  "stage" | "lastIntent" | "slots" | "attention"
 >;
 
 /** Foto de la conversación al recibir el mensaje (con los defaults de siempre). */
@@ -104,6 +105,8 @@ export type ConversationSnapshot = {
   stage: ConversationStage;
   lastIntent: ConversationIntent;
   slots: ConversationSlots | undefined;
+  /** Estado de la solicitud de atención personalizada (spec-14 A4a); `null` si no tiene una. */
+  attentionStatus: AttentionStatus | null;
 };
 
 /** Texto, id y título del botón tocado (P1–P3). */
@@ -216,8 +219,12 @@ export type IncomingMessageContext = Readonly<{
   signals: IncomingTextSignals;
 }>;
 
-/** Desenlace de un grupo de la escalera (§9a): lo atendió (la escalera termina) o no le toca (sigue el siguiente). */
-export type StepOutcome = { kind: "HANDLED" } | { kind: "NEXT" };
+/**
+ * Desenlace de un grupo de la escalera (§9a): lo atendió (la escalera termina) o no le toca (sigue el siguiente).
+ * `HANDLED_UNKNOWN` es atendido con "no te entendí" (spec-14 A4a): termina igual, pero no reinicia el contador de "no
+ * entendí" seguidos (cualquier `HANDLED` sí lo reinicia).
+ */
+export type StepOutcome = { kind: "HANDLED" } | { kind: "HANDLED_UNKNOWN" } | { kind: "NEXT" };
 
 /** Una regla dentro de un grupo: si aplica, actúa y devuelve `HANDLED`; si no, `NEXT`. */
 export type IncomingRule = (context: IncomingMessageContext) => Promise<StepOutcome>;

@@ -11,6 +11,7 @@ import type {
   TemplateHeaderCopyInput
 } from "../types/panelMessage.types.js";
 import { makeUploadFilename } from "../utils/upload.js";
+import { markPanelReply } from "./attention.service.js";
 import { saveOutgoingMessage } from "./context.service.js";
 import { sendTemplateEjemploComprobantePago, sendText, uploadImageMedia } from "./whatsapp.service.js";
 import { sentMessageIdOrWarn } from "./whatsappSendResult.service.js";
@@ -20,11 +21,18 @@ export async function listChatMessages(input: ChatMessagesInput) {
   return Message.find({ waId: input.waId }).sort({ createdAt: 1 });
 }
 
-/** Manda el texto por WhatsApp y lo guarda en el historial con el id que dio Meta. */
+/**
+ * Manda el texto por WhatsApp, lo guarda en el historial con el id que dio Meta y, si la conversación tiene solicitud
+ * de atención, deja la hora de la respuesta del panel (spec-14 A4a: vuelve a correr su espera de 24 h).
+ */
 export async function sendPanelText(input: PanelTextInput) {
   const { waId, text } = input;
   const messageId = sentMessageIdOrWarn({ value: await sendText(waId, text) });
-  return saveOutgoingMessage({ waId, text, ...(messageId ? { messageId } : {}) });
+  const [saved] = await Promise.all([
+    saveOutgoingMessage({ waId, text, ...(messageId ? { messageId } : {}) }),
+    markPanelReply({ waId, now: new Date() })
+  ]);
+  return saved;
 }
 
 /**

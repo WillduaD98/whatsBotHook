@@ -30,7 +30,7 @@ export async function sendFaqMenu(input: SendFaqMenuInput): Promise<void> {
 async function answerFaqTopic(input: FaqTopicReplyInput): Promise<void> {
   const { waId, intent, opts } = input;
   await updateConversationState(waId, { lastIntent: intent });
-  await sendTextAndLog({ waId, text: buildReply(intent), opts });
+  await sendTextAndLog({ waId, text: buildReply({ intent }), opts });
   await sendButtonsAndLog({ waId, body: NEXT_STEP_QUESTION_TEXT, buttons: FAQ_AFTER_TOPIC_BUTTONS, opts });
 }
 

@@ -1,10 +1,12 @@
 // Types de la pantalla "Embudo" del panel (spec-14): lo que manda el servidor (de sus schemas de Zod), lo que se le
-// manda al mover, las entradas de lib/funnel.ts y lib/funnelLabels.ts, el estado de los hooks y las props de las
-// piezas. Solo types (§25).
-import type { DragEndEvent, SensorDescriptor, SensorOptions, UniqueIdentifier } from '@dnd-kit/core';
+// manda al mover y al marcar "Atendido", las entradas de lib/funnel.ts y lib/funnelLabels.ts, el estado de los hooks y
+// las props de las piezas. Solo types (§25).
+import type { DragEndEvent, SensorDescriptor, SensorOptions, UniqueIdentifier, useDraggable } from '@dnd-kit/core';
 import type { z } from 'zod';
 import type {
   funnelActorKindSchema,
+  funnelAttentionCardSchema,
+  funnelAttentionCardStatusSchema,
   funnelBoardSchema,
   funnelCardSchema,
   funnelColumnKeySchema,
@@ -46,6 +48,74 @@ export type FunnelProspectDetailDto = z.output<typeof funnelProspectDetailSchema
 
 /** Una tarjeta del tablero. */
 export type FunnelCardDto = z.output<typeof funnelCardSchema>;
+
+/** Estado de una solicitud de atención personalizada. */
+export type FunnelAttentionCardStatus = z.output<typeof funnelAttentionCardStatusSchema>;
+
+/** La solicitud de atención de una tarjeta de la pestaña "Atención personalizada". */
+export type FunnelAttentionCardDto = z.output<typeof funnelAttentionCardSchema>;
+
+/** Una tarjeta de la pestaña "Atención personalizada": siempre trae su solicitud. */
+export type FunnelAttentionCard = FunnelCardDto & {
+  attention: FunnelAttentionCardDto;
+};
+
+/** Entrada de las piezas de la solicitud de atención en la tarjeta. */
+export type FunnelAttentionInput = {
+  attention: FunnelAttentionCardDto;
+};
+
+/** Entrada de `waitingLabel`: desde cuándo espera (ISO) y el momento actual. */
+export type FunnelWaitingInput = {
+  waitingSince: string;
+  now: Date;
+};
+
+/** Entrada de `releaseAttention`: la sesión y la conversación que se marca como atendida. */
+export type FunnelAttendedRequestInput = Pick<ApiAccessInput, 'authToken'> & {
+  conversationId: string;
+};
+
+/** Resultado de "Atendido": hecho (204, sin dato), sesión vencida, o rechazado por el servidor (400/409) con su mensaje. */
+export type FunnelAttendedOutcome = ApiOutcome<null> | ApiRejection;
+
+/** Entrada de `open` de "Atendido": la tarjeta con su solicitud. */
+export type FunnelOpenAttendedInput = {
+  card: FunnelAttentionCard;
+};
+
+/** Entrada de `useFunnelAttended`: la sesión y qué hacer cuando el servidor ya la marcó como atendida. */
+export type FunnelAttendedHookInput = ApiAccessInput & {
+  onAttended: () => void;
+};
+
+/** Estado de "Atendido": la tarjeta por confirmar, si se está mandando, el error del servidor y las acciones. */
+export type FunnelAttendedState = {
+  pending: FunnelAttentionCard | null;
+  saving: boolean;
+  error: string | null;
+  open: (input: FunnelOpenAttendedInput) => void;
+  close: () => void;
+  confirm: () => Promise<void>;
+};
+
+/** Props del diálogo "Marcar como atendido": el estado de "Atendido". */
+export type FunnelAttendedDialogProps = {
+  attended: FunnelAttendedState;
+};
+
+/** Props de la solicitud en la tarjeta: la solicitud y cómo abrir "Atendido" para esta tarjeta. */
+export type FunnelAttentionInfoProps = FunnelOpenAttendedInput & Pick<FunnelCardActions, 'onOpenAttended'>;
+
+/** Props del encabezado de la tarjeta: la tarjeta, si se puede arrastrar y lo que pide `useDraggable` para el asa. */
+export type FunnelCardHeaderProps = FunnelCardInput &
+  Pick<FunnelCardActions, 'onOpenDetail'> & {
+    movable: boolean;
+    handleProps: FunnelDragHandleProps;
+  };
+
+/** Atributos y eventos que `useDraggable` pone en el asa de arrastre. */
+export type FunnelDragHandleProps = Pick<ReturnType<typeof useDraggable>, 'attributes' | 'listeners'>;
 
 /** Una columna del tablero. */
 export type FunnelColumnDto = z.output<typeof funnelColumnSchema>;
@@ -217,8 +287,9 @@ export type FunnelDragState = {
   onDragEnd: (event: DragEndEvent) => void;
 };
 
-/** Estado de la pantalla: pestaña, buscador, tablero (ya filtrado), ficha abierta y "Mover a…". */
+/** Estado de la pantalla: pestaña, buscador, tablero (ya filtrado), ficha abierta, "Mover a…" y "Atendido". */
 export type FunnelScreenState = FunnelTabInput & {
+  attended: FunnelAttendedState;
   query: string;
   setQuery: (input: FunnelSearchQueryInput) => void;
   selectTab: (input: FunnelTabInput) => void;
@@ -256,10 +327,11 @@ export type FunnelSearchQueryInput = {
   query: string;
 };
 
-/** Acciones de una tarjeta: abrir su ficha y abrir su "Mover a…". */
+/** Acciones de una tarjeta: abrir su ficha, su "Mover a…" y, en la pestaña de atención, su "Atendido". */
 export type FunnelCardActions = {
   onOpenDetail: (input: FunnelCardInput) => void;
   onOpenMove: (input: FunnelOpenMoveInput) => void;
+  onOpenAttended: (input: FunnelOpenAttendedInput) => void;
 };
 
 /** Props del tablero: las columnas a la vista y las acciones de las tarjetas. */

@@ -1,9 +1,11 @@
-// Embudo en el panel (spec-14): llamadas al servidor (tablero de una pestaña, ficha y "Mover a…") con la respuesta
-// revisada por su schema, el body de mover, qué abre soltar una tarjeta arrastrada y el buscador, que filtra en el
-// panel lo que ya se cargó.
+// Embudo en el panel (spec-14): llamadas al servidor (tablero de una pestaña, ficha, "Mover a…" y "Atendido") con la
+// respuesta revisada por su schema, el body de mover, qué abre soltar una tarjeta arrastrada y el buscador, que filtra
+// en el panel lo que ya se cargó.
 import { funnelBoardSchema, funnelLeadDetailSchema } from '../schemas/funnel.schema';
 import type { ApiOutcome } from '../types/api.types';
 import type {
+  FunnelAttendedOutcome,
+  FunnelAttendedRequestInput,
   FunnelBoardDto,
   FunnelBoardRequestInput,
   FunnelCardQueryInput,
@@ -34,6 +36,12 @@ export const FUNNEL_MOVE_ERROR_MESSAGE = 'Error al mover de etapa';
 /** Respuestas de "Mover a…" que traen el texto de WD para mostrar tal cual: no permitido, no existe, ya cambió. */
 const REJECTION_STATUSES: readonly number[] = [400, 404, 409];
 
+/** Mensaje si "Atendido" falla sin un texto del servidor. */
+export const FUNNEL_ATTENDED_ERROR_MESSAGE = 'Error al marcar como atendido';
+
+/** Respuestas de "Atendido" que traen el texto del servidor para mostrar tal cual: id no válido, ya no está en atención. */
+const ATTENDED_REJECTION_STATUSES: readonly number[] = [400, 409];
+
 /** Pide el tablero de una pestaña: sus columnas y el contador de cada pestaña. */
 export async function fetchFunnelBoard(input: FunnelBoardRequestInput): Promise<ApiOutcome<FunnelBoardDto>> {
   const response = await apiFetch({ path: `/api/funnel?tab=${encodeURIComponent(input.tab)}`, token: input.authToken });
@@ -60,6 +68,22 @@ export async function moveFunnelLead(input: FunnelMoveRequestInput): Promise<Fun
   });
   if (REJECTION_STATUSES.includes(response.status)) return { status: 'rejected', message: await readApiErrorMessage({ response }) };
   return readSchemaResponse({ response, schema: funnelLeadDetailSchema, invalidMessage: FUNNEL_MOVE_ERROR_MESSAGE });
+}
+
+/**
+ * "Atendido": saca la conversación de la cola o le quita "Sin contestar". 204 → hecho; 401 → sesión vencida; si el
+ * servidor lo rechaza (400/409), su texto para mostrarlo en el diálogo. Otro error → se lanza.
+ */
+export async function releaseAttention(input: FunnelAttendedRequestInput): Promise<FunnelAttendedOutcome> {
+  const response = await apiFetch({
+    path: `/api/funnel/asesor/${encodeURIComponent(input.conversationId)}/release`,
+    method: 'POST',
+    token: input.authToken
+  });
+  if (response.status === 204) return { status: 'ok', data: null };
+  if (response.status === 401) return { status: 'unauthorized' };
+  if (ATTENDED_REJECTION_STATUSES.includes(response.status)) return { status: 'rejected', message: await readApiErrorMessage({ response }) };
+  throw new Error(FUNNEL_ATTENDED_ERROR_MESSAGE);
 }
 
 /** Body de "Mover a…": la etapa en que se vio (el servidor revisa que no haya cambiado) y el motivo solo si hay. */
