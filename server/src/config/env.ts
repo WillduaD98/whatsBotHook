@@ -3,6 +3,7 @@
 // variable, nunca su valor.
 import dotenv from "dotenv";
 import { envSchema } from "../schemas/env.schema.js";
+import type { AiRouterConfig } from "../types/aiRouter.types.js";
 import type { Env, MetaEventsConfig, ParsedEnv } from "../types/env.types.js";
 
 dotenv.config();
@@ -26,6 +27,11 @@ function readMetaEventsConfig(input: ParsedEnv): MetaEventsConfig | null {
   return token && datasetId && wabaId ? { token, datasetId, wabaId } : null;
 }
 
+/** La IA de "no te entendí" (spec-23) solo se enciende con `ANTHROPIC_API_KEY` no vacía; si falta, `null`. */
+function readAiRouterConfig(input: ParsedEnv): AiRouterConfig | null {
+  return input.ANTHROPIC_API_KEY ? { apiKey: input.ANTHROPIC_API_KEY } : null;
+}
+
 /** Configuración validada del server. */
 export const env: Env = {
   PORT: Number(parsedEnv.PORT || DEFAULT_PORT),
@@ -43,5 +49,6 @@ export const env: Env = {
   ...(parsedEnv.AUTH_PASSWORD_HASH ? { AUTH_PASSWORD_HASH: parsedEnv.AUTH_PASSWORD_HASH } : {}),
   ...(parsedEnv.AUTH_PASSWORD_PLAIN ? { AUTH_PASSWORD_PLAIN: parsedEnv.AUTH_PASSWORD_PLAIN } : {}),
   ...(parsedEnv.AUTH_PASSWORD_PEPPER ? { AUTH_PASSWORD_PEPPER: parsedEnv.AUTH_PASSWORD_PEPPER } : {}),
-  metaEvents: readMetaEventsConfig(parsedEnv)
+  metaEvents: readMetaEventsConfig(parsedEnv),
+  aiRouter: readAiRouterConfig(parsedEnv)
 };

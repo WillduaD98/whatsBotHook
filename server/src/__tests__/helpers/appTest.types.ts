@@ -90,3 +90,8 @@ export type SchemaIndexEntry = {
 export type EnvStubInput = {
   vars: Readonly<Record<string, string>>;
 };
+
+/** Entrada de `getWithKey` (aiRouterBaseline.test.ts): la llave del limitador que manda la petición. */
+export type KeyedGetInput = {
+  key: string;
+};

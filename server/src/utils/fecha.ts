@@ -13,6 +13,7 @@ import {
   parse,
   parseISO,
   startOfDay,
+  startOfWeek,
   subMilliseconds
 } from "date-fns";
 import { es } from "date-fns/locale/es";
@@ -30,8 +31,8 @@ import type {
 } from "../types/date.types.js";
 import type { TextInput } from "../types/text.types.js";
 
-/** Zona horaria del negocio. */
-const MEXICO_TIME_ZONE = "America/Mexico_City";
+/** Zona horaria del negocio. También la usan los pipelines que agrupan por día de México (`$dateToString`). */
+export const MEXICO_TIME_ZONE = "America/Mexico_City";
 
 /** Contexto de date-fns: toda cuenta y todo formato se hacen en la hora de México, sin importar la zona del server. */
 const IN_MEXICO = tz(MEXICO_TIME_ZONE);
@@ -127,6 +128,22 @@ export function isBeforeTodayInMexico(input: CalendarDayNowInput): boolean {
 /** El momento que fue `ms` milisegundos antes de `now` (p. ej. el corte de "más de 24 horas"). No depende de la zona. */
 export function momentBefore(input: MomentBeforeInput): Date {
   return subMilliseconds(input.now, input.ms);
+}
+
+/** El lunes de la semana del día, en México (spec-23: las semanas del reporte empiezan en lunes). */
+export function mondayOfWeekInMexico(input: CalendarDayInput): CalendarDay {
+  const monday = startOfWeek(toMexicoDate(input), { weekStartsOn: 1, in: IN_MEXICO });
+  return format(monday, CALENDAR_DAY_FORMAT, { in: IN_MEXICO });
+}
+
+/**
+ * El inicio (00:00 de México) de un día escrito "YYYY-MM-DD", o `null` si no es un día válido ("2026-02-30",
+ * "8/12/2026"): vale solo si al escribirse de vuelta da el mismo texto.
+ */
+export function startOfCalendarDayInMexico(input: CalendarDayInput): Date | null {
+  const start = toMexicoDate(input);
+  if (!isValid(start)) return null;
+  return format(start, CALENDAR_DAY_FORMAT, { in: IN_MEXICO }) === input.day ? start : null;
 }
 
 /** El día `days` días después (negativo = antes), en el calendario de México. */

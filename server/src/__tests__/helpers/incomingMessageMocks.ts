@@ -52,7 +52,10 @@ export const incomingMocks = {
   existsClienteCredito: vi.fn(),
   recordCampaignTouch: vi.fn(),
   // Con implementación propia: `mockReset` (en loadSubject) la restaura, así cada caso arranca con el catálogo sembrado.
-  getActiveCampaignKeywords: vi.fn(() => Promise.resolve(SEEDED_CAMPAIGN_CATALOG))
+  getActiveCampaignKeywords: vi.fn(() => Promise.resolve(SEEDED_CAMPAIGN_CATALOG)),
+  // spec-23: la IA que dirige lo que hoy da "no te entendí". Por defecto NO_SE (como la IA apagada): la escalera de
+  // siempre. Con implementación propia, `mockReset` la restaura en cada caso.
+  routeUnknownText: vi.fn((_input: object) => Promise.resolve('NO_SE'))
 };
 
 /** Qué exports se sustituyen en cada módulo aislado. */
@@ -73,7 +76,8 @@ const MOCKED_EXPORTS: Record<MockedModuleGroup, readonly IncomingMockName[]> = {
   // spec-03: el registro de origen de campaña escribe en BD (CampaignTouch).
   campaignTouch: ['recordCampaignTouch'],
   // spec-06: el catálogo de palabras activas se lee de BD (CampaignKeyword) en cada mensaje.
-  campaignKeyword: ['getActiveCampaignKeywords']
+  campaignKeyword: ['getActiveCampaignKeywords'],
+  aiRouter: ['routeUnknownText']
 };
 
 /** Todos los flujos que la escalera puede invocar (para revisar que se llamó SOLO uno). */

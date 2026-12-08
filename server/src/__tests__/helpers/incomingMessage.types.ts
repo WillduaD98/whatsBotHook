@@ -47,7 +47,8 @@ export type MockedModuleGroup =
   | 'prospect'
   | 'clienteCredito'
   | 'campaignTouch'
-  | 'campaignKeyword';
+  | 'campaignKeyword'
+  | 'aiRouter';
 
 /** Entrada de `withMocks`: el grupo aislado y el módulo original, cuyos exports puros se conservan. */
 export type WithMocksInput = {

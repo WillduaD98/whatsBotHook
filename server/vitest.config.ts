@@ -3,7 +3,7 @@ import { configDefaults, defineConfig } from 'vitest/config';
 // Un proyecto por grupo de tests con su preparación compartida (spec-03c): los `vi.mock` de setupFiles aplican a
 // cada archivo del proyecto, así ningún archivo repite el bloque. Cada test cae en UN solo proyecto.
 // incomingMessage.mapper.test.ts es puro: queda en "unit".
-const ESCALERA_TESTS = ['src/__tests__/incomingMessage.{text,buttons,prep,campaign,funnel,unknown}.test.ts'];
+const ESCALERA_TESTS = ['src/__tests__/incomingMessage.{text,buttons,prep,campaign,funnel,unknown,ai}.test.ts'];
 const CLIENTES_TESTS = [
   'src/__tests__/cliente.flow.*.test.ts',
   'src/__tests__/piloto.services.test.ts',

@@ -39,7 +39,12 @@ const ConversationSchema = new mongoose.Schema(
     // true cuando el cliente confirmó su número de crédito y su nombre; se muestra como distintivo en el panel.
     clienteVerificado: { type: Boolean, default: false },
     attention: { type: AttentionSchema, default: null },
-    consecutiveUnknown: { type: Number, required: true, default: 0, min: 0 }
+    consecutiveUnknown: { type: Number, required: true, default: 0, min: 0 },
+    // Tope de consultas a la IA de "no te entendí" (spec-23): inicio de la ventana fija de 1 h y consultas en ella
+    // (`AI_ROUTER_MAX_CALLS_PER_HOUR + 1` = tope alcanzado). Contadores técnicos, sin PII. Sin default: faltan hasta
+    // la 1.ª consulta (el pipeline del tope los lee con `$ifNull`).
+    aiRouterWindowStartedAt: { type: Date },
+    aiRouterCalls: { type: Number, min: 0 }
   },
   { timestamps: true }
 );

@@ -38,6 +38,8 @@ vi.mock('../../flows/prospect.flow.js', () => withMocks({ group: 'prospect', ori
 vi.mock('../../services/clienteCredito.service.js', async (orig) => withMocks({ group: 'clienteCredito', original: await orig<OriginalModule>() }));
 vi.mock('../../services/campaignTouch.service.js', async (orig) => withMocks({ group: 'campaignTouch', original: await orig<OriginalModule>() }));
 vi.mock('../../services/campaignKeyword.service.js', async (orig) => withMocks({ group: 'campaignKeyword', original: await orig<OriginalModule>() }));
+// spec-23: la IA nunca se llama de verdad; cada caso decide el destino.
+vi.mock('../../services/aiRouter.service.js', async (orig) => withMocks({ group: 'aiRouter', original: await orig<OriginalModule>() }));
 // spec-14 H1: la entrada al embudo busca si quien escribe ya fue prospecto (el resto del embudo está en funnel.setup.ts).
 const funnel = await vi.hoisted(async () => import('../helpers/funnelDbMocks.js'));
 vi.mock('../../models/Prospect.js', () => funnel.fakeProspectSourceModule);

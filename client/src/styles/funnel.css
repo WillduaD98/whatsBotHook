@@ -27,3 +27,15 @@
   --font-sans: "Inter Variable", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   --font-display: "Space Grotesk Variable", "Inter Variable", system-ui, sans-serif;
 }
+
+/*
+ * spec-24: mientras se ve una pantalla oscura (Embudo o Cartera, clase raíz `dark-screen`), la página también es
+ * oscura. Safari del iPhone pinta detrás de la hora y de la barra del navegador con el fondo de html/body; sin esto
+ * salen franjas gris claro (`--bg-color` de index.css). Las demás pantallas siguen claras. Mismo token que
+ * `tw:bg-bg` (`--color-bg`, que Tailwind emite en :root como `--tw-color-bg`). Fuera de capa para ganarle al `body`
+ * de index.css.
+ */
+html:has(.dark-screen),
+body:has(.dark-screen) {
+  background-color: var(--tw-color-bg);
+}

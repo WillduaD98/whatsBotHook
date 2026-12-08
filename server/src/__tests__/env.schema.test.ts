@@ -2,7 +2,7 @@
 // obligatorias no pueden faltar ni venir vacías y el error nombra solo la variable; las opcionales pueden faltar; una
 // variable que el schema no conoce se ignora. spec-17 C1 punto 1: META_CAPI_TOKEN, META_DATASET_ID y META_WABA_ID son
 // opcionales; con las 3 (no vacías) los eventos a Meta se encienden (`env.metaEvents`); si falta alguna, `null` y el
-// arranque no falla. Valores de prueba, nunca los del `.env` real: dotenv se
+// arranque no falla. spec-23: ANTHROPIC_API_KEY opcional (`env.aiRouter`, `null` sin ella). Llaves de prueba, nunca las reales. Valores de prueba, nunca los del `.env` real: dotenv se
 // neutraliza y cada caso fija su entorno con vi.stubEnv.
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { envSchema } from '../schemas/env.schema.js';
@@ -24,7 +24,9 @@ const META = { META_CAPI_TOKEN: 'test-capi', META_DATASET_ID: '123', META_WABA_I
 /** Una variable que el schema no conoce. */
 const UNKNOWN = { OTRA_VARIABLE: 'x' };
 /** Las opcionales de hoy, vacías (así ninguna variable de la máquina entra al caso). */
-const OPTIONAL_EMPTY = ['PORT', 'CONTACTO_TEL', 'AUTH_USERNAME', 'AUTH_USERS', 'AUTH_PASSWORD_HASH', 'AUTH_PASSWORD_PLAIN', 'AUTH_PASSWORD_PEPPER'];
+const OPTIONAL_EMPTY = [
+  'PORT', 'CONTACTO_TEL', 'AUTH_USERNAME', 'AUTH_USERS', 'AUTH_PASSWORD_HASH', 'AUTH_PASSWORD_PLAIN', 'AUTH_PASSWORD_PEPPER', 'ANTHROPIC_API_KEY'
+];
 
 afterEach(() => {
   vi.unstubAllEnvs();
@@ -65,7 +67,9 @@ describe('config/env · el objeto env al arrancar', () => {
   it('con las 3 de Meta y una desconocida → arranca; eventos a Meta encendidos; la desconocida no entra', async () => {
     stubEnv({ vars: { ...META, ...UNKNOWN } });
     const { env } = await import('../config/env.js');
-    expect(env).toStrictEqual({ ...REQUIRED, PORT: 3000, CONTACTO_TEL: '', metaEvents: { token: 'test-capi', datasetId: '123', wabaId: '456' } });
+    expect(env).toStrictEqual({
+      ...REQUIRED, PORT: 3000, CONTACTO_TEL: '', metaEvents: { token: 'test-capi', datasetId: '123', wabaId: '456' }, aiRouter: null
+    });
   });
 
   it.each(Object.keys(META))('falta %s (vacía) → arranca con los eventos a Meta apagados (null)', async (name) => {
@@ -78,7 +82,17 @@ describe('config/env · el objeto env al arrancar', () => {
     for (const name of Object.keys(META)) vi.stubEnv(name, '');
     stubEnv({ vars: {} });
     const { env } = await import('../config/env.js');
-    expect(env).toStrictEqual({ ...REQUIRED, PORT: 3000, CONTACTO_TEL: '', metaEvents: null });
+    expect(env).toStrictEqual({ ...REQUIRED, PORT: 3000, CONTACTO_TEL: '', metaEvents: null, aiRouter: null });
+  });
+
+  // spec-23 "Aprobado por WD para construir": ANTHROPIC_API_KEY es opcional; sin ella (o vacía) la IA queda apagada.
+  it.each([
+    ['con la llave', 'test-anthropic-key', { apiKey: 'test-anthropic-key' }],
+    ['vacía', '', null]
+  ])('ANTHROPIC_API_KEY %s → env.aiRouter %j; arranca igual', async (_label, key, aiRouter) => {
+    stubEnv({ vars: { ANTHROPIC_API_KEY: key } });
+    const { env } = await import('../config/env.js');
+    expect(env.aiRouter).toStrictEqual(aiRouter);
   });
 
   it('falta una obligatoria → el arranque falla nombrando solo la variable, sin valores', async () => {

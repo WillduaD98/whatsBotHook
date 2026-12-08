@@ -43,6 +43,8 @@ describe('arranque del server (hoy)', () => {
     expect(order).toStrictEqual([...order].sort((a, b) => a - b));
     expect(order.every((value) => Number.isFinite(value))).toBe(true);
     expect(serverStart.listen).toHaveBeenCalledWith(3000, expect.any(Function));
+    // spec-23 "Aprobado por WD para construir": al arrancar se avisa UNA vez si la IA está activada o no.
+    expect(serverStart.logAiRouterStatus).toHaveBeenCalledTimes(1);
   });
 
   it.each([

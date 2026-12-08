@@ -283,3 +283,30 @@ export const PORTFOLIO_REMINDER_TWO_DAYS_LATE = 2;
 
 /** Días de atraso desde los que "Recordatorio" sugiere `pago_atrasado_cobranza` (spec-18: 3 o más). */
 export const PORTFOLIO_REMINDER_LONG_LATE_DAYS = 3;
+
+/** Caracteres (code points) del texto de cada fila de la muestra del reporte de "no te entendí" (spec-23 (d)). */
+export const UNKNOWN_REPORT_MAX_TEXT_LENGTH = 300;
+
+/** Filas de la muestra del reporte de "no te entendí": las más recientes (spec-23, decisión 2). */
+export const UNKNOWN_REPORT_SAMPLE_MAX_ROWS = 500;
+
+/**
+ * Ventana para emparejar un "no te entendí" con el entrante que lo provocó (spec-23, decisión 3): solo cuenta el
+ * último entrante de los 10 min anteriores, para no tomar uno de días antes.
+ */
+export const UNKNOWN_REPORT_REPLY_WINDOW_MS = 10 * 60 * 1000;
+
+/** Lo más que se espera a la IA que elige el destino de un "no te entendí" (spec-23); si tarda más → NO_SE. */
+export const AI_ROUTER_TIMEOUT_MS = 5000;
+
+/** Caracteres (code points) del mensaje que se manda a la IA, ya con los dígitos largos tapados (spec-23). */
+export const AI_ROUTER_MAX_TEXT_LENGTH = 300;
+
+/** Consultas a la IA por número en cada ventana (spec-23, WD: 10 por hora); pasado el tope → NO_SE sin llamar. */
+export const AI_ROUTER_MAX_CALLS_PER_HOUR = 10;
+
+/** Ventana fija del tope de la IA: empieza con la 1.ª consulta y dura 1 hora (spec-23). */
+export const AI_ROUTER_RATE_WINDOW_MS = 60 * 60 * 1000;
+
+/** Tokens máximos de la respuesta de la IA: solo devuelve `{"route": "..."}` (spec-23, decisión 1). */
+export const AI_ROUTER_MAX_OUTPUT_TOKENS = 256;

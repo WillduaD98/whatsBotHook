@@ -23,7 +23,7 @@ export const PortfolioPanel: React.FC<AdminPanelProps> = ({ onNavigate, authToke
   const rows = list.data?.items ?? [];
 
   return (
-    <div className="stats-panel tw:gap-6 tw:bg-bg tw:p-4 tw:font-sans tw:text-ink tw:md:p-8">
+    <div className="stats-panel dark-screen tw:gap-6 tw:bg-bg tw:p-4 tw:font-sans tw:text-ink tw:md:p-8">
       <PortfolioHeader list={list} onBack={() => onNavigate('/')} />
       <PortfolioTabs list={list} />
       {list.data && list.data.tabCounts.late > 0 && (
@@ -35,7 +35,7 @@ export const PortfolioPanel: React.FC<AdminPanelProps> = ({ onNavigate, authToke
       {list.loading && !list.data && <p className="tw:m-0 tw:text-muted">Cargando…</p>}
       {list.data && rows.length === 0 && <p className="tw:m-0 tw:text-muted">No hay créditos en esta pestaña.</p>}
       {rows.length > 0 && (
-        <div className="tw:hidden tw:overflow-hidden tw:rounded-2xl tw:bg-column tw:md:block">
+        <div className="tw:hidden tw:shrink-0 tw:overflow-hidden tw:rounded-2xl tw:bg-column tw:md:block">
           <PortfolioTable rows={rows} actions={actions} />
         </div>
       )}

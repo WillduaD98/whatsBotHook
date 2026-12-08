@@ -97,3 +97,8 @@ export function isClienteText(input: TextInput): boolean {
 export function escapeRegex(input: TextInput): string {
   return input.text.replace(REGEX_SPECIAL_CHARS, "\\$&");
 }
+
+/** Patrón "empieza con este texto literal" (escapado), p. ej. para buscar en Mongo un mensaje por su inicio. */
+export function startsWithLiteral(input: TextInput): RegExp {
+  return new RegExp(`^${escapeRegex(input)}`);
+}

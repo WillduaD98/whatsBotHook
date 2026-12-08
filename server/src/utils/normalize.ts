@@ -1,7 +1,7 @@
 // Normalizaciones puras de texto e identificadores (spec-01 Tarea 0e, spec-03b): viven aquí para que mappers,
 // services y flows las usen sin duplicarlas ni importar de un service (CLAUDE.md §4–§6). Toda regex de
 // normalización de texto es una constante con nombre de este archivo (CLAUDE.md §4).
-import type { TextInput } from "../types/text.types.js";
+import type { TextInput, TruncateTextInput } from "../types/text.types.js";
 
 /** Marcas diacríticas (acentos) que quedan sueltas tras `normalize("NFD")`: rango U+0300–U+036F. */
 const DIACRITIC_MARKS = /[\u{0300}-\u{036f}]/gu;
@@ -33,6 +33,18 @@ const LETTER_V = /v/g;
 /** Todo lo que no es dígito. */
 const NON_DIGIT = /\D/g;
 
+/**
+ * 4 o más dígitos seguidos (spec-23): teléfono, número de crédito, monto o cuenta. Los números cortos ("2 fotos",
+ * "a las 5") no entran: ayudan a entender el mensaje y no identifican a nadie. Sin `\b`, "CR123456" también entra.
+ */
+const DIGIT_RUN_TO_MASK = /\d{4,}/g;
+
+/** Carácter que reemplaza cada dígito tapado. */
+const MASKED_DIGIT = "#";
+
+/** Lo que se agrega al final de un texto recortado. */
+const TRUNCATION_MARK = "…";
+
 /** Separadores de una lista escrita en una celda ("4|8|12", "4;8", "4, 8", "4 8"): uno o más seguidos. */
 const LIST_CELL_SEPARATORS = /[|;,\s]+/;
 
@@ -43,6 +55,24 @@ const LIST_CELL_SEPARATORS = /[|;,\s]+/;
  */
 export function normalizeCreditNumber(input: TextInput): string {
   return input.text.replace(NON_DIGIT, "");
+}
+
+/**
+ * Tapa cada secuencia de 4 o más dígitos, dígito por dígito con "#", sin cambiar el largo ("mi tel 5512345678, 2
+ * fotos" → "mi tel ##########, 2 fotos"). Es otra regla que la del logger (que tapa 10+ y deja los 4 últimos).
+ */
+export function maskLongDigitRuns(input: TextInput): string {
+  return input.text.replace(DIGIT_RUN_TO_MASK, (run) => MASKED_DIGIT.repeat(run.length));
+}
+
+/**
+ * El texto con a lo más `maxLength` caracteres, contados por code points (un emoji no se parte): si cabe, queda
+ * igual; si no, los primeros `maxLength` más "…".
+ */
+export function truncateText(input: TruncateTextInput): string {
+  const characters = Array.from(input.text);
+  if (characters.length <= input.maxLength) return input.text;
+  return characters.slice(0, input.maxLength).join("") + TRUNCATION_MARK;
 }
 
 /** Palabras de un texto separadas por espacios, sin vacíos ("  ana  maría " → ["ana", "maría"]). */

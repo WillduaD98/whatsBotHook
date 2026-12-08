@@ -19,7 +19,7 @@ export const FunnelPanel: React.FC<FunnelPanelProps> = ({ onNavigate, authToken,
   const { board, move } = screen;
 
   return (
-    <div className="stats-panel tw:gap-6 tw:bg-bg tw:p-4 tw:font-sans tw:text-ink tw:md:p-8">
+    <div className="stats-panel dark-screen tw:gap-6 tw:bg-bg tw:p-4 tw:font-sans tw:text-ink tw:md:p-8">
       {screen.contactOpen ? (
         <FunnelContactView screen={screen} authToken={authToken} onUnauthorized={onUnauthorized} />
       ) : (

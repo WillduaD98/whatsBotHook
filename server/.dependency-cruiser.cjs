@@ -51,6 +51,15 @@ module.exports = {
           "(^|/)(node_modules/)?(@aws-sdk|aws-sdk|mongoose|axios|express)(/|$)"
         ]
       }
+    },
+    {
+      name: "anthropic-sdk-only-in-adapter",
+      severity: "error",
+      comment:
+        "spec-23 (espíritu §16): el SDK de Anthropic es la frontera del proveedor de IA; solo lo importa su " +
+        "adaptador (services/anthropicIntentClassifier.ts). El resto usa IntentClassifierPort.",
+      from: { pathNot: "^src/services/anthropicIntentClassifier\\.ts$" },
+      to: { path: "(^|/)node_modules/@anthropic-ai/sdk(/|$)" }
     }
   ],
   options: {

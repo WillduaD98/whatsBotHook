@@ -2,6 +2,7 @@
 // del código. Solo types (§2).
 import type { z } from "zod";
 import type { envSchema } from "../schemas/env.schema.js";
+import type { AiRouterConfig } from "./aiRouter.types.js";
 
 /** Variables de entorno tal como salen de `envSchema` (texto; las opcionales pueden faltar). */
 export type ParsedEnv = z.infer<typeof envSchema>;
@@ -29,6 +30,8 @@ export type Env = {
   CONTACTO_TEL: string;
   /** Eventos del Embudo a Meta (spec-17); `null` si falta alguna de sus 3 variables: la función queda apagada. */
   metaEvents: MetaEventsConfig | null;
+  /** IA de "no te entendí" (spec-23); `null` si falta `ANTHROPIC_API_KEY`: la IA queda apagada. */
+  aiRouter: AiRouterConfig | null;
 };
 
 /**

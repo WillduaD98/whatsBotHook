@@ -94,3 +94,10 @@ Orden acordado con WD (2026-12-02): spec-06 ✅ → spec-07 ✅ → 1 (eliminar 
 - **spec-20 (prospectos: días que abre y aviso de fotos) ✅ PASA FINAL (2026-12-08).** Pendientes de WD: desplegar spec-18, spec-19 y spec-20, más las pruebas manuales. **No hay tarea en curso.**
 - **spec-21 (número de crédito de 4 a 10 dígitos, Cartera y bot) — aprobado y despachado, urgente (2026-12-08).**
 - **spec-21 ✅ PASA FINAL (2026-12-08).** Listo para subir junto con 18, 19 y 20.
+- **spec-22 (Cartera: no deja bajar) — despachado (2026-12-08).**
+- **spec-22 ✅ PASA FINAL (2026-12-08).** Se sube junto con 18-21.
+- **spec-24 (orillas oscuras en el iPhone en el Embudo y la Cartera) — aprobado y despachado (2026-12-08), en paralelo con spec-23 paso 1.**
+- **spec-24 ✅ PASA FINAL (2026-12-08).** Falta la prueba de WD en su iPhone.
+- **spec-23 paso 1 ✅ PASA FINAL (2026-12-08).** WD corre el reporte; los pasos 2 a 5 esperan su OK.
+- **spec-23 (IA en lugar de 'no te entendí', Anthropic Haiku 5.5) — aprobado y despachado (2026-12-08).**
+- **spec-23 IA (Anthropic Haiku 5.5) ✅ PASA FINAL (2026-12-08).** Falta que WD ponga la llave y despliegue; revisión a la semana.

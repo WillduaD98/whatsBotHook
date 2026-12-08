@@ -1,0 +1,81 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`buildReply · los textos de hoy de las intenciones informativas > CONFIANZA → su texto de hoy 1`] = `
+"¿*Quién es Tanda Ya*? 👋 
+
+ *Tanda Ya!* es una marca *registrada* que opera bajo la entidad financiera *INSEREX S.A. de C.V., SOFOM E.N.R.* 
+
+✅ Estamos *dados de alta* ante la *Comisión Nacional Bancaria y de Valores (CNBV)* 
+ ✅ Y operamos *regulados por CONDUSEF* 
+Por eso a veces te pedimos algunos datos y documentos 👇 
+
+📍 *Ubicación del negocio* 
+ 🏪 *Fotos del negocio* (fachada e interior) 
+ 🪪 *Identificación* (para confirmar que eres tú) 
+ 🧾 *Comprobante de domicilio* (para validar la información) 
+
+Esto NO es para molestarte 🙏  
+ Es porque, como financiera formal, *tenemos que verificar* que: 
+ • la persona es quien dice ser  
+ • el negocio existe y está establecido  
+ • y que todo esté en regla para poder darte el monto correcto *sin ahogarte*
+ "
+`;
+
+exports[`buildReply · los textos de hoy de las intenciones informativas > EXPLICACION → su texto de hoy 1`] = `
+"Te explico claro y rápido cómo funciona 👇
+
+✅ Tenemos 2 modalidades, según tu negocio y tu flujo:
+
+1) 📆 Crédito SEMANAL (negocios más establecidos)
+• Plazos: 4, 8, 12 y 16 semanas
+• Pagas 1 vez por semana (cuotas fijas)
+
+2) 📅 Crédito DIARIO (negocios más pequeños o si lo prefieres)
+• Monto/plazo más accesibles
+• Pagos diarios para que se te haga ligero
+
+"
+`;
+
+exports[`buildReply · los textos de hoy de las intenciones informativas > HORARIOS → su texto de hoy 1`] = `
+"🕒 Horarios:
+• Lunes a viernes: [horario]
+• Sábado: [horario]
+• Domingo: [si/no]
+
+¿Qué sucursal/ciudad te queda cerca para confirmarte el horario exacto?"
+`;
+
+exports[`buildReply · los textos de hoy de las intenciones informativas > MONTOS_PLAZOS → su texto de hoy 1`] = `
+"💰 *Montos iniciales*
+
+Los montos que normalmente autorizamos al inicio van desde:
+✅ $2,000 hasta $15,000 MXN
+
+📌 *¿De qué depende el monto?*
+Depende de qué tan establecido esté tu negocio (tiempo operando, ventas, movimiento, etc.).
+
+📈 *Buenas noticias*
+Conforme vayas generando historial con nosotros y pagues bien, tu monto puede aumentar sin problema.
+
+"
+`;
+
+exports[`buildReply · los textos de hoy de las intenciones informativas > REQUISITOS → su texto de hoy 1`] = `
+"*Requisitos básicos:*
+
+• 🏪 *Negocio propio* (ya establecido) 
+• 🪪 *INE vigente* 
+• 🏠 *Comprobante de domicilio* del negocio 
+• 🧾 *Documento que valide que eres dueño de tu negocio. (ejemplo: Constancia de situación fiscal, contrato de renta del local a tu nombre, etc.) 
+
+"
+`;
+
+exports[`buildReply · los textos de hoy de las intenciones informativas > SUCURSAL → su texto de hoy 1`] = `
+"Tanda Ya! Ofrece sus servicios de forma digital y a domicilio. 
+Por lo cual no contamos con sucursales, pero sí ertura en diferentes zonas del país! 
+
+"
+`;

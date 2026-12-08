@@ -28,5 +28,7 @@ export const envSchema = z.object({
   // Eventos del Embudo a Meta (spec-17): opcionales; si falta alguna, la función queda apagada.
   META_CAPI_TOKEN: optionalEnvText,
   META_DATASET_ID: optionalEnvText,
-  META_WABA_ID: optionalEnvText
+  META_WABA_ID: optionalEnvText,
+  // IA de "no te entendí" (spec-23): opcional; sin ella la IA queda apagada.
+  ANTHROPIC_API_KEY: optionalEnvText
 });

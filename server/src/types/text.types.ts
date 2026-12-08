@@ -5,3 +5,8 @@
 export type TextInput = {
   text: string;
 };
+
+/** Entrada de `truncateText`: el texto y cuántos caracteres (code points) puede tener como máximo. */
+export type TruncateTextInput = TextInput & {
+  maxLength: number;
+};
