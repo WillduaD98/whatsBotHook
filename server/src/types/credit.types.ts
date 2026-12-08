@@ -4,6 +4,7 @@
 import type { InferSchemaType, Types } from "mongoose";
 import type { Credit } from "../models/Credit.js";
 import type { ListPage, PageQueryInput, PageWindow } from "./pagination.types.js";
+import type { WaId } from "./whatsapp.types.js";
 
 /**
  * Número de crédito del cliente (el `numeroCredito` del CSV de Créditos y de ClienteCredito): con él se ligan el
@@ -27,8 +28,29 @@ export type CreditRow = {
 /** Columna del catálogo de créditos (las cuatro son obligatorias en el CSV). */
 export type CreditRowColumn = keyof CreditRow;
 
-/** Fila ya validada: número de crédito normalizado a dígitos y los demás campos recortados, todos con valor. */
-export type CreditUpsertFields = Required<CreditRow>;
+/**
+ * Las dos columnas de teléfono del CSV (spec-16): `NumeroWhatsapp` (52 + 10 dígitos) y `waId` (puede venir con el
+ * "1" de 521). Texto sin validar; puede faltar cualquiera.
+ */
+export type CreditPhoneCsvRow = {
+  numeroWhatsapp?: string;
+  waId?: string;
+};
+
+/** Una fila del CSV tal como la recibe la carga del catálogo: sus columnas y sus teléfonos (spec-16). */
+export type CreditCsvLoadRow = CreditRow & CreditPhoneCsvRow;
+
+/**
+ * Teléfono de una fila ya resuelto (spec-16): el `WaId` (52 + 10 dígitos) o `null` si la fila no trae teléfono; o el
+ * motivo por el que se rechaza la fila completa.
+ */
+export type RowWaIdOutcome = { ok: true; waId: WaId | null } | { ok: false; reason: string };
+
+/**
+ * Fila ya validada: número de crédito normalizado a dígitos y los demás campos recortados, todos con valor. `waId`
+ * solo si la fila trajo teléfono (si no, no se manda y no borra el que ya estaba).
+ */
+export type CreditUpsertFields = Required<CreditRow> & { waId?: WaId };
 
 /** Resultado de validar una fila: los campos listos para escribir o el motivo por el que se omite. */
 export type CreditRowOutcome = { ok: true; fields: CreditUpsertFields } | { ok: false; reason: string };
@@ -53,7 +75,34 @@ export type UpsertCreditsResult = {
 
 /** Entrada de `upsertCredits` y de `classifyCreditRows`: las filas a cargar, en el orden del CSV. */
 export type UpsertCreditsInput = {
-  rows: readonly CreditRow[];
+  rows: readonly CreditCsvLoadRow[];
+};
+
+/** Nombre y número del crédito ligado a un teléfono, para mostrar en el panel (spec-16). */
+export type CreditContact = {
+  creditName: string;
+  creditNumber: string;
+};
+
+/** Una fila de la lectura por teléfonos: el teléfono (`_id` del `$group`) y su crédito para mostrar. */
+export type CreditContactRow = CreditContact & {
+  _id: WaId;
+};
+
+/** Entrada de `readCreditNamesByWaId` y de su pipeline: los teléfonos de una lista (en cualquier forma). */
+export type CreditContactsInput = {
+  waIds: readonly WaId[];
+};
+
+/** Entrada de `toCreditContactsByWaId`: las filas leídas. */
+export type CreditContactRowsInput = {
+  rows: readonly CreditContactRow[];
+};
+
+/** Entrada de `creditContactOf`: los créditos leídos por teléfono y el teléfono que se busca (en cualquier forma). */
+export type CreditContactLookupInput = {
+  contacts: ReadonlyMap<WaId, CreditContact>;
+  waId: WaId;
 };
 
 /**

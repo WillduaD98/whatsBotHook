@@ -104,7 +104,7 @@ describe('funnelDto.mapper · conversación de la ficha y de las tarjetas', () =
   });
 
   it('toFunnelLeadDetailDto: con prospecto y conversación → answers y conversation armados', () => {
-    const card = { lead: null, waId: LEAD_WAID, prospect: null, campaignKeyword: null, conversationId: CONVERSATION_ID, conversation: null, cityName: null, pending: null };
+    const card = { lead: null, waId: LEAD_WAID, prospect: null, campaignKeyword: null, conversationId: CONVERSATION_ID, conversation: null, cityName: null, pending: null, creditContact: null };
     const prospect = { ...ANSWERED_PROSPECT, businessAge: 'DE_1_A_3_ANOS' as const, openDays: 'LUNES_A_SABADO' as const, coverageKind: 'CON_COBERTURA' as const };
     const detail = { card, history: [], answers: { prospect, names: NAMES }, conversation: CONTACT_CONVERSATION };
     const dto = toFunnelLeadDetailDto({ detail, now: new Date('2026-12-07T17:00:00.000Z') });
@@ -112,7 +112,7 @@ describe('funnelDto.mapper · conversación de la ficha y de las tarjetas', () =
   });
 
   it('toFunnelLeadDetailDto: nunca fue prospecto ni escribió → answers y conversation en null', () => {
-    const card = { lead: null, waId: LEAD_WAID, prospect: null, campaignKeyword: null, conversationId: null, conversation: null, cityName: null, pending: null };
+    const card = { lead: null, waId: LEAD_WAID, prospect: null, campaignKeyword: null, conversationId: null, conversation: null, cityName: null, pending: null, creditContact: null };
     const dto = toFunnelLeadDetailDto({ detail: { card, history: [], answers: null, conversation: null }, now: new Date() });
     expect([dto.answers, dto.conversation]).toStrictEqual([null, null]);
   });

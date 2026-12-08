@@ -89,6 +89,12 @@ describe('readCsvHeader', () => {
     expect(outcome).toEqual({ ok: true, columns: ['numeroCredito', 'nombre', 'clabe', 'referencia', column] });
   });
 
+  // spec-16 regla 5: `NumeroWhatsapp` se reconoce con `toCsvHeaderKey`, como los demás.
+  it.each(['NumeroWhatsapp', 'numero_whatsapp', 'Número WhatsApp'])('encabezado %j → columna numeroWhatsapp', (header) => {
+    const outcome = readCsvHeader({ headerRow: ['numeroCredito', 'nombre', 'clabe', 'referencia', header] });
+    expect(outcome).toEqual({ ok: true, columns: ['numeroCredito', 'nombre', 'clabe', 'referencia', 'numeroWhatsapp'] });
+  });
+
   it('columnas desconocidas quedan como null en su posición', () => {
     expect(readCsvHeader({ headerRow: ['Sucursal', 'Número Crédito', 'Nombre', 'CLABE', 'Referencia'] })).toEqual({
       ok: true,

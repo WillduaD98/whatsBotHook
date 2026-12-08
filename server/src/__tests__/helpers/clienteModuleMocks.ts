@@ -49,8 +49,9 @@ export const clienteMocks = {
   // Lista de chats del panel (spec-08): `Conversation.aggregate(pipeline)`.
   conversationAggregate: vi.fn(),
   conversationFindOne: vi.fn((_filter: FakeFilter) => Promise.resolve(null)),
+  // `null` cuando la conversación no existe (como Mongo).
   conversationFindOneAndUpdate: vi.fn((_filter: FakeFilter, _update: ConversationUpdate, _options?: FakeFilter) =>
-    Promise.resolve({})
+    Promise.resolve<object | null>({})
   ),
   conversationUpdateOne: vi.fn(),
   messageCreate: vi.fn((doc: SavedOutgoingMessage): Promise<PersistedOutgoingMessage> => Promise.resolve(doc)),
@@ -62,6 +63,8 @@ export const clienteMocks = {
   creditFind: vi.fn((_filter: FakeFilter) => undefined),
   creditSelect: vi.fn((_fields: string) => undefined),
   creditLean: vi.fn((): Promise<unknown[]> => Promise.resolve([])),
+  // spec-16: el crédito (nombre y número) de varios teléfonos a la vez, `Credit.aggregate(pipeline)`.
+  creditAggregate: vi.fn((_pipeline: object[]): Promise<unknown[]> => Promise.resolve([])),
   // Citas de renovación del panel (spec-08): `RenovacionCita.find(filter).sort(sort).limit(n).lean()`.
   renovacionCitaFind: vi.fn((_filter: FakeFilter) => undefined),
   renovacionCitaSort: vi.fn((_sort: FakeFilter) => undefined),
@@ -195,6 +198,7 @@ const MODULE_OVERRIDES: Record<ClienteMockedModule, () => Record<string, unknown
   credit: () => ({
     Credit: {
       findOne: (filter: FakeFilter) => ({ lean: () => clienteMocks.creditFindOne(filter) }),
+      aggregate: (pipeline: object[]) => clienteMocks.creditAggregate(pipeline),
       find: (filter: FakeFilter) => {
         clienteMocks.creditFind(filter);
         return {
@@ -253,6 +257,7 @@ export function resetClienteMocks(): void {
   m.conversationAggregate.mockResolvedValue([]);
   m.messageSort.mockResolvedValue([]);
   m.creditLean.mockResolvedValue([]);
+  m.creditAggregate.mockResolvedValue([]);
   m.renovacionCitaLean.mockResolvedValue([]);
   m.renovacionCitaFindOneAndUpdate.mockResolvedValue(null);
   m.conversationFindOne.mockResolvedValue(null);

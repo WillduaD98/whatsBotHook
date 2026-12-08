@@ -14,7 +14,7 @@ const log = createLogger("conversations");
 export const getConversations = async (_req: Request, res: Response) => {
   try {
     const conversations = await listConversationsForPanel();
-    return res.status(200).json(conversations.map((conversation) => toConversationDto({ conversation })));
+    return res.status(200).json(conversations.map((entry) => toConversationDto(entry)));
   } catch (error) {
     log.error("Error fetching conversations", { error: toSafeErrorFields(error) });
     return res.status(500).json({ message: "Error fetching conversations" });
@@ -28,7 +28,7 @@ export const updateConversation = async (req: Request, res: Response) => {
     if (!request.ok) return res.status(400).json({ message: request.message });
 
     const updated = await updateConversationFromPanel({ waId: req.params.waId ?? "", patch: request.patch });
-    return res.status(200).json(updated ? toConversationDto({ conversation: updated }) : null);
+    return res.status(200).json(updated ? toConversationDto(updated) : null);
   } catch (error) {
     log.error("Error updating conversation", { error: toSafeErrorFields(error) });
     return res.status(500).json({ message: "Error updating conversation" });

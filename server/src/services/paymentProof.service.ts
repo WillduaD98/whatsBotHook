@@ -4,14 +4,17 @@
 import { isValidObjectId, type FilterQuery } from "mongoose";
 import { env } from "../config/env.js";
 import { sendTextAndLog } from "../flows/_shared.js";
+import { creditContactOf } from "../mappers/credit.mapper.js";
 import { buildRejectedMessage, buildValidatedMessage, toReviewResult } from "../mappers/paymentProof.mapper.js";
 import { PaymentProof } from "../models/PaymentProof.js";
 import { PAYMENT_PROOF_STATUS } from "../shared/paymentProof.constants.js";
 import type { ListPage } from "../types/pagination.types.js";
 import type {
   CreatePaymentProofInput,
+  PaymentProofDtoInput,
   PaymentProofLean,
   PaymentProofListInput,
+  PaymentProofCreditsInput,
   PaymentProofNotifyInput,
   PaymentProofReviewInput,
   PaymentProofReviewOutcome,
@@ -21,6 +24,7 @@ import { createLogger } from "../utils/logger.js";
 import { normalizeTo } from "../utils/normalize.js";
 import { toSafeErrorFields } from "../utils/safeError.js";
 import { releasePendingReceipt } from "./clienteConversation.service.js";
+import { readCreditNamesByWaId } from "./credit.service.js";
 
 const log = createLogger("paymentProof");
 
@@ -51,8 +55,17 @@ export async function receivePaymentProof(input: CreatePaymentProofInput): Promi
   if (input.replacesPending) await markLatestPendingAsReturned({ waId: input.waId, keepProofId: created._id });
 }
 
-/** Página de comprobantes (más recientes primero), filtrada por estado si se pidió, y el total con el mismo filtro. */
-export async function listPaymentProofs(input: PaymentProofListInput): Promise<ListPage<PaymentProofLean>> {
+/** Los comprobantes con el crédito ligado a su teléfono (spec-16): una sola lectura para toda la lista. */
+async function withCreditContacts(input: PaymentProofCreditsInput): Promise<PaymentProofDtoInput[]> {
+  const contacts = await readCreditNamesByWaId({ waIds: input.proofs.map((proof) => proof.waId) });
+  return input.proofs.map((proof) => ({ proof, creditContact: creditContactOf({ contacts, waId: proof.waId }) }));
+}
+
+/**
+ * Página de comprobantes (más recientes primero), filtrada por estado si se pidió, y el total con el mismo filtro.
+ * Cada uno con el crédito ligado a su teléfono (spec-16), en una sola lectura por página.
+ */
+export async function listPaymentProofs(input: PaymentProofListInput): Promise<ListPage<PaymentProofDtoInput>> {
   const filter: FilterQuery<PaymentProofLean> = input.status ? { status: input.status } : {};
   const [items, total] = await Promise.all([
     PaymentProof.find(filter)
@@ -62,7 +75,7 @@ export async function listPaymentProofs(input: PaymentProofListInput): Promise<L
       .lean<PaymentProofLean[]>(),
     PaymentProof.countDocuments(filter)
   ]);
-  return { items, total, page: input.page, pageSize: input.pageSize };
+  return { items: await withCreditContacts({ proofs: items }), total, page: input.page, pageSize: input.pageSize };
 }
 
 /**
@@ -88,7 +101,8 @@ async function notifyReviewResult(input: PaymentProofNotifyInput): Promise<void>
 
 /**
  * Guarda la revisión del asesor (una sola operación atómica que devuelve el estado anterior) y, si cambió a validado o
- * rechazado, avisa al cliente. Un id que no es de un comprobante da `found: false` (404).
+ * rechazado, avisa al cliente. Devuelve el comprobante con el crédito de su teléfono (spec-16). Un id que no es de un
+ * comprobante da `found: false` (404).
  */
 export async function reviewPaymentProof(input: PaymentProofReviewInput): Promise<PaymentProofReviewOutcome> {
   if (!isValidObjectId(input.id)) return { found: false };
@@ -98,5 +112,6 @@ export async function reviewPaymentProof(input: PaymentProofReviewInput): Promis
 
   const result = toReviewResult({ review: input, previousStatus: previous.status });
   if (result) await notifyReviewResult({ waId: previous.waId, result });
-  return { found: true, proof: { ...previous, ...changes } };
+  const [reviewed] = await withCreditContacts({ proofs: [{ ...previous, ...changes }] });
+  return reviewed ? { found: true, ...reviewed } : { found: false };
 }

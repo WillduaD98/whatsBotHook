@@ -11,24 +11,22 @@ import type {
   PlazoSemanas,
   PlazosForLimitInput
 } from "../types/clienteCredito.types.js";
-import type { WaId } from "../types/whatsapp.types.js";
+import { CREDIT_PHONE_REASONS } from "../shared/credit.constants.js";
 import { parseMonto } from "../utils/money.js";
-import { normalizeCreditNumber, normalizeTo, splitListCell } from "../utils/normalize.js";
-import { isMexicanWaId, isUnsignedInteger } from "../utils/textPatterns.js";
+import { normalizeCreditNumber, splitListCell } from "../utils/normalize.js";
+import { isUnsignedInteger } from "../utils/textPatterns.js";
 import { isNivelConfianza, isPlazoSemanas } from "./clienteCredito.mapper.js";
+import { resolveRowWaId } from "./creditsCsv.mapper.js";
 
-/** Columnas que hacen que una fila sea del piloto (además de su Credit). */
-const PILOTO_COLUMNS = ["waId", "limite", "plazos", "nivel", "racha", "renovaciones"] as const;
+/**
+ * Columnas que hacen que una fila sea del piloto (además de su Credit). El teléfono solo ya no cuenta (spec-16): una
+ * fila con teléfono y sin estas columnas es solo del catálogo.
+ */
+const PILOTO_COLUMNS = ["limite", "plazos", "nivel", "racha", "renovaciones"] as const;
 
 /** Una fila es del piloto si trae al menos una columna del piloto con valor; si no, solo se carga su Credit. */
 export function hasPilotData(input: ClienteCreditoCsvRow): boolean {
   return PILOTO_COLUMNS.some((column) => (input[column] ?? "").trim() !== "");
-}
-
-/** waId en la forma que guarda Conversation (52 + 10 dígitos); acepta "521…", espacios o guiones. `null` si no. */
-function parseWaId(input: CsvCellInput): WaId | null {
-  const normalized = normalizeTo(normalizeCreditNumber({ text: input.cell ?? "" }));
-  return isMexicanWaId({ text: normalized }) ? normalized : null;
 }
 
 /** "4|8|12" (también separados por ; , o espacio) → [4, 8, 12] sin repetidos; `null` si alguno no es un plazo permitido. */
@@ -51,13 +49,16 @@ function parseOptionalInteger(input: CsvCellInput): number | undefined | null {
   return isUnsignedInteger({ text: trimmed }) ? Number(trimmed) : null;
 }
 
-/** Número de crédito, waId, límite y plazos: el primero inválido da el motivo del rechazo. */
+/** Número de crédito, teléfono, límite y plazos: el primero inválido da el motivo del rechazo. */
 function parseRequiredFields(input: ClienteCreditoCsvRow): ClienteCreditoRequiredOutcome {
   const numeroCredito = normalizeCreditNumber({ text: input.numeroCredito ?? "" });
   if (!numeroCredito) return { ok: false, reason: "numeroCredito vacío o inválido" };
 
-  const waId = parseWaId({ cell: input.waId });
-  if (!waId) return { ok: false, reason: "waId inválido (usa 52 + 10 dígitos)" };
+  // El mismo teléfono que va al Credit de la fila (spec-16); el piloto sí lo exige.
+  const phone = resolveRowWaId(input);
+  if (!phone.ok) return { ok: false, reason: phone.reason };
+  const { waId } = phone;
+  if (!waId) return { ok: false, reason: CREDIT_PHONE_REASONS.waIdInvalid };
 
   // limite 0 es válido: significa renovación NO autorizada (el bot responde con el flujo de NO RENOVACIÓN).
   const limite = parseMonto(input.limite);

@@ -6,7 +6,7 @@
 // están en setup/funnelRoutes.setup.ts. Este archivo NO importa código de la app.
 import { Types } from 'mongoose';
 import { vi } from 'vitest';
-import type { AggregateStageFixture, AttentionPendingRowFixture, GivenAttentionTabInput, GivenContactConversationInput, GivenLoadedClientsInput } from './funnelTest.types.js';
+import type { AggregateStageFixture, AttentionPendingRowFixture, CreditContactRowFixture, GivenAttentionTabInput, GivenContactConversationInput, GivenLoadedClientsInput } from './funnelTest.types.js';
 
 /**
  * Consulta encadenada `find().sort().limit().lean()` falsa, con su `countDocuments`. spec-14 A6b: la pestaña de atención
@@ -53,7 +53,9 @@ export const funnelBoardDb = {
   phrasesLean: vi.fn(),
   keywordFind: vi.fn((_filter: object, _projection: object) => ({ lean: funnelBoardDb.phrasesLean })),
   // spec-14 A6b: los mensajes sin responder de la pestaña de atención (una sola agregación sobre Message).
-  messageAggregate: vi.fn((_pipeline: object[]) => Promise.resolve<AttentionPendingRowFixture[]>([]))
+  messageAggregate: vi.fn((_pipeline: object[]) => Promise.resolve<AttentionPendingRowFixture[]>([])),
+  // spec-16: el nombre y el número del CSV de créditos de cada teléfono (una sola agregación sobre Credit).
+  creditAggregate: vi.fn((_pipeline: object[]) => Promise.resolve<CreditContactRowFixture[]>([]))
 };
 
 /** Módulo falso de models/Prospect.ts: el resumen de cada tarjeta y "Datos del prospecto" de la ficha. */
@@ -67,6 +69,8 @@ export const fakeClienteCreditoModule = { ClienteCredito: funnelBoardDb.clienteC
 /** Módulo falso de models/Conversation.ts. */
 export const fakeConversationModule = { Conversation: funnelBoardDb.conversation };
 
+/** Módulo falso de models/Credit.ts: el crédito de cada teléfono (spec-16). */
+export const fakeCreditModule = { Credit: { aggregate: funnelBoardDb.creditAggregate } };
 /** Módulo falso de models/Message.ts: los pendientes de atención (spec-14 A6b). */
 export const fakeMessageModule = { Message: { aggregate: funnelBoardDb.messageAggregate } };
 /** Módulo falso de models/CampaignTouch.ts: la última palabra de cada teléfono. */
@@ -91,6 +95,8 @@ export function resetFunnelBoardDb(): void {
   funnelBoardDb.keywordFind.mockClear();
   funnelBoardDb.messageAggregate.mockReset();
   funnelBoardDb.messageAggregate.mockResolvedValue([]);
+  funnelBoardDb.creditAggregate.mockReset();
+  funnelBoardDb.creditAggregate.mockResolvedValue([]);
   for (const fake of [clienteCredito, conversation]) {
     fake.listLean.mockReset();
     fake.listLean.mockResolvedValue([]);

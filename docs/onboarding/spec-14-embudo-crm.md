@@ -749,3 +749,12 @@ Antes había aprobado: "Sí: aprueba la vista de dos columnas (ficha + chat) en 
 - **A6 ✅ PASA FINAL del Revisor (2026-12-08):** A6a, A6b y A6c, servidor y panel. 3106/3106 ×3; tsc, typecheck, deps, types y build en 0.
   - **Falta:** que WD lo confirme en el panel real (escritorio y celular) y lo suba. Al desplegar, Atlas crea el índice nuevo de Message.
   - **Deuda:** las plantillas, recordatorios y el video del panel no quitan la marca de "sin responder".
+- **A6d, bug visual que reportó WD (2026-12-08):** "donde esta el numero de telefono 52XXXXXXXXXX, ahi eso trae como un cuadro raro como 2d que se ve horrible".
+  - **Causa (Arquitecto):** el título de la tarjeta (`cardTitle`, con el número cuando no hay nombre) es un `<button>`, y el Embudo usa Tailwind sin Preflight. El botón conserva el borde nativo del navegador (outset), que se nota más cuando está `disabled`.
+  - El mismo riesgo existe en otros `<button>` del Embudo sin reset de borde: FunnelCardHeader (el título y el asa), FunnelMoveButton y FunnelAttendedButton.
+  - **Arreglo:** todo `<button>` de `components/funnel` y `components/ui` queda sin borde, fondo ni apariencia nativa, con una sola pieza compartida (§6, sin repetir clases sueltas en cada botón).
+    - Un estado `disabled` legible: texto en muted y sin cursor de clic.
+    - El chat legado (ChatWindow) no se toca.
+    - Se verifica en el navegador con un título con número y con uno deshabilitado.
+- **IMPL LISTO A6d:** la pieza compartida es `lib/buttons.ts` (`BUTTON_BASE_CLASS`, `BUTTON_BORDERLESS_CLASS` y `BUTTON_FILLED_CLASS`), y la usan los 11 botones de funnel/ y ui/. **Desvío aprobado por el Arquitecto:** el botón relleno de confirmar, deshabilitado, conserva su opacidad en vez del texto gris, porque sobre azul no se leía.
+- **A6d ✅ PASA FINAL del Revisor (2026-12-08).** Los 11 botones de funnel/ y ui/ parten de `lib/buttons.ts`. El chat legado y el servidor no cambian. Falta que WD lo confirme en el panel real y lo suba junto con A6.

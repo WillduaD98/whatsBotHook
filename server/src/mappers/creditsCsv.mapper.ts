@@ -1,8 +1,11 @@
 // Prepara el CSV de Créditos antes de cargarlo (puro, sin BD): reconoce el encabezado, alinea cada fila con él
-// para que un valor nunca caiga en la columna equivocada, reporta las filas que no se pueden alinear y arma el
-// resumen que ve el panel.
-import { CREDIT_REQUIRED_COLUMNS, CREDITS_CSV_COLUMN_BY_HEADER } from "../shared/credit.constants.js";
+// para que un valor nunca caiga en la columna equivocada, reporta las filas que no se pueden alinear, resuelve el
+// teléfono de cada fila (el mismo para el catálogo y para el piloto, spec-16) y arma el resumen que ve el panel.
+import { CREDIT_PHONE_REASONS, CREDIT_REQUIRED_COLUMNS, CREDITS_CSV_COLUMN_BY_HEADER } from "../shared/credit.constants.js";
+import type { CsvCellInput } from "../types/clienteCredito.types.js";
+import type { CreditPhoneCsvRow, RowWaIdOutcome } from "../types/credit.types.js";
 import type { TextInput } from "../types/text.types.js";
+import type { WaId } from "../types/whatsapp.types.js";
 import type {
   AdjustCsvSummaryInput,
   CreditsCsvHeaderOutcome,
@@ -18,8 +21,39 @@ import type {
   PrepareCsvRowsInput
 } from "../types/creditsCsv.types.js";
 import { parseCsv } from "../utils/csv.js";
-import { toCsvHeaderKey } from "../utils/normalize.js";
+import { normalizeCreditNumber, normalizeTo, toCsvHeaderKey } from "../utils/normalize.js";
+import { isMexicanWaId } from "../utils/textPatterns.js";
 import { isPlazoSemanas } from "./clienteCredito.mapper.js";
+
+/**
+ * Celda de teléfono → `WaId` en la forma que guardan Conversation, Credit y el piloto (52 + 10 dígitos); acepta
+ * "521…", espacios o guiones. `null` si no da un teléfono mexicano.
+ */
+export function parseWaId(input: CsvCellInput): WaId | null {
+  const normalized = normalizeTo(normalizeCreditNumber({ text: input.cell ?? "" }));
+  return isMexicanWaId({ text: normalized }) ? normalized : null;
+}
+
+/** La celda trae algo escrito (aunque no sea un teléfono válido); vacía o solo espacios no cuenta. */
+function hasPhoneCell(input: CsvCellInput): boolean {
+  return (input.cell ?? "").trim() !== "";
+}
+
+/**
+ * Teléfono de la fila, resuelto una sola vez para las dos cargas (spec-16): `NumeroWhatsapp`, o `waId` si aquel viene
+ * vacío. Sin ninguno, `null` (no es error). El que se usa inválido, o los dos presentes y distintos ya normalizados,
+ * rechazan la fila completa con su motivo.
+ */
+export function resolveRowWaId(input: CreditPhoneCsvRow): RowWaIdOutcome {
+  const hasNumero = hasPhoneCell({ cell: input.numeroWhatsapp });
+  const hasWaId = hasPhoneCell({ cell: input.waId });
+  if (!hasNumero && !hasWaId) return { ok: true, waId: null };
+
+  const waId = parseWaId({ cell: hasNumero ? input.numeroWhatsapp : input.waId });
+  if (!waId) return { ok: false, reason: hasNumero ? CREDIT_PHONE_REASONS.numeroWhatsappInvalid : CREDIT_PHONE_REASONS.waIdInvalid };
+  if (hasNumero && hasWaId && parseWaId({ cell: input.waId }) !== waId) return { ok: false, reason: CREDIT_PHONE_REASONS.mismatch };
+  return { ok: true, waId };
+}
 
 /**
  * Columna de cada posición del encabezado (sin importar acentos, mayúsculas, espacios, `_` ni `-`), o las columnas

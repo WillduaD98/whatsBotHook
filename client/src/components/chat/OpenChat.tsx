@@ -30,7 +30,7 @@ export const OpenChat: React.FC<OpenChatProps> = ({ conversation, authToken, onU
 
   return (
     <div className="chat-window">
-      <ChatHeader waId={conversation.waId} stage={controls.stage} onBack={onBack} onToggleActions={() => setActionsOpen((open) => !open)} />
+      <ChatHeader conversation={conversation} stage={controls.stage} onBack={onBack} onToggleActions={() => setActionsOpen((open) => !open)} />
       {actionsOpen && (
         <AdvisorPanel
           controls={controls}

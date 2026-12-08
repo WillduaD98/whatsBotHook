@@ -1,5 +1,6 @@
 // Types de los tests del embudo de crédito (spec-14 A1). Solo types (CLAUDE.md §2).
 import type { AttentionPendingRow } from '../../types/attention.types.js';
+import type { CreditContactRow } from '../../types/credit.types.js';
 import type { FunnelLeadLean, FunnelLostReason, FunnelProspectStage, FunnelStage } from '../../types/funnel.types.js';
 import type { UpdateWithAggregationPipeline } from 'mongoose';
 import type { ConversationLean } from '../../types/conversation.types.js';
@@ -134,3 +135,6 @@ export type PendingRowFixtureInput = {
 
 /** Fila del aggregate de mensajes sin responder (spec-14 A6b) tal como la devuelve `Message.aggregate`. */
 export type AttentionPendingRowFixture = AttentionPendingRow;
+
+/** Fila de la lectura del crédito de cada teléfono (spec-16) tal como la devuelve `Credit.aggregate`. */
+export type CreditContactRowFixture = CreditContactRow;

@@ -47,10 +47,12 @@ describe('GET /api/funnel/conversation/:conversationId · la ficha', () => {
     const conversation = { ...CONTACT_CONVERSATION, waId: CLIENT_WAID };
     funnelBoardDb.conversation.byIdLean.mockResolvedValue({ waId: CLIENT_WAID });
     givenContactConversation({ conversation, inAttention: null });
+    funnelBoardDb.creditAggregate.mockResolvedValue([{ _id: CLIENT_WAID, creditName: 'Ana Ruiz', creditNumber: '000123' }]);
 
     const result = await funnelRequest({ method: 'GET', path: PATH });
 
     expect(result.status).toBe(200);
+    // spec-16: el cliente sale con el nombre del CSV en la tarjeta (sin número) y en su chat (nombre y "crédito NNNNNN").
     expect(JSON.parse(result.text)).toStrictEqual({
       card: {
         leadId: null,
@@ -62,13 +64,14 @@ describe('GET /api/funnel/conversation/:conversationId · la ficha', () => {
         conversationId: CONVERSATION_ID,
         waId: CLIENT_WAID,
         displayName: null,
+        creditName: 'Ana Ruiz',
         campaignKeyword: null,
         prospect: { amount: null, termWeeks: null, coverageKind: null, step: null, visitDate: null, cityName: null, businessDescription: null },
         attention: null
       },
       history: [],
       answers: null,
-      conversation: { ...CONTACT_CONVERSATION_DTO, waId: CLIENT_WAID }
+      conversation: { ...CONTACT_CONVERSATION_DTO, waId: CLIENT_WAID, creditName: 'Ana Ruiz', creditNumber: '000123' }
     });
     expect(funnelBoardDb.conversation.findById).toHaveBeenCalledWith(CONVERSATION_ID, { waId: 1 });
     expect(funnelDb.leadFindOne).toHaveBeenCalledWith({ waId: CLIENT_WAID });

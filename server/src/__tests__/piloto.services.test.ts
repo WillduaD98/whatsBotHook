@@ -290,9 +290,13 @@ describe('S3 · loadClientesCreditoFromCsv', () => {
   const otherValidRow = { numeroCredito: '000456', waId: '525598765432', limite: '5000', plazos: '4' };
   const WAID_INVALID = 'waId inválido (usa 52 + 10 dígitos)';
 
-  it('filas sin columnas del piloto se ignoran; sin perfiles válidos no toca BD', async () => {
-    const result = await loadClientesCreditoFromCsv({ rows: [{ numeroCredito: '1' }, { numeroCredito: '2', waId: 'abc' }] });
-    expect(result).toEqual({ recibidos: 1, insertados: 0, actualizados: 0, omitidos: 1, errores: [{ fila: 1, motivo: WAID_INVALID }] });
+  // spec-16 "Inventario: decisiones del Arquitecto" (2): el teléfono solo ya no hace piloto; esa fila es solo del catálogo.
+  it.each([
+    ['sin columnas del piloto (aunque traigan teléfono) → se ignoran', [{ numeroCredito: '1' }, { numeroCredito: '2', waId: 'abc' }], 0, []],
+    ['del piloto con teléfono inválido → "waId inválido"', [{ numeroCredito: '2', waId: 'abc', limite: '5000', plazos: '4' }], 1, [{ fila: 0, motivo: WAID_INVALID }]]
+  ])('filas %s; sin perfiles válidos no toca BD', async (_label, rows, omitidos, errores) => {
+    const result = await loadClientesCreditoFromCsv({ rows });
+    expect(result).toEqual({ recibidos: omitidos, insertados: 0, actualizados: 0, omitidos, errores });
     expect(clienteMocks.clienteCreditoBulkWrite).not.toHaveBeenCalled();
   });
 
@@ -311,7 +315,7 @@ describe('S3 · loadClientesCreditoFromCsv', () => {
     clienteMocks.clienteCreditoBulkWrite.mockRejectedValue(
       bulkWriteFailure({ upsertedCount: 1, modifiedCount: 0, writeErrors: [{ index: 1, errmsg: 'E11000 duplicate key' }] })
     );
-    const result = await loadClientesCreditoFromCsv({ rows: [validRow, { numeroCredito: '2', waId: 'abc' }, otherValidRow] });
+    const result = await loadClientesCreditoFromCsv({ rows: [validRow, { numeroCredito: '2', waId: 'abc', limite: '5000', plazos: '4' }, otherValidRow] });
 
     expect(result).toMatchObject({ recibidos: 3, insertados: 1, actualizados: 0, omitidos: 2 });
     expect(result.errores).toHaveLength(2);

@@ -3,6 +3,10 @@
 // - Las filas inválidas no llegan a BD; se reportan con su índice y motivo. Sin filas válidas no se escribe.
 // - Cada fila válida es un upsert por número de crédito (solo dígitos) con sus 4 campos, todo en un solo
 //   `bulkWrite` sin orden (una falla no detiene las demás).
+//   spec-16: con teléfono, también `waId` (52 + 10 dígitos); sin teléfono no se manda (no borra el guardado).
+// - spec-16 "Inventario" (5): el crédito de varios teléfonos en UNA consulta (teléfonos normalizados y sin repetir);
+//   sin teléfonos no se consulta. El pipeline (activo primero, luego el más reciente, luego el número mayor) se fija en
+//   creditName.mapper.test.ts.
 // - Si BD rechaza algunas operaciones (MongoBulkWriteError), la carga NO falla: se reportan esas filas (índice
 //   original, mensaje de BD o "Error al escribir en la base de datos") y se conservan los conteos de lo escrito.
 // - Cualquier otro error (red, BD caída, o uno sin operaciones rechazadas) sube tal cual → 500 (§9).
@@ -10,17 +14,19 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { bulkWriteFailure } from './helpers/bulkWriteFailure.js';
 
-const { bulkWrite } = vi.hoisted(() => ({ bulkWrite: vi.fn() }));
-vi.mock('../models/Credit.js', () => ({ Credit: { bulkWrite } }));
+const { bulkWrite, aggregate } = vi.hoisted(() => ({ bulkWrite: vi.fn(), aggregate: vi.fn() }));
+vi.mock('../models/Credit.js', () => ({ Credit: { bulkWrite, aggregate } }));
 
-import { upsertCredits } from '../services/credit.service.js';
+import { buildCreditNamePipeline } from '../services/creditNamePipeline.js';
+import { readCreditNamesByWaId, upsertCredits } from '../services/credit.service.js';
 
 const VALID_ROW = { numeroCredito: 'CR-000.101', nombre: ' Ana ', clabe: 'C1', referencia: 'R1' };
-const OTHER_VALID_ROW = { numeroCredito: '202', nombre: 'Luis', clabe: 'C2', referencia: 'R2' };
+const OTHER_VALID_ROW = { numeroCredito: '202', nombre: 'Luis', clabe: 'C2', referencia: 'R2', waId: '5215512345678' };
 const INVALID_ROW = { numeroCredito: '303', nombre: 'Eva', clabe: '', referencia: 'R3' };
 
 beforeEach(() => {
   bulkWrite.mockReset();
+  aggregate.mockReset();
 });
 
 describe('upsertCredits · filas inválidas', () => {
@@ -46,6 +52,15 @@ describe('upsertCredits · filas inválidas', () => {
   });
 });
 
+// spec-16 regla 4b: una fila solo del catálogo (sin datos del piloto) con teléfono inválido se rechaza completa.
+it('fila con teléfono inválido → omitida con "waId inválido" y no toca BD', async () => {
+  const result = await upsertCredits({ rows: [{ numeroCredito: '2', nombre: 'Eva', clabe: 'C', referencia: 'R', waId: 'abc' }] });
+  expect(result).toEqual({
+    recibidos: 1, insertados: 0, actualizados: 0, omitidos: 1, errores: [{ fila: 0, motivo: 'waId inválido (usa 52 + 10 dígitos)' }]
+  });
+  expect(bulkWrite).not.toHaveBeenCalled();
+});
+
 describe('upsertCredits · escritura', () => {
   it('solo las válidas van a un único bulkWrite sin orden, como upsert por número (solo dígitos)', async () => {
     bulkWrite.mockResolvedValue({ upsertedCount: 1, modifiedCount: 1 });
@@ -66,7 +81,7 @@ describe('upsertCredits · escritura', () => {
         {
           updateOne: {
             filter: { numeroCredito: '202' },
-            update: { $set: { numeroCredito: '202', nombre: 'Luis', clabe: 'C2', referencia: 'R2' } },
+            update: { $set: { numeroCredito: '202', nombre: 'Luis', clabe: 'C2', referencia: 'R2', waId: '525512345678' } },
             upsert: true,
             setDefaultsOnInsert: true
           }
@@ -139,5 +154,19 @@ describe('upsertCredits · fallas nuestras suben tal cual (§9)', () => {
     bulkWrite.mockRejectedValue(lookalike);
 
     await expect(upsertCredits({ rows: [VALID_ROW] })).rejects.toBe(lookalike);
+  });
+});
+
+describe('readCreditNamesByWaId · el crédito de varios teléfonos', () => {
+  it('una sola consulta con los teléfonos normalizados y sin repetir → nombre y número por teléfono', async () => {
+    aggregate.mockResolvedValue([{ _id: '525512345678', creditName: 'Ana Ruiz', creditNumber: '000123' }]);
+    const contacts = await readCreditNamesByWaId({ waIds: ['5215512345678', '525512345678', '525598765432'] });
+    expect(aggregate.mock.calls).toStrictEqual([[buildCreditNamePipeline({ waIds: ['525512345678', '525598765432'] })]]);
+    expect([...contacts]).toStrictEqual([['525512345678', { creditName: 'Ana Ruiz', creditNumber: '000123' }]]);
+  });
+
+  it('sin teléfonos → no consulta', async () => {
+    expect([...(await readCreditNamesByWaId({ waIds: [] }))]).toStrictEqual([]);
+    expect(aggregate).not.toHaveBeenCalled();
   });
 });

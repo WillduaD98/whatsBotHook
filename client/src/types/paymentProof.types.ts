@@ -25,6 +25,10 @@ export type PaymentProofDto = {
   status: PaymentProofStatus;
   /** Fecha de recepción en ISO (se usa en el nombre de descarga). */
   createdAt: string;
+  /** Nombre del titular según el CSV de créditos (spec-16); `null` si su teléfono no está ligado a un crédito. */
+  creditName: string | null;
+  /** Número del crédito ligado a su teléfono; se muestra si el cliente no mandó `numeroCredito`. */
+  creditNumber: string | null;
 };
 
 /** Respuesta de `GET /api/payment-proofs`. */

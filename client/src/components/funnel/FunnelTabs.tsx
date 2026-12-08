@@ -1,5 +1,6 @@
 // Pestañas del embudo (Prospectos, Clientes, Perdidos y Atención personalizada), cada una con cuántas personas tiene.
 import React from 'react';
+import { BUTTON_BASE_CLASS } from '../../lib/buttons';
 import { FUNNEL_TABS } from '../../lib/funnelLabels';
 import type { FunnelTabsProps } from '../../types/funnel.types';
 
@@ -15,7 +16,7 @@ export const FunnelTabs: React.FC<FunnelTabsProps> = ({ tab, counts, onSelect })
           role="tab"
           aria-selected={selected}
           onClick={() => onSelect({ tab: option.tab })}
-          className={`tw:flex tw:h-11 tw:items-center tw:gap-2 tw:rounded-xl tw:border tw:px-4 tw:text-sm tw:font-medium ${
+          className={`${BUTTON_BASE_CLASS} tw:flex tw:h-11 tw:items-center tw:gap-2 tw:rounded-xl tw:border tw:px-4 tw:text-sm tw:font-medium ${
             selected ? 'tw:border-accent tw:bg-stale tw:text-ink' : 'tw:border-line tw:bg-surface tw:text-muted tw:hover:text-ink'
           }`}
         >

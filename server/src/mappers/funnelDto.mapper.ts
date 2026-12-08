@@ -34,6 +34,7 @@ import type { WaId } from "../types/whatsapp.types.js";
 import { toAttentionCardDto } from "./attentionCardDto.mapper.js";
 import { toConversationDto } from "./conversationDto.mapper.js";
 import { cityNameOf } from "./coverageNames.mapper.js";
+import { creditContactOf } from "./credit.mapper.js";
 import { allowedManualMoves, isStaleInStage, movedByForColumn } from "./funnel.mapper.js";
 import { toFunnelProspectAnswersDto } from "./funnelDetail.mapper.js";
 
@@ -72,7 +73,8 @@ export function toFunnelCard(input: FunnelCardInput): FunnelCard {
     conversationId: support.conversationIdByWaId.get(waId) ?? null,
     cityName: support.cityNameByWaId.get(waId) ?? null,
     conversation: null,
-    pending: null
+    pending: null,
+    creditContact: creditContactOf({ contacts: support.creditContactByWaId, waId })
   };
 }
 
@@ -189,6 +191,7 @@ export function toFunnelCardDto(input: FunnelCardDtoInput): FunnelCardDto {
     conversationId: card.conversationId,
     waId: card.waId,
     displayName: prospect?.fullName ?? null,
+    creditName: card.creditContact?.creditName ?? null,
     campaignKeyword: card.campaignKeyword,
     prospect: toFunnelProspectDetailDto({ prospect, cityName: card.cityName }),
     attention: card.conversation ? toAttentionCardDto({ conversation: card.conversation, pending: card.pending, withMessages: withPendingMessages }) : null
@@ -233,6 +236,6 @@ export function toFunnelLeadDetailDto(input: FunnelLeadDetailDtoInput): FunnelLe
     card: toFunnelCardDto({ card: detail.card, now, withPendingMessages: true }),
     history: detail.history.map((change) => toFunnelStageChangeDto({ change })),
     answers: answers ? toFunnelProspectAnswersDto({ answers }) : null,
-    conversation: conversation ? toConversationDto({ conversation }) : null
+    conversation: conversation ? toConversationDto({ conversation, creditContact: detail.card.creditContact }) : null
   };
 }

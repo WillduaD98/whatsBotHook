@@ -3,6 +3,7 @@
 import { conversationDtoSchema, conversationListSchema } from '../schemas/conversation.schema';
 import { apiFetch } from './api';
 import type { ApiOutcome } from '../types/api.types';
+import type { ChatHeaderSubtitleInput } from '../types/chat.types';
 import type {
   ConversationDto,
   ConversationListDto,
@@ -12,6 +13,7 @@ import type {
   ConversationUpdateRequestInput
 } from '../types/conversation.types';
 import { readSchemaResponse } from './apiResponse';
+import { contactPhoneHint, creditNumberLabel } from './contactName';
 import { digitsOnly, toSingleLine } from './text';
 
 /** Mensaje si la lista de chats llega con una forma inesperada. */
@@ -71,4 +73,18 @@ export function conversationPreview(input: ConversationPreviewInput): string {
   const body = label ?? toSingleLine({ text: lastMessageText || '' }).trim();
   const prefix = lastMessageDirection === 'outgoing' ? 'Tú: ' : '';
   return prefix + (body || '—');
+}
+
+/**
+ * Debajo del nombre en el encabezado del chat (spec-16): su número si arriba va su nombre, "crédito NNNNNN" si tiene
+ * crédito ligado, y si está con un asesor o con el bot; separados por " · ".
+ */
+export function chatHeaderSubtitle(input: ChatHeaderSubtitleInput): string {
+  const { conversation, stage } = input;
+  const parts = [
+    contactPhoneHint(conversation),
+    conversation.creditNumber ? creditNumberLabel({ creditNumber: conversation.creditNumber }) : null,
+    stage === 'ASESOR' ? 'Modo asesor' : 'Bot activo'
+  ];
+  return parts.filter((part) => part !== null).join(' · ');
 }

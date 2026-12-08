@@ -15,6 +15,15 @@ export const CREDIT_MISSING_COLUMN_REASONS: Readonly<Record<CreditRowColumn, str
 };
 
 /**
+ * Motivos de rechazo de una fila por su teléfono (spec-16, reglas 3 y 4b). El de `waId` es el que ya usaba el piloto.
+ */
+export const CREDIT_PHONE_REASONS = {
+  numeroWhatsappInvalid: "NumeroWhatsapp inválido (usa 52 + 10 dígitos)",
+  waIdInvalid: "waId inválido (usa 52 + 10 dígitos)",
+  mismatch: "NumeroWhatsapp y waId no coinciden"
+} as const;
+
+/**
  * Columna que corresponde a cada encabezado del CSV, ya pasado por `toCsvHeaderKey` (sin acentos, mayúsculas,
  * espacios, `_` ni `-`). Encabezados fuera de aquí se ignoran.
  */
@@ -23,6 +32,7 @@ export const CREDITS_CSV_COLUMN_BY_HEADER: Readonly<Partial<Record<string, Credi
   nombre: "nombre",
   clabe: "clabe",
   referencia: "referencia",
+  numerowhatsapp: "numeroWhatsapp",
   waid: "waId",
   limite: "limite",
   plazos: "plazos",

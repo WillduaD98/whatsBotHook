@@ -67,6 +67,7 @@ describe('GET /api/funnel/:id · ficha completa', () => {
         conversationId: CONVERSATION_ID,
         waId: LEAD_WAID,
         displayName: 'María López',
+        creditName: null,
         campaignKeyword: '¡Hola! Quiero APLICAR',
         prospect: {
           amount: 5000, termWeeks: 8, coverageKind: 'CON_COBERTURA', step: 'RESULT', visitDate: 'martes 9', cityName: 'León',

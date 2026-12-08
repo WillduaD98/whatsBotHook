@@ -3,6 +3,7 @@
 import type { InferSchemaType, Types } from "mongoose";
 import type { PaymentProofSchema } from "../models/PaymentProof.js";
 import type { PAYMENT_PROOF_STATUS } from "../shared/paymentProof.constants.js";
+import type { CreditContact } from "./credit.types.js";
 import type { PageQueryInput, PageWindow } from "./pagination.types.js";
 import type { WaId } from "./whatsapp.types.js";
 
@@ -66,7 +67,18 @@ export type PaymentProofReviewRequestOutcome =
   | { ok: false; message: string };
 
 /** Resultado de revisar: el comprobante no existe, o ya quedó guardado con su nuevo estado. */
-export type PaymentProofReviewOutcome = { found: false } | { found: true; proof: PaymentProofLean };
+export type PaymentProofReviewOutcome = { found: false } | ({ found: true } & PaymentProofDtoInput);
+
+/** Entrada de `toPaymentProofDto`: el comprobante y el crédito ligado a su teléfono (spec-16; `null` si no tiene). */
+export type PaymentProofDtoInput = {
+  proof: PaymentProofLean;
+  creditContact: CreditContact | null;
+};
+
+/** Entrada de `withCreditContacts` (paymentProof.service): los comprobantes a los que se les lee el crédito. */
+export type PaymentProofCreditsInput = {
+  proofs: readonly PaymentProofLean[];
+};
 
 /** Resultado de la revisión que se le avisa al cliente: validado (con su monto) o rechazado. */
 export type PaymentProofReviewResult =
@@ -100,4 +112,8 @@ export type PaymentProofDto = {
   status: PaymentProofStatus;
   /** Fecha de recepción en ISO (el panel la usa en el nombre de descarga). */
   createdAt: string;
+  /** Nombre del titular según el CSV de créditos (spec-16); `null` si su teléfono no está ligado a un crédito. */
+  creditName: string | null;
+  /** Número del crédito ligado a su teléfono; el panel lo muestra si el cliente no mandó `numeroCredito`. */
+  creditNumber: string | null;
 };

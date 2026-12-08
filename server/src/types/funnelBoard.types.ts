@@ -5,6 +5,7 @@ import type { FUNNEL_ATTENTION_CARD_STATUSES } from "../shared/funnel.constants.
 import type { AttentionPending, AttentionPendingDto } from "./attention.types.js";
 import type { CampaignKeywordDisplayText } from "./campaign.types.js";
 import type { CoverageNames } from "./coverageNames.types.js";
+import type { CreditContact } from "./credit.types.js";
 import type { ConversationDto, ConversationLean } from "./conversation.types.js";
 import type { CalendarDay, NowInput } from "./date.types.js";
 import type { WaId } from "./whatsapp.types.js";
@@ -138,14 +139,15 @@ export type ConversationRefsInput = {
 };
 
 /**
- * Datos de apoyo de las tarjetas, por teléfono: su prospecto (si lo fue), lo que se muestra de su última campaña y el
- * id (en texto) de su conversación, si ya escribió.
+ * Datos de apoyo de las tarjetas, por teléfono: su prospecto (si lo fue), lo que se muestra de su última campaña, el
+ * id (en texto) de su conversación, si ya escribió, y el crédito ligado a su teléfono (spec-16).
  */
 export type FunnelCardSupport = {
   prospectsByWaId: ReadonlyMap<WaId, FunnelProspectSummaryLean>;
   cityNameByWaId: ReadonlyMap<WaId, string>;
   campaignByWaId: ReadonlyMap<WaId, CampaignKeywordDisplayText>;
   conversationIdByWaId: ReadonlyMap<WaId, string>;
+  creditContactByWaId: ReadonlyMap<WaId, CreditContact>;
 };
 
 /** Entrada de `toFunnelCard`: la persona del embudo (si está), su teléfono y los datos de apoyo. */
@@ -184,7 +186,7 @@ export type AsesorCardsInput = {
 /**
  * Una tarjeta del tablero ya armada, antes de pasar a DTO. `conversationId`: el de su conversación, si ya escribió.
  * `conversation`: su solicitud, solo si está en "Atención personalizada"; `pending`: sus mensajes sin responder, solo
- * ahí y si tiene (spec-14 A6b).
+ * ahí y si tiene (spec-14 A6b). `creditContact`: el crédito ligado a su teléfono (spec-16), si tiene.
  */
 export type FunnelCard = {
   lead: FunnelLeadLean | null;
@@ -195,6 +197,7 @@ export type FunnelCard = {
   cityName: string | null;
   conversation: AsesorConversationLean | null;
   pending: AttentionPending | null;
+  creditContact: CreditContact | null;
 };
 
 /** Cuántas personas hay en cada pestaña del tablero. */
@@ -286,6 +289,8 @@ export type FunnelCardDto = {
   conversationId: string | null;
   waId: WaId;
   displayName: string | null;
+  /** Nombre del titular según el CSV de créditos (spec-16); sin el número de crédito, por minimización. */
+  creditName: string | null;
   stage: FunnelStage | null;
   lostReason: FunnelLostReason | null;
   stageEnteredAt: string | null;

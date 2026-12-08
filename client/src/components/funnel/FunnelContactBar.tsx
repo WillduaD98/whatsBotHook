@@ -3,6 +3,7 @@
 // ficha).
 import React from 'react';
 import { ArrowLeft } from 'lucide-react';
+import { BUTTON_BASE_CLASS } from '../../lib/buttons';
 import { FUNNEL_BACK_TO_BOARD, FUNNEL_CONTACT_TITLE } from '../../lib/funnelContact';
 import type { FunnelContactBarProps } from '../../types/funnelDetail.types';
 import { FunnelAttendedButton } from './FunnelAttendedButton';
@@ -19,7 +20,7 @@ export const FunnelContactBar: React.FC<FunnelContactBarProps> = ({ card, onBack
           onClick={onBack}
           aria-label={FUNNEL_BACK_TO_BOARD}
           title={FUNNEL_BACK_TO_BOARD}
-          className="tw:flex tw:size-11 tw:items-center tw:justify-center tw:rounded-xl tw:border tw:border-line tw:bg-transparent tw:text-ink tw:hover:bg-surface tw:focus-visible:outline-2 tw:focus-visible:outline-accent"
+          className={`${BUTTON_BASE_CLASS} tw:flex tw:size-11 tw:items-center tw:justify-center tw:rounded-xl tw:border tw:border-line tw:bg-transparent tw:text-ink tw:hover:bg-surface tw:focus-visible:outline-2 tw:focus-visible:outline-accent`}
         >
           <ArrowLeft size={20} aria-hidden="true" />
         </button>

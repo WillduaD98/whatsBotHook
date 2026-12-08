@@ -2,6 +2,7 @@
 // navegador se encarga del foco, de Esc y de bloquear lo de atrás. Esc, "Cancelar" o la X cierran por `onClose`.
 import React, { useEffect, useId, useRef } from 'react';
 import { X } from 'lucide-react';
+import { BUTTON_BORDERLESS_CLASS } from '../../lib/buttons';
 import type { DialogProps } from '../../types/dialog.types';
 
 /** Abre o cierra el `<dialog>` según `open`; el título lo nombra para el lector de pantalla. */
@@ -31,7 +32,7 @@ export const Dialog: React.FC<DialogProps> = ({ open, title, onClose, children }
           type="button"
           onClick={onClose}
           aria-label="Cerrar"
-          className="tw:flex tw:size-11 tw:shrink-0 tw:items-center tw:justify-center tw:rounded-lg tw:bg-transparent tw:text-muted tw:hover:text-ink"
+          className={`${BUTTON_BORDERLESS_CLASS} tw:flex tw:size-11 tw:shrink-0 tw:items-center tw:justify-center tw:rounded-lg tw:bg-transparent tw:text-muted tw:hover:text-ink`}
         >
           <X size={20} aria-hidden="true" />
         </button>

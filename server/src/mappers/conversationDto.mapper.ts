@@ -1,5 +1,5 @@
 // Conversación guardada → lo que recibe el panel (spec-08 D10, §3, §23): `id` en texto, fechas ISO y solo los campos
-// aprobados. Puro, sin BD.
+// aprobados, más el nombre y el número del crédito ligado a su teléfono (spec-16). Puro, sin BD.
 import type { ConversationDto, ConversationDtoInput } from "../types/conversation.types.js";
 
 /** Los opcionales de la conversación que sí vienen en el documento (los `undefined`/`null` no salen). */
@@ -31,6 +31,8 @@ export function toConversationDto(input: ConversationDtoInput): ConversationDto 
     stage: conversation.stage,
     ...toOptionalConversationFields(input),
     ...toLastMessageFields(input),
-    updatedAt: conversation.updatedAt.toISOString()
+    updatedAt: conversation.updatedAt.toISOString(),
+    creditName: input.creditContact?.creditName ?? null,
+    creditNumber: input.creditContact?.creditNumber ?? null
   };
 }

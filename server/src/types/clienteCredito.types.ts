@@ -3,7 +3,7 @@
 import type { InferSchemaType, Types } from "mongoose";
 import type { ClienteCreditoSchema } from "../models/ClienteCredito.js";
 import type { NIVELES_CONFIANZA, PLAZOS_SEMANAS } from "../shared/clienteCredito.constants.js";
-import type { CreditLean, UpsertCreditsError, UpsertCreditsResult } from "./credit.types.js";
+import type { CreditLean, CreditPhoneCsvRow, UpsertCreditsError, UpsertCreditsResult } from "./credit.types.js";
 import type { WaId } from "./whatsapp.types.js";
 
 /** Plazo (en semanas) que se le puede autorizar a un cliente: uno de `PLAZOS_SEMANAS`. */
@@ -15,10 +15,12 @@ export type NivelConfianza = (typeof NIVELES_CONFIANZA)[number];
 /** Perfil tal como sale de BD con `.lean()`: derivado del schema para no re-tiparlo a mano. */
 export type ClienteCreditoLean = InferSchemaType<typeof ClienteCreditoSchema> & { _id: Types.ObjectId };
 
-/** Columnas del piloto tal como llegan en el CSV de créditos (todo texto, sin validar). */
-export type ClienteCreditoCsvRow = {
+/**
+ * Columnas del piloto tal como llegan en el CSV de créditos (todo texto, sin validar), con los dos teléfonos de la
+ * fila (spec-16).
+ */
+export type ClienteCreditoCsvRow = CreditPhoneCsvRow & {
   numeroCredito?: string;
-  waId?: string;
   limite?: string;
   plazos?: string;
   nivel?: string;

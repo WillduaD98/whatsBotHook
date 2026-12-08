@@ -1,6 +1,7 @@
-// Tabla de comprobantes del panel: WhatsApp, número de crédito, comprobante (miniatura o enlace), estado y botones
-// para cambiarlo.
+// Tabla de comprobantes del panel: quién lo mandó (nombre y número, spec-16), número de crédito, comprobante
+// (miniatura o enlace), estado y botones para cambiarlo.
 import React from 'react';
+import { contactName, contactPhoneHint } from '../../lib/contactName';
 import { toDownloadFilename } from '../../lib/media';
 import { PAYMENT_PROOF_MANUAL_STATUSES, PAYMENT_PROOF_STATUS_LABELS } from '../../lib/paymentProof';
 import type { PaymentProofMediaProps, PaymentProofRowProps, PaymentProofsTableProps } from '../../types/paymentProof.types';
@@ -34,8 +35,11 @@ const PaymentProofMedia: React.FC<PaymentProofMediaProps> = ({ proof, authToken,
 /** Un comprobante con los botones "Marcar …" de los estados que no tiene. */
 const PaymentProofRow: React.FC<PaymentProofRowProps> = ({ proof, review, authToken, onUnauthorized }) => (
   <tr>
-    <td>{proof.waId}</td>
-    <td>{proof.numeroCredito || '—'}</td>
+    <td>
+      {contactName(proof)}
+      {contactPhoneHint(proof) ? <div className="tw:text-xs tw:text-(--text-secondary)">{contactPhoneHint(proof)}</div> : null}
+    </td>
+    <td>{proof.numeroCredito || proof.creditNumber || '—'}</td>
     <td>
       <PaymentProofMedia proof={proof} authToken={authToken} onUnauthorized={onUnauthorized} />
     </td>
@@ -63,7 +67,7 @@ export const PaymentProofsTable: React.FC<PaymentProofsTableProps> = ({ items, r
     <table className="stats-table">
       <thead>
         <tr>
-          <th>WhatsApp</th>
+          <th>Cliente</th>
           <th>Número de crédito</th>
           <th>Comprobante</th>
           <th style={{ width: '110px' }}>Estado</th>

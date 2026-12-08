@@ -84,7 +84,10 @@ const CONVERSATION_DTO = {
   verificationStatus: 'NONE',
   clienteVerificado: true,
   lastMessageAt: '2026-12-02T10:00:00.000Z',
-  updatedAt: '2026-12-02T10:00:01.000Z'
+  updatedAt: '2026-12-02T10:00:01.000Z',
+  // spec-16: el nombre y el número del CSV de créditos de ese teléfono; sin crédito, null.
+  creditName: null,
+  creditNumber: null
 };
 
 describe('las rutas de conversaciones son privadas (requireAuth, §23)', () => {
@@ -118,9 +121,38 @@ describe('GET /api/conversations · lista de chats', () => {
       { ...CONVERSATION_DTO, lastMessageText: 'Hola', lastMessageType: 'text', lastMessageDirection: 'incoming' },
       {
         id: '64b7f0c2a1b2c3d4e5f60a02', waId: '525598765432', stage: 'start', verificationStatus: 'NONE',
-        lastMessageText: '', lastMessageType: 'text', lastMessageDirection: '', updatedAt: '2026-10-01T08:05:00.000Z'
+        lastMessageText: '', lastMessageType: 'text', lastMessageDirection: '', updatedAt: '2026-10-01T08:05:00.000Z',
+        creditName: null, creditNumber: null
       }
     ]);
+  });
+
+  // spec-16 "Dónde se muestra" 1–2 y "Corrección de WD": el nombre es el del CSV ("gana el CSV"); el nombre que dio al
+  // pedir atención NO sale en el DTO. Una sola lectura de créditos para toda la lista (Inventario 5), con los teléfonos
+  // normalizados. Minimización: solo `creditName` y `creditNumber` (sin CLABE ni referencia).
+  it('chat cuyo teléfono está en el CSV → creditName y creditNumber del CSV, aunque haya dicho otro nombre; una sola lectura', async () => {
+    const withName = {
+      ...CONVERSATION_DOC, attention: { status: 'QUEUED', name: 'Pedro', reason: 'mi pago', reasonMessages: 1 },
+      _sortAt: CONVERSATION_DOC.lastMessageAt, lastMessageText: 'Hola', lastMessageType: 'text', lastMessageDirection: 'incoming'
+    };
+    const other = { ...withName, _id: new Types.ObjectId('64b7f0c2a1b2c3d4e5f60a03'), waId: '525598765432', attention: undefined };
+    m.conversationAggregate.mockResolvedValue([withName, other]);
+    m.creditAggregate.mockResolvedValue([{ _id: SAVED_WAID, creditName: 'Ana Ruiz', creditNumber: '000123' }]);
+    const result = await panelRequest({ method: 'GET', path: '/conversations' });
+    const [first, second] = JSON.parse(result.text);
+    expect(first).toStrictEqual({
+      ...CONVERSATION_DTO, lastMessageText: 'Hola', lastMessageType: 'text', lastMessageDirection: 'incoming', creditName: 'Ana Ruiz', creditNumber: '000123'
+    });
+    expect([second.creditName, second.creditNumber]).toStrictEqual([null, null]);
+    expect(m.creditAggregate).toHaveBeenCalledTimes(1);
+    expect(m.creditAggregate.mock.calls[0]?.[0][0]).toStrictEqual({ $match: { waId: { $in: [SAVED_WAID, '525598765432'] } } });
+  });
+
+  it.each(['clabe', 'referencia', 'attentionName', 'prospectName', 'name'])('el DTO del chat no trae %s', async (field) => {
+    m.conversationAggregate.mockResolvedValue([{ ...CONVERSATION_DOC, attention: { status: 'QUEUED', name: 'Pedro' } }]);
+    m.creditAggregate.mockResolvedValue([{ _id: SAVED_WAID, creditName: 'Ana Ruiz', creditNumber: '000123' }]);
+    const [chat] = JSON.parse((await panelRequest({ method: 'GET', path: '/conversations' })).text);
+    expect(chat).not.toHaveProperty(field);
   });
 
   it('falla la BD → 500 con mensaje genérico', async () => {
@@ -143,6 +175,24 @@ describe('PATCH /api/conversations/:waId · el asesor cambia el estado del chat'
       { $set: { stage: 'CLIENTE:MENU', verificationStatus: 'VERIFICADO' } },
       { new: true }
     );
+  });
+
+  // spec-16 "Inventario" (5): el PATCH lee el crédito de ese teléfono (`[waId]`) después de escribir.
+  it('el teléfono está en el CSV → la conversación actualizada sale con creditName y creditNumber', async () => {
+    m.conversationFindOneAndUpdate.mockResolvedValue(CONVERSATION_DOC);
+    m.creditAggregate.mockResolvedValue([{ _id: SAVED_WAID, creditName: 'Ana Ruiz', creditNumber: '000123' }]);
+    const result = await panelRequest({ method: 'PATCH', path: `/conversations/${PANEL_WAID}`, json: { stage: 'CLIENTE:MENU' } });
+    expect(parseJson(result.text)).toStrictEqual({ ...CONVERSATION_DTO, creditName: 'Ana Ruiz', creditNumber: '000123' });
+    expect(m.creditAggregate.mock.calls[0]?.[0][0]).toStrictEqual({ $match: { waId: { $in: [SAVED_WAID] } } });
+  });
+
+  // Sin fuente escrita, fijado como está hoy: si la conversación no existe, responde 200 con `null` (sin cambio) y no
+  // lee créditos.
+  it('la conversación no existe → 200 null, sin leer créditos', async () => {
+    m.conversationFindOneAndUpdate.mockResolvedValue(null);
+    const result = await panelRequest({ method: 'PATCH', path: `/conversations/${PANEL_WAID}`, json: { stage: 'CLIENTE:MENU' } });
+    expect([result.status, result.text]).toStrictEqual([200, 'null']);
+    expect(m.creditAggregate).not.toHaveBeenCalled();
   });
 
   it('solo stage → solo se escribe stage', async () => {

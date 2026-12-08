@@ -48,7 +48,9 @@ const PAYMENT_PROOF_DTO_FIELDS: Readonly<Record<Exclude<keyof PaymentProofDto, '
   numeroCredito: 'nullableString',
   mediaUrl: 'string',
   mimeType: 'nullableString',
-  createdAt: 'string'
+  createdAt: 'string',
+  creditName: 'nullableString',
+  creditNumber: 'nullableString'
 };
 
 /** El valor es uno de los estados del comprobante. */

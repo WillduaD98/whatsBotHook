@@ -85,3 +85,5 @@ Orden acordado con WD (2026-12-02): spec-06 ✅ → spec-07 ✅ → 1 (eliminar 
 - **spec-13, 2026-12-07:**
   - `router.service.ts`: perdió `isClienteText` y sus regex, que se movieron a `utils/textPatterns.ts`. Quedan 4 errores de ESLint del legado en `detectIntent`/`buildReply`. No se corrigen porque ese código lo reemplaza el flujo nuevo (WD 2026-12-01).
   - ~~La señal `acceptedPrivacy`~~: se quitó en la corrección de spec-13 (WD: "si a las dos").
+- **spec-14 A6 + A6d ✅ PASA FINAL (2026-12-08).** Números tipo recibo, marca de "sin responder", resumen "Pidió / Después escribió" y botones sin el borde nativo. WD confirmó en local que se ve bien.
+- **spec-16 (nombre del cliente del CSV) ✅ PASA FINAL (2026-12-08).** El título en todo el panel es el nombre del CSV o "+52…"; el nombre que dio la persona sale como "Dijo llamarse:". Falta que WD lo pruebe y haga el deploy, y después que vuelva a subir el CSV con NumeroWhatsapp. Siguiente: los 4 archivos legados de spec-15.

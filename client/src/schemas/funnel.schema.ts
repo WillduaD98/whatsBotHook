@@ -132,6 +132,7 @@ export const funnelCardSchema = z.object({
   conversationId: z.string().nullable(),
   waId: z.string(),
   displayName: z.string().nullable(),
+  creditName: z.string().nullable(),
   stage: funnelStageSchema.nullable(),
   lostReason: funnelLostReasonSchema.nullable(),
   stageEnteredAt: z.string().nullable(),

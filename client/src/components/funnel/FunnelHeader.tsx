@@ -1,6 +1,7 @@
 // Encabezado del embudo: título, buscador (filtra lo ya cargado por nombre o número) y botón para volver a los chats.
 import React from 'react';
 import { ArrowLeft, Search } from 'lucide-react';
+import { BUTTON_BASE_CLASS } from '../../lib/buttons';
 import type { FunnelHeaderProps } from '../../types/funnel.types';
 
 /** Título y subtítulo a la izquierda; buscador y "Volver" a la derecha (abajo en el celular). */
@@ -25,7 +26,7 @@ export const FunnelHeader: React.FC<FunnelHeaderProps> = ({ query, onChange, onB
       <button
         type="button"
         onClick={onBack}
-        className="tw:flex tw:h-11 tw:items-center tw:gap-2 tw:rounded-xl tw:border tw:border-line tw:bg-transparent tw:px-4 tw:text-sm tw:text-ink tw:hover:bg-surface"
+        className={`${BUTTON_BASE_CLASS} tw:flex tw:h-11 tw:items-center tw:gap-2 tw:rounded-xl tw:border tw:border-line tw:bg-transparent tw:px-4 tw:text-sm tw:text-ink tw:hover:bg-surface`}
       >
         <ArrowLeft size={18} aria-hidden="true" />
         Volver

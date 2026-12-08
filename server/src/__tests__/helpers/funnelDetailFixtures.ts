@@ -41,7 +41,10 @@ export const CONTACT_CONVERSATION_DTO = {
   verificationStatus: 'NONE',
   clienteVerificado: false,
   lastMessageAt: '2026-12-07T16:00:00.000Z',
-  updatedAt: '2026-12-07T16:00:01.000Z'
+  updatedAt: '2026-12-07T16:00:01.000Z',
+  // spec-16: sin crédito en el CSV.
+  creditName: null,
+  creditNumber: null
 };
 
 /** Lo que contestó un prospecto que llegó al resultado, tal como lo lee la proyección de "Datos del prospecto". */

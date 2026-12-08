@@ -2,6 +2,7 @@
 // quién mueve, más las líneas cortas de la tarjeta y la ficha, y los de "Atención personalizada" (estado, tiempo
 // esperando, mensajes sin responder y el diálogo de "Atendido"). Solo texto: qué se puede mover lo decide el servidor.
 import { funnelLostReasonSchema } from '../schemas/funnel.schema';
+import { contactName } from './contactName';
 import { LAST_MESSAGE_LABELS } from './conversation';
 import type {
   FunnelActorInput,
@@ -116,12 +117,25 @@ const STEP_LABELS: Readonly<Record<ProspectStep, string>> = {
 export const FUNNEL_META_NOTICE = 'Algunas etapas (Cita, Aprobado, Colocado) avisarán a Meta cuando se active esa parte. Revisa antes de confirmar.';
 
 /**
- * Nombre de la tarjeta (spec-14 A4b, orden del Arquitecto sobre el texto de WD "nombre, o número si no dio nombre"):
- * el que dio al pedir atención personalizada; si no, el que dio como prospecto; si no, su número.
+ * Título de la tarjeta (spec-16, corrección de WD 2026-12-08): el de `contactName`, el nombre del CSV de créditos o
+ * su número. El nombre que dio la persona no es título: va en `statedNameLine`.
  */
 export function cardTitle(input: FunnelCardInput): string {
   const { card } = input;
-  return card.attention?.name ?? card.displayName ?? `+${card.waId}`;
+  return contactName({ creditName: card.creditName, waId: card.waId });
+}
+
+/** Etiqueta del nombre que la persona dijo, en la tarjeta (spec-16; texto aprobado por WD: "dijo llamarse esta bien"). */
+export const FUNNEL_STATED_NAME_LABEL = 'Dijo llamarse';
+
+/**
+ * Línea del resumen bajo el título (spec-16): "Dijo llamarse: Ana" con el nombre que dio al pedir atención o, si no,
+ * como prospecto; solo si no tiene nombre del CSV (ese ya es el título y gana). `null` = no va la línea.
+ */
+export function statedNameLine(input: FunnelCardInput): string | null {
+  const { card } = input;
+  const stated = card.attention?.name ?? card.displayName;
+  return card.creditName === null && stated ? `${FUNNEL_STATED_NAME_LABEL}: ${stated}` : null;
 }
 
 /** Cuánto lleva en la etapa: "Hoy", "1 día" o "N días". */

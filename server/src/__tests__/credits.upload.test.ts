@@ -109,6 +109,21 @@ describe('POST /api/credits/upload · 200', () => {
       piloto: { recibidos: 2, insertados: 1, actualizados: 0, omitidos: 1, errores: [{ fila: 2, motivo: 'waId requerido' }] }
     });
   });
+
+  // spec-16 regla 5: la columna NumeroWhatsapp llega a las dos cargas (cada una resuelve el mismo teléfono de la fila).
+  it('CSV con NumeroWhatsapp y waId → las dos cargas reciben las dos columnas', async () => {
+    const csv = 'NumeroWhatsapp,numeroCredito,nombre,clabe,referencia,waId\n525511112222,1,Ana,C1,R1,5215512345678\n';
+    const summary = { recibidos: 1, insertados: 1, actualizados: 0, omitidos: 0, errores: [] };
+    upsertCredits.mockResolvedValue(summary);
+    loadClientesCreditoFromCsv.mockResolvedValue(summary);
+
+    const res = await uploadCsv({ csv });
+
+    const rows = [{ numeroWhatsapp: '525511112222', numeroCredito: '1', nombre: 'Ana', clabe: 'C1', referencia: 'R1', waId: '5215512345678' }];
+    expect(upsertCredits).toHaveBeenCalledWith({ rows });
+    expect(loadClientesCreditoFromCsv).toHaveBeenCalledWith({ rows });
+    expect(parseJson(res.text)).toStrictEqual({ ...summary, piloto: summary });
+  });
 });
 
 describe('POST /api/credits/upload · 500', () => {

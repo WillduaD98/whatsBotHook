@@ -3,6 +3,7 @@
 // equipo puede escribir y las entradas de su mapper y su service. Solo types (§2).
 import type { InferSchemaType, Types } from "mongoose";
 import type { Conversation } from "../models/Conversation.js";
+import type { CreditContact } from "./credit.types.js";
 import type { WaId } from "./whatsapp.types.js";
 
 /**
@@ -46,9 +47,13 @@ export type ConversationListRow = ConversationLean & LastMessageSummary & {
 /** Lo que se convierte a `ConversationDto`: una conversación guardada, con o sin los datos de su último mensaje. */
 export type ConversationDtoSource = ConversationLean & Partial<LastMessageSummary>;
 
-/** Entrada de `toConversationDto`: la conversación que se le manda al panel. */
+/**
+ * Entrada de `toConversationDto`: la conversación que se le manda al panel y el crédito ligado a su teléfono (spec-16;
+ * `null` si no tiene).
+ */
 export type ConversationDtoInput = {
   conversation: ConversationDtoSource;
+  creditContact: CreditContact | null;
 };
 
 /**
@@ -66,6 +71,10 @@ export type ConversationDto = {
   lastMessageDirection?: string;
   lastMessageAt?: string;
   updatedAt: string;
+  /** Nombre del titular según el CSV de créditos (spec-16); `null` si su teléfono no está ligado a un crédito. */
+  creditName: string | null;
+  /** Número del crédito de ese titular (el activo más reciente); `null` igual que `creditName`. */
+  creditNumber: string | null;
 };
 
 /**
@@ -86,6 +95,11 @@ export type ConversationPatchBodyInput = {
 export type ConversationPatchOutcome =
   | { ok: true; patch: ConversationPanelPatch }
   | { ok: false; message: string };
+
+/** Entrada de `withCreditContacts` (conversationPanel.service): las conversaciones a las que se les lee el crédito. */
+export type ConversationCreditsInput = {
+  conversations: readonly ConversationDtoSource[];
+};
 
 /** Entrada de `updateConversationFromPanel`: de quién es la conversación y los campos que cambia el equipo. */
 export type UpdateConversationFromPanelInput = {

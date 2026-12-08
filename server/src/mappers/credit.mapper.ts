@@ -1,5 +1,5 @@
-// Transformaciones puras del catálogo de créditos (sin BD): validación de filas a cargar, lectura de la paginación
-// del panel, filtro de búsqueda y salida al panel (lean → DTO).
+// Transformaciones puras del catálogo de créditos (sin BD): validación de filas a cargar (con su teléfono, spec-16),
+// lectura de la paginación del panel, filtro de búsqueda, salida al panel (lean → DTO) y el crédito de cada teléfono.
 import type { FilterQuery } from "mongoose";
 import { CREDIT_MISSING_COLUMN_REASONS, CREDIT_REQUIRED_COLUMNS } from "../shared/credit.constants.js";
 import type { TextInput } from "../types/text.types.js";
@@ -9,22 +9,28 @@ import type {
   CreditListDto,
   CreditListInput,
   CreditListQueryInput,
+  CreditContact,
+  CreditContactLookupInput,
+  CreditContactRowsInput,
+  CreditCsvLoadRow,
   CreditListResult,
-  CreditRow,
   CreditRowOutcome,
   CreditRowsClassification,
   CreditUpsertFields,
   UpsertCreditsInput
 } from "../types/credit.types.js";
-import { normalizeCreditNumber } from "../utils/normalize.js";
+import type { WaId } from "../types/whatsapp.types.js";
+import { normalizeCreditNumber, normalizeTo } from "../utils/normalize.js";
 import { readPageWindow } from "../utils/pagination.js";
 import { escapeRegex } from "../utils/textPatterns.js";
+import { resolveRowWaId } from "./creditsCsv.mapper.js";
 
 /**
  * Valida una fila a cargar: número de crédito a solo dígitos, demás campos recortados. Si falta alguno, devuelve el
- * motivo de la primera columna vacía (en el orden de `CREDIT_REQUIRED_COLUMNS`).
+ * motivo de la primera columna vacía (en el orden de `CREDIT_REQUIRED_COLUMNS`). Después, su teléfono (spec-16): si
+ * no es válido o sus dos columnas no coinciden, se rechaza; si no trae, se carga sin `waId` (no borra el guardado).
  */
-export function toCreditFields(input: CreditRow): CreditRowOutcome {
+export function toCreditFields(input: CreditCsvLoadRow): CreditRowOutcome {
   const fields: CreditUpsertFields = {
     numeroCredito: normalizeCreditNumber({ text: input.numeroCredito ?? "" }),
     nombre: (input.nombre ?? "").trim(),
@@ -32,7 +38,11 @@ export function toCreditFields(input: CreditRow): CreditRowOutcome {
     referencia: (input.referencia ?? "").trim()
   };
   const missing = CREDIT_REQUIRED_COLUMNS.find((column) => fields[column] === "");
-  return missing ? { ok: false, reason: CREDIT_MISSING_COLUMN_REASONS[missing] } : { ok: true, fields };
+  if (missing) return { ok: false, reason: CREDIT_MISSING_COLUMN_REASONS[missing] };
+
+  const phone = resolveRowWaId(input);
+  if (!phone.ok) return { ok: false, reason: phone.reason };
+  return { ok: true, fields: phone.waId ? { ...fields, waId: phone.waId } : fields };
 }
 
 /**
@@ -87,4 +97,14 @@ export function toCreditListDto(input: CreditListResult): CreditListDto {
     page: input.page,
     pageSize: input.pageSize
   };
+}
+
+/** Las filas leídas por teléfono → su crédito para mostrar, por teléfono (ya en la forma 52 + 10 dígitos). */
+export function toCreditContactsByWaId(input: CreditContactRowsInput): ReadonlyMap<WaId, CreditContact> {
+  return new Map(input.rows.map((row) => [row._id, { creditName: row.creditName, creditNumber: row.creditNumber }]));
+}
+
+/** El crédito para mostrar de ese teléfono (se normaliza: "521…" encuentra al de "52…"); `null` si no tiene. */
+export function creditContactOf(input: CreditContactLookupInput): CreditContact | null {
+  return input.contacts.get(normalizeTo(input.waId)) ?? null;
 }

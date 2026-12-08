@@ -5,7 +5,7 @@ import type { ClienteContactInput } from "../types/cliente.types.js";
 import type { ListPage } from "../types/pagination.types.js";
 import type {
   PaymentProofDto,
-  PaymentProofLean,
+  PaymentProofDtoInput,
   PaymentProofListQueryInput,
   PaymentProofListRequestOutcome,
   PaymentProofNotifyDecisionInput,
@@ -79,20 +79,23 @@ export function buildRejectedMessage(input: ClienteContactInput): string {
   return `❌ Tu comprobante de pago fue rechazado. Por favor comunícate ${contact} para más información.`;
 }
 
-/** Comprobante para el panel: `_id` → `id`, fecha en ISO y solo lo que muestra la tabla. */
-export function toPaymentProofDto(input: PaymentProofLean): PaymentProofDto {
+/** Comprobante para el panel: `_id` → `id`, fecha ISO, solo los campos de la tabla y el crédito de su teléfono. */
+export function toPaymentProofDto(input: PaymentProofDtoInput): PaymentProofDto {
+  const { proof, creditContact } = input;
   return {
-    id: input._id.toString(),
-    waId: input.waId,
-    numeroCredito: input.numeroCredito ?? null,
-    mediaUrl: input.mediaUrl,
-    mimeType: input.mimeType ?? null,
-    status: input.status,
-    createdAt: input.createdAt.toISOString()
+    id: proof._id.toString(),
+    waId: proof.waId,
+    numeroCredito: proof.numeroCredito ?? null,
+    mediaUrl: proof.mediaUrl,
+    mimeType: proof.mimeType ?? null,
+    status: proof.status,
+    createdAt: proof.createdAt.toISOString(),
+    creditName: creditContact?.creditName ?? null,
+    creditNumber: creditContact?.creditNumber ?? null
   };
 }
 
 /** Página de comprobantes para el panel, con cada uno ya como DTO. */
-export function toPaymentProofListDto(input: ListPage<PaymentProofLean>): ListPage<PaymentProofDto> {
-  return { ...input, items: input.items.map((proof) => toPaymentProofDto(proof)) };
+export function toPaymentProofListDto(input: ListPage<PaymentProofDtoInput>): ListPage<PaymentProofDto> {
+  return { ...input, items: input.items.map((item) => toPaymentProofDto(item)) };
 }

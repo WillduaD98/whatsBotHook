@@ -14,6 +14,8 @@ vi.mock('../../models/CoverageState.js', () => board.fakeCoverageStateModule);
 vi.mock('../../models/CoverageCity.js', () => board.fakeCoverageCityModule);
 // spec-14 A6b: los mensajes sin responder de la pestaña de atención.
 vi.mock('../../models/Message.js', () => board.fakeMessageModule);
+// spec-16: el crédito (nombre del CSV) de cada tarjeta.
+vi.mock('../../models/Credit.js', () => board.fakeCreditModule);
 
 beforeEach(() => {
   board.resetFunnelBoardDb();

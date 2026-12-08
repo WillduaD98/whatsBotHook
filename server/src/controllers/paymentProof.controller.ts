@@ -30,7 +30,7 @@ export const updatePaymentProofStatus = async (req: Request, res: Response) => {
 
     const outcome = await reviewPaymentProof(request.input);
     if (!outcome.found) return res.status(404).json({ message: "Comprobante no encontrado" });
-    return res.status(200).json(toPaymentProofDto(outcome.proof));
+    return res.status(200).json(toPaymentProofDto({ proof: outcome.proof, creditContact: outcome.creditContact }));
   } catch (error) {
     log.error("Error updating payment proof", { error: toSafeErrorFields(error) });
     return res.status(500).json({ message: "Error updating payment proof" });

@@ -12,6 +12,7 @@ import type {
   FunnelTermInput,
   FunnelYesNoInput
 } from '../types/funnelDetail.types';
+import { BUTTON_BASE_CLASS } from './buttons';
 import { formatPesos } from './pilotoPanel';
 import { openDaysText } from './prospect';
 
@@ -45,9 +46,8 @@ export const FUNNEL_NO_DATA = 'Sin dato';
 /** Lo que se muestra en la columna del chat si la persona todavía no ha escrito. */
 export const FUNNEL_NO_CHAT = 'Esta persona todavía no tiene chat.';
 
-/** Estilo de los botones con borde del embudo ("Mover a…", "Atendido"): 44 px de alto y foco visible. */
-export const FUNNEL_OUTLINE_BUTTON_CLASS =
-  'tw:flex tw:min-h-11 tw:items-center tw:justify-center tw:gap-2 tw:rounded-lg tw:border tw:border-line-strong tw:bg-transparent tw:px-4 tw:text-sm tw:text-ink tw:hover:border-accent tw:focus-visible:outline-2 tw:focus-visible:outline-accent';
+/** Estilo de los botones con borde del embudo ("Mover a…", "Atendido"): la base (A6d), 44 px de alto y foco visible. */
+export const FUNNEL_OUTLINE_BUTTON_CLASS = `${BUTTON_BASE_CLASS} tw:flex tw:min-h-11 tw:items-center tw:justify-center tw:gap-2 tw:rounded-lg tw:border tw:border-line-strong tw:bg-transparent tw:px-4 tw:text-sm tw:text-ink tw:hover:border-accent tw:focus-visible:outline-2 tw:focus-visible:outline-accent`;
 
 /** Color del recuadro de atención: azul "En espera", gris "Escribiendo…", rojo "Sin contestar" (WD). */
 export const FUNNEL_ATTENTION_TONES: Readonly<Record<FunnelAttentionCardStatus, string>> = {

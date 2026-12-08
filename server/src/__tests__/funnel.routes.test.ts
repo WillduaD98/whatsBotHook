@@ -79,6 +79,7 @@ describe('GET /api/funnel?tab=… · tablero', () => {
       conversationId: CONVERSATION_ID,
       waId: LEAD_WAID,
       displayName: 'María López',
+      creditName: null,
       campaignKeyword: '¡Hola! Quiero APLICAR',
       // spec-14 A6c: la línea de la tarjeta de prospecto suma la ciudad y a qué se dedica.
       prospect: {
@@ -133,10 +134,17 @@ describe('GET /api/funnel?tab=… · tablero', () => {
 
   it('clientes → "Crédito colocado" y los clientes cargados que no están ya ahí (con su total), sin etapa', async () => {
     givenLoadedClientsNotPlaced({ waIds: ['525598765432'], total: 41 });
+    funnelBoardDb.creditAggregate.mockResolvedValue([{ _id: '525598765432', creditName: 'Luis Pérez', creditNumber: '000456' }]);
     const result = await funnelRequest({ method: 'GET', path: '/funnel?tab=clientes' });
     expect(result.status).toBe(200);
     expect(columnsOf({ text: result.text })).toStrictEqual([['CREDITO_COLOCADO', 0, 0], ['CLIENTES_CARGADOS', 41, 1]]);
-    expect(JSON.parse(result.text).columns[1].items[0]).toMatchObject({ leadId: null, waId: '525598765432', stage: null, stale: false, conversationId: null });
+    // spec-16 "Dónde se muestra" 3: el cliente cargado sale con el nombre del CSV (creditName), sin el número de crédito.
+    const loaded = JSON.parse(result.text).columns[1].items[0];
+    expect(loaded).toMatchObject({
+      leadId: null, waId: '525598765432', stage: null, stale: false, conversationId: null, displayName: null, creditName: 'Luis Pérez'
+    });
+    expect(loaded).not.toHaveProperty('creditNumber');
+    expect(funnelBoardDb.creditAggregate.mock.calls[0]?.[0][0]).toStrictEqual({ $match: { waId: { $in: ['525598765432'] } } });
     const [columnPipeline] = funnelBoardDb.clienteCredito.aggregate.mock.calls.find(([pipeline]) => '$facet' in (pipeline.at(-1) ?? {})) ?? [];
     expect(columnPipeline?.[0]).toMatchObject({ $lookup: { from: 'funnelleads' } });
   });

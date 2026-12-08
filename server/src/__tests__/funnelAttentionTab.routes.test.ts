@@ -66,6 +66,19 @@ describe('GET /api/funnel?tab=asesor · tarjetas', () => {
     });
   });
 
+  // spec-16 "Corrección de WD": el título es el nombre del CSV (creditName) o el número; el nombre que dio al pedir
+  // atención sigue en `attention.name` (el panel lo muestra como dato, nunca como título).
+  it.each([
+    ['con CSV', [{ _id: '525511111111', creditName: 'Ana Ruiz', creditNumber: '000123' }], 'Ana Ruiz'],
+    ['sin CSV', [], null]
+  ])('cliente en atención que dijo llamarse "Ana", %s → creditName %j; displayName null; attention.name "Ana"', async (_label, credits, creditName) => {
+    funnelBoardDb.conversation.listLean.mockResolvedValue([NEWEST]);
+    funnelBoardDb.creditAggregate.mockResolvedValue(credits);
+    const body = JSON.parse((await funnelRequest(BOARD)).text);
+    const [card] = body.columns[0].items;
+    expect([card.creditName, card.displayName, card.waId, card.attention.name]).toStrictEqual([creditName, null, '525511111111', 'Ana']);
+  });
+
   it('pestaña vacía → no se leen mensajes; columna y contador en 0', async () => {
     const body = JSON.parse((await funnelRequest(BOARD)).text);
     expect(funnelBoardDb.messageAggregate).not.toHaveBeenCalled();

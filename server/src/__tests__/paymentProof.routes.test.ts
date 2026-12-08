@@ -2,7 +2,9 @@
 // mappers, de punta a punta por HTTP. Reglas:
 // - Listado: más recientes primero; página ≥ 1, tamaño 1–100 (20 por defecto); filtro opcional por estado (el mismo
 //   para la página y el total); un estado que no existe → 400. Cada comprobante sale como DTO: id, waId,
-//   numeroCredito|null, mediaUrl, mimeType|null, status y createdAt ISO (sin _id, __v, updatedAt ni monto).
+//   numeroCredito|null, mediaUrl, mimeType|null, status y createdAt ISO (sin _id, __v, updatedAt ni monto). spec-16
+//   ("Dónde se muestra" 4, "Inventario" 3–5): más `creditName` y `creditNumber` del CSV de ese teléfono (null si no
+//   está), leídos en una sola consulta por página; sin CLABE ni referencia.
 // - Revisión: solo `status` y `monto` del body. Validar exige monto número > 0 (texto "1500" no). Un id que no es de un
 //   comprobante → 404 (antes, un id inválido daba 500: cambio declarado). Se guarda en una sola operación y solo se
 //   escribe el monto al validar.
@@ -96,13 +98,43 @@ describe('GET /api/payment-proofs', () => {
     expect(clienteMocks.paymentProofSort).toHaveBeenCalledWith({ createdAt: -1 });
     expect(clienteMocks.paymentProofSkip).toHaveBeenCalledWith(0);
     expect(clienteMocks.paymentProofLimit).toHaveBeenCalledWith(20);
-    const dto = { id: PROOF_ID, waId: '5215512345678', numeroCredito: '000123', mediaUrl: PROOF_LEAN.mediaUrl, mimeType: 'image/jpeg', status: 'pendiente', createdAt: '2026-11-30T15:00:00.000Z' };
+    const dto = {
+      id: PROOF_ID, waId: '5215512345678', numeroCredito: '000123', mediaUrl: PROOF_LEAN.mediaUrl, mimeType: 'image/jpeg', status: 'pendiente',
+      createdAt: '2026-11-30T15:00:00.000Z', creditName: null, creditNumber: null
+    };
     expect(parseJson(res.text)).toStrictEqual({
       items: [dto, { ...dto, numeroCredito: null, mimeType: null }],
       total: 2,
       page: 1,
       pageSize: 20
     });
+  });
+
+  it('el teléfono está en el CSV ("521…" encuentra al de "52…") → creditName y creditNumber; una sola lectura por página', async () => {
+    const other = { ...PROOF_LEAN, _id: new Types.ObjectId(), waId: '525598765432' };
+    clienteMocks.paymentProofLean.mockResolvedValue([PROOF_LEAN, other, PROOF_LEAN]);
+    clienteMocks.paymentProofCountDocuments.mockResolvedValue(3);
+    clienteMocks.creditAggregate.mockResolvedValue([{ _id: '525512345678', creditName: 'Ana Ruiz', creditNumber: '000777' }]);
+
+    const body = parseJson((await getProofs({ query: '' })).text);
+
+    expect(body).toMatchObject({
+      items: [
+        { waId: '5215512345678', numeroCredito: '000123', creditName: 'Ana Ruiz', creditNumber: '000777' },
+        { waId: '525598765432', creditName: null, creditNumber: null },
+        { waId: '5215512345678', creditName: 'Ana Ruiz', creditNumber: '000777' }
+      ]
+    });
+    expect(clienteMocks.creditAggregate).toHaveBeenCalledTimes(1);
+    expect(clienteMocks.creditAggregate.mock.calls[0]?.[0][0]).toStrictEqual({ $match: { waId: { $in: ['525512345678', '525598765432'] } } });
+  });
+
+  it.each(['clabe', 'referencia'])('el DTO del comprobante no trae %s', async (field) => {
+    clienteMocks.paymentProofLean.mockResolvedValue([PROOF_LEAN]);
+    clienteMocks.creditAggregate.mockResolvedValue([{ _id: '525512345678', creditName: 'Ana Ruiz', creditNumber: '000777' }]);
+    const body = parseJson((await getProofs({ query: '' })).text);
+    expect(body).toMatchObject({ items: [{ creditName: 'Ana Ruiz' }] });
+    expect(body).not.toHaveProperty(['items', 0, field]);
   });
 
   it('status=pendiente → el mismo filtro para la página y el total', async () => {
@@ -184,7 +216,9 @@ describe('PATCH /api/payment-proofs/:id · revisión y aviso', () => {
       mediaUrl: PROOF_LEAN.mediaUrl,
       mimeType: 'image/jpeg',
       status: 'validado',
-      createdAt: '2026-11-30T15:00:00.000Z'
+      createdAt: '2026-11-30T15:00:00.000Z',
+      creditName: null,
+      creditNumber: null
     });
   });
 

@@ -109,12 +109,18 @@ export type PaymentReminderState = SendModalState & {
   updateForm: (input: PaymentReminderFormChangeInput) => void;
 };
 
-/** Props del encabezado del chat. */
+/** Props del encabezado del chat: la conversación (su nombre, número y crédito, spec-16) y su etapa actual. */
 export type ChatHeaderProps = {
-  waId: string;
+  conversation: ConversationDto;
   stage: string;
   onBack?: (() => void) | undefined;
   onToggleActions: () => void;
+};
+
+/** Entrada de `chatHeaderSubtitle`: la conversación y su etapa actual (la que acaba de cambiar el asesor). */
+export type ChatHeaderSubtitleInput = {
+  conversation: ConversationDto;
+  stage: string;
 };
 
 /** Props del panel de acciones del asesor. */

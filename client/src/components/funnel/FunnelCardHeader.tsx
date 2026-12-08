@@ -2,6 +2,7 @@
 // escribió, spec-14 A5b) y el asa para arrastrar, solo si tiene a dónde moverse.
 import React from 'react';
 import { GripVertical } from 'lucide-react';
+import { BUTTON_BORDERLESS_CLASS } from '../../lib/buttons';
 import { contactTargetOf } from '../../lib/funnel';
 import { cardTitle } from '../../lib/funnelLabels';
 import type { FunnelCardHeaderProps } from '../../types/funnel.types';
@@ -13,7 +14,7 @@ export const FunnelCardHeader: React.FC<FunnelCardHeaderProps> = ({ card, movabl
       type="button"
       onClick={() => onOpenDetail({ card })}
       disabled={contactTargetOf({ card }) === null}
-      className="tw:min-w-0 tw:flex-1 tw:bg-transparent tw:p-0 tw:text-left tw:text-sm tw:font-semibold tw:text-ink tw:hover:text-accent-light tw:focus-visible:outline-2 tw:focus-visible:outline-accent"
+      className={`${BUTTON_BORDERLESS_CLASS} tw:min-w-0 tw:flex-1 tw:bg-transparent tw:p-0 tw:text-left tw:text-sm tw:font-semibold tw:text-ink tw:hover:text-accent-light tw:focus-visible:outline-2 tw:focus-visible:outline-accent`}
     >
       {cardTitle({ card })}
     </button>
@@ -21,7 +22,7 @@ export const FunnelCardHeader: React.FC<FunnelCardHeaderProps> = ({ card, movabl
       <button
         type="button"
         aria-label={`Arrastrar a ${cardTitle({ card })}`}
-        className="tw:cursor-grab tw:bg-transparent tw:p-0 tw:text-muted"
+        className={`${BUTTON_BORDERLESS_CLASS} tw:cursor-grab tw:bg-transparent tw:p-0 tw:text-muted`}
         {...handleProps.listeners}
         {...handleProps.attributes}
       >

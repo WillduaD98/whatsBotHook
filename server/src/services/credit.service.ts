@@ -1,9 +1,12 @@
-// Acceso a datos del catálogo de créditos (`Credit`): búsqueda de un crédito activo, carga masiva desde el CSV y
-// listado paginado del panel.
-import { classifyCreditRows, toCreditSearchFilter } from "../mappers/credit.mapper.js";
+// Acceso a datos del catálogo de créditos (`Credit`): búsqueda de un crédito activo, carga masiva desde el CSV,
+// listado paginado del panel y el crédito de varios teléfonos a la vez (spec-16).
+import { classifyCreditRows, toCreditContactsByWaId, toCreditSearchFilter } from "../mappers/credit.mapper.js";
 import { Credit } from "../models/Credit.js";
 import type { BulkWriteSummary } from "../types/bulkWrite.types.js";
 import type {
+  CreditContact,
+  CreditContactRow,
+  CreditContactsInput,
   CreditLean,
   CreditListInput,
   CreditListResult,
@@ -13,7 +16,9 @@ import type {
   UpsertCreditsResult
 } from "../types/credit.types.js";
 import { runBulkWrite, toLoadSummary, toUpsertOperation } from "../utils/bulkWrite.js";
-import { normalizeCreditNumber } from "../utils/normalize.js";
+import type { WaId } from "../types/whatsapp.types.js";
+import { normalizeCreditNumber, normalizeTo } from "../utils/normalize.js";
+import { buildCreditNamePipeline } from "./creditNamePipeline.js";
 
 /** Crédito activo por su número (se compara solo en dígitos). `null` si el número no trae dígitos o no existe. */
 export async function findCreditByNumber(input: FindCreditByNumberInput): Promise<CreditLean | null> {
@@ -53,4 +58,15 @@ export async function listCredits(input: CreditListInput): Promise<CreditListRes
     Credit.countDocuments(filter)
   ]);
   return { items, total, page: input.page, pageSize: input.pageSize };
+}
+
+/**
+ * El crédito para mostrar (nombre y número) de cada teléfono de una lista, en UNA sola consulta (spec-16). Los
+ * teléfonos se normalizan antes ("521…" → "52…"); sin teléfonos no se consulta. Para buscar uno: `creditContactOf`.
+ */
+export async function readCreditNamesByWaId(input: CreditContactsInput): Promise<ReadonlyMap<WaId, CreditContact>> {
+  const waIds = [...new Set(input.waIds.map((waId) => normalizeTo(waId)))];
+  if (waIds.length === 0) return new Map();
+  const rows = await Credit.aggregate<CreditContactRow>(buildCreditNamePipeline({ waIds }));
+  return toCreditContactsByWaId({ rows });
 }
