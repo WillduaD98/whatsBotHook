@@ -110,6 +110,18 @@ describe('POST /api/credits/upload · 200', () => {
     });
   });
 
+  // spec-18 regla 1: "Fecha de pago" y "Monto" llegan a las cargas (el catálogo arma con ellas el pago que toca).
+  it('CSV con Fecha de pago y Monto → las cargas reciben las dos columnas tal cual', async () => {
+    const csv = 'numeroCredito,nombre,clabe,referencia,Fecha de pago,Monto\n1,Ana,C1,R1,07/12/2026,$750.00\n';
+    const summary = { recibidos: 1, insertados: 1, actualizados: 0, omitidos: 0, errores: [] };
+    upsertCredits.mockResolvedValue(summary);
+    loadClientesCreditoFromCsv.mockResolvedValue(summary);
+    await uploadCsv({ csv });
+    const rows = [{ numeroCredito: '1', nombre: 'Ana', clabe: 'C1', referencia: 'R1', fechaPago: '07/12/2026', monto: '$750.00' }];
+    expect(upsertCredits).toHaveBeenCalledWith({ rows });
+    expect(loadClientesCreditoFromCsv).toHaveBeenCalledWith({ rows });
+  });
+
   // spec-16 regla 5: la columna NumeroWhatsapp llega a las dos cargas (cada una resuelve el mismo teléfono de la fila).
   it('CSV con NumeroWhatsapp y waId → las dos cargas reciben las dos columnas', async () => {
     const csv = 'NumeroWhatsapp,numeroCredito,nombre,clabe,referencia,waId\n525511112222,1,Ana,C1,R1,5215512345678\n';

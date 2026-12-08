@@ -2,9 +2,10 @@
 // de su mapper. Solo types (§2).
 import type { ClienteCreditoCsvRow, ClienteCreditoLoadSummary } from "./clienteCredito.types.js";
 import type { CreditRowColumn, UpsertCreditsError, UpsertCreditsResult } from "./credit.types.js";
+import type { CreditPaymentCsvRow } from "./creditPayment.types.js";
 
-/** Cada columna conocida del CSV: las del Credit (obligatorias) y las del piloto (opcionales). */
-export type CreditsCsvColumn = CreditRowColumn | keyof ClienteCreditoCsvRow;
+/** Cada columna conocida del CSV: las del Credit (obligatorias), las del piloto y las del pago (spec-18, opcionales). */
+export type CreditsCsvColumn = CreditRowColumn | keyof ClienteCreditoCsvRow | keyof CreditPaymentCsvRow;
 
 /** Columna de cada posición del encabezado; `null` = columna desconocida (se ignora). */
 type CreditsCsvHeaderColumns = Array<CreditsCsvColumn | null>;

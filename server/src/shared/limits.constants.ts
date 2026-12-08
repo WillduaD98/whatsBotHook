@@ -156,6 +156,15 @@ export const MAX_PROSPECT_FULL_NAME_LENGTH = 120;
 export const PROSPECT_PHOTO_COUNT = 3;
 
 /**
+ * Espera desde la última foto del negocio antes de avisar cuántas faltan (spec-20, WD: "espera 1 minuto"): si en ese
+ * tiempo no llega otra y van menos de 3, el barrido manda "Recibí N de 3 fotos".
+ */
+export const PROSPECT_PHOTOS_NOTICE_DELAY_MS = 60 * 1000;
+
+/** Cada cuántos segundos corre el barrido del aviso de fotos (spec-20): el aviso sale entre 60 y 75 s después. */
+export const PROSPECT_PHOTOS_SWEEP_EVERY_SECONDS = 15;
+
+/**
  * Ventana de WhatsApp para escribirle sin plantilla: 24 horas desde su último mensaje (`lastUserInteractionAt`). Pasada
  * la ventana, el panel no puede confirmar la visita (C2 no saldría) hasta que vuelva a escribir.
  */
@@ -247,3 +256,24 @@ export const META_EVENT_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
 
 /** Espera base del backoff exponencial entre intentos de un evento a Meta: 1 minuto (luego 2, 4, 8…). */
 export const META_EVENTS_BACKOFF_BASE_MS = 60 * 1000;
+
+/** Días entre un pago semanal y el siguiente (spec-18, WD: "si alguien paga los lunes, siempre paga los lunes"). */
+export const WEEKLY_PAYMENT_INTERVAL_DAYS = 7;
+
+/** Largo máximo del texto de búsqueda de la Cartera (nombre o número de crédito) que entra por `q` (spec-18). */
+export const PORTFOLIO_SEARCH_MAX_LENGTH = 100;
+
+/** Monto máximo que acepta la Cartera en "Pago físico" y "Actualizar monto" (spec-18): tope contra un dedo de más. */
+export const PORTFOLIO_AMOUNT_MAX = 1_000_000;
+
+/**
+ * Intentos de escribir el pago de un crédito cuando otra escritura lo cambió entre la lectura y la escritura
+ * (concurrencia optimista por `revision`, §12). Pasados estos, la escritura falla en vez de pisar el cambio ajeno.
+ */
+export const CREDIT_PAYMENT_WRITE_ATTEMPTS = 3;
+
+/** Días de atraso desde los que "Recordatorio" sugiere `regulariza_tu_pago` (spec-18: 1 día → `pago_atrasado`). */
+export const PORTFOLIO_REMINDER_TWO_DAYS_LATE = 2;
+
+/** Días de atraso desde los que "Recordatorio" sugiere `pago_atrasado_cobranza` (spec-18: 3 o más). */
+export const PORTFOLIO_REMINDER_LONG_LATE_DAYS = 3;

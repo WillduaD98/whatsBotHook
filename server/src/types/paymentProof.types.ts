@@ -4,8 +4,10 @@ import type { InferSchemaType, Types } from "mongoose";
 import type { PaymentProofSchema } from "../models/PaymentProof.js";
 import type { PAYMENT_PROOF_STATUS } from "../shared/paymentProof.constants.js";
 import type { CreditContact } from "./credit.types.js";
+import type { DuePaymentDto } from "./creditPayment.types.js";
+import type { CalendarDay } from "./date.types.js";
 import type { PageQueryInput, PageWindow } from "./pagination.types.js";
-import type { WaId } from "./whatsapp.types.js";
+import type { ButtonId, WaId } from "./whatsapp.types.js";
 
 /** Uno de los estados de un comprobante. */
 export type PaymentProofStatus = (typeof PAYMENT_PROOF_STATUS)[keyof typeof PAYMENT_PROOF_STATUS];
@@ -61,6 +63,17 @@ export type PaymentProofReviewInput =
   | { id: string; status: typeof PAYMENT_PROOF_STATUS.VALIDADO; monto: number }
   | { id: string; status: Exclude<PaymentProofStatus, typeof PAYMENT_PROOF_STATUS.VALIDADO> };
 
+/** Entrada de la revisión hacia la cartera (spec-18): el comprobante como estaba antes y la revisión. */
+export type ProofReviewApplyInput = {
+  previous: PaymentProofLean;
+  review: PanelPaymentProofReviewInput;
+};
+
+/** Entrada de `reviewPaymentProof`: la revisión validada y quién la hizo (del token; spec-18). */
+export type PanelPaymentProofReviewInput = PaymentProofReviewInput & {
+  username: string;
+};
+
 /** Resultado de leer la revisión que manda el panel: la entrada válida, o el mensaje (400) de por qué no. */
 export type PaymentProofReviewRequestOutcome =
   | { ok: true; input: PaymentProofReviewInput }
@@ -73,6 +86,8 @@ export type PaymentProofReviewOutcome = { found: false } | ({ found: true } & Pa
 export type PaymentProofDtoInput = {
   proof: PaymentProofLean;
   creditContact: CreditContact | null;
+  /** El pago que toca del crédito ligado (spec-18), para la línea de contexto al validar; `null` si no tiene cartera. */
+  duePayment: DuePaymentDto | null;
 };
 
 /** Entrada de `withCreditContacts` (paymentProof.service): los comprobantes a los que se les lee el crédito. */
@@ -85,11 +100,67 @@ export type PaymentProofReviewResult =
   | { status: typeof PAYMENT_PROOF_STATUS.VALIDADO; monto: number }
   | { status: typeof PAYMENT_PROOF_STATUS.RECHAZADO };
 
-/** Entrada del aviso al cliente: a quién y qué resultado tuvo la revisión. */
+/**
+ * Entrada del aviso al cliente: a quién, qué resultado tuvo la revisión, el id del comprobante (va en el botón del
+ * rechazo) y el día del pago al que era (`null` = sin pago ligado; spec-19).
+ */
 export type PaymentProofNotifyInput = {
   waId: WaId;
   result: PaymentProofReviewResult;
+  proofId: string;
+  paymentDay: CalendarDay | null;
 };
+
+/** Entrada del aviso de rechazo (spec-19): el teléfono de contacto (vacío = sin teléfono) y el día del pago, si hay. */
+export type RejectedMessageInput = {
+  contactTel: string;
+  paymentDay: CalendarDay | null;
+};
+
+/** Entrada de lo que se guarda al revisar: la revisión y el día del pago calculado para el rechazo. */
+export type PaymentProofReviewChangesInput = {
+  review: PaymentProofReviewInput;
+  rejectedPaymentDay: CalendarDay | null;
+};
+
+/** Lo que se guarda al revisar: el estado, el monto (solo al validar) y el día del pago (solo al rechazar). */
+export type PaymentProofReviewChanges =
+  | { status: typeof PAYMENT_PROOF_STATUS.VALIDADO; monto: number }
+  | { status: typeof PAYMENT_PROOF_STATUS.RECHAZADO; rejectedPaymentDay: CalendarDay | null }
+  | { status: Exclude<PaymentProofStatus, typeof PAYMENT_PROOF_STATUS.VALIDADO | typeof PAYMENT_PROOF_STATUS.RECHAZADO> };
+
+/** Entrada del día del pago de un comprobante que se rechaza: la revisión que manda el panel. */
+export type RejectedPaymentDayInput = {
+  review: PaymentProofReviewInput;
+};
+
+/** Entrada de las lecturas por id de comprobante (el del botón del rechazo puede no ser válido). */
+export type PaymentProofIdInput = {
+  proofId: string;
+};
+
+/** Entrada de `findRejectedPaymentDay`: el comprobante del botón y quién lo tocó (debe ser suyo, §23). */
+export type RejectedProofOwnerInput = PaymentProofIdInput & {
+  waId: WaId;
+};
+
+/** Entrada del motivo de la atención pedida con el botón del rechazo: el día del pago, si hay. */
+export type RejectedProofReasonInput = {
+  paymentDay: CalendarDay | null;
+};
+
+/** Entrada de la lectura del botón del rechazo: el id del botón que tocó el cliente, si tocó uno. */
+export type RejectedProofButtonReadInput = {
+  interactiveBtnId: ButtonId | undefined;
+};
+
+/** Entrada de la lectura del crédito ligado al teléfono de un comprobante. */
+export type ProofPhoneCreditInput = {
+  waId: WaId;
+};
+
+/** Comprobante leído solo para el rechazo: su estado y el día de pago guardado (si ya estaba rechazado). */
+export type RejectedProofLean = Pick<PaymentProofLean, "status" | "rejectedPaymentDay">;
 
 /** Entrada de la decisión de aviso: la revisión hecha y el estado que tenía el comprobante antes. */
 export type PaymentProofNotifyDecisionInput = {
@@ -116,4 +187,6 @@ export type PaymentProofDto = {
   creditName: string | null;
   /** Número del crédito ligado a su teléfono; el panel lo muestra si el cliente no mandó `numeroCredito`. */
   creditNumber: string | null;
+  /** El pago que toca del crédito ligado (spec-18): día, lo que toca y lo pendiente; `null` si no tiene cartera. */
+  duePayment: DuePaymentDto | null;
 };

@@ -6,9 +6,13 @@
 //   la 3ª → D1. Texto u otra cosa antes de completar → F-faltan con el conteo real. La misma foto dos veces en la
 //   misma solicitud no cuenta (silencio). Una 4ª foto se ignora. La misma imagen en OTRA solicitud → marca
 //   FOTO_REPETIDA (no se rechaza). Un archivo que no es imagen de verdad (por su firma) no cuenta.
+// spec-20 ("Aprobado por WD", "Diseño técnico", "Inventario", "Precisiones"): N2 con 6 opciones (las que descartan
+// están en prospect.openDays.flow.test.ts); cada foto guardada escribe también `lastPhotoAt`; la repetida y el archivo
+// que no es imagen (o un documento) se avisan de inmediato; una imagen que no pudimos leer → "Llevamos N de 3" y un
+// warn; la 4ª sigue en silencio. El aviso de 1 minuto es del barrido (prospectPhotosSweep).
 // Las escrituras se revisan con el filtro y el update literales que declaró el Implementador (IMPL LISTO spec-12). D1,
 // D2 y C1 están en prospect.submit.flow.test.ts.
-import { describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { MAX_PROSPECT_BUSINESS_DESCRIPTION_LENGTH } from '../shared/limits.constants.js';
 import type { ProspectLean } from '../types/prospect.types.js';
 import {
@@ -16,6 +20,8 @@ import {
   F1_PHOTOS,
   N1_BUSINESS_DESCRIPTION,
   N2_OPEN_DAYS,
+  PHOTO_NOT_IMAGE,
+  PHOTO_REPEATED,
   photosMissingFor,
   USE_BUTTONS
 } from './helpers/prospectExpectedMessages.js';
@@ -34,6 +40,20 @@ import {
 import { prospectMocks } from './helpers/prospectFlowMocks.js';
 import { AT_BUSINESS_DESCRIPTION, AT_FULL_NAME, AT_OPEN_DAYS, AT_PHOTOS, FACADE_HASH, PROSPECT_WAID } from './helpers/prospectSeeds.js';
 import type { PhotoPushedInput } from './helpers/prospectTest.types.js';
+import { loggedLinesAt } from './helpers/loggedLines.js';
+
+/** Los warn que dejó el caso (en stderr, espiado en cada caso). */
+function warnLines(): object[] {
+  return loggedLinesAt({ level: 'warn' });
+}
+
+beforeEach(() => {
+  vi.spyOn(process.stderr, 'write').mockImplementation(() => true);
+});
+
+afterEach(() => {
+  vi.mocked(process.stderr.write).mockRestore();
+});
 
 /** En F1 con 1 foto (la fachada). */
 const PHOTOS_1: ProspectLean = { ...AT_PHOTOS, businessPhotos: [FACADE] };
@@ -53,7 +73,7 @@ function expectPhotoPushed(input: PhotoPushedInput): void {
       'businessPhotos.hash': { $ne: photo.hash },
       'businessPhotos.2': { $exists: false }
     },
-    { $push: { businessPhotos: photo } },
+    { $push: { businessPhotos: photo }, $set: { lastPhotoAt: expect.any(Date) } },
     { new: true }
   );
 }
@@ -91,7 +111,7 @@ describe('N2 · días que abre', () => {
     { id: 'PRS_DAYS_TODOS_LOS_DIAS', title: 'Todos los días', openDays: 'TODOS_LOS_DIAS' },
     { id: 'PRS_DAYS_LUNES_A_SABADO', title: 'Lunes a sábado', openDays: 'LUNES_A_SABADO' },
     { id: 'PRS_DAYS_LUNES_A_VIERNES', title: 'Lunes a viernes', openDays: 'LUNES_A_VIERNES' },
-    { id: 'PRS_DAYS_OTROS_DIAS', title: 'Otros días', openDays: 'OTROS_DIAS' }
+    { id: 'PRS_DAYS_CASI_TODOS_LOS_DIAS', title: 'Casi todos los días', openDays: 'CASI_TODOS_LOS_DIAS' }
   ] as const)('"$title" → guarda $openDays y manda F1', async ({ id, title, openDays }) => {
     givenProspect({ prospect: AT_OPEN_DAYS });
     givenWriteReturns({ prospect: { ...AT_PHOTOS, openDays } });
@@ -102,7 +122,9 @@ describe('N2 · días que abre', () => {
 
   it.each([
     { label: 'escribe "lunes a sábado"', send: () => typeText({ text: 'lunes a sábado' }) },
-    { label: 'un botón de otro paso', send: () => tapButton({ buttonId: 'PRS_TERM_8', title: '8 semanas' }) }
+    { label: 'un botón de otro paso', send: () => tapButton({ buttonId: 'PRS_TERM_8', title: '8 semanas' }) },
+    // spec-20 "Inventario": un toque a "Otros días" de una lista vieja repite la lista nueva.
+    { label: '"Otros días" de una lista vieja', send: () => tapButton({ buttonId: 'PRS_DAYS_OTROS_DIAS', title: 'Otros días' }) }
   ])('$label → "Elige una opción…" y N2 otra vez, sin escribir', async ({ send }) => {
     givenProspect({ prospect: AT_OPEN_DAYS });
     await send();
@@ -145,23 +167,25 @@ describe('F1 · las 3 fotos, todas juntas', () => {
     await sendMedia({ type: 'image', mediaUrl: '/uploads/foto.png' });
     expect(prospectMocks.prospect.findOneAndUpdate).toHaveBeenCalledWith(
       expect.objectContaining({ step: 'PHOTOS' }),
-      { $push: { businessPhotos: { mediaUrl: '/uploads/foto.png', hash: expect.any(String), kind: 'png' } } },
+      { $push: { businessPhotos: { mediaUrl: '/uploads/foto.png', hash: expect.any(String), kind: 'png' } }, $set: { lastPhotoAt: expect.any(Date) } },
       { new: true }
     );
     expect(sentInOrder()).toStrictEqual([]);
   });
 
-  it('la misma foto dos veces (A, A) → la segunda no cuenta: la escritura condicional no la guarda y no se responde', async () => {
+  it('la misma foto dos veces (A, A) → la segunda no cuenta y se le avisa de inmediato que ya la había mandado', async () => {
     givenFiles({ files: PROSPECT_FILES });
     givenProspect({ prospect: PHOTOS_1 });
     // La huella de la fachada ya está: `businessPhotos.hash: { $ne }` no encuentra el documento → null.
     givenWriteReturns({ prospect: null });
+    prospectMocks.prospect.exists.mockImplementation((filter: object) => Promise.resolve('businessPhotos.hash' in filter && 'step' in filter ? { _id: 'esta' } : null));
     const result = await sendMedia({ type: 'image', mediaUrl: FACADE_URL });
     expect(result).toStrictEqual({ handled: true });
     expectPhotoPushed({ photo: FACADE });
+    expect(prospectMocks.prospect.exists).toHaveBeenCalledWith({ waId: PROSPECT_WAID, step: 'PHOTOS', outcome: 'EN_CURSO', 'businessPhotos.hash': FACADE_HASH });
     expect(prospectMocks.prospect.findOneAndUpdate).toHaveBeenCalledTimes(1);
     expect(prospectMocks.prospect.updateOne).not.toHaveBeenCalled();
-    expect(sentInOrder()).toStrictEqual([]);
+    expect(sentInOrder()).toStrictEqual([PHOTO_REPEATED]);
   });
 
   it('A, A, B y luego escribe → F-faltan con el conteo real: "Llevamos 2 de 3"', async () => {
@@ -173,8 +197,7 @@ describe('F1 · las 3 fotos, todas juntas', () => {
 
   it.each([
     { label: 'texto sin ninguna foto', prospect: AT_PHOTOS, received: 0, send: () => typeText({ text: 'hola' }) },
-    { label: 'texto con 1 foto', prospect: PHOTOS_1, received: 1, send: () => typeText({ text: '¿ya?' }) },
-    { label: 'un documento (no es foto)', prospect: PHOTOS_1, received: 1, send: () => sendMedia({ type: 'document', mediaUrl: PDF_URL }) }
+    { label: 'texto con 1 foto', prospect: PHOTOS_1, received: 1, send: () => typeText({ text: '¿ya?' }) }
   ])('$label → F-faltan "Llevamos $received de 3", sin escribir', async ({ prospect, received, send }) => {
     givenFiles({ files: PROSPECT_FILES });
     givenProspect({ prospect });
@@ -209,16 +232,39 @@ describe('F1 · las 3 fotos, todas juntas', () => {
     expect(sentInOrder()).toStrictEqual([]);
   });
 
+  // spec-20 "Precisiones": toda imagen que no pudimos leer (sin mediaUrl, o ilegible en disco) → "Llevamos N de 3" y un
+  // warn sin PII (el cliente sabe cuántas llevamos y la vuelve a mandar).
+  it.each([
+    { label: 'una imagen que no se pudo bajar (sin mediaUrl)', mediaUrl: undefined },
+    { label: 'una imagen que ya no se pudo leer del disco', mediaUrl: '/uploads/borrada.jpg' }
+  ])('$label → F-faltan con el conteo y un warn, sin escribir', async ({ mediaUrl }) => {
+    givenFiles({ files: PROSPECT_FILES });
+    givenProspect({ prospect: PHOTOS_1 });
+    await sendMedia({ type: 'image', mediaUrl });
+    expectNoWrite();
+    expect(sentInOrder()).toStrictEqual([photosMissingFor({ received: 1 })]);
+    expect(JSON.stringify(warnLines())).not.toContain(PROSPECT_WAID.slice(-10));
+    expect(warnLines()).toHaveLength(1);
+  });
+
+  // spec-20 "Inventario" (3): un documento en F1 → "No pude abrir ese archivo…" (no "Llevamos N de 3").
+  it('un documento (no es foto) → "No pude abrir ese archivo; mándalo como foto.", sin escribir', async () => {
+    givenFiles({ files: PROSPECT_FILES });
+    givenProspect({ prospect: PHOTOS_1 });
+    await sendMedia({ type: 'document', mediaUrl: PDF_URL });
+    expectNoWrite();
+    expect(sentInOrder()).toStrictEqual([PHOTO_NOT_IMAGE]);
+  });
+
   it.each([
     { label: 'una "imagen" que por su firma es texto', mediaUrl: TEXT_URL },
-    { label: 'una "imagen" que por su firma es PDF', mediaUrl: PDF_URL },
-    { label: 'una imagen que ya no se pudo leer del disco', mediaUrl: '/uploads/borrada.jpg' }
-  ])('$label → no cuenta y no se responde', async ({ mediaUrl }) => {
+    { label: 'una "imagen" que por su firma es PDF', mediaUrl: PDF_URL }
+  ])('$label → no cuenta y se avisa "No pude abrir ese archivo…"', async ({ mediaUrl }) => {
     givenFiles({ files: PROSPECT_FILES });
     givenProspect({ prospect: PHOTOS_1 });
     await sendMedia({ type: 'image', mediaUrl });
     expect(prospectMocks.readProspectMedia).toHaveBeenCalledWith({ mediaUrl });
     expectNoWrite();
-    expect(sentInOrder()).toStrictEqual([]);
+    expect(sentInOrder()).toStrictEqual([PHOTO_NOT_IMAGE]);
   });
 });

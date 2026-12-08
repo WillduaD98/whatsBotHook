@@ -21,3 +21,23 @@ export type MomentBeforeInput = NowInput & {
 
 /** Entrada de `isBeforeTodayInMexico`: el día que se revisa y el momento actual. */
 export type CalendarDayNowInput = CalendarDayInput & NowInput;
+
+/** Entrada del corrimiento de un día: el día y cuántos días moverlo (negativo = antes). */
+export type CalendarDayShiftInput = CalendarDayInput & {
+  days: number;
+};
+
+/** Entrada de `daysBetween`: el día de inicio y el día de fin. */
+export type CalendarDayRangeInput = {
+  from: CalendarDay;
+  to: CalendarDay;
+};
+
+/**
+ * El siguiente pago semanal (spec-18): `scheduledDay` es su día normal (la cadencia, +7) y `dueDay` el día en que toca,
+ * corrido al siguiente día hábil si el normal cae en festivo.
+ */
+export type WeeklyDueDays = {
+  scheduledDay: CalendarDay;
+  dueDay: CalendarDay;
+};

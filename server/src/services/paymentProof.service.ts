@@ -3,11 +3,19 @@
 // revisión del asesor con su aviso al cliente.
 import { isValidObjectId, type FilterQuery } from "mongoose";
 import { env } from "../config/env.js";
-import { sendTextAndLog } from "../flows/_shared.js";
+import { sendButtonsAndLog, sendTextAndLog } from "../flows/_shared.js";
 import { creditContactOf } from "../mappers/credit.mapper.js";
-import { buildRejectedMessage, buildValidatedMessage, toReviewResult } from "../mappers/paymentProof.mapper.js";
+import { linkedCreditNumbers } from "../mappers/creditPayment.mapper.js";
+import {
+  buildRejectedMessage,
+  buildValidatedMessage,
+  rejectedProofButton,
+  toReviewChanges,
+  toReviewResult
+} from "../mappers/paymentProof.mapper.js";
 import { PaymentProof } from "../models/PaymentProof.js";
 import { PAYMENT_PROOF_STATUS } from "../shared/paymentProof.constants.js";
+import type { CalendarDay } from "../types/date.types.js";
 import type { ListPage } from "../types/pagination.types.js";
 import type {
   CreatePaymentProofInput,
@@ -16,8 +24,13 @@ import type {
   PaymentProofListInput,
   PaymentProofCreditsInput,
   PaymentProofNotifyInput,
-  PaymentProofReviewInput,
   PaymentProofReviewOutcome,
+  PanelPaymentProofReviewInput,
+  ProofPhoneCreditInput,
+  ProofReviewApplyInput,
+  RejectedPaymentDayInput,
+  RejectedProofLean,
+  RejectedProofOwnerInput,
   ReturnPendingProofInput
 } from "../types/paymentProof.types.js";
 import { createLogger } from "../utils/logger.js";
@@ -25,6 +38,7 @@ import { normalizeTo } from "../utils/normalize.js";
 import { toSafeErrorFields } from "../utils/safeError.js";
 import { releasePendingReceipt } from "./clienteConversation.service.js";
 import { readCreditNamesByWaId } from "./credit.service.js";
+import { applyProofReviewSafely, findProofPaymentDay, readDuePayments } from "./creditPayment.service.js";
 
 const log = createLogger("paymentProof");
 
@@ -55,10 +69,23 @@ export async function receivePaymentProof(input: CreatePaymentProofInput): Promi
   if (input.replacesPending) await markLatestPendingAsReturned({ waId: input.waId, keepProofId: created._id });
 }
 
-/** Los comprobantes con el crédito ligado a su teléfono (spec-16): una sola lectura para toda la lista. */
+/**
+ * Los comprobantes con el crédito ligado a su teléfono (spec-16) y el pago que toca de su crédito (spec-18: el número
+ * que mandó el cliente, o el de su teléfono): una lectura de cada cosa para toda la lista.
+ */
 async function withCreditContacts(input: PaymentProofCreditsInput): Promise<PaymentProofDtoInput[]> {
   const contacts = await readCreditNamesByWaId({ waIds: input.proofs.map((proof) => proof.waId) });
-  return input.proofs.map((proof) => ({ proof, creditContact: creditContactOf({ contacts, waId: proof.waId }) }));
+  const linked = input.proofs.map((proof) => {
+    const creditContact = creditContactOf({ contacts, waId: proof.waId });
+    const [numeroCredito] = linkedCreditNumbers({ proofNumber: proof.numeroCredito, phoneCreditNumber: creditContact?.creditNumber ?? null });
+    return { proof, creditContact, numeroCredito };
+  });
+  const duePayments = await readDuePayments({ numerosCredito: linked.flatMap((item) => (item.numeroCredito ? [item.numeroCredito] : [])) });
+  return linked.map(({ proof, creditContact, numeroCredito }) => ({
+    proof,
+    creditContact,
+    duePayment: (numeroCredito && duePayments.get(numeroCredito)) || null
+  }));
 }
 
 /**
@@ -79,6 +106,19 @@ export async function listPaymentProofs(input: PaymentProofListInput): Promise<L
 }
 
 /**
+ * El mensaje del resultado: validado = texto con el monto; rechazado = el aviso con el botón de atención personalizada
+ * (spec-19), con la fecha del pago si hay.
+ */
+async function sendReviewMessage(input: PaymentProofNotifyInput): Promise<void> {
+  const { waId, result } = input;
+  if (result.status === PAYMENT_PROOF_STATUS.VALIDADO) {
+    return sendTextAndLog({ waId, text: buildValidatedMessage({ monto: result.monto }) });
+  }
+  const body = buildRejectedMessage({ contactTel: env.CONTACTO_TEL, paymentDay: input.paymentDay });
+  return sendButtonsAndLog({ waId, body, buttons: [rejectedProofButton({ proofId: input.proofId })] });
+}
+
+/**
  * Avisa al cliente el resultado y saca su conversación de la espera. El cambio de estado ya se guardó: si algo falla
  * aquí solo se registra (la causa más común es que pasaron más de 24 h desde su último mensaje y Meta rechaza el
  * texto libre); no se revierte nada y la respuesta al panel no falla.
@@ -89,29 +129,89 @@ async function notifyReviewResult(input: PaymentProofNotifyInput): Promise<void>
   try {
     const released = await releasePendingReceipt({ waId });
     if (released) log.info("Conversación regresada a start tras la revisión", { status: result.status });
-    const text =
-      result.status === PAYMENT_PROOF_STATUS.VALIDADO
-        ? buildValidatedMessage({ monto: result.monto })
-        : buildRejectedMessage({ contactTel: env.CONTACTO_TEL });
-    await sendTextAndLog({ waId, text });
+    await sendReviewMessage({ ...input, waId });
   } catch (error) {
     log.warn("No se pudo avisar al cliente el resultado de su comprobante", { status: result.status, error: toSafeErrorFields(error) });
   }
 }
 
 /**
- * Guarda la revisión del asesor (una sola operación atómica que devuelve el estado anterior) y, si cambió a validado o
- * rechazado, avisa al cliente. Devuelve el comprobante con el crédito de su teléfono (spec-16). Un id que no es de un
+ * Guarda la revisión del asesor (una sola operación atómica que devuelve el estado anterior), la lleva a la cartera
+ * (spec-18: aplica o deshace el monto; nunca hace fallar la revisión) y, si cambió a validado o rechazado, avisa al
+ * cliente. Devuelve el comprobante con el crédito de su teléfono (spec-16) y su pago que toca. Un id que no es de un
  * comprobante da `found: false` (404).
  */
-export async function reviewPaymentProof(input: PaymentProofReviewInput): Promise<PaymentProofReviewOutcome> {
+export async function reviewPaymentProof(input: PanelPaymentProofReviewInput): Promise<PaymentProofReviewOutcome> {
   if (!isValidObjectId(input.id)) return { found: false };
-  const changes = input.status === PAYMENT_PROOF_STATUS.VALIDADO ? { status: input.status, monto: input.monto } : { status: input.status };
+  const rejectedPaymentDay = await readRejectedPaymentDay({ review: input });
+  const changes = toReviewChanges({ review: input, rejectedPaymentDay });
   const previous = await PaymentProof.findByIdAndUpdate(input.id, { $set: changes }).lean<PaymentProofLean>();
   if (!previous) return { found: false };
 
+  await applyReviewToPortfolio({ previous, review: input });
   const result = toReviewResult({ review: input, previousStatus: previous.status });
-  if (result) await notifyReviewResult({ waId: previous.waId, result });
+  if (result) await notifyReviewResult({ waId: previous.waId, result, proofId: input.id, paymentDay: rejectedPaymentDay });
   const [reviewed] = await withCreditContacts({ proofs: [{ ...previous, ...changes }] });
   return reviewed ? { found: true, ...reviewed } : { found: false };
+}
+
+/** El número del crédito ligado al teléfono del comprobante (spec-16), o `null` si no tiene. */
+async function readPhoneCreditNumber(input: ProofPhoneCreditInput): Promise<string | null> {
+  const contacts = await readCreditNamesByWaId({ waIds: [input.waId] });
+  return creditContactOf({ contacts, waId: input.waId })?.creditNumber ?? null;
+}
+
+/**
+ * El día del pago al que era el comprobante que se rechaza (spec-19), leído ANTES de guardar: al rechazarlo, la
+ * cartera lo quita del pago donde estaba. Nunca hace fallar la revisión: si cualquier lectura falla, `null` (el aviso
+ * sale sin fecha) y se registra sin PII. `null` también si no es un rechazo.
+ */
+async function readRejectedPaymentDay(input: RejectedPaymentDayInput): Promise<CalendarDay | null> {
+  if (input.review.status !== PAYMENT_PROOF_STATUS.RECHAZADO) return null;
+  try {
+    return await computeRejectedPaymentDay(input);
+  } catch (error) {
+    log.warn("No se pudo leer el día del pago del comprobante rechazado", { proofId: input.review.id, error: toSafeErrorFields(error) });
+    return null;
+  }
+}
+
+/**
+ * Las lecturas del día: el comprobante (si ya estaba rechazado, se conserva su día guardado), el crédito de su
+ * teléfono y la cartera. `null` si no existe o no tiene pago ligado.
+ */
+async function computeRejectedPaymentDay(input: RejectedPaymentDayInput): Promise<CalendarDay | null> {
+  const proof = await PaymentProof.findById(input.review.id).lean<PaymentProofLean>();
+  if (!proof) return null;
+  if (proof.status === PAYMENT_PROOF_STATUS.RECHAZADO) return proof.rejectedPaymentDay ?? null;
+  const phoneCreditNumber = await readPhoneCreditNumber({ waId: proof.waId });
+  return findProofPaymentDay({ proof, phoneCreditNumber });
+}
+
+/**
+ * El día del pago guardado de un comprobante rechazado (botón del aviso, spec-19). El id llega en el botón que manda
+ * el cliente, así que solo cuenta si el comprobante es de quien lo tocó (§23, BOLA). Un id ajeno, inválido o que no
+ * es de un comprobante rechazado da `null` (el motivo va sin fecha).
+ */
+export async function findRejectedPaymentDay(input: RejectedProofOwnerInput): Promise<CalendarDay | null> {
+  if (!isValidObjectId(input.proofId)) return null;
+  const filter: FilterQuery<PaymentProofLean> = {
+    _id: input.proofId,
+    waId: normalizeTo(input.waId),
+    status: PAYMENT_PROOF_STATUS.RECHAZADO
+  };
+  const proof = await PaymentProof.findOne(filter, { status: 1, rejectedPaymentDay: 1 }).lean<RejectedProofLean>();
+  return proof?.rejectedPaymentDay ?? null;
+}
+
+/** Lleva la revisión a la cartera del crédito ligado (por el número que mandó el cliente o el de su teléfono). */
+async function applyReviewToPortfolio(input: ProofReviewApplyInput): Promise<void> {
+  const { previous, review } = input;
+  await applyProofReviewSafely({
+    proof: previous,
+    phoneCreditNumber: await readPhoneCreditNumber({ waId: previous.waId }),
+    validatedAmount: review.status === PAYMENT_PROOF_STATUS.VALIDADO ? review.monto : null,
+    username: review.username,
+    now: new Date()
+  });
 }

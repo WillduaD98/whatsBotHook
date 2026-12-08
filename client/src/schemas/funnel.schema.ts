@@ -24,11 +24,12 @@ export const funnelProspectStageSchema = z.enum([
 /** Todas las etapas: las del prospecto y Perdido. */
 export const funnelStageSchema = z.enum([...funnelProspectStageSchema.options, 'PERDIDO']);
 
-/** Motivos de Perdido: los 3 del bot y los 3 que pone el equipo, en el orden de la pestaña Perdidos. */
+/** Motivos de Perdido: los 4 del bot y los 3 que pone el equipo, en el orden de la pestaña Perdidos. */
 export const funnelLostReasonSchema = z.enum([
   'SIN_COBERTURA',
   'SIN_NEGOCIO',
   'NO_ACEPTO_AVISO',
+  'ABRE_POCOS_DIAS',
   'RECHAZADO_BURO',
   'DESISTIO',
   'NO_CONTESTA'
@@ -191,13 +192,28 @@ export const funnelProspectAnswersSchema = z.object({
 });
 
 /**
+ * Un evento a Meta de la persona (spec-17 C1b): nombre, estado, cuándo (ISO), intentos de cuántos, y el código guardado
+ * con su explicación en español (la arma el servidor; el panel no repite la tabla).
+ */
+export const metaEventDtoSchema = z.object({
+  eventName: z.string(),
+  status: z.enum(['PENDING', 'SENT', 'FAILED', 'EXPIRED']),
+  at: z.string(),
+  attempts: z.number().int().nonnegative(),
+  maxAttempts: z.number().int().positive(),
+  errorCode: z.string().nullable(),
+  errorMeaning: z.string().nullable()
+});
+
+/**
  * Respuesta de la ficha (`GET /api/funnel/:id`, `GET /api/funnel/conversation/:conversationId`) y de `POST
- * /api/funnel/:id/move`: la tarjeta, su historial, "Datos del prospecto" (null si nunca fue prospecto) y su
- * conversación para el chat (null si no ha escrito).
+ * /api/funnel/:id/move`: la tarjeta, su historial, "Datos del prospecto" (null si nunca fue prospecto), su
+ * conversación para el chat (null si no ha escrito) y sus eventos a Meta (siempre viene; `[]` si no hay).
  */
 export const funnelLeadDetailSchema = z.object({
   card: funnelCardSchema,
   history: z.array(funnelStageChangeSchema),
   answers: funnelProspectAnswersSchema.nullable(),
-  conversation: conversationDtoSchema.nullable()
+  conversation: conversationDtoSchema.nullable(),
+  metaEvents: z.array(metaEventDtoSchema)
 });

@@ -7,7 +7,7 @@
 // - Con el 1.er mensaje del motivo, una sola vez: "¿Es todo o quieres agregar algo más?" con el botón "Es todo ✅"; la
 //   conversación ya aparece en la cola (ASESOR) como "Escribiendo…".
 // - Mientras escribe (WRITING) todo texto se suma al motivo, también "hola" y "menú", sin respuesta; solo "Es todo ✅"
-//   cambia el estado: "Listo ✅ Alguien del equipo te escribe por aquí {CLIENTE_CONTACT_HOURS}." y queda en espera.
+//   cambia el estado: "Listo ✅ Alguien del equipo te escribe por aquí {CLIENTE_CONTACT_HOURS}" (un solo punto, spec-19) y queda en espera.
 // - En espera los escapes siguen como hoy (los de asesor.flow.test): NAV_MENU, "menú", "regresar" o un saludo → menú
 //   principal; NAV_FAQ o MENU_FAQ → FAQ; cualquier otra cosa → silencio.
 // - 3.er "no entendí" seguido: "Parece que no te estoy entendiendo 🙏 Puedes llamarnos al {CONTACTO_TEL}
@@ -34,7 +34,8 @@ const SEND_OPTS = { senderPhoneNumberId: 'test-inbound-phone-number-id' };
 const HOURS = 'de lunes a viernes de 8:30 a.m. a 5:30 p.m.';
 const ANYTHING_ELSE = '¿Es todo o quieres agregar algo más?';
 const DONE_BUTTON = { id: 'ATTENTION_DONE', title: 'Es todo ✅' };
-const QUEUED = `Listo ✅ Alguien del equipo te escribe por aquí ${HOURS}.`;
+// spec-19 "Doble punto" (líneas 52–55): el horario ya termina en "p.m."; el texto no lleva otro punto.
+const QUEUED = `Listo ✅ Alguien del equipo te escribe por aquí ${HOURS}`;
 const MOVED = { acknowledged: true, matchedCount: 1, modifiedCount: 1 };
 const NOT_MOVED = { acknowledged: true, matchedCount: 0, modifiedCount: 0 };
 

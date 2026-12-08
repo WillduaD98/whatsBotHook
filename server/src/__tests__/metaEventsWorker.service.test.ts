@@ -5,7 +5,12 @@
 //   valores; el arranque no falla. Punto 4: un tic por minuto (node-cron); hasta 20 por tic ("Inventario C1" 6,
 //   literal); un evento por petición; más de 7 días → EXPIRED sin mandar; el desenlace sale de la respuesta.
 // - "Inventario C1" (1): sin segundo intento dentro del mismo tic (el reintento va diferido).
-// - Punto 6: logs `{ eventName, status, attempts, dedupeKey }`; nunca el waId, el token, el ctwa_clid ni el cuerpo.
+// - C1b punto 1: un log por desenlace. FAILED → error "Evento a Meta rechazado"; reintento → warn "Evento a Meta falló;
+//   se reintenta" (con nextAttemptAt); EXPIRED → warn "Evento a Meta vencido (más de 7 días)"; SENT → info "Evento a
+//   Meta enviado" (con fbtraceId). Las fallas: eventName, leadId, attempt, maxAttempts (5), errorCode, errorMeaning y
+//   fbtraceId. "decisiones C1b" (3): todos llevan dedupeKey; un evento sin leadId (de antes de C1b) no rompe nada.
+//   Punto 4: con la config completa, "Eventos a Meta activados" una vez, sin valores. Nunca waId, token, ctwa_clid,
+//   URL, cuerpo ni el mensaje crudo de Meta.
 import { Types } from 'mongoose';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { MetaEventsEnvFixture } from './helpers/metaEventsTest.types.js';
@@ -34,7 +39,7 @@ const WAID = '525512345678';
 const CLID = 'ARAkLmN0-clid';
 const LEAD_ID = '64b7f0c2a1b2c3d4e5f60101';
 const EVENT = {
-  _id: new Types.ObjectId(), waId: WAID, eventName: 'LeadSubmitted', dedupeKey: `${LEAD_ID}:LeadSubmitted`,
+  _id: new Types.ObjectId(), leadId: new Types.ObjectId(LEAD_ID), waId: WAID, eventName: 'LeadSubmitted', dedupeKey: `${LEAD_ID}:LeadSubmitted`,
   eventTime: new Date('2026-12-08T11:00:00.000Z'), ctwaClid: CLID, status: 'PENDING', attempts: 1, nextAttemptAt: NOW, lastErrorCode: null
 };
 const ACCEPTED = { kind: 'http', status: 200, body: { events_received: 1 } };
@@ -63,17 +68,18 @@ afterEach(() => {
 });
 
 describe('startMetaEventsWorker · arranque', () => {
-  it('con las 3 variables → un tic por minuto; sin primera pasada al arrancar', () => {
+  it('con las 3 variables → un tic por minuto, sin primera pasada; dice UNA vez "activados", sin valores', () => {
     startMetaEventsWorker();
     expect(fakes.schedule).toHaveBeenCalledWith('* * * * *', expect.any(Function));
     expect(fakes.claim).not.toHaveBeenCalled();
+    expect(infoLines()).toStrictEqual([{ level: 'info', time: expect.any(String), module: 'meta-events-worker', message: 'Eventos a Meta activados' }]);
   });
 
   it('falta alguna variable → no programa nada y lo dice UNA vez, sin valores', () => {
     fakes.env.metaEvents = null;
     startMetaEventsWorker();
     expect(fakes.schedule).not.toHaveBeenCalled();
-    expect(infoLines()).toMatchObject([{ level: 'info', message: 'Eventos a Meta desactivados' }]);
+    expect(infoLines()).toStrictEqual([{ level: 'info', time: expect.any(String), module: 'meta-events-worker', message: 'Eventos a Meta desactivados' }]);
   });
 
   it('un tic que falla → no lanza; error sin el token; el siguiente vuelve a intentar', async () => {
@@ -102,7 +108,7 @@ describe('runMetaEventsTick · un tic', () => {
       config: CONFIG,
       graphVersion: 'v0.0'
     }]]);
-    expect(fakes.save.mock.calls).toStrictEqual([[{ id: EVENT._id, outcome: { status: 'SENT' } }]]);
+    expect(fakes.save.mock.calls).toStrictEqual([[{ id: EVENT._id, outcome: { status: 'SENT', fbtraceId: null }, at: NOW }]]);
   });
 
   it('hasta 20 por tic, uno por petición', async () => {
@@ -121,7 +127,7 @@ describe('runMetaEventsTick · un tic', () => {
     fakes.claim.mockResolvedValueOnce({ ...EVENT, eventTime: new Date('2026-11-30T12:00:00.000Z') });
     await runMetaEventsTick({ config: CONFIG });
     expect(fakes.post).not.toHaveBeenCalled();
-    expect(fakes.save.mock.calls).toStrictEqual([[{ id: EVENT._id, outcome: { status: 'EXPIRED' } }]]);
+    expect(fakes.save.mock.calls).toStrictEqual([[{ id: EVENT._id, outcome: { status: 'EXPIRED' }, at: NOW }]]);
   });
 
   it('503 en el intento 2 → se guarda el reintento diferido (2 min) y no se vuelve a mandar en el mismo tic', async () => {
@@ -130,15 +136,75 @@ describe('runMetaEventsTick · un tic', () => {
     await runMetaEventsTick({ config: CONFIG });
     expect(fakes.post).toHaveBeenCalledTimes(1);
     expect(fakes.save.mock.calls).toStrictEqual([[{
-      id: EVENT._id, outcome: { status: 'PENDING', errorCode: 'HTTP_503', nextAttemptAt: new Date('2026-12-08T12:02:00.000Z') }
+      id: EVENT._id, outcome: { status: 'PENDING', errorCode: 'HTTP_503', fbtraceId: null, nextAttemptAt: new Date('2026-12-08T12:02:00.000Z') }, at: NOW
     }]]);
   });
+});
 
-  it('log de cada evento: solo evento, estado, intentos y llave (sin teléfono, clic ni token)', async () => {
+describe('runMetaEventsTick · un log por desenlace (C1b)', () => {
+  const WHO = { eventName: 'LeadSubmitted', leadId: LEAD_ID, dedupeKey: `${LEAD_ID}:LeadSubmitted` };
+  const BASE = { time: expect.any(String), module: 'meta-events-worker' };
+
+  /** El único log que dejó el tic (de cualquier nivel). */
+  function onlyLine(): object {
+    const lines = [...infoLines(), ...loggedLinesAt({ level: 'warn' }), ...loggedLinesAt({ level: 'error' })];
+    expect(lines).toHaveLength(1);
+    return lines[0] ?? {};
+  }
+
+  it('SENT → info "Evento a Meta enviado" con el rastreo', async () => {
     fakes.claim.mockResolvedValueOnce(EVENT);
+    fakes.post.mockResolvedValue({ kind: 'http', status: 200, body: { events_received: 1, fbtrace_id: 'FBTRACE' } });
     await runMetaEventsTick({ config: CONFIG });
-    const lines = infoLines();
-    expect(lines).toMatchObject([{ module: 'meta-events-worker', eventName: 'LeadSubmitted', status: 'SENT', attempts: 1, dedupeKey: `${LEAD_ID}:LeadSubmitted` }]);
-    for (const secret of [WAID, CLID, 'TOKEN-SECRETO']) expect(JSON.stringify(lines)).not.toContain(secret);
+    expect(onlyLine()).toStrictEqual({ ...BASE, level: 'info', message: 'Evento a Meta enviado', ...WHO, fbtraceId: 'FBTRACE' });
+  });
+
+  it('FAILED → error "Evento a Meta rechazado": intento, máximo, código, explicación y rastreo; nunca el mensaje crudo', async () => {
+    fakes.claim.mockResolvedValueOnce(EVENT);
+    fakes.post.mockResolvedValue({ kind: 'http', status: 400, body: { error: { code: 190, message: `crudo ${WAID}`, fbtrace_id: 'FBTRACE' } } });
+    await runMetaEventsTick({ config: CONFIG });
+    const line = onlyLine();
+    expect(line).toStrictEqual({
+      ...BASE, level: 'error', message: 'Evento a Meta rechazado', ...WHO,
+      attempt: 1, maxAttempts: 5, errorCode: '190', errorMeaning: 'El token no es válido o expiró', fbtraceId: 'FBTRACE'
+    });
+    expect(JSON.stringify(line)).not.toContain('crudo');
+  });
+
+  it('reintento → warn "Evento a Meta falló; se reintenta" con nextAttemptAt en ISO', async () => {
+    fakes.claim.mockResolvedValueOnce(EVENT);
+    fakes.post.mockResolvedValue({ kind: 'network' });
+    await runMetaEventsTick({ config: CONFIG });
+    expect(onlyLine()).toStrictEqual({
+      ...BASE, level: 'warn', message: 'Evento a Meta falló; se reintenta', ...WHO,
+      attempt: 1, maxAttempts: 5, errorCode: 'NETWORK', errorMeaning: 'Meta no respondió (red o tiempo de espera)', fbtraceId: null,
+      nextAttemptAt: '2026-12-08T12:01:00.000Z'
+    });
+  });
+
+  it('EXPIRED → warn "Evento a Meta vencido (más de 7 días)" solo con evento, lead y llave', async () => {
+    fakes.claim.mockResolvedValueOnce({ ...EVENT, eventTime: new Date('2026-11-30T12:00:00.000Z') });
+    await runMetaEventsTick({ config: CONFIG });
+    expect(onlyLine()).toStrictEqual({ ...BASE, level: 'warn', message: 'Evento a Meta vencido (más de 7 días)', ...WHO });
+  });
+
+  it('evento de antes de C1b (sin leadId) → no se rompe; leadId null y la llave lo identifica', async () => {
+    fakes.claim.mockResolvedValueOnce({ ...EVENT, leadId: undefined });
+    await runMetaEventsTick({ config: CONFIG });
+    expect(fakes.save).toHaveBeenCalledTimes(1);
+    expect(onlyLine()).toMatchObject({ message: 'Evento a Meta enviado', leadId: null, dedupeKey: `${LEAD_ID}:LeadSubmitted` });
+  });
+
+  it.each([
+    ['SENT', ACCEPTED, EVENT.eventTime],
+    ['FAILED', { kind: 'http', status: 400, body: { error: { code: 100 } } }, EVENT.eventTime],
+    ['PENDING', { kind: 'http', status: 503, body: null }, EVENT.eventTime],
+    ['EXPIRED', ACCEPTED, new Date('2026-11-30T12:00:00.000Z')]
+  ])('%s → el log no lleva teléfono, clic, token, URL ni cuerpo', async (_status, response, eventTime) => {
+    fakes.claim.mockResolvedValueOnce({ ...EVENT, eventTime });
+    fakes.post.mockResolvedValue(response);
+    await runMetaEventsTick({ config: CONFIG });
+    const text = JSON.stringify(onlyLine());
+    for (const secret of [WAID, CLID, 'TOKEN-SECRETO', 'graph.facebook', 'event_time']) expect(text).not.toContain(secret);
   });
 });

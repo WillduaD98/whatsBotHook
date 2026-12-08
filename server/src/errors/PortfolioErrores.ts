@@ -1,0 +1,33 @@
+// Errores de la Cartera (spec-18 B1): culpa de quien llama, con su texto y su código HTTP. El errorHandler central los
+// convierte en la respuesta. Sin datos de la persona en el mensaje.
+import type { DomainErrorStatus } from "../types/domainError.types.js";
+import type { PortfolioErrorCode, PortfolioErrorInput } from "../types/portfolio.types.js";
+import { DomainError, INVALID_DATA_CODE, INVALID_DATA_MESSAGE, INVALID_DATA_STATUS } from "./DomainError.js";
+
+/** Texto de cada error. Datos inválidos es el genérico de DomainError; los demás, pendientes de que WD los vea. */
+const PORTFOLIO_ERROR_MESSAGES: Readonly<Record<PortfolioErrorCode, string>> = {
+  [INVALID_DATA_CODE]: INVALID_DATA_MESSAGE,
+  CARTERA_NO_ENCONTRADA: "Este crédito no tiene fecha de pago cargada. Súbela en el CSV de créditos.",
+  PAGO_YA_CAMBIO: "Alguien más ya cambió este pago. Recarga la cartera.",
+  SIN_TELEFONO: "Este crédito no tiene teléfono en el CSV; no se puede mandar el recordatorio."
+};
+
+/** Código HTTP de cada error: forma inválida → 400, sin cartera → 404, el pago cambió o sin teléfono → 409. */
+const PORTFOLIO_ERROR_STATUS: Readonly<Record<PortfolioErrorCode, DomainErrorStatus>> = {
+  [INVALID_DATA_CODE]: INVALID_DATA_STATUS,
+  CARTERA_NO_ENCONTRADA: 404,
+  PAGO_YA_CAMBIO: 409,
+  SIN_TELEFONO: 409
+};
+
+/** Error de la Cartera: mensaje seguro y su código de dominio. */
+export class PortfolioError extends DomainError {
+  /** Qué desenlace de error fue; también viaja como `code`. */
+  readonly portfolioCode: PortfolioErrorCode;
+
+  constructor(input: PortfolioErrorInput) {
+    const { portfolioCode } = input;
+    super({ message: PORTFOLIO_ERROR_MESSAGES[portfolioCode], status: PORTFOLIO_ERROR_STATUS[portfolioCode], code: portfolioCode });
+    this.portfolioCode = portfolioCode;
+  }
+}

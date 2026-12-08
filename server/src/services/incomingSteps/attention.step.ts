@@ -5,11 +5,13 @@
 import {
   answerAttentionQuestion,
   enterAttention,
+  enterAttentionForRejectedProof,
   handleQueueEscapes,
   writeAttentionReason
 } from "../../flows/attention.flow.js";
 import { sendFaqMenu } from "../../flows/faq.flow.js";
 import { isAttentionEntry } from "../../mappers/attention.mapper.js";
+import { readRejectedProofButton } from "../../mappers/paymentProof.mapper.js";
 import { ASESOR_STAGE } from "../../shared/asesor.constants.js";
 import { ATTENTION_STAGE } from "../../shared/attention.constants.js";
 import type { AttentionMessageInput } from "../../types/attention.types.js";
@@ -38,12 +40,18 @@ async function queueMessage(context: IncomingMessageContext): Promise<StepOutcom
 }
 
 /**
- * Grupo 2: la cola, la entrada (frase o botón) y las preguntas de nombre y motivo, en ese orden. Si la conversación ya
+ * Grupo 2: la cola, el botón del aviso de comprobante rechazado (spec-19, por su id y antes de la frase), la entrada
+ * (frase o botón) y las preguntas de nombre y motivo, en ese orden. Si la conversación ya
  * venció en la cola (24 h sin movimiento), sale y el mensaje sigue la escalera como en la atención libre.
  */
 export async function attentionStep(context: IncomingMessageContext): Promise<StepOutcome> {
   const { stage, attentionStatus } = context.conversation;
   if (stage === ASESOR_STAGE && !(await releaseExpiredAttention({ waId: context.waId }))) return queueMessage(context);
+  const rejectedProofId = readRejectedProofButton({ interactiveBtnId: context.content.interactiveBtnId });
+  if (rejectedProofId !== null) {
+    await enterAttentionForRejectedProof({ waId: context.waId, proofId: rejectedProofId, sendOptions: sendOpts(context) });
+    return HANDLED;
+  }
   if (isAttentionEntry(context.content)) {
     await enterAttention({ waId: context.waId, sendOptions: sendOpts(context) });
     return HANDLED;

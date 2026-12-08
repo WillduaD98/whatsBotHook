@@ -1,20 +1,33 @@
 // Transformaciones puras de los comprobantes de pago (sin BD ni envío): lectura de lo que manda el panel (listado y
 // revisión), cuándo y qué se le avisa al cliente, sus mensajes y la salida al panel (lean → DTO).
-import { PAYMENT_PROOF_STATUS, PAYMENT_PROOF_STATUSES } from "../shared/paymentProof.constants.js";
-import type { ClienteContactInput } from "../types/cliente.types.js";
+import {
+  PAYMENT_PROOF_STATUS,
+  PAYMENT_PROOF_STATUSES,
+  PROOF_REJECTED_ATTENTION_REASON,
+  PROOF_REJECTED_BUTTON_PREFIX,
+  PROOF_REJECTED_BUTTON_TITLE
+} from "../shared/paymentProof.constants.js";
 import type { ListPage } from "../types/pagination.types.js";
 import type {
   PaymentProofDto,
   PaymentProofDtoInput,
+  PaymentProofIdInput,
   PaymentProofListQueryInput,
   PaymentProofListRequestOutcome,
   PaymentProofNotifyDecisionInput,
+  PaymentProofReviewChanges,
+  PaymentProofReviewChangesInput,
   PaymentProofReviewRequestInput,
   PaymentProofReviewRequestOutcome,
   PaymentProofReviewResult,
   PaymentProofStatus,
+  RejectedMessageInput,
+  RejectedProofButtonReadInput,
+  RejectedProofReasonInput,
   ValidatedMessageInput
 } from "../types/paymentProof.types.js";
+import type { MenuButton } from "../types/whatsapp.types.js";
+import { formatShortWeekDay } from "../utils/fecha.js";
 import { readPageWindow } from "../utils/pagination.js";
 
 /** Mensaje (400) cuando el estado no es uno de los del comprobante. */
@@ -72,11 +85,47 @@ export function buildValidatedMessage(input: ValidatedMessageInput): string {
   return `✅ Tu comprobante de pago fue validado por $${input.monto.toLocaleString("es-MX")}. ¡Gracias!`;
 }
 
-/** Aviso de comprobante rechazado; sin teléfono configurado se pide comunicarse "con nosotros". */
-export function buildRejectedMessage(input: ClienteContactInput): string {
+/**
+ * Aviso de comprobante rechazado (texto aprobado por WD, spec-19), que va con el botón de atención personalizada.
+ * Variantes: sin pago ligado no lleva fecha; sin teléfono configurado no lleva número.
+ */
+export function buildRejectedMessage(input: RejectedMessageInput): string {
+  const { paymentDay } = input;
+  const opening = paymentDay
+    ? `❌ Tu comprobante del pago del ${formatShortWeekDay({ day: paymentDay })} no pudo validarse.`
+    : "❌ Tu comprobante de pago no pudo validarse.";
   const tel = input.contactTel.trim();
-  const contact = tel ? `al ${tel}` : "con nosotros";
-  return `❌ Tu comprobante de pago fue rechazado. Por favor comunícate ${contact} para más información.`;
+  const call = tel ? `Por favor llámanos hoy al ${tel}` : "Por favor llámanos hoy";
+  return `${opening}\n${call}, o toca el botón para recibir atención personalizada por aquí.`;
+}
+
+/** Botón del aviso de rechazo: su id lleva el del comprobante (`PROOF_REJECTED:<proofId>`, spec-19). */
+export function rejectedProofButton(input: PaymentProofIdInput): MenuButton {
+  return { id: `${PROOF_REJECTED_BUTTON_PREFIX}${input.proofId}`, title: PROOF_REJECTED_BUTTON_TITLE };
+}
+
+/** El comprobante del botón del rechazo que tocó el cliente, o `null` si no tocó ese botón. */
+export function readRejectedProofButton(input: RejectedProofButtonReadInput): string | null {
+  const id = input.interactiveBtnId;
+  return id?.startsWith(PROOF_REJECTED_BUTTON_PREFIX) ? id.slice(PROOF_REJECTED_BUTTON_PREFIX.length) : null;
+}
+
+/** Motivo de la atención pedida con ese botón: "Comprobante rechazado del pago del lun 7 dic", o sin fecha. */
+export function rejectedProofReason(input: RejectedProofReasonInput): string {
+  const { paymentDay } = input;
+  if (!paymentDay) return PROOF_REJECTED_ATTENTION_REASON;
+  return `${PROOF_REJECTED_ATTENTION_REASON} del pago del ${formatShortWeekDay({ day: paymentDay })}`;
+}
+
+/**
+ * Lo que se guarda al revisar: el monto solo al validar y el día del pago solo al rechazar. En otro estado el día
+ * guardado no se usa (el botón solo lee comprobantes rechazados), así que no se limpia.
+ */
+export function toReviewChanges(input: PaymentProofReviewChangesInput): PaymentProofReviewChanges {
+  const { review } = input;
+  if (review.status === PAYMENT_PROOF_STATUS.VALIDADO) return { status: review.status, monto: review.monto };
+  if (review.status === PAYMENT_PROOF_STATUS.RECHAZADO) return { status: review.status, rejectedPaymentDay: input.rejectedPaymentDay };
+  return { status: review.status };
 }
 
 /** Comprobante para el panel: `_id` → `id`, fecha ISO, solo los campos de la tabla y el crédito de su teléfono. */
@@ -91,7 +140,8 @@ export function toPaymentProofDto(input: PaymentProofDtoInput): PaymentProofDto 
     status: proof.status,
     createdAt: proof.createdAt.toISOString(),
     creditName: creditContact?.creditName ?? null,
-    creditNumber: creditContact?.creditNumber ?? null
+    creditNumber: creditContact?.creditNumber ?? null,
+    duePayment: input.duePayment
   };
 }
 

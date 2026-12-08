@@ -1,0 +1,45 @@
+// Encabezado de la Cartera: título, buscador (busca en el servidor por nombre o número de crédito al darle Enter) y
+// botón para volver a los chats.
+import React from 'react';
+import { ArrowLeft, Search } from 'lucide-react';
+import { BUTTON_BASE_CLASS } from '../../lib/buttons';
+import type { PortfolioHeaderProps } from '../../types/portfolio.types';
+
+/** Título y subtítulo a la izquierda; buscador y "Volver" a la derecha (abajo en el celular). */
+export const PortfolioHeader: React.FC<PortfolioHeaderProps> = ({ list, onBack }) => (
+  <header className="tw:flex tw:flex-wrap tw:items-end tw:justify-between tw:gap-4">
+    <div>
+      <h1 className="tw:m-0 tw:font-display tw:text-3xl tw:font-semibold">Cartera</h1>
+      <p className="tw:m-0 tw:mt-1 tw:text-sm tw:text-muted">Quién paga hoy, quién se atrasó y qué hacer con cada uno</p>
+    </div>
+    <div className="tw:flex tw:flex-wrap tw:items-center tw:gap-3">
+      <form
+        role="search"
+        onSubmit={(event) => {
+          event.preventDefault();
+          list.search();
+        }}
+        className="tw:flex tw:h-11 tw:items-center tw:gap-2 tw:rounded-xl tw:border tw:border-line tw:bg-surface tw:px-3 tw:text-muted"
+      >
+        <Search size={18} aria-hidden="true" />
+        <label htmlFor="portfolio-search" className="tw:sr-only">Buscar por nombre o crédito</label>
+        <input
+          id="portfolio-search"
+          type="search"
+          value={list.query}
+          onChange={(event) => list.setQuery({ query: event.target.value })}
+          placeholder="Buscar por nombre o crédito"
+          className="tw:w-56 tw:border-0 tw:bg-transparent tw:text-sm tw:text-ink tw:outline-none"
+        />
+      </form>
+      <button
+        type="button"
+        onClick={onBack}
+        className={`${BUTTON_BASE_CLASS} tw:flex tw:h-11 tw:items-center tw:gap-2 tw:rounded-xl tw:border tw:border-line tw:bg-transparent tw:px-4 tw:text-sm tw:text-ink tw:hover:bg-surface`}
+      >
+        <ArrowLeft size={18} aria-hidden="true" />
+        Volver
+      </button>
+    </div>
+  </header>
+);

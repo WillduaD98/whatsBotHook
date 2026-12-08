@@ -47,6 +47,7 @@ const BOT_LOST_REASON_BY_OUTCOME: Readonly<Record<ProspectOutcome, FunnelBotLost
   SIN_COBERTURA_CIUDAD: "SIN_COBERTURA",
   SIN_COBERTURA_ZONA: "SIN_COBERTURA",
   NO_ACEPTO_AVISO: "NO_ACEPTO_AVISO",
+  ABRE_POCOS_DIAS: "ABRE_POCOS_DIAS",
   PASO_A_PERSONA: null,
   POR_CONFIRMAR: null,
   CITA_CONFIRMADA: null
@@ -65,7 +66,8 @@ const PLACEMENT_BY_OUTCOME: Readonly<Record<ProspectOutcome, FunnelPlacement>> =
   SIN_COBERTURA_ESTADO: { stage: FUNNEL_LOST_STAGE, lostReason: "SIN_COBERTURA", stageBeforeLost: FUNNEL_QUALIFYING_STAGE },
   SIN_COBERTURA_CIUDAD: { stage: FUNNEL_LOST_STAGE, lostReason: "SIN_COBERTURA", stageBeforeLost: FUNNEL_QUALIFYING_STAGE },
   SIN_COBERTURA_ZONA: { stage: FUNNEL_LOST_STAGE, lostReason: "SIN_COBERTURA", stageBeforeLost: FUNNEL_QUALIFYING_STAGE },
-  NO_ACEPTO_AVISO: { stage: FUNNEL_LOST_STAGE, lostReason: "NO_ACEPTO_AVISO", stageBeforeLost: FUNNEL_QUALIFYING_STAGE }
+  NO_ACEPTO_AVISO: { stage: FUNNEL_LOST_STAGE, lostReason: "NO_ACEPTO_AVISO", stageBeforeLost: FUNNEL_QUALIFYING_STAGE },
+  ABRE_POCOS_DIAS: { stage: FUNNEL_LOST_STAGE, lostReason: "ABRE_POCOS_DIAS", stageBeforeLost: FUNNEL_QUALIFYING_STAGE }
 };
 
 /** La etapa como etapa del prospecto; `null` si es `PERDIDO`. */

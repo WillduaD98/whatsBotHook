@@ -71,8 +71,11 @@ describe('GET /api/funnel/conversation/:conversationId · la ficha', () => {
       },
       history: [],
       answers: null,
-      conversation: { ...CONTACT_CONVERSATION_DTO, waId: CLIENT_WAID, creditName: 'Ana Ruiz', creditNumber: '000123' }
+      conversation: { ...CONTACT_CONVERSATION_DTO, waId: CLIENT_WAID, creditName: 'Ana Ruiz', creditNumber: '000123' },
+      // spec-17 "C1b: precisiones": sin lead, `metaEvents` viene vacío y no se consulta.
+      metaEvents: []
     });
+    expect(funnelBoardDb.metaEventFind).not.toHaveBeenCalled();
     expect(funnelBoardDb.conversation.findById).toHaveBeenCalledWith(CONVERSATION_ID, { waId: 1 });
     expect(funnelDb.leadFindOne).toHaveBeenCalledWith({ waId: CLIENT_WAID });
     expect(funnelDb.historyFind).not.toHaveBeenCalled();
@@ -94,6 +97,9 @@ describe('GET /api/funnel/conversation/:conversationId · la ficha', () => {
       { from: 'CALIFICANDO', to: 'SOLICITUD_COMPLETA', lostReason: null, actor: { kind: 'BOT', username: null }, at: at.toISOString() }
     ]);
     expect(body.conversation).toStrictEqual(CONTACT_CONVERSATION_DTO);
+    // spec-17 "C1b: precisiones": esta ficha también lee los eventos a Meta del lead (aquí, ninguno → []).
+    expect(body.metaEvents).toStrictEqual([]);
+    expect(funnelBoardDb.metaEventFind).toHaveBeenCalledWith({ leadId: new Types.ObjectId(LEAD_ID) }, expect.any(Object));
     expect(funnelDb.historyFind).toHaveBeenCalledWith({ waId: LEAD_WAID });
   });
 });

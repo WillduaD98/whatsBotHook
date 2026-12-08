@@ -4,7 +4,7 @@
 // vienen de shared/prospectMessages.constants.ts y shared/prospectApplicationMessages.constants.ts.
 import { PLAZOS_SEMANAS } from "../shared/clienteCredito.constants.js";
 import { WHATSAPP_LIST_ROW_TITLE_MAX_LENGTH } from "../shared/limits.constants.js";
-import { BUSINESS_AGES, OPEN_DAYS, PROSPECT_AMOUNTS, PROSPECT_REPLY_IDS, PROSPECT_ROW_PREFIXES } from "../shared/prospect.constants.js";
+import { BUSINESS_AGES, OFFERED_OPEN_DAYS, PROSPECT_AMOUNTS, PROSPECT_REPLY_IDS, PROSPECT_ROW_PREFIXES } from "../shared/prospect.constants.js";
 import { OPEN_DAYS_LIST_BUTTON, OPEN_DAYS_TEXT, OPEN_DAYS_TITLES } from "../shared/prospectApplicationMessages.constants.js";
 import {
   AMOUNT_LIST_BUTTON,
@@ -32,7 +32,7 @@ import type {
   CityFromReplyInput,
   CityListInput,
   ItemFromReplyInput,
-  OpenDays,
+  OfferedOpenDays,
   ProspectAmount,
   ProspectReplyIdInput,
   ReplyOption,
@@ -91,9 +91,9 @@ function termOptions(): ReplyOption<PlazoSemanas>[] {
   return PLAZOS_SEMANAS.map((weeks) => ({ key: weeks, item: weeks, title: `${weeks} ${TERM_ROW_SUFFIX}` }));
 }
 
-/** Opciones de N2: los días que abre el negocio (spec-12). */
-function openDaysOptions(): ReplyOption<OpenDays>[] {
-  return OPEN_DAYS.map((days) => ({ key: days, item: days, title: OPEN_DAYS_TITLES[days] }));
+/** Opciones de N2: los días que abre el negocio que se ofrecen hoy (spec-20; "Otros días" ya no). */
+function openDaysOptions(): ReplyOption<OfferedOpenDays>[] {
+  return OFFERED_OPEN_DAYS.map((days) => ({ key: days, item: days, title: OPEN_DAYS_TITLES[days] }));
 }
 
 /** T5: los estados del panel más "Otro estado". */
@@ -166,8 +166,8 @@ export function termFromReply(input: ProspectReplyIdInput): PlazoSemanas | null 
   return itemFromReply({ prefix: PROSPECT_ROW_PREFIXES.TERM, options: termOptions(), buttonId: input.buttonId });
 }
 
-/** Respuesta de N2 que tocó, o `null` si no es una de la lista (spec-12). */
-export function openDaysFromReply(input: ProspectReplyIdInput): OpenDays | null {
+/** Respuesta de N2 que tocó, o `null` si no es una de la lista de hoy (una fila "Otros días" de una lista vieja, también). */
+export function openDaysFromReply(input: ProspectReplyIdInput): OfferedOpenDays | null {
   return itemFromReply({ prefix: PROSPECT_ROW_PREFIXES.DAYS, options: openDaysOptions(), buttonId: input.buttonId });
 }
 

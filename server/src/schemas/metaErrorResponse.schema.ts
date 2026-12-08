@@ -12,6 +12,7 @@ export const metaErrorResponseSchema = z.object({
     .object({
       message: z.string().optional(),
       code: z.number().optional(),
+      fbtrace_id: z.string().optional(),
       error_data: z.object({ details: z.string().optional() }).optional()
     })
     .optional()

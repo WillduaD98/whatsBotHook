@@ -50,11 +50,17 @@ const MEXICO_DAY_FORMAT = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/
 const MINUTE_MS = 60 * 1000;
 const HOUR_MS = 60 * MINUTE_MS;
 
-/** Texto de cada respuesta de "¿Qué días abre?" (igual que en la lista de WhatsApp). */
+/**
+ * Texto de cada respuesta de "¿Qué días abre?" (igual que en la lista de WhatsApp, spec-20). "Otros días" ya no se
+ * ofrece, pero sigue en prospectos viejos.
+ */
 const OPEN_DAYS_LABELS: Readonly<Record<OpenDays, string>> = {
   TODOS_LOS_DIAS: 'Todos los días',
   LUNES_A_SABADO: 'Lunes a sábado',
   LUNES_A_VIERNES: 'Lunes a viernes',
+  CASI_TODOS_LOS_DIAS: 'Casi todos los días',
+  SOLO_FINES_DE_SEMANA: 'Solo fines de semana',
+  NINGUNA: 'Ninguna de estas',
   OTROS_DIAS: 'Otros días'
 };
 

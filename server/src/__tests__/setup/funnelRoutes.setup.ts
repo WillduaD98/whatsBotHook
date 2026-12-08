@@ -16,6 +16,8 @@ vi.mock('../../models/CoverageCity.js', () => board.fakeCoverageCityModule);
 vi.mock('../../models/Message.js', () => board.fakeMessageModule);
 // spec-16: el crédito (nombre del CSV) de cada tarjeta.
 vi.mock('../../models/Credit.js', () => board.fakeCreditModule);
+// spec-17 C1b: los eventos a Meta del lead en su ficha.
+vi.mock('../../models/MetaConversionEvent.js', () => board.fakeMetaConversionEventModule);
 
 beforeEach(() => {
   board.resetFunnelBoardDb();

@@ -7,11 +7,13 @@ const ESCALERA_TESTS = ['src/__tests__/incomingMessage.{text,buttons,prep,campai
 const CLIENTES_TESTS = [
   'src/__tests__/cliente.flow.*.test.ts',
   'src/__tests__/piloto.services.test.ts',
-  'src/__tests__/paymentProof.routes.test.ts',
+  'src/__tests__/paymentProof{,Portfolio,Rejected}.routes.test.ts',
   // spec-08: controllers del panel que se quedan y flows de atención personalizada (spec-14 A4a)/menú, sobre la misma frontera falsa.
   'src/__tests__/{messages,conversations}.routes.test.ts',
   'src/__tests__/messages.paymentReminder.test.ts',
-  'src/__tests__/{attention,mainMenu}.flow.test.ts',
+  // spec-18 B1: las rutas de la Cartera (el recordatorio sale por la misma frontera de WhatsApp).
+  'src/__tests__/portfolio.routes.test.ts',
+  'src/__tests__/{attention,attentionRejectedProof,mainMenu}.flow.test.ts',
   'src/__tests__/piloto.citas.routes.test.ts',
   // spec-12 ronda 5d: el flujo de renovación, sobre la misma frontera falsa.
   'src/__tests__/renovacion.flow.test.ts',
@@ -23,7 +25,7 @@ const CAMPANAS_TESTS = ['src/__tests__/campaignKeyword.{service,routes}.test.ts'
 // Cobertura configurable (spec-10): rutas /api/coverage/* sobre el router real de /api y la BD falsa de cobertura.
 const COBERTURA_TESTS = ['src/__tests__/coverage.{auth,tree,states,cities,circles}.routes.test.ts'];
 // Flujo de prospectos (spec-11): flujo, service y mappers reales sobre el modelo Prospect, la cobertura y los envíos falsos.
-const PROSPECTOS_TESTS = ['src/__tests__/prospect.{entry,filter,coverage,calculator,application,submit,funnel}.flow.test.ts'];
+const PROSPECTOS_TESTS = ['src/__tests__/prospect.{entry,filter,coverage,calculator,application,openDays,submit,funnel}.flow.test.ts'];
 // Panel "Solicitudes por confirmar" (spec-12): rutas /api/prospects/* sobre el router real de /api, con los modelos,
 // el envío de WhatsApp y el historial falsos.
 const PANEL_PROSPECTOS_TESTS = ['src/__tests__/prospectPanel{,.confirmFailure,.funnel}.routes.test.ts'];

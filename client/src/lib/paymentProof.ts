@@ -3,14 +3,18 @@
 import { apiFetch } from './api';
 import type { ApiOutcome, FieldKind } from '../types/api.types';
 import type {
+  DuePaymentDto,
   PaymentProofDto,
   PaymentProofListDto,
   PaymentProofListRequestInput,
   PaymentProofReviewRequestInput,
   PaymentProofStatus,
-  PaymentProofStatusOption
+  PaymentProofStatusOption,
+  ValidatedMontoPromptInput
 } from '../types/paymentProof.types';
 import { hasFieldTypes, hasListPageShape, isRecord, readApiResponse } from './apiResponse';
+import { shortWeekDay } from './chatDates';
+import { formatPesos } from './pilotoPanel';
 
 /** Estados de un comprobante (los mismos que el servidor). */
 export const PAYMENT_PROOF_STATUSES = ['pendiente', 'validado', 'rechazado', 'regresado_por_cliente'] as const;
@@ -41,8 +45,8 @@ export const PAYMENT_PROOF_LIST_ERROR_MESSAGE = 'Error al cargar comprobantes';
 /** Mensaje si la revisión falla o el servidor responde algo con forma inesperada. */
 export const PAYMENT_PROOF_UPDATE_ERROR_MESSAGE = 'Error al actualizar el comprobante';
 
-/** Campos de `PaymentProofDto` y su tipo (`status` se revisa aparte contra la lista de estados). */
-const PAYMENT_PROOF_DTO_FIELDS: Readonly<Record<Exclude<keyof PaymentProofDto, 'status'>, FieldKind>> = {
+/** Campos de `PaymentProofDto` y su tipo (`status` y `duePayment` se revisan aparte). */
+const PAYMENT_PROOF_DTO_FIELDS: Readonly<Record<Exclude<keyof PaymentProofDto, 'status' | 'duePayment'>, FieldKind>> = {
   id: 'string',
   waId: 'string',
   numeroCredito: 'nullableString',
@@ -58,9 +62,26 @@ export function isPaymentProofStatus(value: unknown): value is PaymentProofStatu
   return PAYMENT_PROOF_STATUSES.some((status) => status === value);
 }
 
-/** Comprobante con todos sus campos y tipos, y un estado conocido. */
+/** Campos del pago que toca y su tipo. */
+const DUE_PAYMENT_DTO_FIELDS: Readonly<Record<keyof DuePaymentDto, FieldKind>> = {
+  dueDay: 'string',
+  amountDue: 'number',
+  pending: 'number'
+};
+
+/** El pago que toca del crédito ligado: `null` (sin crédito ligado) o sus tres campos con su tipo. */
+function isDuePaymentOrNull(value: unknown): value is DuePaymentDto | null {
+  return value === null || (isRecord(value) && hasFieldTypes({ value, fields: DUE_PAYMENT_DTO_FIELDS }));
+}
+
+/** Comprobante con todos sus campos y tipos, un estado conocido y su pago que toca (o `null`). */
 export function isPaymentProofDto(value: unknown): value is PaymentProofDto {
-  return isRecord(value) && hasFieldTypes({ value, fields: PAYMENT_PROOF_DTO_FIELDS }) && isPaymentProofStatus(value.status);
+  return (
+    isRecord(value) &&
+    hasFieldTypes({ value, fields: PAYMENT_PROOF_DTO_FIELDS }) &&
+    isPaymentProofStatus(value.status) &&
+    isDuePaymentOrNull(value.duePayment)
+  );
 }
 
 /** Respuesta de `GET /api/payment-proofs` válida: página numérica y cada comprobante con la forma de `PaymentProofDto`. */
@@ -88,10 +109,20 @@ export async function reviewPaymentProof(input: PaymentProofReviewRequestInput):
 }
 
 /**
- * Pide al asesor el monto con el que valida. `null` si cancela. Conversión mínima: "1,500" o "$1500" dan NaN, que
- * viaja como `null` y el servidor responde 400 con su mensaje.
+ * Línea de contexto del pago que toca (spec-18): "Pago del lun 7 dic · toca $1,200.00 · pendiente $600.00", o "Sin
+ * crédito ligado; no se aplica a la cartera".
  */
-export function askValidatedMonto(): number | null {
-  const montoTexto = window.prompt('¿Por cuánto monto fue validado?');
+export function duePaymentContext(input: ValidatedMontoPromptInput): string {
+  const due = input.proof?.duePayment;
+  if (!due) return 'Sin crédito ligado; no se aplica a la cartera';
+  return `Pago del ${shortWeekDay({ day: due.dueDay })} · toca ${formatPesos({ monto: due.amountDue })} · pendiente ${formatPesos({ monto: due.pending })}`;
+}
+
+/**
+ * Pide al asesor el monto con el que valida, con la línea de contexto del pago que toca arriba. `null` si cancela.
+ * Conversión mínima: "1,500" o "$1500" dan NaN, que viaja como `null` y el servidor responde 400 con su mensaje.
+ */
+export function askValidatedMonto(input: ValidatedMontoPromptInput): number | null {
+  const montoTexto = window.prompt(`${duePaymentContext(input)}\n\n¿Por cuánto monto fue validado?`);
   return montoTexto === null ? null : Number(montoTexto);
 }

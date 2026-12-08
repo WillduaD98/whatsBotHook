@@ -1,12 +1,12 @@
 // Worker de los eventos del Embudo a Meta (spec-17): cada minuto reclama hasta `META_EVENTS_BATCH_SIZE` pendientes y
 // los manda uno por petición (uno viejo no tumba a los demás). Un evento de más de 7 días vence sin mandarse. El
-// reintento es solo diferido, con backoff en un tic posterior (§19). Si faltan las variables, no arranca. Logs sin PII:
-// solo evento, estado, intentos y llave (§22).
+// reintento es solo diferido, con backoff en un tic posterior (§19). Si faltan las variables, no arranca. Un log por
+// desenlace con qué evento de quién y por qué (spec-17 C1b), sin PII (§22).
 import cron from "node-cron";
 import { env } from "../config/env.js";
-import { buildMetaEventBody, classifyMetaSend, isExpiredMetaEvent } from "../mappers/metaEvents.mapper.js";
-import { META_EVENTS_BATCH_SIZE } from "../shared/limits.constants.js";
-import type { MetaEventSendInput, MetaEventsTickInput, MetaSendOutcome } from "../types/metaEvents.types.js";
+import { buildMetaEventBody, classifyMetaSend, isExpiredMetaEvent, metaErrorMeaning } from "../mappers/metaEvents.mapper.js";
+import { META_EVENTS_BATCH_SIZE, META_EVENTS_MAX_ATTEMPTS } from "../shared/limits.constants.js";
+import type { MetaEventLogInput, MetaEventSendInput, MetaEventsTickInput, MetaSendOutcome } from "../types/metaEvents.types.js";
 import { createLogger } from "../utils/logger.js";
 import { toSafeErrorFields } from "../utils/safeError.js";
 import { postMetaEvent } from "./metaEventsClient.service.js";
@@ -29,6 +29,35 @@ async function sendClaimedEvent(input: MetaEventSendInput): Promise<MetaSendOutc
   return classifyMetaSend({ result, attempts: event.attempts, now: new Date() });
 }
 
+/**
+ * Un log por desenlace (spec-17 C1b), para saber exactamente qué evento de quién: rechazado → error; reintento o
+ * vencido → aviso; enviado → info. Con el evento, la persona del embudo (o `null` en eventos de antes de C1b; la
+ * `dedupeKey` también la lleva), el intento, el código con su explicación y el rastreo de Meta. Nunca `waId`,
+ * `ctwa_clid`, token, URL, cuerpo ni el mensaje crudo de Meta (§22).
+ */
+function logMetaEventOutcome(input: MetaEventLogInput): void {
+  const { event, outcome } = input;
+  const who = { eventName: event.eventName, leadId: event.leadId?.toString() ?? null, dedupeKey: event.dedupeKey };
+  if (outcome.status === "EXPIRED") {
+    log.warn("Evento a Meta vencido (más de 7 días)", who);
+    return;
+  }
+  if (outcome.status === "SENT") {
+    log.info("Evento a Meta enviado", { ...who, fbtraceId: outcome.fbtraceId });
+    return;
+  }
+  const failure = {
+    ...who,
+    attempt: event.attempts,
+    maxAttempts: META_EVENTS_MAX_ATTEMPTS,
+    errorCode: outcome.errorCode,
+    errorMeaning: metaErrorMeaning({ errorCode: outcome.errorCode }),
+    fbtraceId: outcome.fbtraceId
+  };
+  if (outcome.status === "FAILED") log.error("Evento a Meta rechazado", failure);
+  else log.warn("Evento a Meta falló; se reintenta", { ...failure, nextAttemptAt: outcome.nextAttemptAt.toISOString() });
+}
+
 /** Reclama y manda hasta `META_EVENTS_BATCH_SIZE` eventos, uno tras otro; para cuando ya no hay pendientes. */
 export async function runMetaEventsTick(input: MetaEventsTickInput): Promise<void> {
   for (let sent = 0; sent < META_EVENTS_BATCH_SIZE; sent++) {
@@ -36,8 +65,8 @@ export async function runMetaEventsTick(input: MetaEventsTickInput): Promise<voi
     const event = await claimNextMetaEvent({ now });
     if (!event) return;
     const outcome = await sendClaimedEvent({ event, config: input.config, now });
-    await saveMetaEventOutcome({ id: event._id, outcome });
-    log.info("Evento a Meta", { eventName: event.eventName, status: outcome.status, attempts: event.attempts, dedupeKey: event.dedupeKey });
+    await saveMetaEventOutcome({ id: event._id, outcome, at: new Date() });
+    logMetaEventOutcome({ event, outcome });
   }
 }
 
@@ -55,8 +84,8 @@ async function tickSafely(input: MetaEventsTickInput): Promise<void> {
 }
 
 /**
- * Arranca el worker si los eventos a Meta están configurados; si falta alguna variable, lo dice una vez (sin valores)
- * y no programa nada. No hace una primera pasada al arrancar: un Meta caído no debe frenar el arranque.
+ * Arranca el worker si los eventos a Meta están configurados y lo dice una vez ("activados"); si falta alguna variable,
+ * lo dice una vez ("desactivados") y no programa nada. Nunca loguea los valores. No hace una primera pasada al arrancar: un Meta caído no debe frenar el arranque.
  */
 export function startMetaEventsWorker(): void {
   const config = env.metaEvents;
@@ -64,5 +93,6 @@ export function startMetaEventsWorker(): void {
     log.info("Eventos a Meta desactivados");
     return;
   }
+  log.info("Eventos a Meta activados");
   cron.schedule(META_EVENTS_CRON_EXPRESSION, () => tickSafely({ config }));
 }

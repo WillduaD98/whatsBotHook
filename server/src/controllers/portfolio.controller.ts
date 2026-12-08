@@ -1,0 +1,62 @@
+// Endpoints REST de la pantalla Cartera (spec-18 B1): la pestaña con sus conteos, "Pago físico", "Actualizar monto" y
+// "Recordatorio". Handlers delgados (§7): leen `req` con su mapper (Zod), toman el actor del token, delegan y
+// responden el DTO. Los `PortfolioError` (400/404/409) y cualquier falla llegan al errorHandler por `asyncHandler`.
+import type { Request, Response } from "express";
+import { panelActorOf } from "../mappers/authUser.mapper.js";
+import {
+  toAmountUpdateBody,
+  toPhysicalPaymentBody,
+  toPortfolioCreditNumber,
+  toPortfolioPageDto,
+  toPortfolioQuery,
+  toPortfolioReminderBody,
+  toPortfolioRowDto
+} from "../mappers/portfolio.mapper.js";
+import {
+  readPortfolioPage,
+  readPortfolioRow,
+  recordAmountChange,
+  recordPhysicalPayment,
+  sendPortfolioReminder
+} from "../services/portfolio.service.js";
+import type { PortfolioRowResponseInput } from "../types/portfolio.types.js";
+import { todayInMexico } from "../utils/fecha.js";
+
+/** GET /api/portfolio?tab=today|late|current&page&pageSize&q → la pestaña, sus conteos y lo pendiente de los atrasados. */
+export async function getPortfolioHandler(req: Request, res: Response) {
+  const query = toPortfolioQuery({ query: req.query });
+  const today = todayInMexico({ now: new Date() });
+  const page = await readPortfolioPage({ ...query, today });
+  return res.status(200).json(toPortfolioPageDto({ query, page, today }));
+}
+
+/** El renglón del crédito como quedó tras una acción. */
+async function respondRow(input: PortfolioRowResponseInput) {
+  const today = todayInMexico({ now: new Date() });
+  const row = await readPortfolioRow({ numeroCredito: input.numeroCredito, today });
+  return input.res.status(200).json(toPortfolioRowDto({ row, today }));
+}
+
+/** POST /api/portfolio/:numeroCredito/physical-payment   body: { dueDay, paidOn, amount } → el renglón. */
+export async function physicalPaymentHandler(req: Request, res: Response) {
+  const numeroCredito = toPortfolioCreditNumber({ params: req.params });
+  const body = toPhysicalPaymentBody({ body: req.body });
+  await recordPhysicalPayment({ numeroCredito, ...body, username: panelActorOf({ authUser: req.authUser }) });
+  return respondRow({ res, numeroCredito });
+}
+
+/** PATCH /api/portfolio/:numeroCredito/amount   body: { dueDay, amount } → el renglón. */
+export async function amountUpdateHandler(req: Request, res: Response) {
+  const numeroCredito = toPortfolioCreditNumber({ params: req.params });
+  const body = toAmountUpdateBody({ body: req.body });
+  await recordAmountChange({ numeroCredito, ...body, username: panelActorOf({ authUser: req.authUser }) });
+  return respondRow({ res, numeroCredito });
+}
+
+/** POST /api/portfolio/:numeroCredito/reminder   body: { dueDay } → 204 (la plantilla la elige el servidor). */
+export async function portfolioReminderHandler(req: Request, res: Response) {
+  const numeroCredito = toPortfolioCreditNumber({ params: req.params });
+  const body = toPortfolioReminderBody({ body: req.body });
+  await sendPortfolioReminder({ numeroCredito, ...body });
+  return res.status(204).end();
+}

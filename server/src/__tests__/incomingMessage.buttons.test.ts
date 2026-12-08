@@ -55,12 +55,35 @@ afterEach(() => {
 describe('botones de mensajes viejos', () => {
   it.each([
     ['botón de plantilla "Recibir consejo"', templateButtonMsg('Recibir consejo')],
-    ['interactivo con id RECIBIR_CONSEJO', interactiveMsg('RECIBIR_CONSEJO', 'Ver consejo')]
+    ['interactivo con id RECIBIR_CONSEJO', interactiveMsg('RECIBIR_CONSEJO', 'Ver consejo')],
+    ['interactivo con un id que ningún paso conoce', interactiveMsg('COMPROBANTE_RECHAZADO_ATENCION', 'Ver')]
   ])('%s → "no te entendí" + menú', async (_label, msg) => {
     const { run, m } = subject;
     await run(msg);
     expectTextReply(m, UNKNOWN_REPLY);
     expectMainMenu(m);
+  });
+
+  // Un botón de otro id titulado "Atención personalizada" lo sigue tomando la frase (pregunta nombre y motivo).
+  it('interactivo de otro id titulado "Atención personalizada" → enterAttention por su título; sin "no te entendí"', async () => {
+    const { run, m } = subject;
+    await run(interactiveMsg('COMPROBANTE_RECHAZADO_ATENCION', 'Atención personalizada'));
+    expect(m.enterAttention).toHaveBeenCalledWith({ waId: WAID, sendOptions: SEND_OPTS });
+    expect(m.enterAttentionForRejectedProof).not.toHaveBeenCalled();
+    expect(m.sendText).not.toHaveBeenCalled();
+  });
+
+  // spec-19 "Precisiones": el botón del aviso de rechazo se reconoce por su id (PROOF_REJECTED:<proofId>), ANTES de la
+  // frase, aunque su título coincida; entra directo (sin nombre ni motivo). Un prefijo sin id → sin comprobante.
+  it.each([
+    ['PROOF_REJECTED:64b7f0c2a1b2c3d4e5f60801', 'Atención personal', '64b7f0c2a1b2c3d4e5f60801'],
+    ['PROOF_REJECTED:64b7f0c2a1b2c3d4e5f60801', 'Atención personalizada', '64b7f0c2a1b2c3d4e5f60801'],
+    ['PROOF_REJECTED:', 'Atención personal', '']
+  ])('botón %j (título %j) → entra directo con el comprobante %j; nunca por la frase', async (id, title, proofId) => {
+    const { run, m } = subject;
+    await run(interactiveMsg(id, title));
+    expect(m.enterAttentionForRejectedProof).toHaveBeenCalledWith({ waId: WAID, proofId, sendOptions: SEND_OPTS });
+    expect(m.enterAttention).not.toHaveBeenCalled();
   });
 
   it('interactivo "Regresar" de la solicitud vieja (PV_REGRESAR) → E17: solo el menú principal', async () => {

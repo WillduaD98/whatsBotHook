@@ -7,6 +7,7 @@ import { CreditsAdminPanel } from '../components/CreditsAdminPanel';
 import { FunnelPanel } from '../components/funnel/FunnelPanel';
 import { PaymentProofsPanel } from '../components/PaymentProofsPanel';
 import { PilotoPanel } from '../components/PilotoPanel';
+import { PortfolioPanel } from '../components/portfolio/PortfolioPanel';
 import { ProspectsPanel } from '../components/prospects/ProspectsPanel';
 import { StatsPanel } from '../components/StatsPanel';
 import type { AdminScreenDefinition, AdminScreenLookupInput, NavigationMenuItem } from '../types/routes.types';
@@ -26,6 +27,7 @@ export const ADMIN_SCREENS: readonly AdminScreenDefinition[] = [
   { path: '/prospects', icon: '📝', label: 'Solicitudes por confirmar', Component: ProspectsPanel },
   { path: '/stats', icon: '📊', label: 'Estadísticas', Component: StatsPanel },
   { path: '/credits', icon: '💳', label: 'Créditos', Component: CreditsAdminPanel },
+  { path: '/portfolio', icon: '📅', label: 'Cartera', Component: PortfolioPanel, hidesChatList: true },
   { path: '/payment-proofs', icon: '🧾', label: 'Comprobantes de pago', Component: PaymentProofsPanel },
   { path: '/piloto', icon: '🔥', label: 'Piloto: imagen del gancho y citas de renovación', Component: PilotoPanel },
   { path: '/campaigns', icon: '📢', label: 'Campañas', Component: CampaignsPanel },

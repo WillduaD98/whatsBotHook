@@ -3,6 +3,7 @@
 // su DTO de salida. Solo types (§2).
 import type { InferSchemaType, Types } from "mongoose";
 import type { Credit } from "../models/Credit.js";
+import type { CreditPaymentCsvRow, CsvPayment, CsvPaymentWrite } from "./creditPayment.types.js";
 import type { ListPage, PageQueryInput, PageWindow } from "./pagination.types.js";
 import type { WaId } from "./whatsapp.types.js";
 
@@ -37,8 +38,11 @@ export type CreditPhoneCsvRow = {
   waId?: string;
 };
 
-/** Una fila del CSV tal como la recibe la carga del catálogo: sus columnas y sus teléfonos (spec-16). */
-export type CreditCsvLoadRow = CreditRow & CreditPhoneCsvRow;
+/**
+ * Una fila del CSV tal como la recibe la carga del catálogo: sus columnas, sus teléfonos (spec-16) y su pago que toca
+ * (spec-18: "Fecha de pago" y "Monto").
+ */
+export type CreditCsvLoadRow = CreditRow & CreditPhoneCsvRow & CreditPaymentCsvRow;
 
 /**
  * Teléfono de una fila ya resuelto (spec-16): el `WaId` (52 + 10 dígitos) o `null` si la fila no trae teléfono; o el
@@ -52,8 +56,11 @@ export type RowWaIdOutcome = { ok: true; waId: WaId | null } | { ok: false; reas
  */
 export type CreditUpsertFields = Required<CreditRow> & { waId?: WaId };
 
-/** Resultado de validar una fila: los campos listos para escribir o el motivo por el que se omite. */
-export type CreditRowOutcome = { ok: true; fields: CreditUpsertFields } | { ok: false; reason: string };
+/**
+ * Resultado de validar una fila: los campos listos para escribir y su pago (spec-18; `null` si la fila no trae fecha ni
+ * monto), o el motivo por el que se omite.
+ */
+export type CreditRowOutcome = { ok: true; fields: CreditUpsertFields; payment: CsvPayment | null } | { ok: false; reason: string };
 
 /**
  * Fila que no se cargó y por qué. `fila` es el índice de la fila en lo que recibió la carga (los campos son el
@@ -113,6 +120,8 @@ export type CreditRowsClassification = {
   fields: CreditUpsertFields[];
   rowIndexByOperation: number[];
   errores: UpsertCreditsError[];
+  /** Los pagos de las filas válidas que traen fecha y monto (spec-18), con su fila. */
+  payments: CsvPaymentWrite[];
 };
 
 /** Entrada de `findCreditByNumber`: el número tal como se escribió (se compara solo en dígitos). */

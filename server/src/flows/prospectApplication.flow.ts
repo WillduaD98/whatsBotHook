@@ -5,7 +5,7 @@
 import { buildPhotosMissingText, buildSubmittedText, nextBusinessDayTextIfClosed } from "../mappers/prospectApplicationMessages.mapper.js";
 import { isFileMessageType } from "../mappers/messageType.mapper.js";
 import { openDaysFromReply } from "../mappers/prospectMessages.mapper.js";
-import { acceptedFileKind, toProspectFreeText } from "../mappers/prospect.mapper.js";
+import { acceptedFileKind, isDisqualifyingOpenDays, toProspectFreeText } from "../mappers/prospect.mapper.js";
 import { moveFunnelStageByBotSafely } from "../services/funnel.service.js";
 import { addProspectPhoto, advanceProspect, isPhotoInOtherApplication, markRepeatedPhoto } from "../services/prospect.service.js";
 import { readProspectMedia } from "../services/prospectMedia.service.js";
@@ -16,14 +16,28 @@ import {
 } from "../shared/limits.constants.js";
 import { FUNNEL_BOT_ACTOR, FUNNEL_SUBMITTED_STAGE } from "../shared/funnel.constants.js";
 import { ADDRESS_PROOF_KINDS, BUSINESS_PHOTO_KINDS, PROSPECT_AWAITING_CONFIRMATION } from "../shared/prospect.constants.js";
-import { ADDRESS_PROOF_RETRY_TEXT } from "../shared/prospectApplicationMessages.constants.js";
+import {
+  ADDRESS_PROOF_RETRY_TEXT,
+  FEW_OPEN_DAYS_TEXT,
+  PHOTO_NOT_IMAGE_TEXT,
+  PHOTO_REPEATED_TEXT
+} from "../shared/prospectApplicationMessages.constants.js";
 import type { FlowStepResult } from "../types/flow.types.js";
 import type { ProspectFlowInput, ProspectStepHandler } from "../types/prospect.types.js";
-import type { ProspectFileReplyInput } from "../types/prospectApplication.types.js";
+import type { ProspectFileReplyInput, ProspectPhotoReplyInput } from "../types/prospectApplication.types.js";
 import { sha256Hex } from "../utils/fileHash.js";
 import { detectFileKind } from "../utils/fileSignature.js";
+import { createLogger } from "../utils/logger.js";
 import { sendTextAndLog } from "./_shared.js";
-import { askProspectQuestionAgain, moveProspect, PROSPECT_HANDLED, repeatProspectQuestion } from "./prospectQuestions.flow.js";
+import {
+  askProspectQuestionAgain,
+  endProspect,
+  moveProspect,
+  PROSPECT_HANDLED,
+  repeatProspectQuestion
+} from "./prospectQuestions.flow.js";
+
+const log = createLogger("prospect-application");
 
 /** N1: guarda qué vende (recortado al tope) → N2. Sin texto, se le vuelve a preguntar. */
 export const businessDescriptionStep: ProspectStepHandler = async ({ flow, reply }) => {
@@ -32,12 +46,25 @@ export const businessDescriptionStep: ProspectStepHandler = async ({ flow, reply
   return moveProspect({ flow, to: "OPEN_DAYS", set: { businessDescription: text } });
 };
 
-/** N2: guarda los días que abre → F1. Otra cosa repite la lista. */
+/**
+ * N2: guarda los días que abre → F1. Si abre pocos días (solo fines de semana o ninguna de la lista), termina como los
+ * otros descartes (`endProspect`): Perdido con "Abre pocos días" y el cierre aprobado (spec-20). Otra cosa (o una fila
+ * "Otros días" de una lista vieja) repite la lista.
+ */
 export const openDaysStep: ProspectStepHandler = async ({ flow, reply }) => {
   const openDays = openDaysFromReply({ buttonId: reply.buttonId });
   if (openDays === null) return repeatProspectQuestion({ flow });
+  if (isDisqualifyingOpenDays({ openDays })) {
+    return endProspect({ flow, outcome: "ABRE_POCOS_DIAS", set: { openDays }, text: FEW_OPEN_DAYS_TEXT });
+  }
   return moveProspect({ flow, to: "PHOTOS", set: { openDays } });
 };
+
+/** Aviso inmediato de una foto que no contó (repetida o archivo que no es imagen, spec-20). */
+async function replyToPhoto(input: ProspectPhotoReplyInput): Promise<FlowStepResult> {
+  await sendTextAndLog({ waId: input.flow.waId, text: input.text, opts: input.flow.opts });
+  return PROSPECT_HANDLED;
+}
 
 /** F-faltan: cuántas fotos distintas lleva de las 3. */
 async function sendPhotosMissing(input: ProspectFlowInput): Promise<FlowStepResult> {
@@ -49,25 +76,40 @@ async function sendPhotosMissing(input: ProspectFlowInput): Promise<FlowStepResu
 
 /**
  * Una foto del negocio: se guarda con su huella en una escritura condicional (tope 3, sin repetir huella). No se
- * responde a cada foto; con la 3ª pasa a D1. Una foto repetida, una de más o un archivo que no es imagen se ignoran
- * en silencio. Si la misma imagen está en otra solicitud, se marca FOTO_REPETIDA (no se rechaza).
+ * responde a cada foto que cuenta (el barrido avisa cuántas faltan 1 minuto después, spec-20); con la 3ª pasa a D1.
+ * - no la pudimos leer (falla nuestra) → F-faltan con el conteo real, para que la vuelva a mandar, y un warn sin PII;
+ * - no es imagen → "No pude abrir ese archivo…"; repetida → "Esa foto ya la habías mandado…";
+ * - una de más (ya tenía 3) u otro mensaje ganó → silencio.
+ * Si la misma imagen está en otra solicitud, se marca FOTO_REPETIDA (no se rechaza).
  */
 async function receiveBusinessPhoto(input: ProspectFileReplyInput): Promise<FlowStepResult> {
   const { flow, mediaUrl } = input;
   const buffer = await readProspectMedia({ mediaUrl });
-  const kind = buffer ? acceptedFileKind({ kind: detectFileKind({ buffer }), accepted: BUSINESS_PHOTO_KINDS }) : null;
-  if (!buffer || !kind) return PROSPECT_HANDLED;
+  if (!buffer) return photoNotRead({ flow });
+  const kind = acceptedFileKind({ kind: detectFileKind({ buffer }), accepted: BUSINESS_PHOTO_KINDS });
+  if (!kind) return replyToPhoto({ flow, text: PHOTO_NOT_IMAGE_TEXT });
   const hash = sha256Hex({ buffer });
-  const updated = await addProspectPhoto({ waId: flow.waId, photo: { mediaUrl, hash, kind } });
-  if (!updated) return PROSPECT_HANDLED;
+  const added = await addProspectPhoto({ waId: flow.waId, photo: { mediaUrl, hash, kind } });
+  if (added.kind === "REPEATED") return replyToPhoto({ flow, text: PHOTO_REPEATED_TEXT });
+  if (added.kind === "IGNORED") return PROSPECT_HANDLED;
   if (await isPhotoInOtherApplication({ waId: flow.waId, hash })) await markRepeatedPhoto({ waId: flow.waId });
-  if (updated.businessPhotos.length < PROSPECT_PHOTO_COUNT) return PROSPECT_HANDLED;
-  return moveProspect({ flow: { ...flow, prospect: updated }, to: "FULL_NAME" });
+  if (added.prospect.businessPhotos.length < PROSPECT_PHOTO_COUNT) return PROSPECT_HANDLED;
+  return moveProspect({ flow: { ...flow, prospect: added.prospect }, to: "FULL_NAME" });
 }
 
-/** F1: una imagen cuenta como foto; texto u otra cosa antes de completar → F-faltan con el conteo real. */
+/** Una imagen que no pudimos leer (sin archivo o ilegible, falla nuestra): F-faltan para que la vuelva a mandar. */
+async function photoNotRead(input: ProspectFlowInput): Promise<FlowStepResult> {
+  log.warn("No se pudo leer la foto del negocio del prospecto; se le pide de nuevo");
+  return sendPhotosMissing(input);
+}
+
+/**
+ * F1: una imagen cuenta como foto (sin archivo → F-faltan, como una que no pudimos leer); un documento no es foto →
+ * "No pude abrir ese archivo; mándalo como foto." (spec-20); texto u otra cosa → F-faltan con el conteo real.
+ */
 export const photosStep: ProspectStepHandler = async ({ flow, reply }) => {
-  if (reply.type === "image" && reply.mediaUrl) return receiveBusinessPhoto({ flow, mediaUrl: reply.mediaUrl });
+  if (reply.type === "image") return reply.mediaUrl ? receiveBusinessPhoto({ flow, mediaUrl: reply.mediaUrl }) : photoNotRead({ flow });
+  if (reply.type === "document") return replyToPhoto({ flow, text: PHOTO_NOT_IMAGE_TEXT });
   return sendPhotosMissing({ flow });
 };
 

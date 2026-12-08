@@ -72,6 +72,10 @@ export const ProspectSchema = new mongoose.Schema(
     businessDescription: { type: String },
     openDays: { type: String, enum: OPEN_DAYS },
     businessPhotos: { type: [ProspectPhotoSchema], default: [] },
+    // Cuándo llegó la última foto que contó (spec-20): el barrido avisa cuántas faltan 1 minuto después.
+    lastPhotoAt: { type: Date },
+    // Cuántas fotos llevaba cuando se le avisó (spec-20): no se avisa dos veces el mismo conteo.
+    photosNoticeCount: { type: Number },
     fullName: { type: String },
     addressProof: { type: ProspectAddressProofSchema },
     submittedAt: { type: Date },
@@ -87,6 +91,8 @@ export const ProspectSchema = new mongoose.Schema(
 
 // Buscar si una foto ya está en otra solicitud (FOTO_REPETIDA) en cada foto que llega.
 ProspectSchema.index({ "businessPhotos.hash": 1 });
+// Barrido del aviso de fotos (spec-20): los que van en PHOTOS con su última foto antes del corte, cada 15 s.
+ProspectSchema.index({ step: 1, lastPhotoAt: 1 });
 // Lista "Solicitudes por confirmar" del panel: las POR_CONFIRMAR, las más viejas primero.
 ProspectSchema.index({ outcome: 1, submittedAt: 1 });
 

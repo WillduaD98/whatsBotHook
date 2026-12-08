@@ -89,8 +89,31 @@ describe('GET /api/funnel/:id · ficha completa', () => {
         weeklyPayment: 750,
         coverageKind: 'CON_COBERTURA'
       },
-      conversation: CONTACT_CONVERSATION_DTO
+      conversation: CONTACT_CONVERSATION_DTO,
+      metaEvents: []
     });
+  });
+
+  // spec-17 C1b punto 4 y "decisiones C1b" (1, 2): los eventos a Meta del lead, en una lectura por su id, del más viejo
+  // al más nuevo; `at` = sentAt si se mandó, si no updatedAt; `maxAttempts` 5; sin ctwaClid ni fbtraceId.
+  it('lead con eventos a Meta → metaEvents con estado, cuándo, intentos y su error explicado', async () => {
+    givenLeadInCalificando();
+    funnelBoardDb.metaEventsLean.mockResolvedValue([
+      { eventName: 'LeadSubmitted', status: 'FAILED', attempts: 5, lastErrorCode: '190', sentAt: null, updatedAt: new Date('2026-12-08T10:00:00.000Z') },
+      { eventName: 'LeadSubmitted', status: 'SENT', attempts: 2, lastErrorCode: null, sentAt: new Date('2026-12-08T10:42:00.000Z'), updatedAt: new Date('2026-12-08T10:42:01.000Z') }
+    ]);
+
+    const body = JSON.parse((await funnelRequest({ method: 'GET', path: `/funnel/${LEAD_ID}` })).text);
+
+    expect(body.metaEvents).toStrictEqual([
+      { eventName: 'LeadSubmitted', status: 'FAILED', at: '2026-12-08T10:00:00.000Z', attempts: 5, maxAttempts: 5, errorCode: '190', errorMeaning: 'El token no es válido o expiró' },
+      { eventName: 'LeadSubmitted', status: 'SENT', at: '2026-12-08T10:42:00.000Z', attempts: 2, maxAttempts: 5, errorCode: null, errorMeaning: null }
+    ]);
+    expect(funnelBoardDb.metaEventFind.mock.calls).toStrictEqual([[
+      { leadId: new Types.ObjectId(LEAD_ID) },
+      { eventName: 1, status: 1, attempts: 1, lastErrorCode: 1, sentAt: 1, updatedAt: 1, _id: 0 }
+    ]]);
+    expect(funnelBoardDb.metaEventSort).toHaveBeenCalledWith({ createdAt: 1 });
   });
 
   it('historial: por su teléfono, lo más reciente primero, hasta 100', async () => {

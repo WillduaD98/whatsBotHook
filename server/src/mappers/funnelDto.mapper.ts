@@ -35,6 +35,7 @@ import { toAttentionCardDto } from "./attentionCardDto.mapper.js";
 import { toConversationDto } from "./conversationDto.mapper.js";
 import { cityNameOf } from "./coverageNames.mapper.js";
 import { creditContactOf } from "./credit.mapper.js";
+import { toMetaEventDto } from "./metaEvents.mapper.js";
 import { allowedManualMoves, isStaleInStage, movedByForColumn } from "./funnel.mapper.js";
 import { toFunnelProspectAnswersDto } from "./funnelDetail.mapper.js";
 
@@ -227,7 +228,7 @@ export function toFunnelStageChangeDto(input: FunnelStageChangeDtoInput): Funnel
 
 /**
  * Respuesta de la ficha: la tarjeta, su historial (lo más reciente primero), "Datos del prospecto" (`null` si nunca fue
- * prospecto) y su conversación para el chat (`null` si no ha escrito).
+ * prospecto), su conversación para el chat (`null` si no ha escrito) y sus eventos a Meta (spec-17 C1b; `[]` si no hay).
  */
 export function toFunnelLeadDetailDto(input: FunnelLeadDetailDtoInput): FunnelLeadDetailDto {
   const { detail, now } = input;
@@ -236,6 +237,7 @@ export function toFunnelLeadDetailDto(input: FunnelLeadDetailDtoInput): FunnelLe
     card: toFunnelCardDto({ card: detail.card, now, withPendingMessages: true }),
     history: detail.history.map((change) => toFunnelStageChangeDto({ change })),
     answers: answers ? toFunnelProspectAnswersDto({ answers }) : null,
-    conversation: conversation ? toConversationDto({ conversation, creditContact: detail.card.creditContact }) : null
+    conversation: conversation ? toConversationDto({ conversation, creditContact: detail.card.creditContact }) : null,
+    metaEvents: detail.metaEvents.map((event) => toMetaEventDto({ event }))
   };
 }

@@ -1,19 +1,23 @@
-// Flujo de la solicitud de atención personalizada (spec-14 A4a). `enterAttention` es el único punto de entrada (frase,
-// botón "Atención personal", "Necesito ayuda" del piloto y renovación): pregunta el nombre (si no lo tenemos) y el
+// Flujo de la solicitud de atención personalizada (spec-14 A4a). `enterAttention` es la entrada normal (frase,
+// botón "Atención personal", "Necesito ayuda" del piloto y renovación); la otra es el botón del aviso de comprobante
+// rechazado (spec-19), que entra directo a la cola con el motivo ya escrito. `enterAttention` pregunta el nombre (si no lo tenemos) y el
 // motivo; con el primer mensaje del motivo la conversación entra a la cola (ASESOR) y el bot se calla. Mientras la
 // persona escribe, todo texto se suma al motivo (WD: sin detectar palabras) hasta "Es todo ✅"; ya en espera, solo los
 // escapes de siempre (menú, preguntas frecuentes). Lo llama services/incomingSteps/attention.step.ts.
 import { env } from "../config/env.js";
 import { buildUnknownEscalationText, readAttentionName } from "../mappers/attention.mapper.js";
 import { detectIntent } from "../mappers/intent.mapper.js";
+import { rejectedProofReason } from "../mappers/paymentProof.mapper.js";
 import {
   appendAttentionReason,
   findKnownName,
   queueAttention,
   saveAttentionName,
   startAttention,
-  startAttentionReason
+  startAttentionReason,
+  startQueuedAttention
 } from "../services/attention.service.js";
+import { findRejectedPaymentDay } from "../services/paymentProof.service.js";
 import { closeProspectForPerson } from "../services/prospect.service.js";
 import { ASESOR_MENU_TEXT_FRAGMENTS } from "../shared/asesor.constants.js";
 import { ATTENTION_DONE_BUTTON_ID } from "../shared/attention.constants.js";
@@ -31,7 +35,8 @@ import type {
   AttentionMessageInput,
   EnterAttentionInput,
   QueueEscapeInput,
-  QueueEscapeResult
+  QueueEscapeResult,
+  RejectedProofAttentionInput
 } from "../types/attention.types.js";
 import type { FlowStepResult } from "../types/flow.types.js";
 import type { LoggedSendTarget } from "../types/whatsapp.types.js";
@@ -53,6 +58,18 @@ export async function enterAttention(input: EnterAttentionInput): Promise<void> 
   const status = await startAttention({ waId, knownName });
   const question = status === "ASKING_NAME" ? ATTENTION_NAME_QUESTION_TEXT : ATTENTION_REASON_QUESTION_TEXT;
   await sendTextAndLog({ waId, text: question, opts: sendOptions });
+}
+
+/**
+ * Botón "Atención personal" del aviso de comprobante rechazado (spec-19): entra directo a la cola en espera, sin
+ * preguntar nombre ni motivo. El motivo lleva la fecha del pago guardada en el comprobante del botón ("Comprobante
+ * rechazado del pago del lun 7 dic"; sin fecha si no hay pago ligado o el id no es de un comprobante rechazado).
+ */
+export async function enterAttentionForRejectedProof(input: RejectedProofAttentionInput): Promise<void> {
+  const { waId, sendOptions } = input;
+  const [paymentDay] = await Promise.all([findRejectedPaymentDay({ proofId: input.proofId, waId }), closeProspectForPerson({ waId })]);
+  await startQueuedAttention({ waId, reason: rejectedProofReason({ paymentDay }) });
+  await sendTextAndLog({ waId, text: ATTENTION_QUEUED_TEXT, opts: sendOptions });
 }
 
 /** Nombre: si no sirve (vacío o muy largo) se vuelve a pedir; si sirve, se guarda y se pregunta el motivo. */

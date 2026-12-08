@@ -64,6 +64,7 @@ export const PROSPECT_OUTCOMES = [
   "SIN_COBERTURA_CIUDAD",
   "SIN_COBERTURA_ZONA",
   "NO_ACEPTO_AVISO",
+  "ABRE_POCOS_DIAS",
   "PASO_A_PERSONA",
   "POR_CONFIRMAR",
   "CITA_CONFIRMADA"
@@ -93,8 +94,26 @@ export const YOUNG_BUSINESS_AGE = "MENOS_6_MESES";
 /** Montos de la calculadora (T8), en pesos: catálogo del negocio, no un límite (spec-11). */
 export const PROSPECT_AMOUNTS = [3_000, 5_000, 8_000, 10_000, 15_000, 20_000] as const;
 
-/** Respuestas de "¿Qué días abre tu negocio?" (N2), en el orden de la lista (spec-12). */
-export const OPEN_DAYS = ["TODOS_LOS_DIAS", "LUNES_A_SABADO", "LUNES_A_VIERNES", "OTROS_DIAS"] as const;
+/**
+ * Respuestas de "¿Qué días abre tu negocio?" (N2) que se ofrecen, en el orden de la lista (spec-20, aprobado por WD).
+ */
+export const OFFERED_OPEN_DAYS = [
+  "TODOS_LOS_DIAS",
+  "LUNES_A_SABADO",
+  "LUNES_A_VIERNES",
+  "CASI_TODOS_LOS_DIAS",
+  "SOLO_FINES_DE_SEMANA",
+  "NINGUNA"
+] as const;
+
+/**
+ * Valores de días que puede tener un prospecto guardado: los que se ofrecen más `OTROS_DIAS`, que ofrecía la lista
+ * anterior (spec-12) y ya no se ofrece, pero sigue en prospectos viejos (enum del modelo y salida al panel).
+ */
+export const OPEN_DAYS = [...OFFERED_OPEN_DAYS, "OTROS_DIAS"] as const;
+
+/** Respuestas de N2 con las que el prospecto se descarta: abre pocos días (spec-20, WD). */
+export const DISQUALIFYING_OPEN_DAYS = ["SOLO_FINES_DE_SEMANA", "NINGUNA"] as const;
 
 /** Tipos reales de archivo que se aceptan como foto del negocio (F1): imágenes. */
 export const BUSINESS_PHOTO_KINDS = ["jpeg", "png", "webp"] as const;

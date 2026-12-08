@@ -38,8 +38,19 @@ export const CREDITS_CSV_COLUMN_BY_HEADER: Readonly<Partial<Record<string, Credi
   plazos: "plazos",
   nivel: "nivel",
   racha: "racha",
-  renovaciones: "renovaciones"
+  renovaciones: "renovaciones",
+  fechadepago: "fechaPago",
+  fechapago: "fechaPago",
+  monto: "monto"
 };
+
+/** Motivos de rechazo de una fila por su pago (textos de spec-18, "Formato del CSV"). */
+export const CREDIT_PAYMENT_REASONS = {
+  invalidDate: "Fecha de pago inválida (usa dd/mm/aaaa)",
+  invalidAmount: "Monto inválido",
+  /** El pago de la fila no se pudo escribir (otra escritura lo cambiaba a la vez). */
+  writeFailed: "No se pudo cargar la fecha y el monto; vuelve a subir el CSV"
+} as const;
 
 /** Dígitos de un número de crédito (WD, spec-05: "son 6 dígitos"). */
 export const CREDIT_NUMBER_LENGTH = 6;

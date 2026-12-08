@@ -11,7 +11,8 @@ import { Types } from 'mongoose';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const { enqueue } = vi.hoisted(() => ({ enqueue: vi.fn((_input: object) => Promise.resolve()) }));
-vi.mock('../services/metaEventsOutbox.service.js', () => ({ enqueueLeadSubmittedSafely: enqueue }));
+// La ficha que devuelve "Mover a…" lee los eventos a Meta del lead (spec-17 C1b): aquí, sin eventos.
+vi.mock('../services/metaEventsOutbox.service.js', () => ({ enqueueLeadSubmittedSafely: enqueue, readLeadMetaEvents: () => Promise.resolve([]) }));
 
 import { moveFunnelStageByBotSafely, placeInFunnel, recordFunnelStageChange } from '../services/funnel.service.js';
 import { funnelDb } from './helpers/funnelDbMocks.js';

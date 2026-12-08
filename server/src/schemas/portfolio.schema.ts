@@ -1,0 +1,43 @@
+// Schemas Zod de la frontera de la Cartera (spec-18 B1, §17): la consulta de `GET /api/portfolio`, el número de crédito
+// de la ruta y los cuerpos de "Pago físico", "Actualizar monto" y "Recordatorio". Solo pasan los campos listados
+// (whitelist, §23); el actor nunca viene del cuerpo.
+import { z } from "zod";
+import { PORTFOLIO_TABS } from "../shared/creditPayment.constants.js";
+import { PORTFOLIO_AMOUNT_MAX, PORTFOLIO_SEARCH_MAX_LENGTH } from "../shared/limits.constants.js";
+
+/** Consulta de la Cartera: la pestaña, la búsqueda (recortada, con tope) y la página cruda (la lee `readPageWindow`). */
+export const portfolioQuerySchema = z.object({
+  tab: z.enum(PORTFOLIO_TABS),
+  q: z.string().trim().max(PORTFOLIO_SEARCH_MAX_LENGTH).optional().default(""),
+  page: z.unknown().optional(),
+  pageSize: z.unknown().optional()
+});
+
+/**
+ * Parámetro de la ruta: el número de crédito tal como viene. Al leerlo se queda con sus dígitos y debe tener el largo
+ * de siempre (`CREDIT_NUMBER_LENGTH`, la misma regla del bot), en `toPortfolioCreditNumber`.
+ */
+export const portfolioParamsSchema = z.object({
+  numeroCredito: z.string()
+});
+
+/** Monto de la Cartera: mayor que 0 y con tope. */
+const portfolioAmountSchema = z.number().positive().max(PORTFOLIO_AMOUNT_MAX);
+
+/** "Pago físico": el pago que vio el panel (si cambió, 409), el día en que pagó y cuánto. */
+export const physicalPaymentBodySchema = z.object({
+  dueDay: z.iso.date(),
+  paidOn: z.iso.date(),
+  amount: portfolioAmountSchema
+});
+
+/** "Actualizar monto": el pago que vio el panel y el monto nuevo. */
+export const amountUpdateBodySchema = z.object({
+  dueDay: z.iso.date(),
+  amount: portfolioAmountSchema
+});
+
+/** "Recordatorio": el pago que vio el panel (la plantilla la elige el servidor). */
+export const portfolioReminderBodySchema = z.object({
+  dueDay: z.iso.date()
+});

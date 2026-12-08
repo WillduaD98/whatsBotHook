@@ -1,7 +1,7 @@
 // Ficha "Detalles del contacto" del embudo (spec-14 A5a): se abre por la persona del embudo (`GET /api/funnel/:id`) o
 // por su conversación (`GET /api/funnel/conversation/:conversationId`, para quien no está en el embudo). Las dos
-// formas usan un solo armador: la tarjeta (con su solicitud si está en atención), el historial, "Datos del prospecto"
-// y la conversación para el chat. Solo lee, en paralelo; sin datos de la persona en logs.
+// formas usan un solo armador: la tarjeta (con su solicitud si está en atención), el historial, "Datos del prospecto",
+// la conversación para el chat y sus eventos a Meta (spec-17 C1b). Solo lee, en paralelo; sin datos de la persona en logs.
 import { toFunnelCard } from "../mappers/funnelDto.mapper.js";
 import { FunnelError } from "../errors/FunnelErrores.js";
 import { Conversation } from "../models/Conversation.js";
@@ -24,6 +24,7 @@ import { ATTENTION_CONVERSATION_PROJECTION, ATTENTION_TAB_FILTER } from "./aseso
 import { readPendingByWaId } from "./attentionPending.service.js";
 import { findCoverageNames } from "./coverageNames.service.js";
 import { readCardSupport } from "./funnelCardSupport.service.js";
+import { readLeadMetaEvents } from "./metaEventsOutbox.service.js";
 import { findFunnelLeadOrThrow } from "./funnel.service.js";
 
 /** Lo que se lee del prospecto para "Datos del prospecto" (proyección mínima, §18/§23). */
@@ -75,14 +76,15 @@ async function readAttentionCardParts(input: FunnelWaIdInput): Promise<Attention
 /** El armador de la ficha: todo lo de esa persona, leído en paralelo. */
 async function readContactDetail(input: FunnelContactLookupInput): Promise<FunnelLeadDetail> {
   const { waId, lead } = input;
-  const [history, support, answers, conversation, attention] = await Promise.all([
+  const [history, support, answers, conversation, attention, metaEvents] = await Promise.all([
     readHistory({ lead }),
     readCardSupport({ waIds: [waId] }),
     readProspectAnswers({ waId }),
     Conversation.findOne({ waId }).lean<ConversationLean>(),
-    readAttentionCardParts({ waId })
+    readAttentionCardParts({ waId }),
+    lead ? readLeadMetaEvents({ leadId: lead._id }) : []
   ]);
-  return { card: { ...toFunnelCard({ lead, waId, support }), ...attention }, history, answers, conversation };
+  return { card: { ...toFunnelCard({ lead, waId, support }), ...attention }, history, answers, conversation, metaEvents };
 }
 
 /** La ficha de una persona del embudo, por su id (404 si no existe). */

@@ -95,6 +95,17 @@ describe('readCsvHeader', () => {
     expect(outcome).toEqual({ ok: true, columns: ['numeroCredito', 'nombre', 'clabe', 'referencia', 'numeroWhatsapp'] });
   });
 
+  // spec-18 "Precisiones": "Fecha de pago" → `fechadepago` (también `fechapago`) y "Monto" → `monto`, con toCsvHeaderKey.
+  it.each([
+    ['Fecha de pago', 'fechaPago'],
+    ['FECHA_PAGO', 'fechaPago'],
+    ['fecha-de-pago', 'fechaPago'],
+    ['Monto', 'monto']
+  ])('encabezado %j → columna %j', (header, column) => {
+    const outcome = readCsvHeader({ headerRow: ['numeroCredito', 'nombre', 'clabe', 'referencia', header] });
+    expect(outcome).toEqual({ ok: true, columns: ['numeroCredito', 'nombre', 'clabe', 'referencia', column] });
+  });
+
   it('columnas desconocidas quedan como null en su posición', () => {
     expect(readCsvHeader({ headerRow: ['Sucursal', 'Número Crédito', 'Nombre', 'CLABE', 'Referencia'] })).toEqual({
       ok: true,

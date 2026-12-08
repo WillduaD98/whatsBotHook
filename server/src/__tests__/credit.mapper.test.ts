@@ -39,7 +39,9 @@ describe('toCreditFields (validación de una fila)', () => {
   it('fila completa → número solo en dígitos y demás campos recortados', () => {
     expect(toCreditFields({ numeroCredito: ' CR-000.123 ', nombre: '  Ana ', clabe: ' 0121 ', referencia: ' R1 ' })).toEqual({
       ok: true,
-      fields: { numeroCredito: '000123', nombre: 'Ana', clabe: '0121', referencia: 'R1' }
+      fields: { numeroCredito: '000123', nombre: 'Ana', clabe: '0121', referencia: 'R1' },
+      // spec-18: sin fecha ni monto, la fila se carga sin cartera.
+      payment: null
     });
   });
 
@@ -62,7 +64,7 @@ describe('classifyCreditRows', () => {
       rows: [
         { numeroCredito: '1', nombre: 'Ana', clabe: 'C1', referencia: 'R1' },
         { numeroCredito: '2', nombre: 'Luis', referencia: 'R2' },
-        { numeroCredito: '3', nombre: 'Eva', clabe: 'C3', referencia: 'R3' }
+        { numeroCredito: '3', nombre: 'Eva', clabe: 'C3', referencia: 'R3', fechaPago: '07/12/2026', monto: '$750.00' }
       ]
     });
 
@@ -72,12 +74,14 @@ describe('classifyCreditRows', () => {
         { numeroCredito: '3', nombre: 'Eva', clabe: 'C3', referencia: 'R3' }
       ],
       rowIndexByOperation: [0, 2],
-      errores: [{ fila: 1, motivo: 'clabe requerida' }]
+      errores: [{ fila: 1, motivo: 'clabe requerida' }],
+      // spec-18: el pago que toca de cada fila que lo trae, con su número y su fila.
+      payments: [{ dueDay: '2026-12-07', amount: 750, numeroCredito: '3', fila: 2 }]
     });
   });
 
   it('sin filas → nada que escribir ni reportar', () => {
-    expect(classifyCreditRows({ rows: [] })).toEqual({ fields: [], rowIndexByOperation: [], errores: [] });
+    expect(classifyCreditRows({ rows: [] })).toEqual({ fields: [], rowIndexByOperation: [], errores: [], payments: [] });
   });
 });
 

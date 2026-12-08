@@ -11,9 +11,11 @@ import type {
   AttentionMoveInput,
   AttentionNameInput,
   AttentionReasonInput,
+  AttentionRequestWriteInput,
   AttentionStartInput,
   AttentionStatus,
   PanelReplyInput,
+  QueuedAttentionStartInput,
   UnknownCountLean
 } from "../types/attention.types.js";
 import { normalizeTo } from "../utils/normalize.js";
@@ -35,27 +37,46 @@ export async function findKnownName(input: AttentionLookupInput): Promise<string
  */
 export async function startAttention(input: AttentionStartInput): Promise<AttentionStatus> {
   const status = firstAttentionStatus(input);
+  await writeAttentionRequest({ waId: input.waId, stage: ATTENTION_STAGE, status, name: input.knownName, reason: null, now: new Date() });
+  return status;
+}
+
+/**
+ * Solicitud nueva que entra directo a la cola en espera, con el motivo ya escrito y sin nombre (spec-19: botón del
+ * aviso de comprobante rechazado; WD no usa como nombre lo no verificado). Reemplaza la que hubiera, así que también
+ * vuelve a entrar si la anterior venció o ya la atendieron.
+ */
+export async function startQueuedAttention(input: QueuedAttentionStartInput): Promise<void> {
+  const reason = input.reason.slice(0, MAX_ATTENTION_REASON_LENGTH);
+  await writeAttentionRequest({ waId: input.waId, stage: ASESOR_STAGE, status: "QUEUED", name: null, reason, now: new Date() });
+}
+
+/**
+ * Escribe una solicitud nueva en una sola operación: el stage, el contador de "no entendí" en 0 y la solicitud. Con
+ * motivo ya está en la cola, y desde ahora corre su tiempo de espera (`asesorSince`).
+ */
+async function writeAttentionRequest(input: AttentionRequestWriteInput): Promise<void> {
+  const { stage, status, name, reason, now } = input;
   await Conversation.updateOne(
     { waId: normalizeTo(input.waId) },
     {
       $set: {
-        stage: ATTENTION_STAGE,
+        stage,
         lastIntent: ATTENTION_INTENT,
         consecutiveUnknown: 0,
         attention: {
           status,
-          name: input.knownName,
-          reason: null,
-          reasonMessages: 0,
-          requestedAt: new Date(),
-          asesorSince: null,
+          name,
+          reason,
+          reasonMessages: reason === null ? 0 : 1,
+          requestedAt: now,
+          asesorSince: reason === null ? null : now,
           lastPanelReplyAt: null,
           unansweredAt: null
         }
       }
     }
   );
-  return status;
 }
 
 /**

@@ -10,3 +10,8 @@ export type QueueEscapeCaseInput = Partial<QueueEscapeInput>;
 
 /** Lo que cambia por caso en un mensaje para el flujo de atención (texto, tipo o botón). */
 export type AttentionMessageCaseInput = Partial<Pick<AttentionMessageInput, 'type' | 'text' | 'interactiveBtnId'>>;
+
+/** Entrada de `queuedWith` (attentionRejectedProof.flow.test.ts): el motivo con que queda la solicitud en la cola. */
+export type QueuedAttentionInput = {
+  reason: string;
+};

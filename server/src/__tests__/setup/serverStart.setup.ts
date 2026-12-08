@@ -8,4 +8,5 @@ vi.mock('../../services/campaignKeyword.service.js', () => ({ seedCampaignKeywor
 vi.mock('../../services/webhookWorker.service.js', () => ({ startWebhookWorker: fakes.serverStart.startWebhookWorker }));
 vi.mock('../../services/asesorSweep.service.js', () => ({ startAsesorSweep: fakes.serverStart.startAsesorSweep }));
 vi.mock('../../services/metaEventsWorker.service.js', () => ({ startMetaEventsWorker: fakes.serverStart.startMetaEventsWorker }));
+vi.mock('../../services/prospectPhotosSweep.service.js', () => ({ startProspectPhotosSweep: fakes.serverStart.startProspectPhotosSweep }));
 vi.mock('../../app.js', () => ({ createApp: fakes.serverStart.createApp }));

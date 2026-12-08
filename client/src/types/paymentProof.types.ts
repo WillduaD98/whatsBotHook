@@ -29,6 +29,20 @@ export type PaymentProofDto = {
   creditName: string | null;
   /** Número del crédito ligado a su teléfono; se muestra si el cliente no mandó `numeroCredito`. */
   creditNumber: string | null;
+  /** El pago que toca del crédito ligado (spec-18), para la línea de contexto al validar; `null` si no hay. */
+  duePayment: DuePaymentDto | null;
+};
+
+/** El pago que toca de un crédito: el día (`YYYY-MM-DD`), cuánto toca y cuánto falta. */
+export type DuePaymentDto = {
+  dueDay: string;
+  amountDue: number;
+  pending: number;
+};
+
+/** Entrada de la pregunta del monto al validar: el comprobante (por su pago que toca). */
+export type ValidatedMontoPromptInput = {
+  proof: PaymentProofDto | undefined;
 };
 
 /** Respuesta de `GET /api/payment-proofs`. */
@@ -71,7 +85,7 @@ export type PaymentProofReview = {
 
 /** Entrada de `usePaymentProofReview`: la sesión y la lista, para mostrar errores y recargar tras el cambio. */
 export type UsePaymentProofReviewInput = ApiAccessInput & {
-  list: Pick<PaymentProofList, 'setError' | 'reload'>;
+  list: Pick<PaymentProofList, 'setError' | 'reload' | 'items'>;
 };
 
 /** Props del selector de estado. */

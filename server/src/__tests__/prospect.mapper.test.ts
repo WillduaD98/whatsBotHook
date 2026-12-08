@@ -70,7 +70,7 @@ const EXPECTED_TRANSITIONS: Readonly<Record<ProspectStep, readonly ProspectStep[
   TERM: ['RESULT'],
   RESULT: ['AMOUNT', 'BUSINESS_DESCRIPTION'], // "Cambiar monto" / "Seguir" (spec-12: ya no termina)
   BUSINESS_DESCRIPTION: ['OPEN_DAYS'],
-  OPEN_DAYS: ['PHOTOS'],
+  OPEN_DAYS: ['PHOTOS', 'DONE'], // spec-20: "Solo fines de semana" / "Ninguna de estas" terminan (ABRE_POCOS_DIAS)
   PHOTOS: ['FULL_NAME'],
   FULL_NAME: ['ADDRESS_PROOF'],
   ADDRESS_PROOF: ['AWAITING_VISIT'], // C1: queda por confirmar

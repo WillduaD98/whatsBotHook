@@ -11,6 +11,7 @@ import { mediaRouter } from "./media.routes.js";
 import { messagesRouter } from "./messages.routes.js";
 import { paymentProofRouter } from "./paymentProof.routes.js";
 import { pilotoRouter } from "./piloto.routes.js";
+import { portfolioRouter } from "./portfolio.routes.js";
 import { prospectsRouter } from "./prospects.routes.js";
 import { statsRouter } from "./stats.routes.js";
 
@@ -29,3 +30,4 @@ apiRouter.use(campaignKeywordsRouter);
 apiRouter.use(coverageRouter);
 apiRouter.use(prospectsRouter);
 apiRouter.use(funnelRouter);
+apiRouter.use(portfolioRouter);

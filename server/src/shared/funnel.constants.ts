@@ -43,8 +43,11 @@ export const FUNNEL_PLACED_STAGE = "CREDITO_COLOCADO" satisfies (typeof FUNNEL_P
  */
 export const FUNNEL_FIRST_PANEL_ONLY_STAGE = "EN_ANALISIS" satisfies (typeof FUNNEL_PROSPECT_STAGES)[number];
 
-/** Motivos de perdido que pone el bot al salir del flujo: sin cobertura, sin negocio, no aceptó el aviso. */
-export const FUNNEL_BOT_LOST_REASONS = ["SIN_COBERTURA", "SIN_NEGOCIO", "NO_ACEPTO_AVISO"] as const;
+/**
+ * Motivos de perdido que pone el bot al salir del flujo: sin cobertura, sin negocio, no aceptó el aviso y abre pocos
+ * días (spec-20).
+ */
+export const FUNNEL_BOT_LOST_REASONS = ["SIN_COBERTURA", "SIN_NEGOCIO", "NO_ACEPTO_AVISO", "ABRE_POCOS_DIAS"] as const;
 
 /** Motivos de perdido que pone el equipo desde el panel: rechazado en Buró, desistió o no contesta. */
 export const FUNNEL_PANEL_LOST_REASONS = ["RECHAZADO_BURO", "DESISTIO", "NO_CONTESTA"] as const;

@@ -15,3 +15,15 @@ export const PAYMENT_PROOF_STATUS = {
 
 /** Los 4 estados, en el orden en que se listan (enum del modelo y mensajes de error). */
 export const PAYMENT_PROOF_STATUSES = Object.values(PAYMENT_PROOF_STATUS);
+
+/**
+ * Inicio del id del botón del aviso de comprobante rechazado (spec-19): sigue el id del comprobante,
+ * `PROOF_REJECTED:<proofId>`, para leer la fecha de su pago aunque lo toquen días después. Id interno, sin PII.
+ */
+export const PROOF_REJECTED_BUTTON_PREFIX = "PROOF_REJECTED:";
+
+/** Título del botón del aviso de rechazo (Meta: 20 caracteres como máximo). Pendiente de WD; un solo valor (spec-19). */
+export const PROOF_REJECTED_BUTTON_TITLE = "Atención personal";
+
+/** Motivo de la atención que pide el cliente con ese botón; con pago ligado se agrega "del pago del {lun 7 dic}". */
+export const PROOF_REJECTED_ATTENTION_REASON = "Comprobante rechazado";

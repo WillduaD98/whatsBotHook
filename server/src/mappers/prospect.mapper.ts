@@ -2,11 +2,12 @@
 // ve el prospecto según lo activo en el panel, cómo se clasifica su ubicación, el estimado de su pago semanal y el
 // recorte de los textos libres que escribe. Sin BD ni envíos.
 import { TASA_SEMANAL_DEFAULT } from "../shared/clienteCredito.constants.js";
-import { PROSPECT_VISIT_CONFIRMED } from "../shared/prospect.constants.js";
+import { DISQUALIFYING_OPEN_DAYS, PROSPECT_VISIT_CONFIRMED } from "../shared/prospect.constants.js";
 import type { CoverageCircleLean, CoverageCityLean, CoverageStateLean } from "../types/coverage.types.js";
 import type { CalendarDay } from "../types/date.types.js";
 import type {
   ActiveCoverageInput,
+  OpenDaysInput,
   ProspectEstimateInput,
   ProspectFreeTextInput,
   ProspectLocationClassifyInput,
@@ -39,7 +40,7 @@ const PROSPECT_STEP_TRANSITIONS: Readonly<Record<ProspectStep, readonly Prospect
   TERM: ["RESULT"],
   RESULT: ["AMOUNT", "BUSINESS_DESCRIPTION"],
   BUSINESS_DESCRIPTION: ["OPEN_DAYS"],
-  OPEN_DAYS: ["PHOTOS"],
+  OPEN_DAYS: ["PHOTOS", "DONE"],
   PHOTOS: ["FULL_NAME"],
   FULL_NAME: ["ADDRESS_PROOF"],
   ADDRESS_PROOF: ["AWAITING_VISIT"],
@@ -102,6 +103,11 @@ export function upcomingVisitDay(input: UpcomingVisitInput): CalendarDay | null 
   const { outcome, visitDate } = prospect;
   if (outcome !== PROSPECT_VISIT_CONFIRMED || !visitDate) return null;
   return isBeforeTodayInMexico({ day: visitDate, now }) ? null : visitDate;
+}
+
+/** Los días que eligió descartan al prospecto: abre pocos días (solo fines de semana o ninguna de la lista, spec-20). */
+export function isDisqualifyingOpenDays(input: OpenDaysInput): boolean {
+  return DISQUALIFYING_OPEN_DAYS.some((days) => days === input.openDays);
 }
 
 /** El tipo real del archivo si es uno de los que acepta el paso (fotos: imagen; comprobante: imagen o PDF), o `null`. */

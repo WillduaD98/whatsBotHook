@@ -2,7 +2,7 @@
 // comprobante de domicilio (D2), la solicitud recibida (C1), la espera (C-espera) y la visita confirmada (C2). Lo que
 // lleva datos (F-faltan, C1, C2, la lista de días) lo arma mappers/prospectApplicationMessages.mapper.ts con estos
 // textos.
-import type { OpenDays } from "../types/prospect.types.js";
+import type { OfferedOpenDays } from "../types/prospect.types.js";
 
 /** N1: qué vende (texto libre). */
 export const BUSINESS_DESCRIPTION_TEXT = "Cuéntanos de tu negocio: ¿qué vendes o a qué te dedicas?";
@@ -13,13 +13,32 @@ export const OPEN_DAYS_TEXT = "¿Qué días abre tu negocio?";
 /** Botón que abre la lista de N2. */
 export const OPEN_DAYS_LIST_BUTTON = "Elegir días";
 
-/** Título de cada respuesta de N2, en el orden de la lista. */
-export const OPEN_DAYS_TITLES: Readonly<Record<OpenDays, string>> = {
+/** Título de cada respuesta de N2 que se ofrece, en el orden de la lista (spec-20, tal cual; caben en 24 de Meta). */
+export const OPEN_DAYS_TITLES: Readonly<Record<OfferedOpenDays, string>> = {
   TODOS_LOS_DIAS: "Todos los días",
   LUNES_A_SABADO: "Lunes a sábado",
   LUNES_A_VIERNES: "Lunes a viernes",
-  OTROS_DIAS: "Otros días"
+  CASI_TODOS_LOS_DIAS: "Casi todos los días",
+  SOLO_FINES_DE_SEMANA: "Solo fines de semana",
+  NINGUNA: "Ninguna de estas"
 };
+
+/** Cierre cuando el negocio abre pocos días (spec-20, texto exacto aprobado por WD): pasa a Perdido. */
+export const FEW_OPEN_DAYS_TEXT =
+  "Gracias por tu interés 🙌. Por ahora nuestros créditos son para negocios que abren al menos de lunes a viernes. " +
+  "Si más adelante tu negocio abre más días, escríbenos y con gusto te atendemos.";
+
+/** Aviso inmediato: la foto tiene la misma huella que una que ya mandó (spec-20, aprobado por WD). */
+export const PHOTO_REPEATED_TEXT = "Esa foto ya la habías mandado; mándame una diferente.";
+
+/** Aviso inmediato: el archivo no es una imagen que aceptemos, o llegó como documento (spec-20, aprobado por WD). */
+export const PHOTO_NOT_IMAGE_TEXT = "No pude abrir ese archivo; mándalo como foto.";
+
+/** Aviso del barrido de fotos (spec-20), antes del conteo: "Recibí {N} de 3 fotos. Te falta …". */
+export const PHOTOS_NOTICE_PREFIX = "Recibí";
+
+/** Aviso del barrido, antes de lo que falta: "… Te falta {1 foto | 2 fotos}.". */
+export const PHOTOS_NOTICE_MISSING_PREFIX = "Te falta";
 
 /** F1: pide las 3 fotos del negocio, que puede mandar todas juntas. */
 export const BUSINESS_PHOTOS_TEXT =

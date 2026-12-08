@@ -9,6 +9,11 @@
 //   reintento con backoff hasta el máximo y luego FAILED; la respuesta se valida con Zod (§17); `lastErrorCode` es solo
 //   el código de Meta, nunca el mensaje crudo.
 // - "Inventario C1" (6): 5 intentos; esperas de 1, 2, 4 y 8 min, y luego FAILED. Límites literales (§4).
+// - C1b punto 2: `fbtrace_id` se lee de la respuesta (éxito o error; en red no hay). Punto 3, tabla de explicaciones y
+//   "C1b: precisiones" y "C1b: textos corregidos": `HTTP_5xx` / `HTTP_4xx` con su texto y un número desconocido, sin
+//   número en la explicación (el renglón del panel pone "(código N)").
+//   Punto 4 y "decisiones C1b" (1): la ficha lleva `{ eventName, status, at, attempts, maxAttempts, errorCode,
+//   errorMeaning }`, `at` = `sentAt` si se mandó, si no `updatedAt`; sin ctwaClid ni fbtraceId.
 import { Types } from 'mongoose';
 import { describe, expect, it } from 'vitest';
 import {
@@ -16,10 +21,12 @@ import {
   classifyMetaSend,
   isExpiredMetaEvent,
   isLeadSubmittedEntry,
-  metaErrorCodeOf,
+  metaErrorMeaning,
   nextBackoffAt,
+  readMetaError,
   retryOrFail,
-  toDedupeKey
+  toDedupeKey,
+  toMetaEventDto
 } from '../mappers/metaEvents.mapper.js';
 
 const LEAD_ID = '64b7f0c2a1b2c3d4e5f60101';
@@ -90,41 +97,99 @@ describe('buildMetaEventBody · el cuerpo exacto', () => {
   });
 });
 
-describe('metaErrorCodeOf · solo el código, nunca el mensaje', () => {
+describe('readMetaError · solo el código y el rastreo, nunca el mensaje', () => {
   it.each([
-    [{ error: { code: 100, message: 'Invalid parameter', error_data: { details: 'event_time' } } }, '100'],
-    [{ error: { message: 'sin código' } }, 'HTTP_400'],
-    [{ error: { code: 'texto' } }, 'HTTP_400'],
-    ['<html>', 'HTTP_400'],
-    [null, 'HTTP_400']
-  ])('body %j → %j', (body, code) => {
-    expect(metaErrorCodeOf({ status: 400, body })).toBe(code);
+    [{ error: { code: 100, message: 'Invalid parameter', fbtrace_id: 'TRACE1', error_data: { details: 'event_time' } } }, { errorCode: '100', fbtraceId: 'TRACE1' }],
+    [{ error: { code: 190 } }, { errorCode: '190', fbtraceId: null }],
+    [{ error: { message: 'sin código' } }, { errorCode: 'HTTP_400', fbtraceId: null }],
+    [{ error: { code: 'texto' } }, { errorCode: 'HTTP_400', fbtraceId: null }],
+    ['<html>', { errorCode: 'HTTP_400', fbtraceId: null }],
+    [null, { errorCode: 'HTTP_400', fbtraceId: null }]
+  ])('body %j → %j', (body, read) => {
+    expect(readMetaError({ status: 400, body })).toStrictEqual(read);
+  });
+});
+
+describe('metaErrorMeaning · la explicación en español (tabla de C1b)', () => {
+  it.each([
+    ['190', 'El token no es válido o expiró'],
+    ['100', 'Meta rechazó un dato del evento (parámetro inválido)'],
+    ['10', 'Al token le falta un permiso'],
+    ['200', 'Al token le falta un permiso'],
+    ['250', 'Al token le falta un permiso'],
+    ['299', 'Al token le falta un permiso'],
+    ['4', 'Demasiadas peticiones a Meta; se reintenta solo'],
+    ['17', 'Demasiadas peticiones a Meta; se reintenta solo'],
+    ['32', 'Demasiadas peticiones a Meta; se reintenta solo'],
+    ['613', 'Demasiadas peticiones a Meta; se reintenta solo'],
+    ['NETWORK', 'Meta no respondió (red o tiempo de espera)'],
+    ['INVALID_RESPONSE', 'Meta respondió algo inesperado o no recibió el evento'],
+    ['HTTP_503', 'Meta tuvo una falla de su lado; se reintenta solo'],
+    ['HTTP_500', 'Meta tuvo una falla de su lado; se reintenta solo'],
+    ['HTTP_400', 'Meta rechazó la petición'],
+    ['HTTP_429', 'Meta rechazó la petición'],
+    ['199', 'Error de Meta sin explicación conocida'],
+    ['300', 'Error de Meta sin explicación conocida'],
+    ['9', 'Error de Meta sin explicación conocida']
+  ])('%j → %j', (errorCode, meaning) => {
+    expect(metaErrorMeaning({ errorCode })).toBe(meaning);
+  });
+});
+
+describe('toMetaEventDto · el renglón de la ficha', () => {
+  const UPDATED = new Date('2026-12-08T10:00:00.000Z');
+  const SENT_AT = new Date('2026-12-08T10:42:00.000Z');
+
+  it('enviado → at = sentAt; sin error (C1b punto 5: el error de un intento anterior ya se limpió)', () => {
+    const event = { eventName: 'LeadSubmitted', status: 'SENT' as const, attempts: 2, lastErrorCode: null, sentAt: SENT_AT, updatedAt: UPDATED };
+    expect(toMetaEventDto({ event })).toStrictEqual({
+      eventName: 'LeadSubmitted', status: 'SENT', at: '2026-12-08T10:42:00.000Z', attempts: 2, maxAttempts: 5, errorCode: null, errorMeaning: null
+    });
+  });
+
+  it.each([
+    ['FAILED', '190', 5, 'El token no es válido o expiró'],
+    ['PENDING', 'HTTP_503', 2, 'Meta tuvo una falla de su lado; se reintenta solo']
+  ] as const)('%s con código %j → at = updatedAt; el código tal cual y su explicación', (status, errorCode, attempts, errorMeaning) => {
+    const event = { eventName: 'LeadSubmitted', status, attempts, lastErrorCode: errorCode, updatedAt: UPDATED };
+    expect(toMetaEventDto({ event })).toStrictEqual({
+      eventName: 'LeadSubmitted', status, at: '2026-12-08T10:00:00.000Z', attempts, maxAttempts: 5, errorCode, errorMeaning
+    });
+  });
+
+  it.each(['PENDING', 'EXPIRED'] as const)('%s sin código → errorCode y errorMeaning null', (status) => {
+    const event = { eventName: 'LeadSubmitted', status, attempts: 0, lastErrorCode: null, updatedAt: UPDATED };
+    expect(toMetaEventDto({ event })).toMatchObject({ status, attempts: 0, errorCode: null, errorMeaning: null });
   });
 });
 
 describe('retryOrFail · reintento con backoff o FAILED', () => {
   it.each([[1, 1], [4, 8]])('intento %j de 5 → PENDING, siguiente en %j min', (attempts, minutes) => {
-    expect(retryOrFail({ errorCode: 'HTTP_503', attempts, now: NOW })).toStrictEqual({
-      status: 'PENDING', errorCode: 'HTTP_503', nextAttemptAt: new Date(NOW.getTime() + minutes * MINUTE)
+    expect(retryOrFail({ errorCode: 'HTTP_503', fbtraceId: null, attempts, now: NOW })).toStrictEqual({
+      status: 'PENDING', errorCode: 'HTTP_503', fbtraceId: null, nextAttemptAt: new Date(NOW.getTime() + minutes * MINUTE)
     });
   });
 
   it('intento 5 de 5 → FAILED con su código', () => {
-    expect(retryOrFail({ errorCode: 'HTTP_503', attempts: 5, now: NOW })).toStrictEqual({ status: 'FAILED', errorCode: 'HTTP_503' });
+    expect(retryOrFail({ errorCode: 'HTTP_503', fbtraceId: 'T', attempts: 5, now: NOW })).toStrictEqual({ status: 'FAILED', errorCode: 'HTTP_503', fbtraceId: 'T' });
   });
 });
 
 describe('classifyMetaSend · qué hacer con la respuesta', () => {
-  it.each([200, 201])('%j con events_received ≥ 1 → SENT', (status) => {
-    expect(classifyMetaSend({ result: { kind: 'http', status, body: { events_received: 1, fbtrace_id: 'x' } }, attempts: 1, now: NOW })).toStrictEqual({ status: 'SENT' });
+  it.each([200, 201])('%j con events_received ≥ 1 → SENT con su fbtrace_id', (status) => {
+    expect(classifyMetaSend({ result: { kind: 'http', status, body: { events_received: 1, fbtrace_id: 'x' } }, attempts: 1, now: NOW })).toStrictEqual({ status: 'SENT', fbtraceId: 'x' });
+  });
+
+  it('2xx sin fbtrace_id → SENT con fbtraceId null', () => {
+    expect(classifyMetaSend({ result: { kind: 'http', status: 200, body: { events_received: 1 } }, attempts: 1, now: NOW })).toStrictEqual({ status: 'SENT', fbtraceId: null });
   });
 
   it.each([
-    [400, { error: { code: 100 } }, '100'],
-    [403, {}, 'HTTP_403'],
-    [404, null, 'HTTP_404']
-  ])('%j (datos que Meta no acepta) → FAILED sin reintento, aunque queden intentos', (status, body, errorCode) => {
-    expect(classifyMetaSend({ result: { kind: 'http', status, body }, attempts: 1, now: NOW })).toStrictEqual({ status: 'FAILED', errorCode });
+    [400, { error: { code: 100, fbtrace_id: 'T4' } }, '100', 'T4'],
+    [403, {}, 'HTTP_403', null],
+    [404, null, 'HTTP_404', null]
+  ])('%j (datos que Meta no acepta) → FAILED sin reintento, aunque queden intentos', (status, body, errorCode, fbtraceId) => {
+    expect(classifyMetaSend({ result: { kind: 'http', status, body }, attempts: 1, now: NOW })).toStrictEqual({ status: 'FAILED', errorCode, fbtraceId });
   });
 
   it.each([
@@ -133,25 +198,30 @@ describe('classifyMetaSend · qué hacer con la respuesta', () => {
     [503, {}, 'HTTP_503']
   ])('%j → PENDING con backoff (intento 2 → 2 min)', (status, body, errorCode) => {
     expect(classifyMetaSend({ result: { kind: 'http', status, body }, attempts: 2, now: NOW })).toStrictEqual({
-      status: 'PENDING', errorCode, nextAttemptAt: new Date(NOW.getTime() + 2 * MINUTE)
+      status: 'PENDING', errorCode, fbtraceId: null, nextAttemptAt: new Date(NOW.getTime() + 2 * MINUTE)
     });
   });
 
   it('5xx en el último intento → FAILED', () => {
-    expect(classifyMetaSend({ result: { kind: 'http', status: 502, body: null }, attempts: 5, now: NOW })).toStrictEqual({ status: 'FAILED', errorCode: 'HTTP_502' });
+    expect(classifyMetaSend({ result: { kind: 'http', status: 502, body: null }, attempts: 5, now: NOW })).toStrictEqual({ status: 'FAILED', errorCode: 'HTTP_502', fbtraceId: null });
   });
 
   // spec-17 "Bordes fijados por Tests" (1): el código de red es "NETWORK"; un 2xx que no tiene la forma de Meta o que
   // no recibió el evento (`events_received: 0`) es FAILED con "INVALID_RESPONSE".
-  it('red caída o timeout → PENDING con código NETWORK', () => {
+  it('red caída o timeout → PENDING con código NETWORK y sin rastreo (no hubo respuesta)', () => {
     expect(classifyMetaSend({ result: { kind: 'network' }, attempts: 1, now: NOW })).toStrictEqual({
-      status: 'PENDING', errorCode: 'NETWORK', nextAttemptAt: new Date(NOW.getTime() + MINUTE)
+      status: 'PENDING', errorCode: 'NETWORK', fbtraceId: null, nextAttemptAt: new Date(NOW.getTime() + MINUTE)
     });
   });
 
-  it.each([{ events_received: 0 }, { ok: true }, 'texto', null])('2xx con body %j → FAILED INVALID_RESPONSE', (body) => {
+  it.each([
+    [{ events_received: 0, fbtrace_id: 'T0' }, 'T0'],
+    [{ ok: true }, null],
+    ['texto', null],
+    [null, null]
+  ])('2xx con body %j → FAILED INVALID_RESPONSE (con el fbtrace_id si vino)', (body, fbtraceId) => {
     expect(classifyMetaSend({ result: { kind: 'http', status: 200, body }, attempts: 1, now: NOW })).toStrictEqual({
-      status: 'FAILED', errorCode: 'INVALID_RESPONSE'
+      status: 'FAILED', errorCode: 'INVALID_RESPONSE', fbtraceId
     });
   });
 });

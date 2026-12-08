@@ -24,7 +24,8 @@ const NOT_ALLOWED = { message: 'Ese cambio de etapa no está permitido.', code: 
 const ALREADY_CHANGED = { message: 'Alguien más ya cambió la etapa de esta persona. Recarga el tablero.', code: 'ETAPA_YA_CAMBIO' };
 const INVALID_DATA = { message: 'Revisa los datos e intenta de nuevo.', code: 'DATOS_INVALIDOS' };
 const PROSPECT_COLUMNS = ['NUEVO', 'CALIFICANDO', 'SOLICITUD_COMPLETA', 'CITA_AGENDADA', 'EN_ANALISIS', 'APROBADO', 'CREDITO_COLOCADO'];
-const LOST_COLUMNS = ['SIN_COBERTURA', 'SIN_NEGOCIO', 'NO_ACEPTO_AVISO', 'RECHAZADO_BURO', 'DESISTIO', 'NO_CONTESTA'];
+// spec-20: suma el motivo del bot ABRE_POCOS_DIAS ("Abre pocos días"), junto a los otros del bot.
+const LOST_COLUMNS = ['SIN_COBERTURA', 'SIN_NEGOCIO', 'NO_ACEPTO_AVISO', 'ABRE_POCOS_DIAS', 'RECHAZADO_BURO', 'DESISTIO', 'NO_CONTESTA'];
 /** Filtro de la pestaña "Atención personalizada": la cola o las marcadas "Sin contestar" (spec-14 A4a punto 4 y 7). */
 const ATTENTION_TAB = { $or: [{ stage: 'ASESOR' }, { 'attention.unansweredAt': { $ne: null } }] };
 const CONVERSATION_ID = '64b7f0c2a1b2c3d4e5f66001';
@@ -123,7 +124,7 @@ describe('GET /api/funnel?tab=… · tablero', () => {
     expect(funnelBoardDb.conversation.countDocuments).not.toHaveBeenCalled();
   });
 
-  it('perdidos → una columna por cada uno de los 6 motivos, en orden', async () => {
+  it('perdidos → una columna por cada uno de los 7 motivos, en orden', async () => {
     const lost = leadAt({ stage: 'PERDIDO', lostReason: 'DESISTIO', stageBeforeLost: 'CITA_AGENDADA' });
     funnelDb.leadAggregate.mockResolvedValue([{ _id: 'DESISTIO', count: 1, leads: [lost] }]);
     const result = await funnelRequest({ method: 'GET', path: '/funnel?tab=perdidos' });

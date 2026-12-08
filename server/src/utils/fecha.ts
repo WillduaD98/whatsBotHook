@@ -3,10 +3,32 @@
 // hábil = sábado, domingo o festivo oficial o bancario de México (date-holidays, tipos "public" y "bank"). Además, el
 // momento que fue cierto tiempo antes (cortes por antigüedad).
 import { tz } from "@date-fns/tz";
-import { addDays, format, isBefore, isWeekend, parseISO, startOfDay, subMilliseconds } from "date-fns";
+import {
+  addDays,
+  differenceInCalendarDays,
+  format,
+  isBefore,
+  isValid,
+  isWeekend,
+  parse,
+  parseISO,
+  startOfDay,
+  subMilliseconds
+} from "date-fns";
 import { es } from "date-fns/locale/es";
 import Holidays from "date-holidays";
-import type { CalendarDay, CalendarDayInput, CalendarDayNowInput, MomentBeforeInput, NowInput } from "../types/date.types.js";
+import { WEEKLY_PAYMENT_INTERVAL_DAYS } from "../shared/limits.constants.js";
+import type {
+  CalendarDay,
+  CalendarDayInput,
+  CalendarDayNowInput,
+  CalendarDayRangeInput,
+  CalendarDayShiftInput,
+  MomentBeforeInput,
+  NowInput,
+  WeeklyDueDays
+} from "../types/date.types.js";
+import type { TextInput } from "../types/text.types.js";
 
 /** Zona horaria del negocio. */
 const MEXICO_TIME_ZONE = "America/Mexico_City";
@@ -19,6 +41,27 @@ const CALENDAR_DAY_FORMAT = "yyyy-MM-dd";
 
 /** Día en español para el cliente: "jueves 10 de diciembre". */
 const SPANISH_DAY_FORMAT = "EEEE d 'de' MMMM";
+
+/** Día corto en español, igual que en el panel: "lun 7 dic" (spec-19). */
+const SHORT_WEEK_DAY_FORMAT = "EEE d MMM";
+
+/**
+ * Formatos de fecha mexicana que acepta el CSV de créditos (spec-18): día primero, con o sin cero a la izquierda en
+ * día y mes, y año de 4 o de 2 dígitos. Se prueban en orden; vale el que al escribirse de vuelta da el mismo texto.
+ */
+const MEXICAN_DAY_FORMATS: readonly string[] = [
+  "dd/MM/yyyy",
+  "d/MM/yyyy",
+  "dd/M/yyyy",
+  "d/M/yyyy",
+  "dd/MM/yy",
+  "d/MM/yy",
+  "dd/M/yy",
+  "d/M/yy"
+];
+
+/** Fecha de referencia de date-fns para leer años de 2 dígitos ("26" → 2026) y la hora de una fecha sin hora. */
+const MEXICAN_DAY_REFERENCE = new Date(2000, 0, 1, 12);
 
 /** Festivos de México (los datos se actualizan con la versión de date-holidays). */
 const MEXICO_HOLIDAYS = new Holidays("MX");
@@ -54,6 +97,11 @@ export function formatSpanishDay(input: CalendarDayInput): string {
   return format(toMexicoDate(input), SPANISH_DAY_FORMAT, { locale: es, in: IN_MEXICO });
 }
 
+/** El día corto para el cliente: "2026-12-07" → "lun 7 dic" (comprobante rechazado, spec-19). */
+export function formatShortWeekDay(input: CalendarDayInput): string {
+  return format(toMexicoDate(input), SHORT_WEEK_DAY_FORMAT, { locale: es, in: IN_MEXICO });
+}
+
 /** El día es hábil en México: ni sábado, ni domingo, ni festivo oficial o bancario. */
 export function isBusinessDayInMexico(input: CalendarDayInput): boolean {
   return !isWeekend(toMexicoDate(input), { in: IN_MEXICO }) && !isMexicoHoliday(input);
@@ -79,4 +127,41 @@ export function isBeforeTodayInMexico(input: CalendarDayNowInput): boolean {
 /** El momento que fue `ms` milisegundos antes de `now` (p. ej. el corte de "más de 24 horas"). No depende de la zona. */
 export function momentBefore(input: MomentBeforeInput): Date {
   return subMilliseconds(input.now, input.ms);
+}
+
+/** El día `days` días después (negativo = antes), en el calendario de México. */
+function shiftDay(input: CalendarDayShiftInput): CalendarDay {
+  return format(addDays(toMexicoDate(input), input.days, { in: IN_MEXICO }), CALENDAR_DAY_FORMAT, { in: IN_MEXICO });
+}
+
+/**
+ * Lee una fecha escrita a la mexicana, siempre día primero, con año de 4 o de 2 dígitos y día o mes de 1 o 2 dígitos
+ * ("02/09/2026", "7/12/26" → 2026). `null` si no es una fecha real en ese formato ("31/02/2026", "2026-12-07").
+ */
+export function parseMexicanDay(input: TextInput): CalendarDay | null {
+  const text = input.text.trim();
+  for (const pattern of MEXICAN_DAY_FORMATS) {
+    const date = parse(text, pattern, MEXICAN_DAY_REFERENCE);
+    if (isValid(date) && format(date, pattern) === text) return format(date, CALENDAR_DAY_FORMAT);
+  }
+  return null;
+}
+
+/**
+ * El siguiente pago semanal (spec-18): su día normal es 7 días después del día normal anterior (no del corrido), y si
+ * cae en un día no hábil por festivo pasa al siguiente día hábil (`isBusinessDayInMexico`, spec-12). Un fin de semana
+ * que no es festivo no se corre: si alguien paga los sábados, sigue pagando los sábados.
+ */
+export function nextWeeklyDueDay(input: CalendarDayInput): WeeklyDueDays {
+  const scheduledDay = shiftDay({ day: input.day, days: WEEKLY_PAYMENT_INTERVAL_DAYS });
+  let dueDay = scheduledDay;
+  while (isMexicoHoliday({ day: dueDay }) || (dueDay !== scheduledDay && !isBusinessDayInMexico({ day: dueDay }))) {
+    dueDay = shiftDay({ day: dueDay, days: 1 });
+  }
+  return { scheduledDay, dueDay };
+}
+
+/** Días de calendario de `from` a `to` (07/12 → 08/12 = 1; el mismo día = 0; `to` antes de `from` da negativo). */
+export function daysBetween(input: CalendarDayRangeInput): number {
+  return differenceInCalendarDays(toMexicoDate({ day: input.to }), toMexicoDate({ day: input.from }));
 }

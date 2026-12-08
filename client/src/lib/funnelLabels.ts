@@ -47,6 +47,7 @@ export const FUNNEL_COLUMN_LABELS: Readonly<Record<FunnelColumnKey, string>> = {
   SIN_COBERTURA: 'Sin cobertura',
   SIN_NEGOCIO: 'Sin negocio',
   NO_ACEPTO_AVISO: 'No aceptó el aviso',
+  ABRE_POCOS_DIAS: 'Abre pocos días',
   RECHAZADO_BURO: 'Rechazado en Buró',
   DESISTIO: 'Desistió',
   NO_CONTESTA: 'No contesta',

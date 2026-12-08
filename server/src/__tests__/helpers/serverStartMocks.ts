@@ -11,6 +11,8 @@ export const serverStart = {
   startAsesorSweep: vi.fn(),
   // spec-17: el worker de eventos a Meta (síncrono: solo programa o avisa que está apagado).
   startMetaEventsWorker: vi.fn(),
+  // spec-20: el barrido de fotos faltantes (su primera pasada nunca lanza).
+  startProspectPhotosSweep: vi.fn(),
   listen: vi.fn(),
   createApp: vi.fn(() => ({ listen: serverStart.listen }))
 };
@@ -23,6 +25,7 @@ export function resetServerStart(): void {
   serverStart.startWebhookWorker.mockResolvedValue(undefined);
   serverStart.startAsesorSweep.mockResolvedValue(undefined);
   serverStart.startMetaEventsWorker.mockReturnValue(undefined);
+  serverStart.startProspectPhotosSweep.mockResolvedValue(undefined);
   serverStart.listen.mockImplementation((_port: number, onListening: () => void) => onListening());
   serverStart.createApp.mockImplementation(() => ({ listen: serverStart.listen }));
 }

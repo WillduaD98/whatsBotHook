@@ -1,5 +1,5 @@
-// Acceso a datos del catálogo de créditos (`Credit`): búsqueda de un crédito activo, carga masiva desde el CSV,
-// listado paginado del panel y el crédito de varios teléfonos a la vez (spec-16).
+// Acceso a datos del catálogo de créditos (`Credit`): búsqueda de un crédito activo, carga masiva desde el CSV (con
+// su pago que toca, spec-18), listado paginado del panel y el crédito de varios teléfonos a la vez (spec-16).
 import { classifyCreditRows, toCreditContactsByWaId, toCreditSearchFilter } from "../mappers/credit.mapper.js";
 import { Credit } from "../models/Credit.js";
 import type { BulkWriteSummary } from "../types/bulkWrite.types.js";
@@ -19,6 +19,7 @@ import { runBulkWrite, toLoadSummary, toUpsertOperation } from "../utils/bulkWri
 import type { WaId } from "../types/whatsapp.types.js";
 import { normalizeCreditNumber, normalizeTo } from "../utils/normalize.js";
 import { buildCreditNamePipeline } from "./creditNamePipeline.js";
+import { writeCsvPayments } from "./creditPayment.service.js";
 
 /** Crédito activo por su número (se compara solo en dígitos). `null` si el número no trae dígitos o no existe. */
 export async function findCreditByNumber(input: FindCreditByNumberInput): Promise<CreditLean | null> {
@@ -37,13 +38,15 @@ async function writeCredits(input: CreditRowsClassification): Promise<BulkWriteS
 }
 
 /**
- * Carga el catálogo: crea o actualiza cada crédito por su número. Las filas inválidas y las que BD rechaza no
- * detienen la carga; se reportan en `errores` con su índice en `input.rows`.
+ * Carga el catálogo: crea o actualiza cada crédito por su número y, si la fila trae fecha y monto, su pago que toca
+ * (spec-18, "el CSV manda"). Las filas inválidas y las que BD rechaza no detienen la carga; se reportan en `errores`
+ * con su índice en `input.rows`.
  */
 export async function upsertCredits(input: UpsertCreditsInput): Promise<UpsertCreditsResult> {
   const classification = classifyCreditRows(input);
   const written = classification.fields.length > 0 ? await writeCredits(classification) : undefined;
-  return toLoadSummary({ received: input.rows.length, rejected: classification.errores, written });
+  const paymentErrors = classification.payments.length > 0 ? await writeCsvPayments({ payments: classification.payments }) : [];
+  return toLoadSummary({ received: input.rows.length, rejected: [...classification.errores, ...paymentErrors], written });
 }
 
 /** Página de créditos (más recientes primero) y el total de coincidencias; ambos con el mismo filtro. */

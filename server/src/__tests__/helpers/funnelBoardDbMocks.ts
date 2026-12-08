@@ -55,7 +55,11 @@ export const funnelBoardDb = {
   // spec-14 A6b: los mensajes sin responder de la pestaña de atención (una sola agregación sobre Message).
   messageAggregate: vi.fn((_pipeline: object[]) => Promise.resolve<AttentionPendingRowFixture[]>([])),
   // spec-16: el nombre y el número del CSV de créditos de cada teléfono (una sola agregación sobre Credit).
-  creditAggregate: vi.fn((_pipeline: object[]) => Promise.resolve<CreditContactRowFixture[]>([]))
+  creditAggregate: vi.fn((_pipeline: object[]) => Promise.resolve<CreditContactRowFixture[]>([])),
+  // spec-17 C1b: los eventos a Meta del lead para su ficha (`find(filtro, proyección).sort().lean()`).
+  metaEventsLean: vi.fn((): Promise<object[]> => Promise.resolve([])),
+  metaEventSort: vi.fn((_order: object) => ({ lean: funnelBoardDb.metaEventsLean })),
+  metaEventFind: vi.fn((_filter: object, _projection: object) => ({ sort: funnelBoardDb.metaEventSort }))
 };
 
 /** Módulo falso de models/Prospect.ts: el resumen de cada tarjeta y "Datos del prospecto" de la ficha. */
@@ -69,6 +73,8 @@ export const fakeClienteCreditoModule = { ClienteCredito: funnelBoardDb.clienteC
 /** Módulo falso de models/Conversation.ts. */
 export const fakeConversationModule = { Conversation: funnelBoardDb.conversation };
 
+/** Módulo falso de models/MetaConversionEvent.ts: los eventos a Meta de la ficha (spec-17 C1b). */
+export const fakeMetaConversionEventModule = { MetaConversionEvent: { find: funnelBoardDb.metaEventFind } };
 /** Módulo falso de models/Credit.ts: el crédito de cada teléfono (spec-16). */
 export const fakeCreditModule = { Credit: { aggregate: funnelBoardDb.creditAggregate } };
 /** Módulo falso de models/Message.ts: los pendientes de atención (spec-14 A6b). */
@@ -97,6 +103,10 @@ export function resetFunnelBoardDb(): void {
   funnelBoardDb.messageAggregate.mockResolvedValue([]);
   funnelBoardDb.creditAggregate.mockReset();
   funnelBoardDb.creditAggregate.mockResolvedValue([]);
+  funnelBoardDb.metaEventsLean.mockReset();
+  funnelBoardDb.metaEventsLean.mockResolvedValue([]);
+  funnelBoardDb.metaEventFind.mockClear();
+  funnelBoardDb.metaEventSort.mockClear();
   for (const fake of [clienteCredito, conversation]) {
     fake.listLean.mockReset();
     fake.listLean.mockResolvedValue([]);

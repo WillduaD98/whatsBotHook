@@ -83,17 +83,27 @@ export type MetaSendClassifyInput = {
   now: Date;
 };
 
-/** Entrada de `retryOrFail`: el código del error, los intentos ya hechos y el momento de ahora. */
-export type MetaRetryInput = {
-  errorCode: string;
+/** Entrada de `retryOrFail`: el error leído (código y rastreo de Meta), los intentos ya hechos y el momento de ahora. */
+export type MetaRetryInput = MetaErrorRead & {
   attempts: number;
   now: Date;
 };
 
-/** Entrada de `metaErrorCodeOf`: el estado HTTP y el cuerpo crudo de la respuesta de error. */
-export type MetaErrorCodeInput = {
+/** Entrada de `readMetaError` y de la lectura de un 2xx: el estado HTTP y el cuerpo crudo de la respuesta. */
+export type MetaResponseInput = {
   status: number;
   body: unknown;
+};
+
+/** Lo que se guarda de un error: el código (de Meta o nuestro) y el id de rastreo de Meta si vino (no es PII). */
+export type MetaErrorRead = {
+  errorCode: string;
+  fbtraceId: string | null;
+};
+
+/** Entrada de `metaErrorMeaning`: el código guardado (`190`, `HTTP_503`, `NETWORK`…). */
+export type MetaErrorMeaningInput = {
+  errorCode: string;
 };
 
 /**
@@ -101,9 +111,9 @@ export type MetaErrorCodeInput = {
  * red); falló sin reintento (4xx de datos, respuesta rara o intentos agotados); o venció sin mandarse.
  */
 export type MetaSendOutcome =
-  | { status: "SENT" }
-  | { status: "PENDING"; errorCode: string; nextAttemptAt: Date }
-  | { status: "FAILED"; errorCode: string }
+  | { status: "SENT"; fbtraceId: string | null }
+  | (MetaErrorRead & { status: "PENDING"; nextAttemptAt: Date })
+  | (MetaErrorRead & { status: "FAILED" })
   | { status: "EXPIRED" };
 
 /** Entrada de `claimNextMetaEvent`: el momento de ahora (se reclama lo que ya tocaba). */
@@ -111,10 +121,44 @@ export type MetaEventClaimInput = {
   now: Date;
 };
 
-/** Entrada de `saveMetaEventOutcome`: el evento y su desenlace. */
+/** Entrada de `saveMetaEventOutcome`: el evento, su desenlace y el momento en que se resolvió (`sentAt` si se mandó). */
 export type MetaEventOutcomeInput = {
   id: Types.ObjectId;
   outcome: MetaSendOutcome;
+  at: Date;
+};
+
+/** Entrada del log de un envío: el evento reclamado y su desenlace. */
+export type MetaEventLogInput = {
+  event: MetaConversionEventLean;
+  outcome: MetaSendOutcome;
+};
+
+/** Entrada de `readLeadMetaEvents`: la persona del embudo. */
+export type LeadMetaEventsInput = {
+  leadId: Types.ObjectId;
+};
+
+/** Lo que la ficha lee de cada evento de la persona (proyección mínima: ni `ctwaClid`, ni `waId`, ni rastreo). */
+export type MetaEventSummaryLean = Pick<MetaConversionEventLean, "eventName" | "status" | "attempts" | "lastErrorCode" | "sentAt" | "updatedAt">;
+
+/** Entrada de `toMetaEventDto`: un evento leído para la ficha. */
+export type MetaEventDtoInput = {
+  event: MetaEventSummaryLean;
+};
+
+/**
+ * Un evento a Meta como lo ve la ficha (spec-17 C1b): su nombre, su estado, cuándo (`sentAt` si se mandó, si no la
+ * última actualización, en ISO), cuántos intentos lleva de cuántos, y su error con la explicación en español.
+ */
+export type MetaEventDto = {
+  eventName: string;
+  status: string;
+  at: string;
+  attempts: number;
+  maxAttempts: number;
+  errorCode: string | null;
+  errorMeaning: string | null;
 };
 
 /** Entrada del envío de un evento reclamado: el evento, la configuración y el momento de ahora. */

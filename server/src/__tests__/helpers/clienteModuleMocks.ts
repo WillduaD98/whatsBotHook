@@ -89,6 +89,9 @@ export const clienteMocks = {
   paymentProofCountDocuments: vi.fn(),
   // Revisión del asesor (spec-05 E4): `findByIdAndUpdate(id, update).lean()` devuelve el documento ANTERIOR.
   paymentProofFindByIdAndUpdate: vi.fn(),
+  // spec-19: el comprobante leído antes de rechazarlo (`findById().lean()`) y el rechazado del botón (`findOne().lean()`).
+  paymentProofFindById: vi.fn((_id: string): Promise<object | null> => Promise.resolve(null)),
+  paymentProofFindOne: vi.fn((_filter: FakeFilter): Promise<object | null> => Promise.resolve(null)),
   findHookImage: vi.fn(),
   sleep: vi.fn()
 };
@@ -144,7 +147,9 @@ function paymentProofOverrides(): Record<string, unknown> {
         return paymentProofQuery();
       },
       countDocuments: m.paymentProofCountDocuments,
-      findByIdAndUpdate: (id: string, update: FakeFilter) => ({ lean: () => m.paymentProofFindByIdAndUpdate(id, update) })
+      findByIdAndUpdate: (id: string, update: FakeFilter) => ({ lean: () => m.paymentProofFindByIdAndUpdate(id, update) }),
+      findById: (id: string) => ({ lean: () => m.paymentProofFindById(id) }),
+      findOne: (filter: FakeFilter) => ({ lean: () => m.paymentProofFindOne(filter) })
     }
   };
 }
@@ -274,6 +279,8 @@ export function resetClienteMocks(): void {
   m.paymentProofLean.mockResolvedValue([]);
   m.paymentProofCountDocuments.mockResolvedValue(0);
   m.paymentProofFindByIdAndUpdate.mockResolvedValue(null);
+  m.paymentProofFindById.mockResolvedValue(null);
+  m.paymentProofFindOne.mockResolvedValue(null);
   m.findHookImage.mockResolvedValue(null);
   m.sleep.mockResolvedValue(undefined);
 }

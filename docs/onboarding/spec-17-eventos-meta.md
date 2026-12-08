@@ -166,3 +166,94 @@ Se aprueba el inventario del Implementador tal como lo propuso (archivos, worker
   - desplegar;
   - verificar en el Administrador de eventos.
 - **Siguiente:** C2 (Aprobado para medir, Purchase semanal con producto y monto, renovación, diario), en su propio spec.
+
+## C1b: saber exactamente qué evento falló y de quién (aprobado por WD, 2026-12-08)
+**Lo que dijo WD:** "necesito poder identificar si fue exactamente de los evntos o NO, de que me sirve saber que algo que meta mando salio mal si ni si quiera s e que fue lo que no se mando bien". Sobre la propuesta del Arquitecto (logs en rojo con evento, lead, código explicado y fbtrace, más un renglón en la ficha): "si, asi, mandalo".
+
+### 1. Logs (Render)
+- **`FAILED` → `log.error`**: "Evento a Meta rechazado". Campos:
+  - `eventName`;
+  - `leadId`;
+  - `attempt` y `maxAttempts`;
+  - `errorCode`;
+  - `errorMeaning`: la explicación en español;
+  - `fbtraceId`.
+- **Reintento programado → `log.warn`**: "Evento a Meta falló; se reintenta", con los mismos campos y `nextAttemptAt`.
+- **`EXPIRED` → `log.warn`**: "Evento a Meta vencido (más de 7 días)", con `eventName` y `leadId`.
+- **`SENT` → `log.info`**: "Evento a Meta enviado", con `eventName`, `leadId` y `fbtraceId`.
+- **Nunca** van en un log: el `waId`, el nombre, el `ctwa_clid`, el token, la URL, el cuerpo ni el mensaje crudo de Meta (puede repetir datos enviados). Solo el código y nuestra explicación.
+
+### 2. Qué se guarda (modelo `MetaConversionEvent`)
+- Se suman `leadId` (explícito, ya no solo dentro de `dedupeKey`), `lastFbtraceId` y `sentAt`.
+- `fbtrace_id` se lee de la respuesta (éxito o error) con el schema Zod que ya existe, ampliado. Es un id de Meta, no PII.
+
+### 3. Explicación de códigos (una sola tabla, `shared/metaEvents.constants.ts`)
+| Código | Explicación |
+|---|---|
+| 190 | El token no es válido o expiró |
+| 100 | Meta rechazó un dato del evento (parámetro inválido) |
+| 10 y 200–299 | Al token le falta un permiso |
+| 4, 17, 32, 613 | Demasiadas peticiones a Meta; se reintenta solo |
+| `NETWORK` | Meta no respondió (red o tiempo de espera) |
+| `INVALID_RESPONSE` | Meta respondió algo inesperado o no recibió el evento |
+| otro | Error de Meta sin explicación conocida (código N) |
+
+La traducción de código a explicación es una función pura con TSDoc, y el panel la reutiliza a través del DTO, sin repetir la tabla en el cliente (§6).
+
+### 4. Panel: renglón en la ficha
+- La ficha (`GET /api/funnel/conversation/:conversationId`, ya detrás de `requireAuth`) suma `metaEvents: { eventName, status, at, attempts, errorCode, errorMeaning }[]` del lead.
+  - Es **una** lectura por `leadId`.
+  - `at` es `sentAt` si se envió, si no `updatedAt`.
+  - Nada de `ctwaClid` ni `fbtraceId` en el DTO.
+- Se muestra en la ficha, debajo de "Datos del prospecto". Si no hay eventos (no llegó por anuncio), no se muestra nada.
+- **Textos** (las dos primeras formas las aprobó WD; las demás siguen ese patrón):
+  - `SENT`: "Meta · Solicitud enviada: ✅ Enviado el 8 dic, 10:42"
+  - `FAILED`: "Meta · Solicitud enviada: ❌ Rechazado: {explicación} (código N)"
+  - `PENDING` sin intentos: "Meta · Solicitud enviada: ⏳ Pendiente de enviar"
+  - `PENDING` con intentos: "Meta · Solicitud enviada: ⏳ Reintentando (intento N de 5)"
+  - `EXPIRED`: "Meta · Solicitud enviada: ⌛ No se envió: pasaron más de 7 días"
+- El nombre de cada evento en español va en una constante del panel: `LeadSubmitted` → "Solicitud enviada". C2 suma los suyos.
+- §24: todo se pinta como texto de React.
+
+### Orden
+1. Tests fija lo actual del worker, los logs y la ficha.
+2. El Revisor manda "foto lista".
+3. El Implementador manda su inventario.
+4. El Arquitecto da el OK.
+5. IMPL LISTO → TESTS LISTOS → veredicto. Verificación en el navegador de los 5 estados.
+
+### C1b: precisiones (Arquitecto, a pregunta de Tests)
+- **`HTTP_<n>` sin `error.code`:**
+  - 5xx → "Meta tuvo una falla de su lado; se reintenta solo (HTTP n)";
+  - 4xx → "Meta rechazó la petición (HTTP n)".
+  - Solo un **código numérico de Meta desconocido** usa "Error de Meta sin explicación conocida (código N)", con N el número.
+  - En el renglón de la ficha, "(código N)" muestra el código guardado tal cual (`190`, `HTTP_503`, `NETWORK`).
+- **Las dos fichas** (`/conversation/:conversationId` y `/:id`, que comparten el DTO) suman `metaEvents`.
+- Sin lead, o sin eventos, `metaEvents` es `[]`: siempre viene, así el guard del panel valida un solo tipo.
+
+### C1b: decisiones del Arquitecto sobre el inventario (2026-12-08)
+Se aprueba el inventario como se propuso. Además:
+1. **`maxAttempts` va en el DTO** (opción b): una sola fuente, sin copiar el límite en el panel.
+2. **Orden de los renglones:** `createdAt` ascendente.
+3. **C1 puede estar ya desplegado.** WD puso las variables y pidió desplegar, así que pueden existir documentos sin `leadId`.
+   - Los logs llevan también `dedupeKey`, que contiene el `leadId`.
+   - Un documento sin `leadId` no rompe ni el worker ni los logs.
+   - En la ficha simplemente no aparece: la lectura es por `leadId`.
+   - No hace falta migración, porque el volumen es mínimo.
+4. **Log de arranque positivo** (porque WD desplegó C1 y no vio nada): si la configuración está completa, el worker loguea una vez `log.info("Eventos a Meta activados")`, sin valores. Así el arranque siempre dice "activados" o "desactivados", nunca nada.
+5. **Al pasar a `SENT`, `lastErrorCode` se limpia** (`null`). Así un evento enviado no carga el error de un intento anterior en el DTO (`errorCode` y `errorMeaning` quedan null). `lastFbtraceId` guarda el del envío exitoso.
+
+### C1b: textos corregidos (Arquitecto, a hallazgo del Revisor)
+- **Las explicaciones no llevan número.** El número lo pone una sola vez el renglón, como en el ejemplo que aprobó WD ("… (código 190)"). Por eso cambian:
+  - HTTP 5xx → "Meta tuvo una falla de su lado; se reintenta solo";
+  - HTTP 4xx → "Meta rechazó la petición";
+  - código desconocido → "Error de Meta sin explicación conocida".
+  - El renglón queda "❌ Rechazado: {explicación} (código {lastErrorCode})", y el log lleva `errorCode` y `errorMeaning` por separado.
+  - El texto que aprobó WD no cambia.
+- **"Reintentando (intento N de 5)":** N es el intento que **sigue** (`attempts + 1`, con tope en `maxAttempts`). Con 1 fallido dice "intento 2 de 5".
+
+## ✅ C1b PASA FINAL del Revisor (2026-12-08)
+- **Resultados:** 3294/3294 ×3; typecheck, deps y build en 0. Sin rutas nuevas; `.env*` sin tocar.
+- **Falta:** que WD lo despliegue y lo pruebe.
+- **Nota del Arquitecto para WD:** un evento `FAILED` no se reintenta, y por `dedupeKey` ese lead ya no vuelve a mandar `LeadSubmitted`. Por eso no se prueba el rechazo con un token inválido sobre un lead real.
+- **Deuda:** un reenvío manual de eventos fallidos (en C2 o después).

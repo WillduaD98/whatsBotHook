@@ -10,17 +10,19 @@
 //   escribe el monto al validar.
 // - Aviso al cliente: SOLO si el estado cambió a validado o rechazado. Antes de avisar, su conversación sale de
 //   "comprobante en revisión". Si el aviso falla, se registra y la respuesta sigue siendo 200.
-// La autenticación de la ruta (requireAuth) no es la pieza bajo prueba. Frontera aislada: setup/clientes.setup.ts.
-import express from 'express';
+// - spec-18 "Quién validó": las rutas van con asyncHandler; los 400 y 404 se conservan y el 500 sale con el mensaje
+//   seguro del errorHandler. La cartera (el pago que toca y aplicar/restar) va en paymentProofPortfolio.routes.test.ts.
+// Router real (requireAuth incluido). Frontera aislada: setup/clientes.setup.ts y CreditPayment (spec-18).
 import { Types } from 'mongoose';
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as harness from './helpers/clienteModuleMocks.js';
-import { listPaymentProofs, updatePaymentProofStatus } from '../controllers/paymentProof.controller.js';
-import type { HttpText } from './helpers/broadcastTest.types.js';
-import { startHttpTestServer, stopHttpTestServer } from './helpers/httpTestServer.js';
-import type { HttpPatchInput, HttpQueryInput, HttpTestServer } from './helpers/httpTestServer.types.js';
+
+const board = await vi.hoisted(async () => import('./helpers/creditPaymentMocks.js'));
+vi.mock('../models/CreditPayment.js', () => board.fakeCreditPaymentModule);
+
 import { WAID } from './helpers/incomingMessageFixtures.js';
 import { parseJson } from './helpers/json.js';
+import { getProofs, patchProof } from './helpers/paymentProofRoutesHarness.js';
 
 const { clienteMocks, OUT_IDS, savedMessages, testEnv } = harness;
 
@@ -45,38 +47,9 @@ const PROOF_LEAN = {
   updatedAt: CREATED_AT
 };
 
-let testServer: HttpTestServer;
-
-/** GET del listado con ese query string. */
-async function getProofs(input: HttpQueryInput): Promise<HttpText> {
-  const res = await fetch(`${testServer.baseUrl}/api/payment-proofs?${input.query}`);
-  return { status: res.status, text: await res.text() };
-}
-
-/** PATCH JSON de la revisión. */
-async function patchProof(input: HttpPatchInput): Promise<HttpText> {
-  const res = await fetch(`${testServer.baseUrl}/api/payment-proofs/${input.id}`, {
-    method: 'PATCH',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(input.body)
-  });
-  return { status: res.status, text: await res.text() };
-}
-
-beforeAll(async () => {
-  const app = express();
-  app.use(express.json());
-  app.get('/api/payment-proofs', listPaymentProofs);
-  app.patch('/api/payment-proofs/:id', updatePaymentProofStatus);
-  testServer = await startHttpTestServer({ handler: app });
-});
-
-afterAll(async () => {
-  await stopHttpTestServer(testServer);
-});
-
 beforeEach(() => {
   harness.resetClienteMocks();
+  board.resetCreditPaymentDb();
   vi.spyOn(process.stdout, 'write').mockImplementation(() => true);
   vi.spyOn(process.stderr, 'write').mockImplementation(() => true);
 });
@@ -100,7 +73,7 @@ describe('GET /api/payment-proofs', () => {
     expect(clienteMocks.paymentProofLimit).toHaveBeenCalledWith(20);
     const dto = {
       id: PROOF_ID, waId: '5215512345678', numeroCredito: '000123', mediaUrl: PROOF_LEAN.mediaUrl, mimeType: 'image/jpeg', status: 'pendiente',
-      createdAt: '2026-11-30T15:00:00.000Z', creditName: null, creditNumber: null
+      createdAt: '2026-11-30T15:00:00.000Z', creditName: null, creditNumber: null, duePayment: null
     };
     expect(parseJson(res.text)).toStrictEqual({
       items: [dto, { ...dto, numeroCredito: null, mimeType: null }],
@@ -161,7 +134,7 @@ describe('GET /api/payment-proofs', () => {
     clienteMocks.paymentProofCountDocuments.mockRejectedValue(new Error('connection lost'));
     const res = await getProofs({ query: '' });
     expect(res.status).toBe(500);
-    expect(parseJson(res.text)).toStrictEqual({ message: 'Error listing payment proofs' });
+    expect(parseJson(res.text)).toStrictEqual({ message: 'Error interno del servidor' });
   });
 });
 
@@ -218,22 +191,36 @@ describe('PATCH /api/payment-proofs/:id · revisión y aviso', () => {
       status: 'validado',
       createdAt: '2026-11-30T15:00:00.000Z',
       creditName: null,
-      creditNumber: null
+      creditNumber: null,
+      duePayment: null
     });
   });
 
-  it.each([
-    [CONTACTO_TEL, `❌ Tu comprobante de pago fue rechazado. Por favor comunícate al ${CONTACTO_TEL} para más información.`],
-    ['', '❌ Tu comprobante de pago fue rechazado. Por favor comunícate con nosotros para más información.']
-  ])('rechazar (tel %j) → solo se guarda el status (el monto del body se ignora) y se avisa %j', async (tel, expected) => {
-    testEnv.CONTACTO_TEL = tel;
+  // spec-19: el aviso del rechazo (texto, variantes y botón) se fija en paymentProofRejected.routes.test.ts.
+  it('rechazar → se guarda el status y el día de su pago (aquí sin pago: null); el monto del body se ignora; un aviso', async () => {
+    testEnv.CONTACTO_TEL = CONTACTO_TEL;
     clienteMocks.paymentProofFindByIdAndUpdate.mockResolvedValue(PROOF_LEAN);
 
     const res = await patchProof({ id: PROOF_ID, body: { status: 'rechazado', monto: 1500 } });
 
-    expect(clienteMocks.paymentProofFindByIdAndUpdate).toHaveBeenCalledWith(PROOF_ID, { $set: { status: 'rechazado' } });
-    expect(clienteMocks.sendText.mock.calls).toEqual([[WAID, expected, undefined]]);
+    expect(clienteMocks.paymentProofFindByIdAndUpdate).toHaveBeenCalledWith(PROOF_ID, { $set: { status: 'rechazado', rejectedPaymentDay: null } });
+    expect(clienteMocks.sendButtons).toHaveBeenCalledTimes(1);
+    expect(clienteMocks.sendText).not.toHaveBeenCalled();
     expect(res.status).toBe(200);
+  });
+
+  // Línea base de spec-18 ("Hoy"): no hay cartera. Validar o rechazar solo cambia el comprobante (no toca créditos; el
+  // crédito solo se LEE para el DTO, spec-16), y pasar un validado a rechazado no regresa ni borra su monto.
+  it.each([
+    ['validar con monto', 'pendiente', { status: 'validado', monto: 750 }, { status: 'validado', monto: 750 }],
+    ['rechazar uno ya validado', 'validado', { status: 'rechazado' }, { status: 'rechazado', rejectedPaymentDay: null }]
+  ])('%s → solo $set del comprobante; nada se escribe en créditos', async (_label, previousStatus, body, set) => {
+    clienteMocks.paymentProofFindByIdAndUpdate.mockResolvedValue({ ...PROOF_LEAN, status: previousStatus });
+    const res = await patchProof({ id: PROOF_ID, body });
+    expect(res.status).toBe(200);
+    expect(clienteMocks.paymentProofFindByIdAndUpdate.mock.calls).toStrictEqual([[PROOF_ID, { $set: set }]]);
+    expect(clienteMocks.creditFindOne).not.toHaveBeenCalled();
+    expect(clienteMocks.creditFind).not.toHaveBeenCalled();
   });
 
   it.each([
@@ -251,7 +238,7 @@ describe('PATCH /api/payment-proofs/:id · revisión y aviso', () => {
 
   it('si el aviso falla (p. ej. pasaron 24 h) → se registra y la respuesta sigue siendo 200', async () => {
     clienteMocks.paymentProofFindByIdAndUpdate.mockResolvedValue(PROOF_LEAN);
-    clienteMocks.sendText.mockRejectedValue(new Error('Meta 131047'));
+    clienteMocks.sendButtons.mockRejectedValue(new Error('Meta 131047'));
     const stderrLines: string[] = [];
     vi.spyOn(process.stderr, 'write').mockImplementation((chunk: string | Uint8Array) => {
       stderrLines.push(String(chunk));
@@ -271,7 +258,7 @@ describe('PATCH /api/payment-proofs/:id · revisión y aviso', () => {
     clienteMocks.paymentProofFindByIdAndUpdate.mockRejectedValue(new Error('connection lost'));
     const res = await patchProof({ id: PROOF_ID, body: { status: 'rechazado' } });
     expect(res.status).toBe(500);
-    expect(parseJson(res.text)).toStrictEqual({ message: 'Error updating payment proof' });
+    expect(parseJson(res.text)).toStrictEqual({ message: 'Error interno del servidor' });
     expect(clienteMocks.sendText).not.toHaveBeenCalled();
   });
 });

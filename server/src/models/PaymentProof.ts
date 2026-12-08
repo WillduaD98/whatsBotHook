@@ -33,6 +33,12 @@ export const PaymentProofSchema = new mongoose.Schema(
     monto: {
       // Monto del pago. Es opcional: solo se llena cuando un asesor valida el comprobante e indica por cuánto fue.
       type: Number
+    },
+    rejectedPaymentDay: {
+      // Día ("YYYY-MM-DD") del pago al que era el comprobante, guardado al rechazarlo (spec-19): el aviso al cliente y
+      // el motivo de su atención lo usan aunque la cartera ya haya avanzado. `null` = sin pago ligado.
+      type: String,
+      default: null
     }
   },
   { timestamps: true }

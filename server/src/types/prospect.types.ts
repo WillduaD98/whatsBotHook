@@ -7,6 +7,7 @@ import type {
   ADDRESS_PROOF_KINDS,
   BUSINESS_AGES,
   BUSINESS_PHOTO_KINDS,
+  OFFERED_OPEN_DAYS,
   OPEN_DAYS,
   PROSPECT_AMOUNTS,
   PROSPECT_FLAGS,
@@ -39,6 +40,14 @@ export type ProspectAmount = (typeof PROSPECT_AMOUNTS)[number];
 
 /** Respuesta de "¿Qué días abre tu negocio?" (N2, spec-12). */
 export type OpenDays = (typeof OPEN_DAYS)[number];
+
+/** Respuesta de N2 que ofrece la lista hoy (spec-20): sin `OTROS_DIAS`, que solo queda en prospectos viejos. */
+export type OfferedOpenDays = (typeof OFFERED_OPEN_DAYS)[number];
+
+/** Entrada de `isDisqualifyingOpenDays`: los días que eligió en N2. */
+export type OpenDaysInput = {
+  openDays: OfferedOpenDays;
+};
 
 /** Tipo real de una foto del negocio (F1): imagen. */
 export type BusinessPhotoKind = (typeof BUSINESS_PHOTO_KINDS)[number];

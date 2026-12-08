@@ -6,6 +6,8 @@ import type { NowInput } from "../types/date.types.js";
 import {
   PHOTOS_MISSING_PREFIX,
   PHOTOS_MISSING_SUFFIX,
+  PHOTOS_NOTICE_MISSING_PREFIX,
+  PHOTOS_NOTICE_PREFIX,
   SUBMITTED_GREETING_PREFIX,
   SUBMITTED_NON_WORKING_DAY_PREFIX,
   SUBMITTED_NON_WORKING_DAY_SUFFIX,
@@ -13,9 +15,21 @@ import {
   VISIT_CONFIRMED_PREFIX,
   VISIT_CONFIRMED_SUFFIX
 } from "../shared/prospectApplicationMessages.constants.js";
-import type { PhotosMissingTextInput, SubmittedTextInput, VisitConfirmedTextInput } from "../types/prospectApplication.types.js";
+import type {
+  PhotosMissingTextInput,
+  PhotosNoticeTextInput,
+  SubmittedTextInput,
+  VisitConfirmedTextInput
+} from "../types/prospectApplication.types.js";
 import { formatSpanishDay, isBusinessDayInMexico, nextBusinessDayInMexico, todayInMexico } from "../utils/fecha.js";
 import { splitWords } from "../utils/normalize.js";
+
+/** Aviso del barrido de fotos (spec-20): "Recibí 2 de 3 fotos. Te falta 1 foto." / "… Te falta 2 fotos.". */
+export function buildPhotosNoticeText(input: PhotosNoticeTextInput): string {
+  const missing = PROSPECT_PHOTO_COUNT - input.received;
+  const missingText = missing === 1 ? "1 foto" : `${missing} fotos`;
+  return `${PHOTOS_NOTICE_PREFIX} ${input.received} de ${PROSPECT_PHOTO_COUNT} fotos. ${PHOTOS_NOTICE_MISSING_PREFIX} ${missingText}.`;
+}
 
 /** F-faltan: "Llevamos 1 de 3 fotos 📸. Mándanos las que faltan para seguir." */
 export function buildPhotosMissingText(input: PhotosMissingTextInput): string {

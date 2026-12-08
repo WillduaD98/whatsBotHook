@@ -1,0 +1,157 @@
+// Piezas puras de la pantalla Cartera (mappers/portfolio.mapper.ts, spec-18 B1), sin BD. Esperados desde spec-18:
+// - Regla 3: estados contra hoy (hora de México): al corriente (fecha posterior), vence hoy (es hoy), atrasado con sus
+//   días (07/12 → el 08/12 lleva 1 día).
+// - Regla 5: el aviso "Actualizar monto" desde el día 1 de atraso, nunca el día de la fecha; se quita por hoy al
+//   actualizar ("Inventario B1": atrasado y `amountUpdatedDay` ≠ hoy). Lo que toca = el actualizado o el original.
+// - "Respuestas de WD" (regla 2) y "Motivos exactos" (3): el siguiente pago +7; un festivo pasa al siguiente día hábil
+//   y la semana que sigue vuelve a su día (16/11/2026 → 17/11/2026; el siguiente, 23/11/2026).
+// - "Plantilla sugerida": hoy → recordatorio_hoy_es_tu_pago; 1 día → pago_atrasado; 2 → regulariza_tu_pago; 3 o más →
+//   pago_atrasado_cobranza (cortes literales, §4). Al corriente, ninguna.
+// - "Diseño técnico": entradas con Zod; forma inválida → 400 "Revisa los datos e intenta de nuevo.".
+import { Types } from 'mongoose';
+import { describe, expect, it } from 'vitest';
+import {
+  reminderKindFor,
+  toAmountUpdateBody,
+  toPhysicalPaymentBody,
+  toPortfolioCreditNumber,
+  toPortfolioPage,
+  toPortfolioPageDto,
+  toPortfolioQuery,
+  toPortfolioReminderBody,
+  toPortfolioRowDto,
+  toReminderFields
+} from '../mappers/portfolio.mapper.js';
+import type { CreditPaymentFixture, PaymentAtInput, PortfolioRowFixture } from './helpers/portfolioTest.types.js';
+
+const TODAY = '2026-12-08';
+const AT = new Date('2026-12-08T17:00:00.000Z');
+const INVALID = expect.objectContaining({ status: 400, code: 'DATOS_INVALIDOS', message: 'Revisa los datos e intenta de nuevo.' });
+
+/** El renglón de un crédito con ese día que toca (sin nada aplicado). */
+function rowAt(input: PaymentAtInput): PortfolioRowFixture {
+  const payment: CreditPaymentFixture = {
+    _id: new Types.ObjectId(), numeroCredito: '000123', revision: 0, scheduledDay: input.dueDay, dueDay: input.dueDay, originalAmount: 750,
+    currentAmount: null, amountUpdatedDay: null, appliedTotal: 0, applications: [], amountChanges: [], history: [], shortfall: null,
+    updatedAt: AT, ...input.overrides
+  };
+  return { ...payment, creditName: 'Ana Ruiz', waId: '525512345678' };
+}
+
+describe('reminderKindFor · plantilla por días de atraso', () => {
+  // spec-18 "Bordes de Tests" (3): al corriente (días negativos) → `antes`.
+  it.each([[-1, 'antes'], [-6, 'antes'], [0, 'hoy'], [1, 'atraso'], [2, 'atraso2'], [3, 'atrasolargo'], [10, 'atrasolargo']])('%j días → %j', (lateDays, kind) => {
+    expect(reminderKindFor({ lateDays })).toBe(kind);
+  });
+});
+
+describe('toPortfolioRowDto · el renglón con su estado contra hoy', () => {
+  it.each([
+    ['2026-12-09', { tab: 'current', lateDays: 0, needsAmountUpdate: false, reminder: { kind: 'antes', template: 'recordatorio_de_pago1' } }],
+    ['2026-12-08', { tab: 'today', lateDays: 0, needsAmountUpdate: false, reminder: { kind: 'hoy', template: 'recordatorio_hoy_es_tu_pago' } }],
+    ['2026-12-07', { tab: 'late', lateDays: 1, needsAmountUpdate: true, reminder: { kind: 'atraso', template: 'pago_atrasado' } }],
+    ['2026-12-06', { tab: 'late', lateDays: 2, needsAmountUpdate: true, reminder: { kind: 'atraso2', template: 'regulariza_tu_pago' } }],
+    ['2026-12-05', { tab: 'late', lateDays: 3, needsAmountUpdate: true, reminder: { kind: 'atrasolargo', template: 'pago_atrasado_cobranza' } }]
+  ])('fecha %j → %j', (dueDay, state) => {
+    expect(toPortfolioRowDto({ row: rowAt({ dueDay }), today: TODAY })).toMatchObject(state);
+  });
+
+  it('atrasado y ya actualizado hoy → sin aviso; lo que toca es el monto actualizado y su último cambio en ISO', () => {
+    const change = { by: 'ana', at: AT, from: 750, to: 900 };
+    const row = rowAt({ dueDay: '2026-12-07', overrides: { currentAmount: 900, amountUpdatedDay: TODAY, amountChanges: [change] } });
+    expect(toPortfolioRowDto({ row, today: TODAY })).toMatchObject({
+      needsAmountUpdate: false, originalAmount: 750, currentAmount: 900, amountDue: 900, pending: 900,
+      lastAmountChange: { by: 'ana', at: '2026-12-08T17:00:00.000Z', from: 750, to: 900 }
+    });
+  });
+
+  it('actualizado ayer y sigue atrasado → el aviso vuelve hoy', () => {
+    const row = rowAt({ dueDay: '2026-12-06', overrides: { currentAmount: 900, amountUpdatedDay: '2026-12-07' } });
+    expect(toPortfolioRowDto({ row, today: TODAY }).needsAmountUpdate).toBe(true);
+  });
+
+  it('el renglón completo: comprobantes y pagos físicos por separado, lo pendiente, el faltante y el siguiente pago', () => {
+    const application = { proofId: null, paidOn: TODAY, onTime: true, by: 'ana', at: AT };
+    const applications = [
+      { ...application, kind: 'PROOF' as const, proofId: 'p1', amount: 200 },
+      { ...application, kind: 'PROOF' as const, proofId: 'p2', amount: 100.5 },
+      { ...application, kind: 'PHYSICAL' as const, amount: 50 }
+    ];
+    const shortfall = { dueDay: '2026-12-01', amount: 120 };
+    const row = rowAt({ dueDay: '2026-12-09', overrides: { appliedTotal: 350.5, applications, shortfall } });
+    expect(toPortfolioRowDto({ row, today: TODAY })).toStrictEqual({
+      numeroCredito: '000123', creditName: 'Ana Ruiz', waId: '525512345678', tab: 'current', dueDay: '2026-12-09', lateDays: 0,
+      originalAmount: 750, currentAmount: null, amountDue: 750, appliedTotal: 350.5, pending: 399.5, needsAmountUpdate: false,
+      proofCount: 2, proofTotal: 300.5, physicalTotal: 50, lastAmountChange: null, shortfall, nextDueDay: '2026-12-16',
+      reminder: { kind: 'antes', template: 'recordatorio_de_pago1', fields: ['nombre', 'fecha', 'monto', 'clabe', 'referencia'] }
+    });
+  });
+
+  it.each([
+    ['su día normal +7 cae en festivo (lun 16/11/2026) → el siguiente día hábil, mar 17/11/2026', '2026-11-09', '2026-11-17'],
+    ['la semana siguiente vuelve a su día (desde el lunes 16/11, no desde el martes 17)', '2026-11-16', '2026-11-23']
+  ])('siguiente pago: %s', (_label, scheduledDay, nextDueDay) => {
+    const row = rowAt({ dueDay: scheduledDay, overrides: { scheduledDay } });
+    expect(toPortfolioRowDto({ row, today: TODAY }).nextDueDay).toBe(nextDueDay);
+  });
+});
+
+describe('toPortfolioPage / toPortfolioPageDto', () => {
+  it('sin resultado del aggregate → página vacía', () => {
+    expect(toPortfolioPage({ facet: undefined })).toStrictEqual({ items: [], total: 0, tabCounts: [], latePending: 0 });
+  });
+
+  it('la página: conteos de las 3 pestañas (0 si no vinieron) y lo pendiente redondeado', () => {
+    const query = { tab: 'late' as const, q: '', page: 2, pageSize: 10, skip: 10 };
+    const page = { items: [rowAt({ dueDay: '2026-12-07' })], total: 11, tabCounts: [{ _id: 'late' as const, count: 11 }], latePending: 1000.004 };
+    expect(toPortfolioPageDto({ query, page, today: TODAY })).toMatchObject({
+      tab: 'late', total: 11, page: 2, pageSize: 10, tabCounts: { today: 0, late: 11, current: 0 }, latePending: 1000
+    });
+  });
+});
+
+describe('toReminderFields · los datos del recordatorio', () => {
+  it('nombre, fecha en español, monto que toca (el actualizado), CLABE y referencia', () => {
+    const credit = { numeroCredito: '000123', nombre: 'Ana Ruiz', clabe: '012345678901234567', referencia: 'REF-0042', activo: true, _id: new Types.ObjectId() };
+    const payment = rowAt({ dueDay: '2026-12-07', overrides: { currentAmount: 1250 } });
+    expect(toReminderFields({ credit, payment })).toStrictEqual({
+      nombre: 'Ana Ruiz', fecha: 'lunes 7 de diciembre', monto: '1,250', clabe: '012345678901234567', referencia: 'REF-0042'
+    });
+  });
+});
+
+describe('entradas con Zod → 400', () => {
+  it('consulta válida: pestaña, búsqueda recortada y página', () => {
+    expect(toPortfolioQuery({ query: { tab: 'today', q: '  Ana ', page: '2', pageSize: '10' } })).toMatchObject({ tab: 'today', q: 'Ana', page: 2, pageSize: 10 });
+  });
+
+  it.each([{}, { tab: 'todas' }, { tab: 'late', q: 'a'.repeat(101) }])('consulta %j → 400', (query) => {
+    expect(() => toPortfolioQuery({ query })).toThrow(INVALID);
+  });
+
+  it.each([['CR-000123', '000123'], [' 000123 ', '000123']])('número %j → %j (solo dígitos)', (numeroCredito, digits) => {
+    expect(toPortfolioCreditNumber({ params: { numeroCredito } })).toBe(digits);
+  });
+
+  // spec-18 "Bordes de Tests" (1): el número de la ruta se valida con la regla del crédito (6 dígitos, §6).
+  it.each(['', 'abc', '12345', '1234567', '1'.repeat(21)])('número %j → 400', (numeroCredito) => {
+    expect(() => toPortfolioCreditNumber({ params: { numeroCredito } })).toThrow(INVALID);
+  });
+
+  it('cuerpos válidos → solo sus campos (whitelist)', () => {
+    const extra = { username: 'otro', numeroCredito: '9' };
+    expect(toPhysicalPaymentBody({ body: { dueDay: '2026-12-07', paidOn: '2026-12-08', amount: 750, ...extra } })).toStrictEqual({ dueDay: '2026-12-07', paidOn: '2026-12-08', amount: 750 });
+    expect(toAmountUpdateBody({ body: { dueDay: '2026-12-07', amount: 1_000_000, ...extra } })).toStrictEqual({ dueDay: '2026-12-07', amount: 1_000_000 });
+    expect(toPortfolioReminderBody({ body: { dueDay: '2026-12-07', ...extra } })).toStrictEqual({ dueDay: '2026-12-07' });
+  });
+
+  it.each([
+    { dueDay: '2026-12-07', amount: 0 },
+    { dueDay: '2026-12-07', amount: 1_000_001 },
+    { dueDay: '2026-02-31', amount: 10 },
+    { amount: 10 },
+    'texto'
+  ])('monto %j → 400', (body) => {
+    expect(() => toAmountUpdateBody({ body })).toThrow(INVALID);
+  });
+});

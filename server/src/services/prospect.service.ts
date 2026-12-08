@@ -1,6 +1,7 @@
 // Acceso a datos del prospecto (spec-11 y spec-12): leerlo, empezar (o volver a empezar) el flujo, avanzar o terminar
 // un paso y guardar sus fotos. Cada escritura es una sola operación atómica (§12) y solo avanza si el prospecto sigue
 // en el paso que se contestó: si llegan dos mensajes casi juntos, el segundo no pisa al primero.
+import type { FilterQuery } from "mongoose";
 import { isAllowedProspectTransition } from "../mappers/prospect.mapper.js";
 import { Prospect } from "../models/Prospect.js";
 import { PROSPECT_PHOTO_COUNT } from "../shared/limits.constants.js";
@@ -16,7 +17,15 @@ import type {
   ProspectLean,
   ProspectLookupInput
 } from "../types/prospect.types.js";
-import type { AddProspectPhotoInput, ProspectPhotoHashInput } from "../types/prospectApplication.types.js";
+import type {
+  AddProspectPhotoInput,
+  ProspectIdLean,
+  ProspectPhotoAddOutcome,
+  ProspectPhotoHashInput,
+  ProspectPhotosNoticeClaimInput,
+  ProspectPhotosNoticeFilterInput,
+  ProspectPhotosNoticeLean
+} from "../types/prospectApplication.types.js";
 
 /** Respuestas que se borran al volver a empezar (`$unset`): el prospecto contesta todo de nuevo. */
 const PROSPECT_ANSWERS_RESET = {
@@ -42,7 +51,9 @@ const PROSPECT_ANSWERS_RESET = {
   visitDate: "",
   confirmedBy: "",
   confirmedAt: "",
-  finishedAt: ""
+  finishedAt: "",
+  lastPhotoAt: "",
+  photosNoticeCount: ""
 } as const;
 
 /** Campo de la foto que, si existe, indica que ya hay `PROSPECT_PHOTO_COUNT` fotos (índice de la última). */
@@ -99,15 +110,54 @@ export async function closeProspectForPerson(input: ProspectLookupInput): Promis
 /**
  * Agrega una foto del negocio (F1) en una sola escritura condicional: solo si sigue en el paso de fotos, si esa huella
  * no está ya en su solicitud (la misma foto no cuenta dos veces) y si aún no tiene las `PROSPECT_PHOTO_COUNT` fotos.
- * Devuelve `null` si no se agregó (foto repetida, una de más u otro mensaje ganó): se ignora en silencio.
+ * En la misma escritura guarda la hora de la foto (`lastPhotoAt`, para el aviso del barrido, spec-20). Si no se
+ * agregó, dice si fue porque ya la había mandado (se le avisa) o por otra razón (ya tenía las 3 u otro mensaje ganó:
+ * silencio).
  */
-export async function addProspectPhoto(input: AddProspectPhotoInput): Promise<ProspectLean | null> {
+export async function addProspectPhoto(input: AddProspectPhotoInput): Promise<ProspectPhotoAddOutcome> {
   const { waId, photo } = input;
-  return Prospect.findOneAndUpdate(
+  const prospect = await Prospect.findOneAndUpdate(
     { waId, step: "PHOTOS", outcome: PROSPECT_IN_PROGRESS, "businessPhotos.hash": { $ne: photo.hash }, [LAST_PHOTO_FIELD]: { $exists: false } },
-    { $push: { businessPhotos: photo } },
+    { $push: { businessPhotos: photo }, $set: { lastPhotoAt: new Date() } },
     { new: true }
   ).lean<ProspectLean>();
+  if (prospect) return { kind: "ADDED", prospect };
+  const repeated = await Prospect.exists({ waId, step: "PHOTOS", outcome: PROSPECT_IN_PROGRESS, "businessPhotos.hash": photo.hash });
+  return repeated ? { kind: "REPEATED" } : { kind: "IGNORED" };
+}
+
+/**
+ * Filtro del aviso de fotos (spec-20): va en fotos, su última foto llegó antes del corte, lleva 1 o 2 y aún no se le
+ * avisó ese conteo. El conteo se compara en la misma consulta (`$expr`), así que también vale como condición del
+ * reclamo: una foto que llega entretanto cambia el conteo.
+ */
+function photosNoticeFilter(input: ProspectPhotosNoticeFilterInput): FilterQuery<ProspectLean> {
+  return {
+    step: "PHOTOS",
+    outcome: PROSPECT_IN_PROGRESS,
+    lastPhotoAt: { $lte: input.cutoff },
+    "businessPhotos.0": { $exists: true },
+    [LAST_PHOTO_FIELD]: { $exists: false },
+    $expr: { $ne: ["$photosNoticeCount", { $size: "$businessPhotos" }] }
+  };
+}
+
+/** Los prospectos a los que toca avisarles cuántas fotos faltan (solo `_id`; el reclamo decide quién avisa). */
+export async function findPhotosNoticeCandidates(input: ProspectPhotosNoticeFilterInput): Promise<ProspectIdLean[]> {
+  return Prospect.find(photosNoticeFilter(input), { _id: 1 }).lean<ProspectIdLean[]>();
+}
+
+/**
+ * Reclama el aviso de un prospecto en una sola escritura atómica: guarda el conteo actual en `photosNoticeCount` solo
+ * si todavía cumple el filtro. Devuelve el prospecto (a quién y cuántas lleva) si este reclamo ganó; `null` si otro ya
+ * avisó, llegó otra foto o salió de fotos.
+ */
+export async function claimPhotosNotice(input: ProspectPhotosNoticeClaimInput): Promise<ProspectPhotosNoticeLean | null> {
+  return Prospect.findOneAndUpdate(
+    { _id: input.prospectId, ...photosNoticeFilter({ cutoff: input.cutoff }) },
+    [{ $set: { photosNoticeCount: { $size: "$businessPhotos" } } }],
+    { new: true, projection: { waId: 1, businessPhotos: 1 } }
+  ).lean<ProspectPhotosNoticeLean>();
 }
 
 /** La misma foto (misma huella) ya está en la solicitud de otro prospecto. */

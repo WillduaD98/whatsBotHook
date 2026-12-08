@@ -68,7 +68,8 @@ export type ShareLocationInput = {
 /** Entrada de `sendMedia` (spec-12): una foto o un documento, con la ruta privada donde quedó descargado. */
 export type SendMediaInput = {
   type: 'image' | 'document';
-  mediaUrl: string;
+  /** `undefined`: Meta no dio la media o no se pudo bajar. */
+  mediaUrl: string | undefined;
 };
 
 /** Entrada de `givenFiles` (spec-12): el contenido de cada archivo ya descargado, por su ruta privada. */

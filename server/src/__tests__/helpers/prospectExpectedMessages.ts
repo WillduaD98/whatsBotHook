@@ -224,7 +224,11 @@ export const N2_OPEN_DAYS: SentMessage = {
       { id: 'PRS_DAYS_TODOS_LOS_DIAS', title: 'Todos los días' },
       { id: 'PRS_DAYS_LUNES_A_SABADO', title: 'Lunes a sábado' },
       { id: 'PRS_DAYS_LUNES_A_VIERNES', title: 'Lunes a viernes' },
-      { id: 'PRS_DAYS_OTROS_DIAS', title: 'Otros días' }
+      // spec-20 "Precisiones" (c): las 6 opciones, tal cual y en este orden ("Otros días" ya no se ofrece); los ids
+      // siguen el patrón PRS_DAYS_<valor> (spec-20, línea 121).
+      { id: 'PRS_DAYS_CASI_TODOS_LOS_DIAS', title: 'Casi todos los días' },
+      { id: 'PRS_DAYS_SOLO_FINES_DE_SEMANA', title: 'Solo fines de semana' },
+      { id: 'PRS_DAYS_NINGUNA', title: 'Ninguna de estas' }
     ]
   }
 };
@@ -281,3 +285,15 @@ export const C2_THURSDAY_10_DEC: SentMessage = {
   kind: 'text',
   text: '✅ Tu visita está confirmada para el *jueves 10 de diciembre*. Te visitaremos en tu negocio ese día.'
 };
+
+/** N2 descarta (spec-20, texto exacto de "Precisiones" (b)): abre pocos días. */
+export const FEW_OPEN_DAYS: SentMessage = {
+  kind: 'text',
+  text: 'Gracias por tu interés 🙌. Por ahora nuestros créditos son para negocios que abren al menos de lunes a viernes. Si más adelante tu negocio abre más días, escríbenos y con gusto te atendemos.'
+};
+
+/** F1, aviso inmediato (spec-20): la misma foto otra vez. */
+export const PHOTO_REPEATED: SentMessage = { kind: 'text', text: 'Esa foto ya la habías mandado; mándame una diferente.' };
+
+/** F1, aviso inmediato (spec-20): un archivo que no es imagen, o un documento. */
+export const PHOTO_NOT_IMAGE: SentMessage = { kind: 'text', text: 'No pude abrir ese archivo; mándalo como foto.' };

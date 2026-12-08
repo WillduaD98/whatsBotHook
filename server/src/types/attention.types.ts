@@ -33,6 +33,28 @@ export type AttentionStartInput = AttentionLookupInput & {
   knownName: string | null;
 };
 
+/** Entrada de `startQueuedAttention` (spec-19): la conversación y el motivo ya escrito por el bot. */
+export type QueuedAttentionStartInput = AttentionLookupInput & {
+  reason: string;
+};
+
+/**
+ * Entrada de la escritura de una solicitud nueva: dónde queda la conversación (preguntas o cola), el estado, el nombre,
+ * el motivo (`null` = falta preguntarlo) y ahora.
+ */
+export type AttentionRequestWriteInput = AttentionLookupInput & {
+  stage: string;
+  status: AttentionStatus;
+  name: string | null;
+  reason: string | null;
+  now: Date;
+};
+
+/** Entrada de `enterAttentionForRejectedProof` (spec-19): a quién, el comprobante del botón y desde qué número. */
+export type RejectedProofAttentionInput = EnterAttentionInput & {
+  proofId: string;
+};
+
 /** Entrada de `saveAttentionName`: la conversación y el nombre ya revisado. */
 export type AttentionNameInput = AttentionLookupInput & {
   name: string;

@@ -1,0 +1,76 @@
+// Modelo Mongoose de la cartera del producto semanal (`CreditPayment`, spec-18 B1): uno por crédito, con el pago que
+// toca (fecha y montos), lo aplicado (comprobantes y pagos físicos, con quién y cuándo), los cambios de monto, el
+// historial de pagos cerrados y el faltante de un pago cerrado al que le rechazaron un comprobante. El estado (vence
+// hoy, atrasado, al corriente) no se guarda: se calcula al leer. Cada escritura sube `revision` (concurrencia, §12).
+import mongoose from "mongoose";
+import { CREDIT_PAYMENT_CLOSERS, CREDIT_PAYMENT_KINDS } from "../shared/creditPayment.constants.js";
+
+/** Un pago aplicado (comprobante o pago físico). */
+const ApplicationSchema = new mongoose.Schema(
+  {
+    kind: { type: String, enum: CREDIT_PAYMENT_KINDS, required: true },
+    proofId: { type: String, default: null },
+    amount: { type: Number, required: true },
+    paidOn: { type: String, required: true },
+    onTime: { type: Boolean, required: true },
+    by: { type: String, required: true },
+    at: { type: Date, required: true }
+  },
+  { _id: false }
+);
+
+/** Un cambio de monto ("Actualizar monto"). */
+const AmountChangeSchema = new mongoose.Schema(
+  {
+    by: { type: String, required: true },
+    at: { type: Date, required: true },
+    from: { type: Number, required: true },
+    to: { type: Number, required: true }
+  },
+  { _id: false }
+);
+
+/** Un pago ya cerrado (cubierto o reemplazado por el CSV). */
+const ClosedPaymentSchema = new mongoose.Schema(
+  {
+    dueDay: { type: String, required: true },
+    originalAmount: { type: Number, required: true },
+    currentAmount: { type: Number, default: null },
+    appliedTotal: { type: Number, required: true },
+    applications: { type: [ApplicationSchema], default: [] },
+    amountChanges: { type: [AmountChangeSchema], default: [] },
+    closedAt: { type: Date, required: true },
+    closedBy: { type: String, enum: CREDIT_PAYMENT_CLOSERS, required: true }
+  },
+  { _id: false }
+);
+
+const CreditPaymentSchema = new mongoose.Schema(
+  {
+    // El mismo número del `Credit` (solo dígitos); uno por crédito.
+    numeroCredito: { type: String, required: true, unique: true, trim: true },
+    // Días "YYYY-MM-DD" en México: el normal de la cadencia y el que toca (corrido si fue festivo).
+    scheduledDay: { type: String, required: true },
+    dueDay: { type: String, required: true, index: true },
+    originalAmount: { type: Number, required: true },
+    currentAmount: { type: Number, default: null },
+    amountUpdatedDay: { type: String, default: null },
+    appliedTotal: { type: Number, default: 0 },
+    applications: { type: [ApplicationSchema], default: [] },
+    amountChanges: { type: [AmountChangeSchema], default: [] },
+    history: { type: [ClosedPaymentSchema], default: [] },
+    shortfall: {
+      type: new mongoose.Schema({ dueDay: { type: String, required: true }, amount: { type: Number, required: true } }, { _id: false }),
+      default: null
+    },
+    revision: { type: Number, default: 0 }
+  },
+  { timestamps: true }
+);
+
+// Para encontrar el crédito que ya tiene aplicado un comprobante (quitarlo o no aplicarlo dos veces, spec-18).
+CreditPaymentSchema.index({ "applications.proofId": 1 });
+CreditPaymentSchema.index({ "history.applications.proofId": 1 });
+
+/** Cartera del producto semanal: el pago que toca de cada crédito y su historial. */
+export const CreditPayment = mongoose.model("CreditPayment", CreditPaymentSchema);

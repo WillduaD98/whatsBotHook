@@ -23,12 +23,14 @@ import type { WaId } from "../types/whatsapp.types.js";
 import { normalizeCreditNumber, normalizeTo } from "../utils/normalize.js";
 import { readPageWindow } from "../utils/pagination.js";
 import { escapeRegex } from "../utils/textPatterns.js";
+import { readRowPayment } from "./creditPaymentCsv.mapper.js";
 import { resolveRowWaId } from "./creditsCsv.mapper.js";
 
 /**
  * Valida una fila a cargar: número de crédito a solo dígitos, demás campos recortados. Si falta alguno, devuelve el
  * motivo de la primera columna vacía (en el orden de `CREDIT_REQUIRED_COLUMNS`). Después, su teléfono (spec-16): si
  * no es válido o sus dos columnas no coinciden, se rechaza; si no trae, se carga sin `waId` (no borra el guardado).
+ * Por último, su pago (spec-18): fecha y monto válidos, ninguno (sin cartera), o se rechaza con su motivo.
  */
 export function toCreditFields(input: CreditCsvLoadRow): CreditRowOutcome {
   const fields: CreditUpsertFields = {
@@ -42,7 +44,9 @@ export function toCreditFields(input: CreditCsvLoadRow): CreditRowOutcome {
 
   const phone = resolveRowWaId(input);
   if (!phone.ok) return { ok: false, reason: phone.reason };
-  return { ok: true, fields: phone.waId ? { ...fields, waId: phone.waId } : fields };
+  const payment = readRowPayment(input);
+  if (!payment.ok) return { ok: false, reason: payment.reason };
+  return { ok: true, fields: phone.waId ? { ...fields, waId: phone.waId } : fields, payment: payment.payment };
 }
 
 /**
@@ -50,7 +54,7 @@ export function toCreditFields(input: CreditCsvLoadRow): CreditRowOutcome {
  * `bulkWrite`) y las rechazadas con su motivo. `fila` es el índice en `input.rows`.
  */
 export function classifyCreditRows(input: UpsertCreditsInput): CreditRowsClassification {
-  const classification: CreditRowsClassification = { fields: [], rowIndexByOperation: [], errores: [] };
+  const classification: CreditRowsClassification = { fields: [], rowIndexByOperation: [], errores: [], payments: [] };
   input.rows.forEach((row, index) => {
     const outcome = toCreditFields(row);
     if (!outcome.ok) {
@@ -59,6 +63,7 @@ export function classifyCreditRows(input: UpsertCreditsInput): CreditRowsClassif
     }
     classification.fields.push(outcome.fields);
     classification.rowIndexByOperation.push(index);
+    if (outcome.payment) classification.payments.push({ ...outcome.payment, numeroCredito: outcome.fields.numeroCredito, fila: index });
   });
   return classification;
 }

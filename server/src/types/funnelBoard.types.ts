@@ -6,6 +6,7 @@ import type { AttentionPending, AttentionPendingDto } from "./attention.types.js
 import type { CampaignKeywordDisplayText } from "./campaign.types.js";
 import type { CoverageNames } from "./coverageNames.types.js";
 import type { CreditContact } from "./credit.types.js";
+import type { MetaEventDto, MetaEventSummaryLean } from "./metaEvents.types.js";
 import type { ConversationDto, ConversationLean } from "./conversation.types.js";
 import type { CalendarDay, NowInput } from "./date.types.js";
 import type { WaId } from "./whatsapp.types.js";
@@ -249,6 +250,8 @@ export type FunnelLeadDetail = {
   history: FunnelStageChangeLean[];
   answers: FunnelProspectAnswers | null;
   conversation: ConversationLean | null;
+  /** Sus eventos a Meta (spec-17 C1b), del más viejo al más nuevo; `[]` sin persona del embudo o sin eventos. */
+  metaEvents: MetaEventSummaryLean[];
 };
 
 /** Entrada de `toFunnelStageChangeDto`: un cambio del historial. */
@@ -345,4 +348,6 @@ export type FunnelLeadDetailDto = {
   history: FunnelStageChangeDto[];
   answers: FunnelProspectAnswersDto | null;
   conversation: ConversationDto | null;
+  /** Sus eventos a Meta (spec-17 C1b); siempre viene, `[]` si no hay. */
+  metaEvents: MetaEventDto[];
 };

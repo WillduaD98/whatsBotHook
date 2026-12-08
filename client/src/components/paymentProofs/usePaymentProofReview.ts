@@ -10,7 +10,8 @@ export function usePaymentProofReview(input: UsePaymentProofReviewInput): Paymen
 
   const changeStatus = async (change: PaymentProofStatusChangeInput) => {
     if (updatingId) return;
-    const monto = change.status === 'validado' ? askValidatedMonto() : undefined;
+    const proof = list.items.find((item) => item.id === change.id);
+    const monto = change.status === 'validado' ? askValidatedMonto({ proof }) : undefined;
     if (monto === null) return;
 
     setUpdatingId(change.id);

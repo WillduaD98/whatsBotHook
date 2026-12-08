@@ -106,14 +106,19 @@ describe('funnelDto.mapper · conversación de la ficha y de las tarjetas', () =
   it('toFunnelLeadDetailDto: con prospecto y conversación → answers y conversation armados', () => {
     const card = { lead: null, waId: LEAD_WAID, prospect: null, campaignKeyword: null, conversationId: CONVERSATION_ID, conversation: null, cityName: null, pending: null, creditContact: null };
     const prospect = { ...ANSWERED_PROSPECT, businessAge: 'DE_1_A_3_ANOS' as const, openDays: 'LUNES_A_SABADO' as const, coverageKind: 'CON_COBERTURA' as const };
-    const detail = { card, history: [], answers: { prospect, names: NAMES }, conversation: CONTACT_CONVERSATION };
+    const metaEvents = [{ eventName: 'LeadSubmitted', status: 'PENDING' as const, attempts: 0, lastErrorCode: null, sentAt: null, updatedAt: new Date('2026-12-07T16:00:00.000Z') }];
+    const detail = { card, history: [], answers: { prospect, names: NAMES }, conversation: CONTACT_CONVERSATION, metaEvents };
     const dto = toFunnelLeadDetailDto({ detail, now: new Date('2026-12-07T17:00:00.000Z') });
     expect([dto.answers, dto.conversation, dto.history]).toStrictEqual([ANSWERS_DTO, CONTACT_CONVERSATION_DTO, []]);
+    // spec-17 C1b: cada evento leído → su renglón (los detalles del renglón, en metaEvents.mapper.test.ts).
+    expect(dto.metaEvents).toStrictEqual([
+      { eventName: 'LeadSubmitted', status: 'PENDING', at: '2026-12-07T16:00:00.000Z', attempts: 0, maxAttempts: 5, errorCode: null, errorMeaning: null }
+    ]);
   });
 
   it('toFunnelLeadDetailDto: nunca fue prospecto ni escribió → answers y conversation en null', () => {
     const card = { lead: null, waId: LEAD_WAID, prospect: null, campaignKeyword: null, conversationId: null, conversation: null, cityName: null, pending: null, creditContact: null };
-    const dto = toFunnelLeadDetailDto({ detail: { card, history: [], answers: null, conversation: null }, now: new Date() });
-    expect([dto.answers, dto.conversation]).toStrictEqual([null, null]);
+    const dto = toFunnelLeadDetailDto({ detail: { card, history: [], answers: null, conversation: null, metaEvents: [] }, now: new Date() });
+    expect([dto.answers, dto.conversation, dto.metaEvents]).toStrictEqual([null, null, []]);
   });
 });

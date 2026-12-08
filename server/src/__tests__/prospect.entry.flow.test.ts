@@ -78,7 +78,10 @@ function expectRestarted(): void {
         visitDate: '',
         confirmedBy: '',
         confirmedAt: '',
-        finishedAt: ''
+        finishedAt: '',
+        // spec-20 "Inventario": el aviso de fotos faltantes también se borra al reiniciar.
+        lastPhotoAt: '',
+        photosNoticeCount: ''
       }
     },
     { upsert: true, new: true }

@@ -29,6 +29,8 @@ export const incomingMocks = {
   handleRenewalFlow: vi.fn(),
   // spec-14 A4a: atención personalizada (reemplaza a enterAsesor / handleAsesorFlow).
   enterAttention: vi.fn(),
+  // spec-19: el botón del aviso de comprobante rechazado entra directo a la cola.
+  enterAttentionForRejectedProof: vi.fn(),
   answerAttentionQuestion: vi.fn(),
   writeAttentionReason: vi.fn(),
   handleQueueEscapes: vi.fn(),
@@ -61,7 +63,7 @@ const MOCKED_EXPORTS: Record<MockedModuleGroup, readonly IncomingMockName[]> = {
   pilotoPago: ['handlePilotoPaymentButton', 'receiveLinkedReceipt'],
   pilotoRacha: ['explainStreak'],
   renovacion: ['enterRenewal', 'handleRenewalFlow'],
-  attention: ['enterAttention', 'answerAttentionQuestion', 'writeAttentionReason', 'handleQueueEscapes', 'sendUnknownEscalation'],
+  attention: ['enterAttention', 'enterAttentionForRejectedProof', 'answerAttentionQuestion', 'writeAttentionReason', 'handleQueueEscapes', 'sendUnknownEscalation'],
   attentionService: ['registerUnknownMessage', 'resetUnknownCount'],
   asesorQueue: ['releaseExpiredAttention'],
   cliente: ['enterClienteMenu', 'handleClienteFlow'],
@@ -77,7 +79,7 @@ const MOCKED_EXPORTS: Record<MockedModuleGroup, readonly IncomingMockName[]> = {
 /** Todos los flujos que la escalera puede invocar (para revisar que se llamó SOLO uno). */
 export const FLOW_MOCK_NAMES: readonly IncomingMockName[] = [
   'handlePilotoPaymentButton', 'receiveLinkedReceipt', 'explainStreak',
-  'enterRenewal', 'handleRenewalFlow', 'enterAttention', 'answerAttentionQuestion', 'writeAttentionReason', 'handleQueueEscapes', 'enterClienteMenu', 'handleClienteFlow',
+  'enterRenewal', 'handleRenewalFlow', 'enterAttention', 'enterAttentionForRejectedProof', 'answerAttentionQuestion', 'writeAttentionReason', 'handleQueueEscapes', 'enterClienteMenu', 'handleClienteFlow',
   'sendFaqMenu', 'handleFaqFlow', 'enterProspectFlow', 'handleProspectFlow', 'handleProspectLocation'
 ];
 

@@ -22,6 +22,8 @@
   --color-stale: #16213a;
   --color-stale-line: #25406b;
   --color-danger: #fca5a5;
+  --color-warning: #fbbf24;
+  --color-success: #4ade80;
   --font-sans: "Inter Variable", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   --font-display: "Space Grotesk Variable", "Inter Variable", system-ui, sans-serif;
 }

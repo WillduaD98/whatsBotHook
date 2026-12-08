@@ -20,7 +20,7 @@ export const ATTENTION_REASON_QUESTION_TEXT = "Cuéntanos en qué te podemos ayu
 export const ATTENTION_ANYTHING_ELSE_TEXT = "¿Es todo o quieres agregar algo más?";
 
 /** Confirmación al apretar "Es todo ✅": la solicitud queda en la cola y el bot se calla. */
-export const ATTENTION_QUEUED_TEXT = `Listo ✅ Alguien del equipo te escribe por aquí ${CLIENTE_CONTACT_HOURS}.`;
+export const ATTENTION_QUEUED_TEXT = `Listo ✅ Alguien del equipo te escribe por aquí ${CLIENTE_CONTACT_HOURS}`;
 
 /** Botones del aviso del 3.er "no entendí" seguido: pedir atención o regresar al menú. */
 export const UNKNOWN_ESCALATION_BUTTONS = [ATTENTION_MENU_BUTTON, NAV_MENU_BUTTON] as const;
