@@ -11,6 +11,8 @@ import type {
   portfolioReminderBodySchema
 } from "../schemas/portfolio.schema.js";
 import type { PORTFOLIO_TABS } from "../shared/creditPayment.constants.js";
+import type { PILOTO_REMINDER_BENEFITS, PILOTO_REMINDER_TEMPLATES_BY_DAYS_LEFT } from "../shared/portfolio.constants.js";
+import type { CreditLean } from "./credit.types.js";
 import type { CreditPaymentApplication, CreditPaymentLean, CreditPaymentMutateOutcome, CreditPaymentShortfall } from "./creditPayment.types.js";
 import type { CalendarDay } from "./date.types.js";
 import type { InvalidDataCode } from "./domainError.types.js";
@@ -103,10 +105,44 @@ export type AmountUpdateBody = z.output<typeof amountUpdateBodySchema>;
 /** Cuerpo de "Recordatorio" ya validado. */
 export type PortfolioReminderBody = z.output<typeof portfolioReminderBodySchema>;
 
-/** Entrada de `sendPortfolioReminder`: el crédito y el pago que vio el panel. */
+/** Uno de los 2 beneficios fijos de la plantilla del piloto de 2 días antes (spec-27). */
+export type PilotoReminderBenefit = (typeof PILOTO_REMINDER_BENEFITS)[number];
+
+/** Plantilla del piloto que manda "Recordatorio" de 2 días antes al día de pago (spec-27). */
+export type PilotoReminderTemplate = (typeof PILOTO_REMINDER_TEMPLATES_BY_DAYS_LEFT)[number];
+
+/** Entrada de `sendPortfolioReminder`: el crédito, el pago que vio el panel y el beneficio elegido (solo para −2). */
 export type PortfolioReminderInput = {
   numeroCredito: string;
   dueDay: CalendarDay;
+  benefit?: PilotoReminderBenefit | undefined;
+};
+
+/**
+ * Qué hace "Recordatorio" según los días respecto del pago (spec-27, §9a): aún no toca (faltan más de 2), la plantilla
+ * del piloto (de −2 al día de pago) o el aviso genérico de atraso (1 día o más).
+ */
+export type PortfolioReminderPlan =
+  | { kind: "NOT_YET" }
+  | { kind: "PILOTO"; template: PilotoReminderTemplate }
+  | { kind: "GENERIC"; reminderKind: PaymentReminderKind };
+
+/** Entrada del envío del recordatorio ya validado: el crédito activo, su teléfono, su pago y el beneficio. */
+export type PortfolioReminderSendInput = {
+  credit: CreditLean;
+  waId: WaId;
+  payment: CreditPaymentLean;
+  benefit?: PilotoReminderBenefit | undefined;
+};
+
+/** Entrada del envío con la plantilla del piloto: lo del envío y qué plantilla toca. */
+export type PilotoReminderSendInput = PortfolioReminderSendInput & {
+  template: PilotoReminderTemplate;
+};
+
+/** Entrada del envío con el aviso genérico de atraso: lo del envío y qué aviso toca. */
+export type GenericReminderSendInput = PortfolioReminderSendInput & {
+  reminderKind: PaymentReminderKind;
 };
 
 /** Entrada de la respuesta con el renglón tras una acción: la respuesta de Express y el crédito. */
@@ -143,14 +179,14 @@ export type ReminderFieldsInput = {
 };
 
 /**
- * Plantilla sugerida del recordatorio: su tipo, su nombre en Meta y los datos que manda (de
+ * Lo que hará "Recordatorio" para el panel (spec-27): aún no toca (botón deshabilitado), la plantilla del piloto (y si
+ * pide elegir el beneficio) o el aviso genérico de atraso con su nombre en Meta y los datos que manda (de
  * `PAYMENT_REMINDER_REQUIRED_FIELDS`, la misma tabla del envío), para que el panel diga solo esos.
  */
-export type PortfolioReminderDto = {
-  kind: PaymentReminderKind;
-  template: string;
-  fields: readonly PaymentReminderField[];
-};
+export type PortfolioReminderDto =
+  | { kind: "NOT_YET" }
+  | { kind: "PILOTO"; template: PilotoReminderTemplate; needsBenefit: boolean }
+  | { kind: "GENERIC"; reminderKind: PaymentReminderKind; template: string; fields: readonly PaymentReminderField[] };
 
 /** Último cambio de monto para el diálogo "Actualizar monto": quién, cuándo (ISO), de y a. */
 export type PortfolioAmountChangeDto = {
@@ -201,8 +237,19 @@ export type PortfolioPageDtoInput = {
   today: CalendarDay;
 };
 
-/** Códigos de error de la Cartera (400 datos inválidos, 404 sin cartera, 409 el pago cambió, 409 sin teléfono). */
-export type PortfolioErrorCode = InvalidDataCode | "CARTERA_NO_ENCONTRADA" | "PAGO_YA_CAMBIO" | "SIN_TELEFONO";
+/**
+ * Códigos de error de la Cartera (400 datos inválidos o falta elegir el beneficio, 404 sin cartera, 409 el pago
+ * cambió, sin teléfono, aún no toca el recordatorio, faltan los datos del piloto o no hay monto por cobrar).
+ */
+export type PortfolioErrorCode =
+  | InvalidDataCode
+  | "CARTERA_NO_ENCONTRADA"
+  | "PAGO_YA_CAMBIO"
+  | "SIN_TELEFONO"
+  | "RECORDATORIO_AUN_NO"
+  | "SIN_DATOS_PILOTO"
+  | "SIN_MONTO_POR_COBRAR"
+  | "FALTA_BENEFICIO_RECORDATORIO";
 
 /** Entrada del constructor de `PortfolioError`. */
 export type PortfolioErrorInput = {

@@ -218,3 +218,17 @@ Se aprueba el inventario como se propuso: `CreditPayment` (uno por crédito, con
   - la hora de cada aviso;
   - cuántos días antes va el "antes";
   - si se manda en fin de semana o festivo.
+
+## Petición de WD: recordatorios de la Cartera con las plantillas del PILOTO (2026-12-08)
+- **Cita:** "en temas de recordatorios de la cartera, quiero que se manden los de PILOTO, que viene con la racha streak, etc. no los genericos, no me preguntaste eso y creo se mandan los genericos".
+- **Hoy:** el botón "Recordatorio" de la Cartera (`sendPortfolioReminder`) manda las 5 plantillas genéricas según los días de atraso: antes, hoy, atraso, atraso2 y atrasolargo. El Arquitecto no le preguntó a WD en B1.
+- **Plantillas del piloto que existen** (`shared/pilotoTemplates.constants.ts`):
+  - `faltan_dos_dias_pago_racha` (día −2);
+  - `streak_alert` (día −1);
+  - `due_date_action` (día 0);
+  - `prox_credito_gancho` (gancho de renovación).
+  - Necesitan nombre, racha, nivel y límite (de ClienteCredito, cargados por CSV). **No hay plantilla del piloto para pagos atrasados.**
+- **Preguntas abiertas para WD:** el reparto por día, qué hacer con los atrasados y qué pasa si faltan la racha, el nivel o el límite.
+- **Decisión de WD (2026-12-08). Cita:** "para todos los recordatorios usamos los de piloto, los de -2 dias y -1 dia y el dia del pago."
+  - Día −2 → `faltan_dos_dias_pago_racha`, día −1 → `streak_alert`, día 0 → `due_date_action`.
+  - **Sigue pendiente:** más de 2 días antes, los atrasados (no hay plantilla del piloto) y la falta de racha, nivel o límite.

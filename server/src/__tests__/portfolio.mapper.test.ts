@@ -7,10 +7,13 @@
 //   y la semana que sigue vuelve a su día (16/11/2026 → 17/11/2026; el siguiente, 23/11/2026).
 // - "Plantilla sugerida": hoy → recordatorio_hoy_es_tu_pago; 1 día → pago_atrasado; 2 → regulariza_tu_pago; 3 o más →
 //   pago_atrasado_cobranza (cortes literales, §4). Al corriente, ninguna.
+// - spec-27 "Regla": desde la Cartera, de −2 al día de pago va la plantilla del piloto y antes "aún no toca"; el DTO
+//   `reminder` es la unión NOT_YET / PILOTO (needsBenefit solo en −2) / GENERIC (el genérico de atraso con sus datos).
 // - "Diseño técnico": entradas con Zod; forma inválida → 400 "Revisa los datos e intenta de nuevo.".
 import { Types } from 'mongoose';
 import { describe, expect, it } from 'vitest';
 import {
+  portfolioReminderPlanFor,
   reminderKindFor,
   toAmountUpdateBody,
   toPhysicalPaymentBody,
@@ -45,13 +48,34 @@ describe('reminderKindFor · plantilla por días de atraso', () => {
   });
 });
 
+// spec-27 "Regla" (WD): faltan más de 2 → aún no toca; −2, −1 y día de pago → la plantilla del piloto; atraso → el
+// genérico de siempre.
+describe('portfolioReminderPlanFor · qué hace "Recordatorio" por días respecto del pago', () => {
+  it.each([
+    [-10, { kind: 'NOT_YET' }],
+    [-3, { kind: 'NOT_YET' }],
+    [-2, { kind: 'PILOTO', template: 'faltan_dos_dias_pago_racha' }],
+    [-1, { kind: 'PILOTO', template: 'streak_alert' }],
+    [0, { kind: 'PILOTO', template: 'due_date_action' }],
+    [1, { kind: 'GENERIC', reminderKind: 'atraso' }],
+    [2, { kind: 'GENERIC', reminderKind: 'atraso2' }],
+    [3, { kind: 'GENERIC', reminderKind: 'atrasolargo' }],
+    [10, { kind: 'GENERIC', reminderKind: 'atrasolargo' }]
+  ])('%j días → %j', (lateDays, plan) => {
+    expect(portfolioReminderPlanFor({ lateDays })).toStrictEqual(plan);
+  });
+});
+
 describe('toPortfolioRowDto · el renglón con su estado contra hoy', () => {
   it.each([
-    ['2026-12-09', { tab: 'current', lateDays: 0, needsAmountUpdate: false, reminder: { kind: 'antes', template: 'recordatorio_de_pago1' } }],
-    ['2026-12-08', { tab: 'today', lateDays: 0, needsAmountUpdate: false, reminder: { kind: 'hoy', template: 'recordatorio_hoy_es_tu_pago' } }],
-    ['2026-12-07', { tab: 'late', lateDays: 1, needsAmountUpdate: true, reminder: { kind: 'atraso', template: 'pago_atrasado' } }],
-    ['2026-12-06', { tab: 'late', lateDays: 2, needsAmountUpdate: true, reminder: { kind: 'atraso2', template: 'regulariza_tu_pago' } }],
-    ['2026-12-05', { tab: 'late', lateDays: 3, needsAmountUpdate: true, reminder: { kind: 'atrasolargo', template: 'pago_atrasado_cobranza' } }]
+    // spec-27: el panel recibe qué hará el botón; solo la de −2 pide elegir el beneficio.
+    ['2026-12-11', { tab: 'current', lateDays: 0, needsAmountUpdate: false, reminder: { kind: 'NOT_YET' } }],
+    ['2026-12-10', { tab: 'current', lateDays: 0, needsAmountUpdate: false, reminder: { kind: 'PILOTO', template: 'faltan_dos_dias_pago_racha', needsBenefit: true } }],
+    ['2026-12-09', { tab: 'current', lateDays: 0, needsAmountUpdate: false, reminder: { kind: 'PILOTO', template: 'streak_alert', needsBenefit: false } }],
+    ['2026-12-08', { tab: 'today', lateDays: 0, needsAmountUpdate: false, reminder: { kind: 'PILOTO', template: 'due_date_action', needsBenefit: false } }],
+    ['2026-12-07', { tab: 'late', lateDays: 1, needsAmountUpdate: true, reminder: { kind: 'GENERIC', reminderKind: 'atraso', template: 'pago_atrasado' } }],
+    ['2026-12-06', { tab: 'late', lateDays: 2, needsAmountUpdate: true, reminder: { kind: 'GENERIC', reminderKind: 'atraso2', template: 'regulariza_tu_pago' } }],
+    ['2026-12-05', { tab: 'late', lateDays: 3, needsAmountUpdate: true, reminder: { kind: 'GENERIC', reminderKind: 'atrasolargo', template: 'pago_atrasado_cobranza' } }]
   ])('fecha %j → %j', (dueDay, state) => {
     expect(toPortfolioRowDto({ row: rowAt({ dueDay }), today: TODAY })).toMatchObject(state);
   });
@@ -83,7 +107,7 @@ describe('toPortfolioRowDto · el renglón con su estado contra hoy', () => {
       numeroCredito: '000123', creditName: 'Ana Ruiz', waId: '525512345678', tab: 'current', dueDay: '2026-12-09', lateDays: 0,
       originalAmount: 750, currentAmount: null, amountDue: 750, appliedTotal: 350.5, pending: 399.5, needsAmountUpdate: false,
       proofCount: 2, proofTotal: 300.5, physicalTotal: 50, lastAmountChange: null, shortfall, nextDueDay: '2026-12-16',
-      reminder: { kind: 'antes', template: 'recordatorio_de_pago1', fields: ['nombre', 'fecha', 'monto', 'clabe', 'referencia'] }
+      reminder: { kind: 'PILOTO', template: 'streak_alert', needsBenefit: false }
     });
   });
 

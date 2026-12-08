@@ -20,9 +20,8 @@ export async function login(req: Request, res: Response) {
   let ok = false;
   try {
     ok = await verifyCredentials(uname, password);
-  } catch (error) {
-    // Solo pasa si un hash guardado está corrupto; se registra para poder detectarlo y se niega el acceso.
-    console.error('Error verifying credentials:', error);
+  } catch {
+    // Solo pasa si un hash guardado está corrupto: se niega el acceso.
     ok = false;
   }
   if (!ok) return res.status(401).json({ message: "invalid credentials" });

@@ -144,8 +144,6 @@ export async function sendTemplate(
   const senderId = opts?.senderPhoneNumberId ?? env.PHONE_NUMBER_ID;
   const toRaw = normalizeTo(to.trim());
 
-  console.log(`[whatsapp] template ${template.name} ->`, { to: toRaw, senderId });
-
   const res = await axios.post<WhatsAppSendResponse>(
     urlTemplate(senderId),
     {
@@ -163,8 +161,6 @@ export async function sendTemplate(
     }
   );
 
-  const wamid = res.data.messages?.[0]?.id;
-  if (wamid) console.log(`[whatsapp] sent template ${template.name} wamid:`, wamid);
   return res.data;
 }
 
@@ -188,8 +184,6 @@ export async function sendTemplateConsejoSemanal(
   const url = `https://graph.facebook.com/${env.GRAPH_VERSION}/${senderId}/messages`;
   const toRaw = String(to || "").trim();
   const mediaIdRaw = String(mediaId || "").trim();
-
-  console.log("[whatsapp] template consejo_semanal_v1 ->", { to: toRaw, senderId, mediaId: mediaIdRaw });
 
   const res = await axios.post(
     url,
@@ -217,12 +211,7 @@ export async function sendTemplateConsejoSemanal(
     }
   );
 
-  const data = res.data;
-  try {
-    const wamid = data?.messages?.[0]?.id;
-    if (wamid) console.log("[whatsapp] sent template consejo_semanal_v1 wamid:", wamid);
-  } catch (_) {}
-  return data;
+  return res.data;
 }
 
 // Lo que Graph responde al enviar un mensaje; solo nos interesa el wamid (id del mensaje en WhatsApp).
@@ -243,8 +232,6 @@ export async function sendTemplateEjemploComprobantePago(
   const senderId = opts?.senderPhoneNumberId ?? env.PHONE_NUMBER_ID;
   const url = urlTemplate(senderId);
   const toRaw = normalizeTo(to.trim());
-
-  console.log("[whatsapp] template ejemplo_comprobante_pago ->", { to: toRaw, senderId, mediaId });
 
   const res = await axios.post<WhatsAppSendResponse>(
     url,
@@ -269,8 +256,6 @@ export async function sendTemplateEjemploComprobantePago(
     }
   );
 
-  const wamid = res.data.messages?.[0]?.id;
-  if (wamid) console.log("[whatsapp] sent template ejemplo_comprobante_pago wamid:", wamid);
   return res.data;
 }
 
@@ -341,7 +326,6 @@ export async function uploadImageMedia(
   });
 
   const data = res.data as { id: string };
-  if (data?.id) console.log("[whatsapp] uploaded media id:", data.id);
   return data;
 }
 
@@ -393,8 +377,6 @@ export async function sendTemplateRecordatorioPago(
     { type: "text", text: String(data?.referencia ?? "").trim() }
   ];
 
-  console.log("[whatsapp] template recordatorio_de_pago1 ->", { to: toRaw, senderId });
-
   const res = await axios.post(
     url,
     {
@@ -421,12 +403,7 @@ export async function sendTemplateRecordatorioPago(
     }
   );
 
-  const payload = res.data;
-  try {
-    const wamid = payload?.messages?.[0]?.id;
-    if (wamid) console.log("[whatsapp] sent template recordatorio_de_pago1 wamid:", wamid);
-  } catch (_) {}
-  return payload;
+  return res.data;
 }
 
 export async function sendTemplateRecordatorioPagoHoy(
@@ -444,8 +421,6 @@ export async function sendTemplateRecordatorioPagoHoy(
     { type: "text", text: String(data?.clabe ?? "").trim() },
     { type: "text", text: String(data?.referencia ?? "").trim() }
   ];
-
-  console.log("[whatsapp] template recordatorio_hoy_es_tu_pago ->", { to: toRaw, senderId });
 
   const res = await axios.post(
     url,
@@ -473,12 +448,7 @@ export async function sendTemplateRecordatorioPagoHoy(
     }
   );
 
-  const payload = res.data;
-  try {
-    const wamid = payload?.messages?.[0]?.id;
-    if (wamid) console.log("[whatsapp] sent template recordatorio_hoy_es_tu_pago wamid:", wamid);
-  } catch (_) {}
-  return payload;
+  return res.data;
 }
 
 
@@ -496,8 +466,6 @@ export async function sendTemplatePagoAtrasado(
     { type: "text", text: String(data?.clabe ?? "").trim() },
     { type: "text", text: String(data?.referencia ?? "").trim() }
   ];
-
-  console.log("[whatsapp] template pago_atrasado ->", { to: toRaw, senderId });
 
   const res = await axios.post(
     url,
@@ -525,12 +493,7 @@ export async function sendTemplatePagoAtrasado(
     }
   );
 
-  const payload = res.data;
-  try {
-    const wamid = payload?.messages?.[0]?.id;
-    if (wamid) console.log("[whatsapp] sent template pago_atrasado wamid:", wamid);
-  } catch (_) {}
-  return payload;
+  return res.data;
 }
 
 
@@ -549,8 +512,6 @@ export async function sendTemplateRegularizaTuPago(
     { type: "text", text: String(data?.clabe ?? "").trim() },
     { type: "text", text: String(data?.referencia ?? "").trim() }
   ];
-
-  console.log("[whatsapp] template regulariza_tu_pago ->", { to: toRaw, senderId });
 
   const res = await axios.post(
     url,
@@ -575,12 +536,7 @@ export async function sendTemplateRegularizaTuPago(
     }
   );
 
-  const payload = res.data;
-  try {
-    const wamid = payload?.messages?.[0]?.id;
-    if (wamid) console.log("[whatsapp] sent template regulariza_tu_pago wamid:", wamid);
-  } catch (_) {}
-  return payload;
+  return res.data;
 }
 
 
@@ -598,8 +554,6 @@ export async function sendTemplatePagoAtrasadoCobranza(
     { type: "text", text: String(data?.clabe ?? "").trim() },
     { type: "text", text: String(data?.referencia ?? "").trim() }
   ];
-
-  console.log("[whatsapp] template pago_atrasado_cobranza ->", { to: toRaw, senderId });
 
   const res = await axios.post(
     url,
@@ -624,10 +578,5 @@ export async function sendTemplatePagoAtrasadoCobranza(
     }
   );
 
-  const payload = res.data;
-  try {
-    const wamid = payload?.messages?.[0]?.id;
-    if (wamid) console.log("[whatsapp] sent template pago_atrasado_cobranza wamid:", wamid);
-  } catch (_) {}
-  return payload;
+  return res.data;
 }

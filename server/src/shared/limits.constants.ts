@@ -284,6 +284,12 @@ export const PORTFOLIO_REMINDER_TWO_DAYS_LATE = 2;
 /** Días de atraso desde los que "Recordatorio" sugiere `pago_atrasado_cobranza` (spec-18: 3 o más). */
 export const PORTFOLIO_REMINDER_LONG_LATE_DAYS = 3;
 
+/**
+ * Días antes de la fecha de pago desde los que "Recordatorio" manda las plantillas del piloto (spec-27, WD: "no se
+ * mandan hasta que falten 2 días"); antes de eso el botón queda deshabilitado y el servidor responde 409.
+ */
+export const PORTFOLIO_PILOTO_REMINDER_DAYS_BEFORE = 2;
+
 /** Caracteres (code points) del texto de cada fila de la muestra del reporte de "no te entendí" (spec-23 (d)). */
 export const UNKNOWN_REPORT_MAX_TEXT_LENGTH = 300;
 

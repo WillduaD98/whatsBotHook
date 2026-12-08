@@ -9,15 +9,26 @@ const PORTFOLIO_ERROR_MESSAGES: Readonly<Record<PortfolioErrorCode, string>> = {
   [INVALID_DATA_CODE]: INVALID_DATA_MESSAGE,
   CARTERA_NO_ENCONTRADA: "Este crédito no tiene fecha de pago cargada. Súbela en el CSV de créditos.",
   PAGO_YA_CAMBIO: "Alguien más ya cambió este pago. Recarga la cartera.",
-  SIN_TELEFONO: "Este crédito no tiene teléfono en el CSV; no se puede mandar el recordatorio."
+  SIN_TELEFONO: "Este crédito no tiene teléfono en el CSV; no se puede mandar el recordatorio.",
+  RECORDATORIO_AUN_NO: "Aún no toca: se puede mandar desde 2 días antes",
+  SIN_DATOS_PILOTO: "No se puede mandar: a este cliente le falta racha, nivel y límite. Cárgalos en el CSV de Créditos",
+  SIN_MONTO_POR_COBRAR: "Este pago ya no tiene monto por cobrar; revisa la Cartera",
+  FALTA_BENEFICIO_RECORDATORIO: "Elige el beneficio de la plantilla de 2 días antes"
 };
 
-/** Código HTTP de cada error: forma inválida → 400, sin cartera → 404, el pago cambió o sin teléfono → 409. */
+/**
+ * Código HTTP de cada error: forma inválida o falta elegir el beneficio → 400, sin cartera → 404, el pago cambió, sin
+ * teléfono, aún no toca, faltan datos del piloto o no hay monto por cobrar → 409 (spec-27).
+ */
 const PORTFOLIO_ERROR_STATUS: Readonly<Record<PortfolioErrorCode, DomainErrorStatus>> = {
   [INVALID_DATA_CODE]: INVALID_DATA_STATUS,
   CARTERA_NO_ENCONTRADA: 404,
   PAGO_YA_CAMBIO: 409,
-  SIN_TELEFONO: 409
+  SIN_TELEFONO: 409,
+  RECORDATORIO_AUN_NO: 409,
+  SIN_DATOS_PILOTO: 409,
+  SIN_MONTO_POR_COBRAR: 409,
+  FALTA_BENEFICIO_RECORDATORIO: 400
 };
 
 /** Error de la Cartera: mensaje seguro y su código de dominio. */

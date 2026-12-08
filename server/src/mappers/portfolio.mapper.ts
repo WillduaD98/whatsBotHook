@@ -9,8 +9,13 @@ import {
   portfolioQuerySchema,
   portfolioReminderBodySchema
 } from "../schemas/portfolio.schema.js";
-import { PORTFOLIO_REMINDER_LONG_LATE_DAYS, PORTFOLIO_REMINDER_TWO_DAYS_LATE } from "../shared/limits.constants.js";
+import {
+  PORTFOLIO_PILOTO_REMINDER_DAYS_BEFORE,
+  PORTFOLIO_REMINDER_LONG_LATE_DAYS,
+  PORTFOLIO_REMINDER_TWO_DAYS_LATE
+} from "../shared/limits.constants.js";
 import { PAYMENT_REMINDER_REQUIRED_FIELDS, PAYMENT_REMINDER_TEMPLATE_NAMES } from "../shared/paymentReminder.constants.js";
+import { PILOTO_REMINDER_BENEFIT_TEMPLATE, PILOTO_REMINDER_TEMPLATES_BY_DAYS_LEFT } from "../shared/portfolio.constants.js";
 import type {
   AmountUpdateBody,
   ApplicationsTotalInput,
@@ -25,6 +30,7 @@ import type {
   PortfolioQueryInput,
   PortfolioReminderBody,
   PortfolioReminderDto,
+  PortfolioReminderPlan,
   PortfolioRowDto,
   PortfolioRowDtoInput,
   PortfolioTab,
@@ -88,6 +94,18 @@ export function reminderKindFor(input: ReminderKindInput): PaymentReminderKind {
   return "atraso";
 }
 
+/**
+ * Qué hace "Recordatorio" según los días respecto del pago (spec-27, WD): faltan más de 2 → aún no toca; de −2 al día
+ * de pago → la plantilla del piloto que toca; 1 día de atraso o más → el aviso genérico (`reminderKindFor`).
+ */
+export function portfolioReminderPlanFor(input: ReminderKindInput): PortfolioReminderPlan {
+  if (input.lateDays > 0) return { kind: "GENERIC", reminderKind: reminderKindFor(input) };
+  const daysLeft = -input.lateDays;
+  const template = PILOTO_REMINDER_TEMPLATES_BY_DAYS_LEFT.find((_, position) => position === daysLeft);
+  if (daysLeft > PORTFOLIO_PILOTO_REMINDER_DAYS_BEFORE || !template) return { kind: "NOT_YET" };
+  return { kind: "PILOTO", template };
+}
+
 /** Los datos del recordatorio desde el crédito y su pago: nombre, fecha en español, monto que toca, CLABE y referencia. */
 export function toReminderFields(input: ReminderFieldsInput): PaymentReminderFields {
   const { credit, payment } = input;
@@ -111,10 +129,23 @@ function totalOf(input: ApplicationsTotalInput): number {
   return round2(input.applications.reduce((total, application) => total + application.amount, 0));
 }
 
-/** La plantilla sugerida con los datos que manda (de la tabla del envío), según los días de atraso (negativos = al corriente). */
+/**
+ * Lo que hará "Recordatorio" para el panel, según los días respecto del pago (negativos = al corriente): aún no toca,
+ * la plantilla del piloto (la de −2 pide elegir el beneficio) o el aviso genérico con los datos que manda.
+ */
 function reminderOf(input: ReminderKindInput): PortfolioReminderDto {
-  const kind = reminderKindFor(input);
-  return { kind, template: PAYMENT_REMINDER_TEMPLATE_NAMES[kind], fields: PAYMENT_REMINDER_REQUIRED_FIELDS[kind] };
+  const plan = portfolioReminderPlanFor(input);
+  switch (plan.kind) {
+    case "NOT_YET":
+      return plan;
+    case "PILOTO":
+      return { ...plan, needsBenefit: plan.template === PILOTO_REMINDER_BENEFIT_TEMPLATE };
+    case "GENERIC": {
+      const { reminderKind } = plan;
+      const template = PAYMENT_REMINDER_TEMPLATE_NAMES[reminderKind];
+      return { kind: "GENERIC", reminderKind, template, fields: PAYMENT_REMINDER_REQUIRED_FIELDS[reminderKind] };
+    }
+  }
 }
 
 /** Un renglón de la Cartera con su estado calculado contra hoy (hora de México). */

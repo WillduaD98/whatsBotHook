@@ -49,6 +49,8 @@ export type FakeCredit = {
   clabe: string;
   referencia: string;
   activo: boolean;
+  // spec-18: el teléfono del CSV de Créditos (la Cartera manda el recordatorio a ese número).
+  waId?: string | null;
 };
 
 /** Perfil del piloto falso (lo que devuelve `ClienteCredito.findOne().lean()`). */

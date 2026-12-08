@@ -1,7 +1,9 @@
 // Botones de un renglón de la Cartera: "Actualizar monto" (solo atrasados; ámbar si hoy falta), "Pago físico" y
-// "Recordatorio" (en las 3 pestañas, si tiene teléfono; al corriente va la plantilla de "antes del pago"). Cada uno abre su diálogo; nada se manda sin confirmar.
+// "Recordatorio" (en las 3 pestañas, si tiene teléfono; deshabilitado con aviso si faltan más de 2 días, spec-27).
+// Cada uno abre su diálogo; nada se manda sin confirmar.
 import React from 'react';
 import { BUTTON_BASE_CLASS, BUTTON_FILLED_CLASS } from '../../lib/buttons';
+import { PORTFOLIO_REMINDER_NOT_YET_MESSAGE } from '../../lib/portfolioReminder';
 import type { PortfolioRowProps } from '../../types/portfolio.types';
 
 /** Borde y texto de un botón secundario. */
@@ -22,14 +24,25 @@ export const PortfolioRowActions: React.FC<PortfolioRowProps> = ({ row, actions 
     <button type="button" onClick={() => actions.open({ kind: 'physical', row })} className={`${SECONDARY_CLASS} tw:border-line-strong tw:text-ink`}>
       Pago físico
     </button>
-    {row.waId && (
-      <button
-        type="button"
-        onClick={() => actions.open({ kind: 'reminder', row })}
-        className={`${BUTTON_FILLED_CLASS} tw:min-h-11 tw:rounded-lg tw:bg-accent tw:px-3 tw:text-sm tw:font-semibold tw:text-bg tw:whitespace-nowrap`}
-      >
-        Recordatorio
-      </button>
-    )}
+    {row.waId && <PortfolioReminderButton row={row} actions={actions} />}
   </div>
 );
+
+/**
+ * "Recordatorio": deshabilitado si faltan más de 2 días para el pago (spec-27); el aviso visible es la etiqueta del
+ * renglón (`reminderLabel`) y va también como `title`. El servidor también lo rechaza.
+ */
+const PortfolioReminderButton: React.FC<PortfolioRowProps> = ({ row, actions }) => {
+  const notYet = row.reminder.kind === 'NOT_YET';
+  return (
+    <button
+      type="button"
+      disabled={notYet}
+      title={notYet ? PORTFOLIO_REMINDER_NOT_YET_MESSAGE : undefined}
+      onClick={() => actions.open({ kind: 'reminder', row })}
+      className={`${BUTTON_FILLED_CLASS} tw:min-h-11 tw:rounded-lg tw:bg-accent tw:px-3 tw:text-sm tw:font-semibold tw:text-bg tw:whitespace-nowrap tw:disabled:opacity-50`}
+    >
+      Recordatorio
+    </button>
+  );
+};

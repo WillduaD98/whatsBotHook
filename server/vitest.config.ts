@@ -12,7 +12,7 @@ const CLIENTES_TESTS = [
   'src/__tests__/{messages,conversations}.routes.test.ts',
   'src/__tests__/messages.paymentReminder.test.ts',
   // spec-18 B1: las rutas de la Cartera (el recordatorio sale por la misma frontera de WhatsApp).
-  'src/__tests__/portfolio.routes.test.ts',
+  'src/__tests__/portfolio{,ReminderDays}.routes.test.ts',
   'src/__tests__/{attention,attentionRejectedProof,mainMenu}.flow.test.ts',
   'src/__tests__/piloto.citas.routes.test.ts',
   // spec-12 ronda 5d: el flujo de renovación, sobre la misma frontera falsa.
@@ -38,7 +38,7 @@ const BARRIDO_TESTS = ['src/__tests__/asesorSweep.service.test.ts'];
 // Arranque del server (spec-14 A4a ronda 3, línea base): index.ts real con la BD, la siembra, el worker y la app falsos.
 const ARRANQUE_TESTS = ['src/__tests__/serverStart.test.ts'];
 // Worker de la cola del webhook (spec-14, línea base): la cola en BD y el procesamiento del mensaje falsos.
-const WORKER_TESTS = ['src/__tests__/webhookWorker.service.test.ts'];
+const WORKER_TESTS = ['src/__tests__/webhookWorker{.service,Start.service}.test.ts'];
 // Tests que importan la app o módulos con config/env: comparten el entorno de prueba y dotenv neutralizado.
 const APP_TESTS = [
   'src/__tests__/app.{cors,uploads,webhook}.test.ts',

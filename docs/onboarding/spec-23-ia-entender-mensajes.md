@@ -279,3 +279,4 @@ Se aprueba el inventario del Implementador:
   - al desplegar: confirmar el log "IA para entender mensajes activada";
   - pruebas manuales;
   - revisión a la semana con los logs "IA eligió destino".
+- **En producción (2026-12-08):** WD confirmó la IA funcionando ("listo, estuvo bien"). El primer intento falló con 400 porque la llave no pertenecía a un workspace; se resolvió con una llave creada dentro de un workspace, sin cambio de código. **Revisión con WD: ~2026-12-15.**

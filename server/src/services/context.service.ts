@@ -94,21 +94,8 @@ export async function getRecentMessages(waId: string, limit = 15) {
 export async function updateConversationState(waId: string, patch: Partial<{ stage: string; lastIntent: string; slots: any; verificationStatus: string; subscriptionStatus: string; subscriptionOfferPending: boolean; noCoverageLocation: any; clienteVerificado: boolean }>) {
   // Normaliza el waId para localizar la conversación correcta
   const id = normalizeTo(waId);
-  // Lee el estado previo para poder loguear el cambio
-  const before = await Conversation.findOne({ waId: id }).select("stage lastIntent verificationStatus subscriptionStatus subscriptionOfferPending");
   // Aplica el parche al documento de conversación y devuelve la versión actualizada
   const updated = await Conversation.findOneAndUpdate({ waId: id }, { $set: patch }, { new: true });
-  // Log del cambio de estado (etapa/intent) para depuración
-  try {
-    console.log("[conversation] state change", {
-      waId: id,
-      from: { stage: before?.stage ?? "(none)", lastIntent: before?.lastIntent ?? "(none)", status: before?.verificationStatus ?? "(none)", subscription: (before as any)?.subscriptionStatus ?? "(none)", subscriptionPending: (before as any)?.subscriptionOfferPending ?? "(none)" },
-      to: { stage: updated?.stage ?? "(unchanged)", lastIntent: updated?.lastIntent ?? "(unchanged)", status: updated?.verificationStatus ?? "(unchanged)", subscription: (updated as any)?.subscriptionStatus ?? "(none)", subscriptionPending: (updated as any)?.subscriptionOfferPending ?? "(none)" },
-      patch
-    });
-  } catch (_) {
-    // Ignora errores de log para no afectar el flujo
-  }
   return updated;
 }
 

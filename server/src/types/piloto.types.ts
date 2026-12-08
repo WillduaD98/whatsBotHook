@@ -205,6 +205,11 @@ export type SendPilotoTemplateInput = {
   template: PilotoTemplateInput;
 };
 
+/** Entrada de `sendPilotoTemplateWithClient`: el cliente, sus datos del piloto ya resueltos y la plantilla con lo suyo. */
+export type PilotoTemplateWithClientInput = SendPilotoTemplateInput & {
+  client: PilotoClientData;
+};
+
 /**
  * Entrada de `toSendPilotoTemplateInput`: el `waId` de la ruta y el body tal como lo manda el panel (frontera: se
  * valida con Zod, `schemas/pilotoTemplate.schema.ts`).

@@ -16,3 +16,8 @@ export type DrainEventsInput = {
   waId: string;
   events: readonly ClaimedEventFixture[];
 };
+
+/** Entrada de `scheduledTask` (webhookWorkerStart.service.test.ts): la expresión de cron de la tarea. */
+export type ScheduledTaskInput = {
+  expression: string;
+};

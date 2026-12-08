@@ -4,12 +4,28 @@
 // servidor no se limita (CLAUDE.md §4).
 import { z } from 'zod';
 import { PAYMENT_REMINDER_REQUIRED_FIELDS } from '../lib/paymentReminder';
+import { PILOTO_REMINDER_TEMPLATES } from '../lib/portfolioReminder';
 
 /** Pestañas de la Cartera: vence hoy, atrasados y al corriente. */
 export const portfolioTabSchema = z.enum(['today', 'late', 'current']);
 
-/** Plantillas del recordatorio que elige el servidor por los días de atraso. */
+/** Avisos genéricos del recordatorio que elige el servidor por los días de atraso. */
 export const portfolioReminderKindSchema = z.enum(['antes', 'hoy', 'atraso', 'atraso2', 'atrasolargo']);
+
+/**
+ * Lo que hará "Recordatorio" (spec-27): aún no toca (botón deshabilitado), la plantilla del piloto (y si pide elegir el
+ * beneficio) o el aviso genérico de atraso con los datos que manda.
+ */
+export const portfolioReminderSchema = z.discriminatedUnion('kind', [
+  z.object({ kind: z.literal('NOT_YET') }),
+  z.object({ kind: z.literal('PILOTO'), template: z.enum(PILOTO_REMINDER_TEMPLATES), needsBenefit: z.boolean() }),
+  z.object({
+    kind: z.literal('GENERIC'),
+    reminderKind: portfolioReminderKindSchema,
+    template: z.string(),
+    fields: z.array(z.enum(PAYMENT_REMINDER_REQUIRED_FIELDS.antes))
+  })
+]);
 
 /**
  * Un renglón de la Cartera: el crédito, su pago que toca, su estado calculado y lo de sus acciones. La plantilla
@@ -34,7 +50,7 @@ export const portfolioRowSchema = z.object({
   lastAmountChange: z.object({ by: z.string(), at: z.string(), from: z.number(), to: z.number() }).nullable(),
   shortfall: z.object({ dueDay: z.string(), amount: z.number() }).nullable(),
   nextDueDay: z.string(),
-  reminder: z.object({ kind: portfolioReminderKindSchema, template: z.string(), fields: z.array(z.enum(PAYMENT_REMINDER_REQUIRED_FIELDS.antes)) })
+  reminder: portfolioReminderSchema
 });
 
 /** Respuesta de `GET /api/portfolio`. */

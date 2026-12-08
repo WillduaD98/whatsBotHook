@@ -45,18 +45,8 @@ async function processEvent(event: ClaimedEvent): Promise<void> {
         // y el mismo ciclo lo reintenta de inmediato (sigue siendo el pendiente más viejo del waId)
         const attempts = event.attempts + 1;
         const exhausted = attempts >= event.maxAttempts;
-        // Texto del error, calculado una sola vez: se guarda en lastError y se usa en los logs
+        // Texto del error: se guarda en lastError (sin imprimirlo: llevaba datos del cliente, spec-25)
         const lastError = err instanceof Error ? err.message : String(err);
-        const messageId = event.messageId ?? undefined;
-        // En ambos logs se pasa también err completo al final para conservar el stack
-        // (la lista de archivos y líneas por donde pasó el error), que ayuda a encontrar dónde falló
-        if (exhausted) {
-            // Error: ya no se reintentará solo, alguien tiene que revisarlo a mano
-            console.error('[webhookWorker] evento agotó reintentos, quedó como FAILED', { waId: event.waId, messageId, attempts, lastError }, err);
-        } else {
-            // Advertencia (no error): el mismo ciclo lo va a reintentar enseguida
-            console.warn('[webhookWorker] intento fallido, se reintentará', { waId: event.waId, messageId, attempts, maxAttempts: event.maxAttempts, lastError }, err);
-        }
         await WebhookEvent.updateOne(
             { _id: event._id },
             exhausted
@@ -85,7 +75,9 @@ export const scheduleProcessing = (waId: string): void => {
     if (activeWaIds.has(waId)) return;
     activeWaIds.add(waId);
     drainWaId(waId)
-        .catch((err: unknown) => console.error('[webhookWorker] drain error:', waId, err))
+        .catch(() => {
+            // La falla no se imprime (llevaba el waId y el error crudo, spec-25); el barrido de 5 s retoma los pendientes
+        })
         // Siempre libera el waId, aunque falle Mongo, para que no quede bloqueado para siempre
         .finally(() => activeWaIds.delete(waId));
 };
@@ -118,8 +110,8 @@ export const startWebhookWorker = async (): Promise<void> => {
         try {
             const pendingWaIds = await WebhookEvent.distinct('waId', { status: 'pending' });
             for (const waId of pendingWaIds) scheduleProcessing(waId);
-        } catch (error) {
-            console.error('[webhookWorker] sweep error:', error);
+        } catch {
+            // Sin imprimir el error crudo (spec-25): la falla se reintenta en la siguiente vuelta del cron
         }
     });
 
@@ -136,8 +128,8 @@ export const startWebhookWorker = async (): Promise<void> => {
             // Se imprime siempre, cada minuto, aunque todo esté en 0: en producción (Render) sirve como
             // señal de que el worker sigue vivo. Si este log deja de aparecer, el cron se detuvo.
             console.log('[webhookWorker] estado de la cola', { pending, processing, failed });
-        } catch (error) {
-            console.error('[webhookWorker] queue check error:', error);
+        } catch {
+            // Sin imprimir el error crudo (spec-25): la falla se reintenta en la siguiente vuelta del cron
         }
     });
 };

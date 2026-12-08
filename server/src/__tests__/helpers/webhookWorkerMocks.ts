@@ -8,13 +8,27 @@ import { vi } from 'vitest';
 export const workerBoundary = {
   claimNext: vi.fn(),
   updateOne: vi.fn(),
-  processIncomingMessage: vi.fn()
+  processIncomingMessage: vi.fn(),
+  // spec-25: el arranque (huérfanos), el barrido y el chequeo de la cola.
+  updateMany: vi.fn(),
+  distinct: vi.fn(),
+  countDocuments: vi.fn(),
+  schedule: vi.fn((_expression: string, _task: () => Promise<void>) => ({}))
 };
 
 /** Módulo falso de models/WebhookEvent.ts: el reclamo atómico y la actualización del estado. */
 export const fakeWebhookEventModule = {
-  WebhookEvent: { findOneAndUpdate: workerBoundary.claimNext, updateOne: workerBoundary.updateOne }
+  WebhookEvent: {
+    findOneAndUpdate: workerBoundary.claimNext,
+    updateOne: workerBoundary.updateOne,
+    updateMany: workerBoundary.updateMany,
+    distinct: workerBoundary.distinct,
+    countDocuments: workerBoundary.countDocuments
+  }
 };
+
+/** Módulo falso de node-cron: guarda cada tarea programada para correrla a mano. */
+export const fakeCronModule = { default: { schedule: workerBoundary.schedule } };
 
 /** Módulo falso de services/incomingMessage.service.ts. */
 export const fakeIncomingMessageModule = { processIncomingMessage: workerBoundary.processIncomingMessage };

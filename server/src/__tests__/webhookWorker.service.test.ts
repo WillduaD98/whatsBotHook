@@ -11,13 +11,15 @@
 //     vuelve a pending y el mismo ciclo lo reintenta;
 //   - un payload sin `msg` es una falla ("payload sin msg") y no llega a processIncomingMessage.
 import { Types } from 'mongoose';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, type MockInstance, vi } from 'vitest';
 import { scheduleProcessing } from '../services/webhookWorker.service.js';
 import { PHONE_NUMBER_ID, REFERRAL_TEXT_MSG, TEXT_MSG, WAID } from './helpers/webhookFixtures.js';
 import type { ClaimedEventFixture, DrainEventsInput } from './helpers/webhookWorkerTest.types.js';
 import { workerBoundary as boundary } from './helpers/webhookWorkerMocks.js';
 
 const EVENT_ID = new Types.ObjectId('64b7f0c2a1b2c3d4e5f64001');
+/** spec-25: los métodos de console espiados en cada caso (ninguno se debe llamar en un reintento ni en un FAILED). */
+let consoleSpies: MockInstance[] = [];
 const SECOND_EVENT_ID = new Types.ObjectId('64b7f0c2a1b2c3d4e5f64002');
 
 /** Evento pendiente recién reclamado: el mensaje de texto, sin intentos previos y con el máximo por defecto (3). */
@@ -44,8 +46,7 @@ beforeEach(() => {
   for (const fake of Object.values(boundary)) fake.mockReset();
   boundary.updateOne.mockResolvedValue({ acknowledged: true });
   boundary.processIncomingMessage.mockResolvedValue(undefined);
-  vi.spyOn(console, 'warn').mockImplementation(() => undefined);
-  vi.spyOn(console, 'error').mockImplementation(() => undefined);
+  consoleSpies = (['log', 'info', 'warn', 'error'] as const).map((method) => vi.spyOn(console, method).mockImplementation(() => undefined));
 });
 
 afterEach(() => {
@@ -109,6 +110,8 @@ describe('webhookWorker · fallas y reintentos', () => {
     await drainEvents({ waId: WAID, events: [{ ...CLAIMED, attempts: 2 }] });
 
     expect(boundary.updateOne.mock.calls).toStrictEqual([[{ _id: EVENT_ID }, { $set: { attempts: 3, status: 'failed', lastError: 'Meta caído' } }]]);
+    // spec-25 punto 1 (:55): el FAILED ya no imprime el error crudo ni el waId; lastError se sigue guardando.
+    for (const spy of consoleSpies) expect(spy).not.toHaveBeenCalled();
   });
 
   it('falla antes del último intento → vuelve a pending y el mismo ciclo lo vuelve a reclamar', async () => {
@@ -121,5 +124,7 @@ describe('webhookWorker · fallas y reintentos', () => {
       [{ _id: EVENT_ID }, { $set: { attempts: 1, status: 'pending' } }],
       [{ _id: EVENT_ID }, { $set: { status: 'done', processedAt: expect.any(Date) } }]
     ]);
+    // spec-25 punto 1 (:58): el reintento ya no imprime nada.
+    for (const spy of consoleSpies) expect(spy).not.toHaveBeenCalled();
   });
 });

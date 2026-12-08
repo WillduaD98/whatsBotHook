@@ -13,6 +13,7 @@ import type {
   MetaTemplateSendInput,
   PilotoClientData,
   PilotoMetaRejection,
+  PilotoTemplateWithClientInput,
   SendPilotoTemplateInput
 } from "../types/piloto.types.js";
 import { createLogger } from "../utils/logger.js";
@@ -84,12 +85,21 @@ async function sendToMeta(input: MetaTemplateSendInput) {
 }
 
 /**
- * Manda una plantilla del piloto a un cliente y la guarda en su chat. Valida y arma antes de subir la imagen o enviar,
- * para no gastar envíos con datos incompletos.
+ * Manda una plantilla del piloto a un cliente y la guarda en su chat (panel del piloto): lee sus datos de BD y la manda
+ * con `sendPilotoTemplateWithClient`.
  */
 export async function sendPilotoTemplateToClient(input: SendPilotoTemplateInput) {
-  const { waId, template } = input;
-  const client = await loadClientData({ waId });
+  const client = await loadClientData({ waId: input.waId });
+  return sendPilotoTemplateWithClient({ ...input, client });
+}
+
+/**
+ * Manda una plantilla del piloto con los datos del cliente ya resueltos (la usan el panel del piloto y el
+ * "Recordatorio" de la Cartera, spec-27) y la guarda en su chat. Valida y arma antes de subir la imagen o enviar,
+ * para no gastar envíos con datos incompletos.
+ */
+export async function sendPilotoTemplateWithClient(input: PilotoTemplateWithClientInput) {
+  const { waId, client, template } = input;
   const { bodyParams, headerText, preview } = buildPilotoTemplate({ client, template });
   const image = template.name === "prox_credito_gancho" ? await requireHookImage() : null;
   const headerImageId = image ? await uploadHookImage(image) : undefined;

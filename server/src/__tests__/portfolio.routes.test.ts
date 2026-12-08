@@ -7,8 +7,8 @@
 // - Regla 3: estados contra hoy en México (vence hoy / atrasado con sus días / al corriente); los inactivos no salen.
 // - Panel: pestañas Vence hoy, Atrasados (más días arriba) y Al corriente. Regla 5: "Actualizar monto" guarda quién,
 //   cuándo, de y a, y quita el aviso por hoy.
-// - "Plantilla sugerida": hoy → recordatorio_hoy_es_tu_pago; 1 día → pago_atrasado; 2 → regulariza_tu_pago; 3+ →
-//   pago_atrasado_cobranza; mandada con `sendPaymentReminder`.
+// - "Plantilla sugerida": 1 día → pago_atrasado; 2 → regulariza_tu_pago; 3+ → pago_atrasado_cobranza; mandada con
+//   `sendPaymentReminder`. spec-27: de −2 al día de pago va la plantilla del piloto (portfolioReminderDays.routes.test).
 import { Types } from 'mongoose';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -101,7 +101,7 @@ describe('GET /api/portfolio · la pestaña', () => {
     expect(body).toMatchObject({ tab: 'late', total: 1, page: 1, pageSize: 20, tabCounts: { today: 0, late: 1, current: 0 }, latePending: 750 });
     expect(body.items[0]).toMatchObject({
       numeroCredito: NUMERO, creditName: 'Ana Ruiz', tab: 'late', lateDays: 1, needsAmountUpdate: true,
-      reminder: { kind: 'atraso', template: 'pago_atrasado' }
+      reminder: { kind: 'GENERIC', reminderKind: 'atraso', template: 'pago_atrasado' }
     });
   });
 
@@ -200,7 +200,6 @@ describe('POST /api/portfolio/:numeroCredito/reminder · la plantilla la elige e
   const VARS = { clabe: CREDIT.clabe, referencia: CREDIT.referencia };
 
   it.each([
-    ['vence hoy', '2026-12-08', () => m.sendTemplateRecordatorioPagoHoy, { monto: '750', ...VARS }],
     ['1 día', '2026-12-07', () => m.sendTemplatePagoAtrasado, VARS],
     ['2 días', '2026-12-06', () => m.sendTemplateRegularizaTuPago, { nombre: 'Ana Ruiz', ...VARS }],
     ['3 días', '2026-12-05', () => m.sendTemplatePagoAtrasadoCobranza, { nombre: 'Ana Ruiz', ...VARS }],
@@ -214,14 +213,7 @@ describe('POST /api/portfolio/:numeroCredito/reminder · la plantilla la elige e
     expect(template()).toHaveBeenCalledWith(WAID, variables);
   });
 
-  // spec-18 "Bordes de Tests" (3): al corriente → la plantilla `antes` (recordatorio_de_pago1), ya no 400.
-  it('al corriente (fecha después de hoy) → 204 con recordatorio_de_pago1: nombre, fecha, monto, clabe y referencia', async () => {
-    db.foundLean.mockResolvedValue(paymentAt({ dueDay: '2026-12-09' }));
-    m.creditFindOne.mockResolvedValue(CREDIT);
-    const result = await portfolioRequest({ method: 'POST', path: `/portfolio/${NUMERO}/reminder`, json: { dueDay: '2026-12-09' } });
-    expect(result.status).toBe(204);
-    expect(m.sendTemplateRecordatorioPago).toHaveBeenCalledWith(WAID, { nombre: 'Ana Ruiz', fecha: 'miércoles 9 de diciembre', monto: '750', ...VARS });
-  });
+  // spec-27: el día de pago y "al corriente" ya no usan los genéricos (portfolioReminderDays.routes.test.ts).
 
   it.each([
     ['sin teléfono en el CSV', { ...CREDIT, waId: null }, '2026-12-07', { status: 409, error: NO_PHONE }],

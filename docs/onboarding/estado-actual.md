@@ -101,3 +101,11 @@ Orden acordado con WD (2026-12-02): spec-06 ✅ → spec-07 ✅ → 1 (eliminar 
 - **spec-23 paso 1 ✅ PASA FINAL (2026-12-08).** WD corre el reporte; los pasos 2 a 5 esperan su OK.
 - **spec-23 (IA en lugar de 'no te entendí', Anthropic Haiku 5.5) — aprobado y despachado (2026-12-08).**
 - **spec-23 IA (Anthropic Haiku 5.5) ✅ PASA FINAL (2026-12-08).** Falta que WD ponga la llave y despliegue; revisión a la semana.
+- **spec-23 IA en producción y funcionando (2026-12-08).** Revisión de destinos ~2026-12-15.
+- **spec-25 (quitar logs con fugas): aprobado por WD y despachado (2026-12-08).**
+- **spec-25 (quitar logs con fugas) ✅ PASA FINAL (2026-12-08).**
+- **spec-26 (dependencias, fases 1 y 2): aprobado por WD y despachado (2026-12-08).** La Fase 3 queda para después.
+- **spec-27 (recordatorios de la Cartera con plantillas del piloto): aprobado por WD y despachado (2026-12-08).**
+- **spec-26 ✅ PASA FINAL (2026-12-08).** Fase 3 (vitest 5, vite 8, eslint del client y @types/node 26) pendiente.
+- **Deuda (tests):** app.webhook.test y limits.app.test fallan por timeout (5 s) cuando la máquina está muy cargada; solos pasan. Revisar si conviene subir su timeout o aligerarlos (2026-12-08).
+- **spec-27 (recordatorios de la Cartera con plantillas del piloto) ✅ PASA FINAL (2026-12-08).**

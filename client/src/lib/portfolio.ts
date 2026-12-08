@@ -8,10 +8,11 @@ import type {
   AmountUpdateRequestInput,
   PhysicalPaymentPreviewInput,
   PhysicalPaymentRequestInput,
-  PortfolioActionRequestInput,
   PortfolioPageDto,
   PortfolioPageRequestInput,
+  PilotoReminderTemplate,
   PortfolioReminderOutcome,
+  PortfolioReminderRequestInput,
   PortfolioRowActionInput,
   PortfolioRowInput,
   PortfolioRowOutcome,
@@ -22,6 +23,7 @@ import { apiFetch } from './api';
 import { readApiErrorMessage, readSchemaResponse } from './apiResponse';
 import { shortWeekDay } from './chatDates';
 import { formatPesos } from './pilotoPanel';
+import { PORTFOLIO_REMINDER_NOT_YET_MESSAGE } from './portfolioReminder';
 
 /** Las 3 pestañas, en orden. */
 export const PORTFOLIO_TABS: readonly PortfolioTabOption[] = [
@@ -49,6 +51,19 @@ const REMINDER_KIND_NAMES: Readonly<Record<PaymentReminderKind, ReminderKindName
   atraso: { label: 'aviso de atraso', inSentence: 'el aviso de atraso' },
   atraso2: { label: 'regulariza tu pago', inSentence: 'el mensaje "regulariza tu pago"' },
   atrasolargo: { label: 'aviso de cobranza', inSentence: 'el aviso de cobranza' }
+};
+
+/**
+ * Nombre claro de cada plantilla del piloto del recordatorio (spec-27): el de "se enviará:" y la frase del diálogo con
+ * los datos que lleva (los pone el servidor desde la Cartera; el operador solo elige el beneficio de la de 2 días antes).
+ */
+const PILOTO_REMINDER_NAMES: Readonly<Record<PilotoReminderTemplate, ReminderKindName>> = {
+  faltan_dos_dias_pago_racha: {
+    label: 'no rompas tu racha (2 días antes)',
+    inSentence: 'el aviso "no rompas tu racha" de 2 días antes con su nombre, el monto, su racha y el beneficio que elijas'
+  },
+  streak_alert: { label: 'aviso de mañana con su racha', inSentence: 'el aviso de mañana con su nombre, el monto, la fecha y su racha' },
+  due_date_action: { label: 'aviso de hoy con su racha', inSentence: 'el aviso de hoy con su nombre, el monto, la fecha y su racha' }
 };
 
 /** Mensaje si la cartera no carga o llega con una forma inesperada. */
@@ -90,13 +105,13 @@ export function updatePortfolioAmount(input: AmountUpdateRequestInput): Promise<
   return sendRowAction({ ...input, path: 'amount', method: 'PATCH', body: { amount: input.amount } });
 }
 
-/** "Recordatorio": el servidor elige la plantilla y la manda. 204 → enviado; 401 → sesión vencida; rechazo → su texto. */
-export async function sendPortfolioReminder(input: PortfolioActionRequestInput): Promise<PortfolioReminderOutcome> {
+/** "Recordatorio": el servidor elige la plantilla y la manda (con el beneficio, si se eligió). 204 → enviado; 401 → sesión vencida; rechazo → su texto. */
+export async function sendPortfolioReminder(input: PortfolioReminderRequestInput): Promise<PortfolioReminderOutcome> {
   const response = await apiFetch({
     path: `/api/portfolio/${encodeURIComponent(input.numeroCredito)}/reminder`,
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ dueDay: input.dueDay }),
+    body: JSON.stringify({ dueDay: input.dueDay, ...(input.benefit && { benefit: input.benefit }) }),
     token: input.authToken
   });
   if (response.status === 204) return { status: 'ok', data: null };
@@ -141,9 +156,20 @@ export function shortfallLabel(input: PortfolioRowInput): string | null {
   return `⚠ Comprobante rechazado · faltan ${formatPesos({ monto: shortfall.amount })} del pago del ${shortWeekDay({ day: shortfall.dueDay })}`;
 }
 
-/** Lo que se mandará con "Recordatorio", con su nombre claro ("se enviará: aviso de atraso"). */
+/**
+ * Lo que se mandará con "Recordatorio", con su nombre claro ("se enviará: aviso de atraso"), o el aviso de que aún no
+ * toca (es el texto visible junto al botón deshabilitado, spec-27).
+ */
 export function reminderLabel(input: PortfolioRowInput): string {
-  return `se enviará: ${REMINDER_KIND_NAMES[input.row.reminder.kind].label}`;
+  const { reminder } = input.row;
+  switch (reminder.kind) {
+    case 'NOT_YET':
+      return PORTFOLIO_REMINDER_NOT_YET_MESSAGE;
+    case 'PILOTO':
+      return `se enviará: ${PILOTO_REMINDER_NAMES[reminder.template].label}`;
+    case 'GENERIC':
+      return `se enviará: ${REMINDER_KIND_NAMES[reminder.reminderKind].label}`;
+  }
 }
 
 /**
@@ -152,9 +178,11 @@ export function reminderLabel(input: PortfolioRowInput): string {
  */
 export function reminderDialogText(input: PortfolioRowInput): string {
   const { reminder } = input.row;
+  if (reminder.kind === 'NOT_YET') return PORTFOLIO_REMINDER_NOT_YET_MESSAGE;
+  if (reminder.kind === 'PILOTO') return `Se le enviará por WhatsApp ${PILOTO_REMINDER_NAMES[reminder.template].inSentence}.`;
   const words = reminder.fields.map((field) => REMINDER_FIELD_WORDS[field]);
   const list = words.length > 1 ? `${words.slice(0, -1).join(', ')} y ${words[words.length - 1]}` : (words[0] ?? '');
-  return `Se le enviará por WhatsApp ${REMINDER_KIND_NAMES[reminder.kind].inSentence}${list ? ` con ${list}` : ''}.`;
+  return `Se le enviará por WhatsApp ${REMINDER_KIND_NAMES[reminder.reminderKind].inSentence}${list ? ` con ${list}` : ''}.`;
 }
 
 /** El renglón de contexto de los diálogos: "Crédito 104233 · pago del lun 30 nov". */

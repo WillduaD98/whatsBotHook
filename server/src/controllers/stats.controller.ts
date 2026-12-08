@@ -153,8 +153,7 @@ export const getProspectsStats = async (req: Request, res: Response) => {
         };
 
         return res.status(200).json(resp);
-    } catch (error) {
-        console.error("Error fetching prospects stats:", error);
+    } catch {
         return res.status(500).json({ message: "Error fetching prospects stats" });
     }
 };

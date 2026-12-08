@@ -95,3 +95,15 @@ export type EnvStubInput = {
 export type KeyedGetInput = {
   key: string;
 };
+
+/** Entrada de `templateBody` (whatsappTemplates.service.test.ts): destino, nombre de la plantilla y sus componentes. */
+export type TemplateBodyInput = {
+  to: string;
+  name: string;
+  components: readonly object[];
+};
+
+/** Entrada de `bodyComponent` (whatsappTemplates.service.test.ts): los textos del cuerpo, en orden. */
+export type BodyComponentInput = {
+  texts: readonly string[];
+};

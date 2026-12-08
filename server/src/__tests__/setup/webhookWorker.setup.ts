@@ -5,3 +5,4 @@ import { vi } from 'vitest';
 const fakes = await vi.hoisted(async () => import('../helpers/webhookWorkerMocks.js'));
 vi.mock('../../models/WebhookEvent.js', () => fakes.fakeWebhookEventModule);
 vi.mock('../../services/incomingMessage.service.js', () => fakes.fakeIncomingMessageModule);
+vi.mock('node-cron', () => fakes.fakeCronModule);

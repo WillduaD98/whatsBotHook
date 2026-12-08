@@ -2,6 +2,7 @@
 // llamadas, el estado de la lista y de sus diálogos ("Pago físico", "Actualizar monto", "Recordatorio") y las props de
 // sus piezas. Solo types (§25); los valores viven en lib/portfolio.ts.
 import type { z } from 'zod';
+import type { PILOTO_REMINDER_BENEFITS, PILOTO_REMINDER_TEMPLATES } from '../lib/portfolioReminder';
 import type { portfolioPageSchema, portfolioRowSchema, portfolioTabSchema } from '../schemas/portfolio.schema';
 import type { AdminPanelProps, ApiAccessInput } from './api.types';
 import type { DialogSubmitOutcome } from './dialog.types';
@@ -11,6 +12,17 @@ export type PortfolioTab = z.output<typeof portfolioTabSchema>;
 
 /** Un renglón de la Cartera como lo manda el servidor. */
 export type PortfolioRowDto = z.output<typeof portfolioRowSchema>;
+
+/** Uno de los 2 beneficios fijos de la plantilla del piloto de 2 días antes (spec-27). */
+export type PilotoReminderBenefit = (typeof PILOTO_REMINDER_BENEFITS)[number];
+
+/** Plantilla del piloto que manda "Recordatorio" de 2 días antes al día de pago (spec-27). */
+export type PilotoReminderTemplate = (typeof PILOTO_REMINDER_TEMPLATES)[number];
+
+/** Entrada de la elección del beneficio en el diálogo "Recordatorio". */
+export type PilotoReminderBenefitInput = {
+  benefit: PilotoReminderBenefit;
+};
 
 /** Respuesta de `GET /api/portfolio`. */
 export type PortfolioPageDto = z.output<typeof portfolioPageSchema>;
@@ -38,6 +50,11 @@ export type PortfolioPageRequestInput = Pick<AdminPanelProps, 'authToken'> & {
 export type PortfolioActionRequestInput = Pick<AdminPanelProps, 'authToken'> & {
   numeroCredito: string;
   dueDay: string;
+};
+
+/** Entrada de "Recordatorio": el pago que se ve y, para la plantilla de 2 días antes, el beneficio elegido. */
+export type PortfolioReminderRequestInput = PortfolioActionRequestInput & {
+  benefit: PilotoReminderBenefit | null;
 };
 
 /** Entrada del envío de una acción de un renglón: la acción, su ruta (`amount`…), su método y su cuerpo. */
@@ -150,6 +167,9 @@ export type PortfolioActionsState = {
   confirmPhysical: (input: PhysicalPaymentConfirmInput) => Promise<void>;
   confirmAmount: (input: AmountUpdateConfirmInput) => Promise<void>;
   confirmReminder: () => Promise<void>;
+  /** El beneficio elegido para la plantilla de 2 días antes (`null` si aún no se elige). */
+  benefit: PilotoReminderBenefit | null;
+  chooseBenefit: (input: PilotoReminderBenefitInput) => void;
 };
 
 /** Props del encabezado: la búsqueda y volver a los chats. */
