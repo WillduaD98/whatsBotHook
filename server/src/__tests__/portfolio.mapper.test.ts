@@ -129,12 +129,14 @@ describe('entradas con Zod → 400', () => {
     expect(() => toPortfolioQuery({ query })).toThrow(INVALID);
   });
 
-  it.each([['CR-000123', '000123'], [' 000123 ', '000123']])('número %j → %j (solo dígitos)', (numeroCredito, digits) => {
+  // spec-21: de 4 a 10 dígitos (bordes 4 y 10).
+  it.each([['CR-000123', '000123'], [' 000123 ', '000123'], ['1234', '1234'], ['1234567', '1234567'], ['1234567890', '1234567890']])('número %j → %j (solo dígitos)', (numeroCredito, digits) => {
     expect(toPortfolioCreditNumber({ params: { numeroCredito } })).toBe(digits);
   });
 
   // spec-18 "Bordes de Tests" (1): el número de la ruta se valida con la regla del crédito (6 dígitos, §6).
-  it.each(['', 'abc', '12345', '1234567', '1'.repeat(21)])('número %j → 400', (numeroCredito) => {
+  // spec-21 "Inventario": fuera del rango 4–10 (3 y 11, literales) o sin dígitos → 400.
+  it.each(['', 'abc', '123', '12345678901', '1'.repeat(21)])('número %j → 400', (numeroCredito) => {
     expect(() => toPortfolioCreditNumber({ params: { numeroCredito } })).toThrow(INVALID);
   });
 

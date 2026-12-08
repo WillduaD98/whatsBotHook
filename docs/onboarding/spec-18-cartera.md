@@ -210,3 +210,11 @@ Se aprueba el inventario como se propuso: `CreditPayment` (uno por crédito, con
   - pasar validar a `<dialog>`;
   - modernizar `parseMonto`;
   - recordatorios automáticos (B2).
+
+## B2 (recordatorios automáticos): pregunta abierta para WD
+- **WD (2026-12-08):** "a que hr se van a mandar los recordatorios? eso no lo preguntaste".
+- **Respuesta:** en B1 no hay envío automático; el recordatorio sale solo cuando alguien lo manda desde la Cartera.
+- **Antes de escribir el spec de B2 hay que decidir con WD:**
+  - la hora de cada aviso;
+  - cuántos días antes va el "antes";
+  - si se manda en fin de semana o festivo.

@@ -2,6 +2,7 @@
 // lectura de la paginación del panel, filtro de búsqueda, salida al panel (lean → DTO) y el crédito de cada teléfono.
 import type { FilterQuery } from "mongoose";
 import { CREDIT_MISSING_COLUMN_REASONS, CREDIT_REQUIRED_COLUMNS } from "../shared/credit.constants.js";
+import { CREDIT_NUMBER_MAX_LENGTH, CREDIT_NUMBER_MIN_LENGTH } from "../shared/limits.constants.js";
 import type { TextInput } from "../types/text.types.js";
 import type {
   CreditDto,
@@ -13,6 +14,7 @@ import type {
   CreditContactLookupInput,
   CreditContactRowsInput,
   CreditCsvLoadRow,
+  CreditNumberInput,
   CreditListResult,
   CreditRowOutcome,
   CreditRowsClassification,
@@ -25,6 +27,16 @@ import { readPageWindow } from "../utils/pagination.js";
 import { escapeRegex } from "../utils/textPatterns.js";
 import { readRowPayment } from "./creditPaymentCsv.mapper.js";
 import { resolveRowWaId } from "./creditsCsv.mapper.js";
+
+/**
+ * El número de crédito (ya en solo dígitos) tiene un largo válido: de `CREDIT_NUMBER_MIN_LENGTH` a
+ * `CREDIT_NUMBER_MAX_LENGTH` dígitos (spec-21). Una sola regla para la Cartera y el bot; que exista lo decide la
+ * búsqueda.
+ */
+export function isValidCreditNumber(input: CreditNumberInput): boolean {
+  const { length } = input.numeroCredito;
+  return length >= CREDIT_NUMBER_MIN_LENGTH && length <= CREDIT_NUMBER_MAX_LENGTH;
+}
 
 /**
  * Valida una fila a cargar: número de crédito a solo dígitos, demás campos recortados. Si falta alguno, devuelve el

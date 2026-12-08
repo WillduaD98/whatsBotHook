@@ -6,12 +6,16 @@ import type { PipelineStage } from "mongoose";
 import type { PortfolioReadInput, PortfolioRowLookupInput, PortfolioSearchInput, PortfolioTab } from "../types/portfolio.types.js";
 import { normalizeCreditNumber } from "../utils/normalize.js";
 import { escapeRegex } from "../utils/textPatterns.js";
+import { CREDIT_NUMBER_LENGTH_FIELD, creditNumberLengthStage, withoutCreditNumberLengthStage } from "./creditNumberSortPipeline.js";
 
-/** Orden de cada pestaña: atrasados y al corriente por fecha (más atraso arriba), vence hoy por nombre. */
+/**
+ * Orden de cada pestaña: atrasados y al corriente por fecha (más atraso arriba), vence hoy por nombre; en empate, por
+ * número de crédito como número (largo y luego texto, spec-21).
+ */
 const TAB_SORT: Readonly<Record<PortfolioTab, Record<string, 1>>> = {
-  late: { dueDay: 1, numeroCredito: 1 },
-  today: { creditName: 1, numeroCredito: 1 },
-  current: { dueDay: 1, numeroCredito: 1 }
+  late: { dueDay: 1, [CREDIT_NUMBER_LENGTH_FIELD]: 1, numeroCredito: 1 },
+  today: { creditName: 1, [CREDIT_NUMBER_LENGTH_FIELD]: 1, numeroCredito: 1 },
+  current: { dueDay: 1, [CREDIT_NUMBER_LENGTH_FIELD]: 1, numeroCredito: 1 }
 };
 
 /** La pestaña de cada pago según su día frente a hoy. */
@@ -58,7 +62,14 @@ export function buildPortfolioPipeline(input: PortfolioReadInput): PipelineStage
     ...buildPortfolioRowStages(input),
     {
       $facet: {
-        items: [inTab, { $sort: TAB_SORT[input.tab] }, { $skip: (input.page - 1) * input.pageSize }, { $limit: input.pageSize }],
+        items: [
+          inTab,
+          creditNumberLengthStage(),
+          { $sort: TAB_SORT[input.tab] },
+          { $skip: (input.page - 1) * input.pageSize },
+          { $limit: input.pageSize },
+          withoutCreditNumberLengthStage()
+        ],
         total: [inTab, { $count: "count" }],
         tabCounts: [{ $group: { _id: "$tab", count: { $sum: 1 } } }],
         latePending: [{ $match: { tab: "late" } }, { $group: { _id: null, total: { $sum: PENDING_EXPRESSION } } }]

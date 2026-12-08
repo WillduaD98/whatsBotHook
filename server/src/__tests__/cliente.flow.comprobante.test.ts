@@ -26,7 +26,7 @@ const EN_REVISION = '⏳ Tu comprobante sigue en revisión. En breve lo validare
 /** Aviso a un cliente del piloto sin crédito activo (rareza #17; texto aprobado por WD el 2026-12-02, entra en E3). */
 const NO_ACTIVE_CREDIT =
   'No encontramos un crédito ligado a este número de WhatsApp. Si ya eres cliente, toca 💳 Datos para pagar o 🧾 Ya pagué ' +
-  'y escribe tu número de crédito (6 dígitos). Si no eres cliente, toca ↩️ Menú principal.';
+  'y escribe tu número de crédito (de 4 a 10 dígitos). Si no eres cliente, toca ↩️ Menú principal.'; // spec-21
 /** Foto o PDF que no se pudo descargar (rareza #10). */
 const MEDIA_NOT_RECEIVED = 'No pudimos recibir tu foto, intenta de nuevo';
 const MEDIA_URL = '/api/media/525512345678-1-img.jpg';

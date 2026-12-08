@@ -11,6 +11,7 @@ import {
   buildPaymentDataMessages,
   formatClienteDisplayName
 } from "../mappers/clienteMessages.mapper.js";
+import { isValidCreditNumber } from "../mappers/credit.mapper.js";
 import { isLeaveFlowCommand } from "../mappers/incomingText.mapper.js";
 import { isFileMessageType } from "../mappers/messageType.mapper.js";
 import { updateConversationState } from "../services/context.service.js";
@@ -34,7 +35,6 @@ import {
   RECEIPT_RECEIVED_TEXT
 } from "../shared/cliente.constants.js";
 import { CONVERSATION_START_INTENT, CONVERSATION_START_STAGE } from "../shared/conversation.constants.js";
-import { CREDIT_NUMBER_LENGTH } from "../shared/credit.constants.js";
 import { MAX_CLIENTE_VERIFICATION_ATTEMPTS } from "../shared/limits.constants.js";
 import type {
   ClienteAttemptsSlotsInput,
@@ -186,7 +186,7 @@ async function handleMenu(context: ClienteContext): Promise<FlowStepResult> {
 }
 
 /**
- * Número de crédito escrito: vacío → se vuelve a pedir; sin exactamente 6 dígitos → se avisa sin contar intento
+ * Número de crédito escrito: vacío → se vuelve a pedir; fuera de 4 a 10 dígitos (spec-21) → se avisa sin contar intento
  * (rareza #3); no encontrado → intento fallido; encontrado → se pregunta el nombre.
  */
 async function handleWaitingCreditNumber(context: ClienteContext): Promise<FlowStepResult> {
@@ -196,7 +196,7 @@ async function handleWaitingCreditNumber(context: ClienteContext): Promise<FlowS
     return HANDLED_IN_FLOW;
   }
   const creditNumber = normalizeCreditNumber({ text: written });
-  if (creditNumber.length !== CREDIT_NUMBER_LENGTH) {
+  if (!isValidCreditNumber({ numeroCredito: creditNumber })) {
     await sendTextAndLog({ waId: context.waId, text: CREDIT_NUMBER_LENGTH_TEXT, opts: context.opts });
     return HANDLED_IN_FLOW;
   }

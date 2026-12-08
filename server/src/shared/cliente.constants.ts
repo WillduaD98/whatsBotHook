@@ -3,7 +3,7 @@
 // arman con datos en mappers/clienteMessages.mapper.ts y los topes de intentos en shared/limits.constants.ts. Los
 // valores (stages guardados en BD, ids de botón y textos) no cambian aunque los nombres estén en inglés.
 import type { MenuButton } from "../types/whatsapp.types.js";
-import { CREDIT_NUMBER_LENGTH } from "./credit.constants.js";
+import { CREDIT_NUMBER_MAX_LENGTH, CREDIT_NUMBER_MIN_LENGTH } from "./limits.constants.js";
 
 /** Stages del flujo de cliente, tal como se guardan en `Conversation.stage`. */
 export const CLIENTE_STAGES = {
@@ -85,8 +85,11 @@ export const CLIENTE_CONTACT_HOURS = "de lunes a viernes de 8:30 a.m. a 5:30 p.m
 /** Pregunta del número de crédito. */
 export const ASK_CREDIT_NUMBER_TEXT = "Escribe tu número de crédito";
 
-/** Aviso cuando lo escrito no da un número de crédito de 6 dígitos (rareza #3; no cuenta como intento). */
-export const CREDIT_NUMBER_LENGTH_TEXT = `El número de crédito tiene ${CREDIT_NUMBER_LENGTH} dígitos`;
+/**
+ * Aviso cuando lo escrito no da un número de crédito de 4 a 10 dígitos (rareza #3; no cuenta como intento; texto
+ * aprobado por WD, spec-21).
+ */
+export const CREDIT_NUMBER_LENGTH_TEXT = `El número de crédito tiene de ${CREDIT_NUMBER_MIN_LENGTH} a ${CREDIT_NUMBER_MAX_LENGTH} dígitos`;
 
 /** Pide la foto o el PDF del comprobante. */
 export const ASK_RECEIPT_TEXT = "Envíame la foto o el PDF de tu comprobante de pago.";
@@ -110,7 +113,7 @@ export const PAYMENT_DATA_INSTRUCTION_TEXT =
  */
 export const CLIENTE_NO_ACTIVE_CREDIT_TEXT =
   `No encontramos un crédito ligado a este número de WhatsApp. Si ya eres cliente, toca ${PAYMENT_DATA_BUTTON.title} o ` +
-  `${RECEIPT_BUTTON.title} y escribe tu número de crédito (${CREDIT_NUMBER_LENGTH} dígitos). ` +
+  `${RECEIPT_BUTTON.title} y escribe tu número de crédito (de ${CREDIT_NUMBER_MIN_LENGTH} a ${CREDIT_NUMBER_MAX_LENGTH} dígitos). ` +
   `Si no eres cliente, toca ${MAIN_MENU_BUTTON.title}.`;
 
 /** Última intención que se guarda al entrar al flujo de cliente. */

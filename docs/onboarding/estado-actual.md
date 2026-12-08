@@ -92,3 +92,5 @@ Orden acordado con WD (2026-12-02): spec-06 ✅ → spec-07 ✅ → 1 (eliminar 
 - **spec-18 B1 (Cartera del semanal) ✅ PASA FINAL (2026-12-08).** Falta lo de WD: deploy, volver a subir el CSV con "Fecha de pago" y "Monto", y las pruebas. **Siguiente:** spec-19 (comprobante rechazado con botón, despachado) y después spec-20 (ajustes de prospectos: fotos y fines de semana, borrador).
 - **spec-19 (comprobante rechazado con botón "Atención personal") ✅ PASA FINAL (2026-12-08).** Incluye la corrección del doble punto en el aviso de la cola. **Siguiente:** spec-20 (ajustes de prospectos: días que abre y aviso de fotos), despachado.
 - **spec-20 (prospectos: días que abre y aviso de fotos) ✅ PASA FINAL (2026-12-08).** Pendientes de WD: desplegar spec-18, spec-19 y spec-20, más las pruebas manuales. **No hay tarea en curso.**
+- **spec-21 (número de crédito de 4 a 10 dígitos, Cartera y bot) — aprobado y despachado, urgente (2026-12-08).**
+- **spec-21 ✅ PASA FINAL (2026-12-08).** Listo para subir junto con 18, 19 y 20.

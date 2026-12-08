@@ -15,6 +15,11 @@ import type { WaId } from "./whatsapp.types.js";
  */
 export type CreditNumber = string;
 
+/** Entrada de `isValidCreditNumber` (spec-21): el número de crédito ya en solo dígitos (`normalizeCreditNumber`). */
+export type CreditNumberInput = {
+  numeroCredito: CreditNumber;
+};
+
 /** Crédito tal como sale de BD con `.lean()`. */
 export type CreditLean = InferSchemaType<typeof Credit.schema> & { _id: Types.ObjectId };
 

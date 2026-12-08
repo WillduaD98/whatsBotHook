@@ -14,8 +14,8 @@ export const portfolioQuerySchema = z.object({
 });
 
 /**
- * Parámetro de la ruta: el número de crédito tal como viene. Al leerlo se queda con sus dígitos y debe tener el largo
- * de siempre (`CREDIT_NUMBER_LENGTH`, la misma regla del bot), en `toPortfolioCreditNumber`.
+ * Parámetro de la ruta: el número de crédito tal como viene. Al leerlo se queda con sus dígitos y debe tener de 4 a 10
+ * (`isValidCreditNumber`, la misma regla del bot, spec-21), en `toPortfolioCreditNumber`.
  */
 export const portfolioParamsSchema = z.object({
   numeroCredito: z.string()

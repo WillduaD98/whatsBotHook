@@ -9,7 +9,6 @@ import {
   portfolioQuerySchema,
   portfolioReminderBodySchema
 } from "../schemas/portfolio.schema.js";
-import { CREDIT_NUMBER_LENGTH } from "../shared/credit.constants.js";
 import { PORTFOLIO_REMINDER_LONG_LATE_DAYS, PORTFOLIO_REMINDER_TWO_DAYS_LATE } from "../shared/limits.constants.js";
 import { PAYMENT_REMINDER_REQUIRED_FIELDS, PAYMENT_REMINDER_TEMPLATE_NAMES } from "../shared/paymentReminder.constants.js";
 import type {
@@ -37,6 +36,7 @@ import { daysBetween, formatSpanishDay, nextWeeklyDueDay } from "../utils/fecha.
 import { formatMiles, round2 } from "../utils/money.js";
 import { normalizeCreditNumber } from "../utils/normalize.js";
 import { readPageWindow } from "../utils/pagination.js";
+import { isValidCreditNumber } from "./credit.mapper.js";
 import { amountDueOf, pendingOf } from "./creditPayment.mapper.js";
 
 /** Consulta de `GET /api/portfolio`; si no cumple el schema → 400 "Revisa los datos e intenta de nuevo.". */
@@ -47,11 +47,11 @@ export function toPortfolioQuery(input: PortfolioQueryInput): PortfolioQuery {
   return { tab, q, ...readPageWindow({ page, pageSize }) };
 }
 
-/** El número de crédito de la ruta, solo en dígitos y con el largo de siempre (`CREDIT_NUMBER_LENGTH`); si no → 400. */
+/** El número de crédito de la ruta, solo en dígitos y de 4 a 10 (`isValidCreditNumber`, spec-21); si no → 400. */
 export function toPortfolioCreditNumber(input: PortfolioParamsInput): string {
   const parsed = portfolioParamsSchema.safeParse(input.params);
   const numeroCredito = parsed.success ? normalizeCreditNumber({ text: parsed.data.numeroCredito }) : "";
-  if (numeroCredito.length !== CREDIT_NUMBER_LENGTH) throw new PortfolioError({ portfolioCode: "DATOS_INVALIDOS" });
+  if (!isValidCreditNumber({ numeroCredito })) throw new PortfolioError({ portfolioCode: "DATOS_INVALIDOS" });
   return numeroCredito;
 }
 

@@ -51,6 +51,3 @@ export const CREDIT_PAYMENT_REASONS = {
   /** El pago de la fila no se pudo escribir (otra escritura lo cambiaba a la vez). */
   writeFailed: "No se pudo cargar la fecha y el monto; vuelve a subir el CSV"
 } as const;
-
-/** Dígitos de un número de crédito (WD, spec-05: "son 6 dígitos"). */
-export const CREDIT_NUMBER_LENGTH = 6;

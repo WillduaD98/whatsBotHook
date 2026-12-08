@@ -78,7 +78,18 @@ describe('GET /api/portfolio · la pestaña', () => {
     ]);
     const inTab = { $match: { tab: 'late', $or: [{ creditName: { $regex: 'A\\.n\\*', $options: 'i' } }, { numeroCredito: { $regex: 'A\\.n\\*' } }] } };
     expect(pipeline?.at(-1)).toMatchObject({
-      $facet: { items: [inTab, { $sort: { dueDay: 1, numeroCredito: 1 } }, { $skip: 10 }, { $limit: 10 }], total: [inTab, { $count: 'count' }] }
+      // spec-21 "B corregida": ordena por largo y luego por texto (= numérico), y el largo no sale.
+      $facet: {
+        items: [
+          inTab,
+          { $addFields: { numeroCreditoLength: { $strLenCP: '$numeroCredito' } } },
+          { $sort: { dueDay: 1, numeroCreditoLength: 1, numeroCredito: 1 } },
+          { $skip: 10 },
+          { $limit: 10 },
+          { $project: { numeroCreditoLength: 0 } }
+        ],
+        total: [inTab, { $count: 'count' }]
+      }
     });
   });
 
@@ -133,7 +144,8 @@ describe('POST /api/portfolio/:numeroCredito/physical-payment · "Pago físico"'
     expect(db.findOne).not.toHaveBeenCalled();
   });
 
-  it.each(['abc', '12345', '1234567'])('número %j en la ruta (no da 6 dígitos) → 400 sin tocar la cartera', async (numero) => {
+  // spec-21: fuera del rango 4–10 (3 y 11, literales) o sin dígitos → 400.
+  it.each(['abc', '123', '12345678901'])('número %j en la ruta (fuera de 4–10 dígitos) → 400 sin tocar la cartera', async (numero) => {
     const result = await portfolioRequest({ method: 'POST', path: `/portfolio/${numero}/physical-payment`, json: { dueDay: '2026-12-07', paidOn: '2026-12-08', amount: 1 } });
     expect(result.status).toBe(400);
     expect(db.findOne).not.toHaveBeenCalled();

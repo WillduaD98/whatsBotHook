@@ -22,7 +22,8 @@ const CONFIRMA = 'CLIENTE:confirma_nombre';
 const ASK_NUMERO = 'Escribe tu número de crédito';
 const NOT_FOUND = 'No encontramos ese número, verifícalo.';
 const MISMATCH = 'Ese número no corresponde, verifícalo.';
-const LENGTH_6 = 'El número de crédito tiene 6 dígitos';
+/** spec-21 "Aprobado por WD": el número de crédito tiene de 4 a 10 dígitos. */
+const LENGTH_4_TO_10 = 'El número de crédito tiene de 4 a 10 dígitos';
 const CONTACTO_TEL = '55 1234 5678';
 /** Tope de 3 intentos (rareza #6; texto con horario decidido por WD el 2026-12-02). */
 const MAX_ATTEMPTS_WITH_TEL =
@@ -137,6 +138,14 @@ describe('C5–C7 · CLIENTE:espera_num_credito', () => {
     expect(clienteMocks.sendText.mock.calls).toEqual([[WAID, NOT_FOUND, SEND_OPTS], [WAID, ASK_NUMERO, SEND_OPTS]]);
   });
 
+  // spec-21: de 4 a 10 dígitos se busca; si no existe, cuenta como intento fallido (C6).
+  it.each(['1234', '12345', '1234567', '1234567890'])('%j (dentro del rango 4–10) → se busca; no existe → intento fallido', async (text) => {
+    withCatalog({ credits: [CREDIT] });
+    await run({ stage: ESPERA_NUM, type: 'text', text, slots: { cliente: { attempts: 0, purpose: 'datos_pago' } } });
+    expect(clienteMocks.creditFindOne).toHaveBeenCalledWith({ numeroCredito: text, activo: true });
+    expect(sentTexts()).toEqual([NOT_FOUND, ASK_NUMERO]);
+  });
+
   it('C6 · crédito inactivo cuenta como no encontrado', async () => {
     withCatalog({ credits: [{ ...CREDIT, activo: false }] });
     await run({ stage: ESPERA_NUM, type: 'text', text: '000123', slots: {} });
@@ -168,12 +177,13 @@ describe('C5–C7 · CLIENTE:espera_num_credito', () => {
   it.each([
     ['texto sin dígitos', 'text', 'hola', undefined],
     ['dígitos sueltos', 'text', 'tengo 2 créditos', undefined],
-    ['5 dígitos', 'text', '12345', undefined],
-    ['7 dígitos', 'text', '1234567', undefined],
+    // spec-21 "Inventario": 3 y 11 dígitos quedan fuera del rango (literales).
+    ['3 dígitos', 'text', '123', undefined],
+    ['11 dígitos', 'text', '12345678901', undefined],
     ['un botón tocado (antes rareza #2)', 'interactive', '💳 Datos para pagar', 'CLIENTE_DATOS_PAGO']
-  ])('rareza #3 (arreglada en E3): %s → "El número de crédito tiene 6 dígitos", sin buscar ni contar intento', async (_label, type, text, interactiveBtnId) => {
+  ])('rareza #3 (arreglada en E3): %s → "El número de crédito tiene de 4 a 10 dígitos", sin buscar ni contar intento', async (_label, type, text, interactiveBtnId) => {
     await run({ stage: ESPERA_NUM, type, text, interactiveBtnId, slots: { cliente: { attempts: 1, purpose: 'datos_pago' } } });
-    expect(sentTexts()).toEqual([LENGTH_6]);
+    expect(sentTexts()).toEqual([LENGTH_4_TO_10]);
     expect(clienteMocks.creditFindOne).not.toHaveBeenCalled();
     expect(statePatches()).toEqual([]);
   });

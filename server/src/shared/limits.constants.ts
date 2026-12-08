@@ -149,6 +149,12 @@ export const WHATSAPP_LIST_ROW_TITLE_MAX_LENGTH = 24;
 /** Largo máximo de "¿qué vendes o a qué te dedicas?" (N1): lo que pasa del tope se recorta en silencio. */
 export const MAX_PROSPECT_BUSINESS_DESCRIPTION_LENGTH = 300;
 
+/** Dígitos mínimos de un número de crédito (WD, spec-21: "algunos pueden tener 4, 5, 6, 7 u hasta 10"). */
+export const CREDIT_NUMBER_MIN_LENGTH = 4;
+
+/** Dígitos máximos de un número de crédito (WD, spec-21). */
+export const CREDIT_NUMBER_MAX_LENGTH = 10;
+
 /** Largo máximo del nombre completo (D1): lo que pasa del tope se recorta en silencio. */
 export const MAX_PROSPECT_FULL_NAME_LENGTH = 120;
 
