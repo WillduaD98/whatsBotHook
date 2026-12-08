@@ -195,6 +195,25 @@ export const MAX_ATTENTION_REASON_LENGTH = 2000;
 /** Mensajes que se suman al motivo mientras la persona escribe; los que pasen del tope se ignoran sin contestar. */
 export const MAX_ATTENTION_REASON_MESSAGES = 10;
 
+/**
+ * Conversaciones de la pestaña "Atención personalizada" que se leen para su contador, su orden y sus mensajes sin
+ * responder (spec-14 A6b, tope de lectura): las de actividad más reciente. Si se llega al tope, el contador y el orden
+ * cubren solo esas.
+ */
+export const MAX_ATTENTION_TAB_READ = 500;
+
+/**
+ * Ventana de mensajes que se revisan en la cola vieja sin solicitud (spec-14 A6b): solo los de los últimos 7 días, para
+ * nunca agrupar todo su historial.
+ */
+export const LEGACY_PENDING_WINDOW_MS = 7 * 24 * 60 * 60 * 1000;
+
+/**
+ * Mensajes sin responder que se mandan en la ficha de una persona en atención, los más nuevos (spec-14 A6c, "Después
+ * escribió"; tope de respuesta, §24).
+ */
+export const MAX_PENDING_MESSAGES_LISTED = 5;
+
 /** "No entendí" seguidos con que el bot ofrece el teléfono y la atención personalizada (WD 2026-12-07). */
 export const MAX_CONSECUTIVE_UNKNOWN = 3;
 

@@ -4,15 +4,19 @@
 // id de la conversación de cada tarjeta, "Datos del prospecto" (`Prospect.findOne`), los nombres de estado y ciudad
 // (CoverageState y CoverageCity) y la conversación de la persona (`Conversation.findOne` / `findById`). Los `vi.mock`
 // están en setup/funnelRoutes.setup.ts. Este archivo NO importa código de la app.
+import { Types } from 'mongoose';
 import { vi } from 'vitest';
-import type { AggregateStageFixture, GivenContactConversationInput, GivenLoadedClientsInput } from './funnelTest.types.js';
+import type { AggregateStageFixture, AttentionPendingRowFixture, GivenAttentionTabInput, GivenContactConversationInput, GivenLoadedClientsInput } from './funnelTest.types.js';
 
-/** Consulta encadenada `find().sort().limit().lean()` falsa, con su `countDocuments`. */
+/**
+ * Consulta encadenada `find().sort().limit().lean()` falsa, con su `countDocuments`. spec-14 A6b: la pestaña de atención
+ * se lee completa (`find().sort().lean()`, sin tope); las dos formas responden `listLean`.
+ */
 function createSortedListFake() {
   const fake = {
     listLean: vi.fn(),
     limit: vi.fn((_max: number) => ({ lean: fake.listLean })),
-    sort: vi.fn((_order: object) => ({ limit: fake.limit })),
+    sort: vi.fn((_order: object) => ({ limit: fake.limit, lean: fake.listLean })),
     // spec-14 A5a: la misma lectura sin orden (`find({ waId: { $in } }, { _id, waId }).lean()`) da el id de cada conversación.
     refsLean: vi.fn(),
     find: vi.fn((_filter: object, _projection: object) => ({ sort: fake.sort, lean: fake.refsLean })),
@@ -47,7 +51,9 @@ export const funnelBoardDb = {
   touchesLean: vi.fn(),
   touchFind: vi.fn((_filter: object, _projection: object) => ({ lean: funnelBoardDb.touchesLean })),
   phrasesLean: vi.fn(),
-  keywordFind: vi.fn((_filter: object, _projection: object) => ({ lean: funnelBoardDb.phrasesLean }))
+  keywordFind: vi.fn((_filter: object, _projection: object) => ({ lean: funnelBoardDb.phrasesLean })),
+  // spec-14 A6b: los mensajes sin responder de la pestaña de atención (una sola agregación sobre Message).
+  messageAggregate: vi.fn((_pipeline: object[]) => Promise.resolve<AttentionPendingRowFixture[]>([]))
 };
 
 /** Módulo falso de models/Prospect.ts: el resumen de cada tarjeta y "Datos del prospecto" de la ficha. */
@@ -61,6 +67,8 @@ export const fakeClienteCreditoModule = { ClienteCredito: funnelBoardDb.clienteC
 /** Módulo falso de models/Conversation.ts. */
 export const fakeConversationModule = { Conversation: funnelBoardDb.conversation };
 
+/** Módulo falso de models/Message.ts: los pendientes de atención (spec-14 A6b). */
+export const fakeMessageModule = { Message: { aggregate: funnelBoardDb.messageAggregate } };
 /** Módulo falso de models/CampaignTouch.ts: la última palabra de cada teléfono. */
 export const fakeCampaignTouchModule = { CampaignTouch: { find: funnelBoardDb.touchFind } };
 /** Módulo falso de models/CampaignKeyword.ts: la frase que se muestra de cada llave. */
@@ -81,6 +89,8 @@ export function resetFunnelBoardDb(): void {
   }
   funnelBoardDb.touchFind.mockClear();
   funnelBoardDb.keywordFind.mockClear();
+  funnelBoardDb.messageAggregate.mockReset();
+  funnelBoardDb.messageAggregate.mockResolvedValue([]);
   for (const fake of [clienteCredito, conversation]) {
     fake.listLean.mockReset();
     fake.listLean.mockResolvedValue([]);
@@ -131,4 +141,20 @@ export function givenContactConversation(input: GivenContactConversationInput): 
     lean: () => Promise.resolve('$or' in filter ? input.inAttention : input.conversation)
   }));
   conversation.refsLean.mockResolvedValue([{ _id: input.conversation._id, waId: input.conversation.waId }]);
+}
+
+/** Fecha fija de los mensajes sin responder que siembra `givenAttentionTab`. */
+const PENDING_AT = new Date('2026-12-08T09:30:00.000Z');
+
+/**
+ * La BD responde la pestaña de atención (spec-14 A6b): sus conversaciones en la cola vieja (sin solicitud) y, del
+ * aggregate de Message, un mensaje sin responder para cada teléfono de `withPending`.
+ */
+export function givenAttentionTab(input: GivenAttentionTabInput): void {
+  funnelBoardDb.conversation.listLean.mockResolvedValue(
+    input.waIds.map((waId) => ({ _id: new Types.ObjectId(), waId, lastUserInteractionAt: PENDING_AT }))
+  );
+  funnelBoardDb.messageAggregate.mockResolvedValue(
+    input.withPending.map((waId) => ({ _id: waId, count: 1, oldestAt: PENDING_AT, messages: [{ at: PENDING_AT, type: 'text', text: 'hola' }] }))
+  );
 }

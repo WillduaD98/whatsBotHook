@@ -38,8 +38,14 @@ describe('Message · índice de mediaUrl', () => {
     expect(compound.options.partialFilterExpression).toEqual({ messageId: { $exists: true, $ne: null } });
   });
 
-  it('no aparece ningún otro índice (los 3 previos + el de mediaUrl)', () => {
-    expect(indexes).toHaveLength(4);
+  it('no aparece ningún otro índice (los 3 previos + el de mediaUrl + el de pendientes de spec-14 A6b)', () => {
+    expect(indexes).toHaveLength(5);
+  });
+
+  // spec-14 "Inventario A6" (1): los mensajes sin responder de la pestaña de atención leen por teléfono, dirección y fecha.
+  it('existe { waId, direction, createdAt } (en ese orden) y NO unique ni parcial', () => {
+    const index = findIndex(indexes, { waId: 1, direction: 1, createdAt: 1 });
+    expect([index.options.unique, index.options.partialFilterExpression]).toStrictEqual([undefined, undefined]);
   });
 });
 

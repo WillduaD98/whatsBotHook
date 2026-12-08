@@ -1,12 +1,14 @@
-// La solicitud de atención en la tarjeta (spec-14 A4b): su estado, cuánto lleva esperando, el motivo cortado a 2
-// líneas (completo al pasar el mouse y en el diálogo) y el botón "Atendido".
+// La solicitud de atención en la tarjeta (spec-14 A4b): su estado, cuánto lleva esperando, sus mensajes sin responder
+// (A6b), "Pidió:" y "Después escribió:" (A6c, completos al pasar el mouse) y el botón "Atendido".
 import React from 'react';
 import { Hourglass } from 'lucide-react';
 import { FUNNEL_ATTENTION_STATUS_LABELS, waitingLabel } from '../../lib/funnelLabels';
 import type { FunnelAttentionInfoProps } from '../../types/funnel.types';
 import { FunnelAttendedButton } from './FunnelAttendedButton';
+import { FunnelAttentionSummary } from './FunnelAttentionSummary';
+import { FunnelPendingInfo } from './FunnelPendingInfo';
 
-/** Etiqueta de estado y tiempo, motivo y botón; "Sin contestar" resalta en rojo. */
+/** Etiqueta de estado y tiempo, pendientes, el resumen y botón; "Sin contestar" resalta en rojo. */
 export const FunnelAttentionInfo: React.FC<FunnelAttentionInfoProps> = ({ card, onOpenAttended }) => {
   const { attention } = card;
   const tone = attention.status === 'UNANSWERED' ? 'tw:text-danger' : 'tw:text-accent-light';
@@ -22,11 +24,8 @@ export const FunnelAttentionInfo: React.FC<FunnelAttentionInfoProps> = ({ card, 
           {waitingLabel({ waitingSince: attention.waitingSince, now: new Date() })}
         </span>
       </div>
-      {attention.reason && (
-        <p title={attention.reason} className="tw:m-0 tw:line-clamp-2 tw:text-xs tw:text-ink">
-          {attention.reason}
-        </p>
-      )}
+      <FunnelPendingInfo pending={attention.pending} size="card" />
+      <FunnelAttentionSummary attention={attention} />
       <FunnelAttendedButton card={card} onOpenAttended={onOpenAttended} />
     </div>
   );

@@ -7,6 +7,8 @@ import type {
   funnelActorKindSchema,
   funnelAttentionCardSchema,
   funnelAttentionCardStatusSchema,
+  funnelAttentionPendingSchema,
+  funnelPendingMessageSchema,
   funnelBoardSchema,
   funnelCardSchema,
   funnelColumnKeySchema,
@@ -63,6 +65,40 @@ export type FunnelAttentionCard = FunnelCardDto & {
 /** Entrada de las piezas de la solicitud de atención en la tarjeta. */
 export type FunnelAttentionInput = {
   attention: FunnelAttentionCardDto;
+};
+
+/** Mensajes sin responder de una tarjeta de atención (spec-14 A6b): cuántos y desde cuándo. */
+export type FunnelAttentionPendingDto = z.output<typeof funnelAttentionPendingSchema>;
+
+/** Un mensaje sin responder de la ficha (spec-14 A6c). */
+export type FunnelPendingMessageDto = z.output<typeof funnelPendingMessageSchema>;
+
+/** Entrada de `pendingMessageText`: el tipo y el texto (o caption) de un mensaje sin responder. */
+export type FunnelPendingMessageInput = {
+  message: Pick<FunnelPendingMessageDto, 'type' | 'text'>;
+};
+
+/** Props de "Pidió:" y "Después escribió:" en la tarjeta: el motivo y el último mensaje sin responder (si hay). */
+export type FunnelAttentionSummaryProps = FunnelAttentionInput;
+
+/** Props de la lista "Después escribió" de la ficha: los mensajes sin responder, con su hora. */
+export type FunnelPendingMessagesProps = {
+  messages: readonly FunnelPendingMessageDto[];
+};
+
+/** Entrada de `pendingLabel` y de `FunnelPendingInfo`: los pendientes (`null` si ya se le respondió). */
+export type FunnelPendingInput = {
+  pending: FunnelAttentionPendingDto | null;
+};
+
+/** Entrada de `pendingLabel`: los pendientes y el momento actual. */
+export type FunnelPendingLabelInput = FunnelPendingInput & {
+  now: Date;
+};
+
+/** Props de "N mensajes sin responder" (punto azul) o "Respondido"; `size` es el texto de la tarjeta o de la ficha. */
+export type FunnelPendingInfoProps = FunnelPendingInput & {
+  size: 'card' | 'box';
 };
 
 /** Entrada de `waitingLabel`: desde cuándo espera (ISO) y el momento actual. */

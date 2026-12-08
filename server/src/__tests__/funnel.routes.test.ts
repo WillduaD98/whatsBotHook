@@ -12,11 +12,12 @@
 // - Atorada: más de 24 horas en la misma etapa (regla 5).
 import { Types } from 'mongoose';
 import { describe, expect, it } from 'vitest';
-import { funnelBoardDb, givenLoadedClientsNotPlaced } from './helpers/funnelBoardDbMocks.js';
+import { funnelBoardDb, givenAttentionTab, givenLoadedClientsNotPlaced } from './helpers/funnelBoardDbMocks.js';
 import { funnelDb } from './helpers/funnelDbMocks.js';
+import { CITY_ID } from './helpers/funnelDetailFixtures.js';
 import { LEAD_ID, LEAD_WAID, leadAt } from './helpers/funnelFixtures.js';
 import { FUNNEL_PANEL_USER, funnelRequest } from './helpers/funnelRoutesHarness.js';
-import type { BoardColumnFixture, BoardColumnSummary, BoardResponseFixture, ColumnsOfInput } from './helpers/funnelTest.types.js';
+import type { BoardColumnSummary, BoardResponseFixture, ColumnsOfInput } from './helpers/funnelTest.types.js';
 
 const NOT_FOUND = { message: 'No encontramos a esa persona en el embudo.', code: 'PERSONA_NO_ENCONTRADA' };
 const NOT_ALLOWED = { message: 'Ese cambio de etapa no está permitido.', code: 'MOVIMIENTO_NO_PERMITIDO' };
@@ -54,8 +55,12 @@ describe('GET /api/funnel?tab=… · tablero', () => {
     const lead = leadAt({ stage: 'CALIFICANDO', stageEnteredAt: ENTERED_TWO_DAYS_AGO });
     funnelDb.leadAggregate.mockResolvedValue([{ _id: 'CALIFICANDO', count: 3, leads: [lead] }]);
     funnelBoardDb.prospectNamesLean.mockResolvedValue([
-      { waId: LEAD_WAID, fullName: 'María López', amount: 5000, termWeeks: 8, coverageKind: 'CON_COBERTURA', step: 'RESULT' }
+      {
+        waId: LEAD_WAID, fullName: 'María López', amount: 5000, termWeeks: 8, coverageKind: 'CON_COBERTURA', step: 'RESULT',
+        cityId: new Types.ObjectId(CITY_ID), businessDescription: 'Tienda de abarrotes'
+      }
     ]);
+    funnelBoardDb.cityNamesLean.mockResolvedValue([{ _id: new Types.ObjectId(CITY_ID), name: 'León' }]);
     funnelBoardDb.touchesLean.mockResolvedValue([{ waId: LEAD_WAID, lastKeyword: 'HOLAQUIEROAPLICAR' }]);
     funnelBoardDb.phrasesLean.mockResolvedValue([{ keyword: 'HOLAQUIEROAPLICAR', phrase: '¡Hola! Quiero APLICAR' }]);
     funnelBoardDb.conversation.refsLean.mockResolvedValue([{ _id: new Types.ObjectId(CONVERSATION_ID), waId: LEAD_WAID }]);
@@ -75,14 +80,19 @@ describe('GET /api/funnel?tab=… · tablero', () => {
       waId: LEAD_WAID,
       displayName: 'María López',
       campaignKeyword: '¡Hola! Quiero APLICAR',
-      prospect: { amount: 5000, termWeeks: 8, coverageKind: 'CON_COBERTURA', step: 'RESULT', visitDate: null },
+      // spec-14 A6c: la línea de la tarjeta de prospecto suma la ciudad y a qué se dedica.
+      prospect: {
+        amount: 5000, termWeeks: 8, coverageKind: 'CON_COBERTURA', step: 'RESULT', visitDate: null, cityName: 'León',
+        businessDescription: 'Tienda de abarrotes'
+      },
       attention: null
     });
     expect(funnelDb.leadAggregate.mock.calls[0]?.[0][0]).toStrictEqual({ $match: { stage: { $in: PROSPECT_COLUMNS } } });
     expect(funnelBoardDb.prospectFind).toHaveBeenCalledWith(
       { waId: { $in: [LEAD_WAID] } },
-      { waId: 1, fullName: 1, amount: 1, termWeeks: 1, coverageKind: 1, step: 1, visitDate: 1, _id: 0 }
+      { waId: 1, fullName: 1, amount: 1, termWeeks: 1, coverageKind: 1, step: 1, visitDate: 1, cityId: 1, otherCityText: 1, businessDescription: 1, _id: 0 }
     );
+    expect(funnelBoardDb.cityFind).toHaveBeenCalledWith({ _id: { $in: [CITY_ID] } }, { name: 1 });
     // spec-14 A5a (Anexo A5 b): el id de la conversación de cada tarjeta, con una sola lectura por teléfono.
     expect(funnelBoardDb.conversation.find).toHaveBeenCalledWith({ waId: { $in: [LEAD_WAID] } }, { _id: 1, waId: 1 });
   });
@@ -98,16 +108,18 @@ describe('GET /api/funnel?tab=… · tablero', () => {
 
   // spec-14 "A2a, pestaña Clientes, sin duplicados": cuenta personas; los cargados que ya están en Crédito colocado no
   // se vuelven a contar (el aggregate de los cargados ya los excluye; su pipeline se fija en funnelDto.mapper.test).
-  it.each(['prospectos', 'perdidos', 'clientes', 'asesor'])('tab %s → el contador de las 4 pestañas (clientes = colocados + cargados no colocados)', async (tab) => {
+  // spec-14 A6b ("A6b, precisiones" a): el de "Atención personalizada" cuenta las que tienen mensajes sin responder.
+  it.each(['prospectos', 'perdidos', 'clientes', 'asesor'])('tab %s → el contador de las 4 pestañas (clientes = colocados + cargados no colocados; asesor = con pendientes)', async (tab) => {
     funnelDb.leadCountDocuments.mockImplementation((filter: { stage: unknown }) =>
       Promise.resolve(filter.stage === 'PERDIDO' ? 4 : filter.stage === 'CREDITO_COLOCADO' ? 2 : 9)
     );
     givenLoadedClientsNotPlaced({ waIds: ['525598765432'], total: 41 });
-    funnelBoardDb.conversation.countDocuments.mockResolvedValue(3);
+    givenAttentionTab({ waIds: ['525511111111', '525522222222', '525533333333'], withPending: ['525511111111', '525533333333'] });
     const result = await funnelRequest({ method: 'GET', path: `/funnel?tab=${tab}` });
-    expect(JSON.parse(result.text).tabCounts).toStrictEqual({ prospectos: 9, perdidos: 4, clientes: 43, asesor: 3 });
+    expect(JSON.parse(result.text).tabCounts).toStrictEqual({ prospectos: 9, perdidos: 4, clientes: 43, asesor: 2 });
     expect(funnelDb.leadCountDocuments).toHaveBeenCalledWith({ stage: { $in: PROSPECT_COLUMNS } });
-    expect(funnelBoardDb.conversation.countDocuments).toHaveBeenCalledWith(ATTENTION_TAB);
+    expect(funnelBoardDb.conversation.find).toHaveBeenCalledWith(ATTENTION_TAB, { _id: 1, waId: 1, lastUserInteractionAt: 1, attention: 1 });
+    expect(funnelBoardDb.conversation.countDocuments).not.toHaveBeenCalled();
   });
 
   it('perdidos → una columna por cada uno de los 6 motivos, en orden', async () => {
@@ -133,39 +145,6 @@ describe('GET /api/funnel?tab=… · tablero', () => {
     funnelBoardDb.clienteCredito.aggregate.mockResolvedValue([{ total: [], clientes: [] }]);
     const result = await funnelRequest({ method: 'GET', path: '/funnel?tab=clientes' });
     expect(columnsOf({ text: result.text })).toStrictEqual([['CREDITO_COLOCADO', 0, 0], ['CLIENTES_CARGADOS', 0, 0]]);
-  });
-
-  // spec-14 A4a punto 7 (WD 2026-12-07): la pestaña "Atención personalizada" muestra la cola (stage ASESOR) y las que
-  // salieron por las 24 h marcadas "Sin contestar"; cada tarjeta trae el id de la conversación (para "Atendido"),
-  // nombre, motivo, desde cuándo espera y su estado (Escribiendo… / En espera / Sin contestar).
-  it('asesor → la cola y las "Sin contestar", más recientes primero (hasta 200), con su etapa del embudo y su solicitud', async () => {
-    const asesorSince = new Date('2026-12-07T15:00:00.000Z');
-    funnelBoardDb.conversation.listLean.mockResolvedValue([
-      {
-        _id: new Types.ObjectId(CONVERSATION_ID), waId: LEAD_WAID, lastUserInteractionAt: new Date('2026-12-07T16:00:00.000Z'),
-        attention: { status: 'WRITING', name: 'Ana', reason: 'no me llegó mi depósito', reasonMessages: 1, asesorSince, unansweredAt: null }
-      },
-      { _id: new Types.ObjectId(), waId: '525598765432', lastUserInteractionAt: new Date('2026-12-06T10:00:00.000Z') }
-    ]);
-    funnelBoardDb.conversation.refsLean.mockResolvedValue([{ _id: new Types.ObjectId(CONVERSATION_ID), waId: LEAD_WAID }]);
-    funnelBoardDb.conversation.countDocuments.mockResolvedValue(2);
-    funnelDb.leadsLean.mockResolvedValue([leadAt({ stage: 'SOLICITUD_COMPLETA' })]);
-    const result = await funnelRequest({ method: 'GET', path: '/funnel?tab=asesor' });
-    expect(result.status).toBe(200);
-    expect(funnelBoardDb.conversation.find).toHaveBeenCalledWith(ATTENTION_TAB, { _id: 1, waId: 1, lastUserInteractionAt: 1, attention: 1 });
-    expect(funnelBoardDb.conversation.sort).toHaveBeenCalledWith({ lastUserInteractionAt: -1 });
-    expect(funnelBoardDb.conversation.limit).toHaveBeenCalledWith(200);
-    expect(funnelBoardDb.conversation.countDocuments).toHaveBeenCalledWith(ATTENTION_TAB);
-    const body = JSON.parse(result.text);
-    expect(body.columns.map((column: BoardColumnFixture) => [column.key, column.count])).toStrictEqual([['ASESOR', 2]]);
-    const [withRequest, oldQueue] = body.columns[0].items;
-    expect([withRequest.waId, withRequest.stage, oldQueue.waId, oldQueue.stage]).toStrictEqual([LEAD_WAID, 'SOLICITUD_COMPLETA', '525598765432', null]);
-    expect(withRequest.conversationId).toBe(CONVERSATION_ID);
-    expect(withRequest.attention).toStrictEqual({
-      conversationId: CONVERSATION_ID, name: 'Ana', reason: 'no me llegó mi depósito', waitingSince: asesorSince.toISOString(), status: 'WRITING'
-    });
-    // La cola vieja (sin solicitud): espera desde su último mensaje, sin nombre ni motivo, "En espera".
-    expect(oldQueue.attention).toMatchObject({ name: null, reason: null, waitingSince: '2026-12-06T10:00:00.000Z', status: 'QUEUED' });
   });
 
   it.each(['/funnel', '/funnel?tab=cartera'])('%s → 400 datos inválidos, sin tocar la BD', async (path) => {

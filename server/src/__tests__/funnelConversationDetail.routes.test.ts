@@ -63,7 +63,7 @@ describe('GET /api/funnel/conversation/:conversationId · la ficha', () => {
         waId: CLIENT_WAID,
         displayName: null,
         campaignKeyword: null,
-        prospect: { amount: null, termWeeks: null, coverageKind: null, step: null, visitDate: null },
+        prospect: { amount: null, termWeeks: null, coverageKind: null, step: null, visitDate: null, cityName: null, businessDescription: null },
         attention: null
       },
       history: [],

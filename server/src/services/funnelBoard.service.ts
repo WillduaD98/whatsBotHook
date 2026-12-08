@@ -1,10 +1,10 @@
 // Lecturas del tablero del embudo (spec-14 tarea A): las columnas de cada pestaña (prospectos por etapa, perdidos por
 // motivo, clientes y asesor) con el contador de cada pestaña. Cada tarjeta lleva el detalle de su prospecto, su última
 // campaña y el id de su conversación (funnelCardSupport.service). La ficha vive en funnelDetail.service. Solo lee; los
-// movimientos viven en funnel.service. Las respuestas tienen tope (§24).
+// movimientos viven en funnel.service. Las respuestas tienen tope (§24). La pestaña de atención se lee una vez por
+// consulta (attentionPending.service): de ahí salen su columna y su contador (spec-14 A6b).
 import { toAsesorCards, toFunnelColumns, toLoadedClienteCards } from "../mappers/funnelDto.mapper.js";
 import { ClienteCredito } from "../models/ClienteCredito.js";
-import { Conversation } from "../models/Conversation.js";
 import { FunnelLead } from "../models/FunnelLead.js";
 import {
   FUNNEL_ASESOR_COLUMN,
@@ -17,15 +17,15 @@ import {
 import { MAX_FUNNEL_ITEMS_PER_STAGE } from "../shared/limits.constants.js";
 import type { FunnelBoardQuery, FunnelColumnRow, FunnelColumnsQueryInput, FunnelLeadLean, FunnelTab } from "../types/funnel.types.js";
 import type {
-  AsesorConversationLean,
   FunnelBoard,
+  FunnelBoardReadInput,
   FunnelColumn,
   FunnelCountRow,
   FunnelLoadedClientsPipelineInput,
   FunnelTabCounts,
   LoadedClientsColumnRow
 } from "../types/funnelBoard.types.js";
-import { ATTENTION_CONVERSATION_PROJECTION, ATTENTION_TAB_FILTER } from "./asesorQueuePipeline.js";
+import { readAttentionTab } from "./attentionPending.service.js";
 import { readCardSupport } from "./funnelCardSupport.service.js";
 import { buildFunnelColumnsPipeline, buildLoadedClientsColumnPipeline, buildLoadedClientsCountPipeline } from "./funnelListPipeline.js";
 
@@ -63,24 +63,19 @@ async function countLoadedClientsNotPlaced(): Promise<number> {
 }
 
 /**
- * Pestaña "Atención personalizada" (WD, P2: apartado propio para saber a quién atender; spec-14 A4a): las
- * conversaciones en la cola o "Sin contestar", las de actividad más reciente primero, cada una con su solicitud y
- * cruzada con el embudo para mostrar su etapa si tiene.
+ * Pestaña "Atención personalizada" (WD, P2: apartado propio para saber a quién atender; spec-14 A4a/A6b): primero las
+ * que tienen mensajes sin responder (la espera más vieja primero), luego las de actividad más reciente, hasta el tope;
+ * cada una con su solicitud y sus pendientes, cruzada con el embudo para mostrar su etapa si tiene. `count` es el total.
  */
-async function readAsesorColumn(): Promise<FunnelColumn> {
-  const [conversations, count] = await Promise.all([
-    Conversation.find(ATTENTION_TAB_FILTER, ATTENTION_CONVERSATION_PROJECTION)
-      .sort({ lastUserInteractionAt: -1 })
-      .limit(MAX_FUNNEL_ITEMS_PER_STAGE)
-      .lean<AsesorConversationLean[]>(),
-    Conversation.countDocuments(ATTENTION_TAB_FILTER)
-  ]);
+async function readAsesorColumn(input: FunnelBoardReadInput): Promise<FunnelColumn> {
+  const { conversations: all, pendingByWaId } = input.attentionTab;
+  const conversations = all.slice(0, MAX_FUNNEL_ITEMS_PER_STAGE);
   const waIds = conversations.map((conversation) => conversation.waId);
   const [leads, support] = await Promise.all([
     FunnelLead.find({ waId: { $in: waIds } }).lean<FunnelLeadLean[]>(),
     readCardSupport({ waIds })
   ]);
-  return { key: FUNNEL_ASESOR_COLUMN, count, cards: toAsesorCards({ conversations, leads, support }) };
+  return { key: FUNNEL_ASESOR_COLUMN, count: all.length, cards: toAsesorCards({ conversations, leads, support, pendingByWaId }) };
 }
 
 /** Pestaña "Clientes": los que llegaron a Crédito colocado y los clientes ya cargados. */
@@ -94,29 +89,30 @@ async function readClientsColumns(): Promise<FunnelColumn[]> {
 
 /**
  * Cuántas personas hay en cada pestaña. "Clientes" suma Crédito colocado y los clientes cargados que no están ya en
- * Crédito colocado: cada persona cuenta una vez.
+ * Crédito colocado: cada persona cuenta una vez. "Atención personalizada" cuenta las que tienen mensajes sin responder
+ * (spec-14 A6b).
  */
-async function countTabs(): Promise<FunnelTabCounts> {
-  const [prospectos, perdidos, placed, loaded, asesor] = await Promise.all([
+async function countTabs(input: FunnelBoardReadInput): Promise<FunnelTabCounts> {
+  const [prospectos, perdidos, placed, loaded] = await Promise.all([
     FunnelLead.countDocuments({ stage: { $in: [...FUNNEL_PROSPECT_STAGES] } }),
     FunnelLead.countDocuments({ stage: FUNNEL_LOST_STAGE }),
     FunnelLead.countDocuments({ stage: FUNNEL_PLACED_STAGE }),
-    countLoadedClientsNotPlaced(),
-    Conversation.countDocuments(ATTENTION_TAB_FILTER)
+    countLoadedClientsNotPlaced()
   ]);
-  return { prospectos, perdidos, clientes: placed + loaded, asesor };
+  return { prospectos, perdidos, clientes: placed + loaded, asesor: input.attentionTab.pendingByWaId.size };
 }
 
-/** Cómo se lee cada pestaña. */
-const BOARD_READERS: Readonly<Record<FunnelTab, () => Promise<FunnelColumn[]>>> = {
+/** Cómo se lee cada pestaña (solo la de atención usa la pestaña ya leída). */
+const BOARD_READERS: Readonly<Record<FunnelTab, (input: FunnelBoardReadInput) => Promise<FunnelColumn[]>>> = {
   prospectos: () => readLeadColumns({ stages: FUNNEL_PROSPECT_STAGES, groupBy: "stage", keys: FUNNEL_PROSPECT_STAGES }),
   perdidos: () => readLeadColumns({ stages: [FUNNEL_LOST_STAGE], groupBy: "lostReason", keys: FUNNEL_LOST_REASONS }),
   clientes: readClientsColumns,
-  asesor: async () => [await readAsesorColumn()]
+  asesor: async (input) => [await readAsesorColumn(input)]
 };
 
 /** Las columnas de una pestaña del tablero (cada una con su conteo total y sus primeras tarjetas) y el contador de cada pestaña. */
 export async function getFunnelBoard(input: FunnelBoardQuery): Promise<FunnelBoard> {
-  const [columns, tabCounts] = await Promise.all([BOARD_READERS[input.tab](), countTabs()]);
+  const readInput = { attentionTab: await readAttentionTab({ now: new Date() }) };
+  const [columns, tabCounts] = await Promise.all([BOARD_READERS[input.tab](readInput), countTabs(readInput)]);
   return { columns, tabCounts };
 }

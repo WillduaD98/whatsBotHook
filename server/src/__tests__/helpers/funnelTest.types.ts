@@ -1,4 +1,5 @@
 // Types de los tests del embudo de crédito (spec-14 A1). Solo types (CLAUDE.md §2).
+import type { AttentionPendingRow } from '../../types/attention.types.js';
 import type { FunnelLeadLean, FunnelLostReason, FunnelProspectStage, FunnelStage } from '../../types/funnel.types.js';
 import type { UpdateWithAggregationPipeline } from 'mongoose';
 import type { ConversationLean } from '../../types/conversation.types.js';
@@ -114,3 +115,22 @@ export type GivenContactConversationInput = {
 
 /** Conversación guardada de prueba (lo que devuelve `.lean()` sin proyección): el documento completo. */
 export type ContactConversationFixture = ConversationLean;
+
+/**
+ * Entrada de `givenAttentionTab` (spec-14 A6b): los teléfonos de la pestaña "Atención personalizada" (en el orden en que
+ * los devuelve la BD) y cuáles tienen mensajes sin responder (uno cada uno).
+ */
+export type GivenAttentionTabInput = {
+  waIds: readonly string[];
+  withPending: readonly string[];
+};
+
+/** Entrada de `pendingRow` (funnelAttentionTab.routes.test.ts): de quién, el más viejo (ISO) y cuántos pendientes. */
+export type PendingRowFixtureInput = {
+  waId: string;
+  oldestAt: string;
+  count: number;
+};
+
+/** Fila del aggregate de mensajes sin responder (spec-14 A6b) tal como la devuelve `Message.aggregate`. */
+export type AttentionPendingRowFixture = AttentionPendingRow;

@@ -8,10 +8,7 @@ import type { ConversationIdInput, ConversationIdParamsInput } from "../types/at
 import type { FunnelBoardQuery, FunnelBoardQueryInput, FunnelMoveBody, FunnelMoveBodyInput } from "../types/funnel.types.js";
 import type {
   AsesorCardsInput,
-  AttentionCardDtoInput,
   ConversationRefsInput,
-  FunnelAttentionCardDto,
-  FunnelAttentionCardStatus,
   FunnelBoardDto,
   FunnelBoardDtoInput,
   FunnelCard,
@@ -30,10 +27,13 @@ import type {
   FunnelProspectSummaryLean,
   FunnelStageChangeDto,
   FunnelStageChangeDtoInput,
-  LoadedClienteCardsInput
+  LoadedClienteCardsInput,
+  ProspectCityNamesInput
 } from "../types/funnelBoard.types.js";
 import type { WaId } from "../types/whatsapp.types.js";
+import { toAttentionCardDto } from "./attentionCardDto.mapper.js";
 import { toConversationDto } from "./conversationDto.mapper.js";
+import { cityNameOf } from "./coverageNames.mapper.js";
 import { allowedManualMoves, isStaleInStage, movedByForColumn } from "./funnel.mapper.js";
 import { toFunnelProspectAnswersDto } from "./funnelDetail.mapper.js";
 
@@ -70,7 +70,9 @@ export function toFunnelCard(input: FunnelCardInput): FunnelCard {
     prospect: support.prospectsByWaId.get(waId) ?? null,
     campaignKeyword: support.campaignByWaId.get(waId) ?? null,
     conversationId: support.conversationIdByWaId.get(waId) ?? null,
-    conversation: null
+    cityName: support.cityNameByWaId.get(waId) ?? null,
+    conversation: null,
+    pending: null
   };
 }
 
@@ -89,6 +91,17 @@ export function toProspectsByWaId(input: FunnelProspectSummariesInput): Readonly
   return new Map(input.rows.map((row) => [row.waId, row]));
 }
 
+/** El nombre de la ciudad de cada prospecto leído (del catálogo o la de "Otro"), por teléfono; sin ciudad no aparece. */
+export function toCityNamesByWaId(input: ProspectCityNamesInput): ReadonlyMap<WaId, string> {
+  const { prospects, names } = input;
+  return new Map(
+    prospects.flatMap((prospect) => {
+      const cityName = cityNameOf({ place: prospect, names });
+      return cityName ? [[prospect.waId, cityName] as const] : [];
+    })
+  );
+}
+
 /** El id (en texto) de cada conversación leída, por teléfono. */
 export function toConversationIdsByWaId(input: ConversationRefsInput): ReadonlyMap<WaId, string> {
   return new Map(input.rows.map((row) => [row.waId, String(row._id)]));
@@ -101,44 +114,29 @@ export function toLoadedClienteCards(input: LoadedClienteCardsInput): FunnelCard
 }
 
 /**
- * Tarjetas de la pestaña "Atención personalizada": cada conversación con su solicitud, y su persona del embudo si la
- * tiene (los clientes no).
+ * Tarjetas de la pestaña "Atención personalizada": cada conversación con su solicitud, sus mensajes sin responder (si
+ * tiene, spec-14 A6b) y su persona del embudo si la tiene (los clientes no).
  */
 export function toAsesorCards(input: AsesorCardsInput): FunnelCard[] {
-  const { conversations, leads, support } = input;
+  const { conversations, leads, support, pendingByWaId } = input;
   const leadsByWaId = new Map(leads.map((lead) => [lead.waId, lead]));
   return conversations.map((conversation) => ({
     ...toFunnelCard({ lead: leadsByWaId.get(conversation.waId) ?? null, waId: conversation.waId, support }),
-    conversation
+    conversation,
+    pending: pendingByWaId.get(conversation.waId) ?? null
   }));
 }
 
-/** Estado de la tarjeta: "Sin contestar" si tiene la marca; si no, escribiendo o en espera (la cola vieja, en espera). */
-function attentionCardStatus(input: AttentionCardDtoInput): FunnelAttentionCardStatus {
-  const { attention } = input.conversation;
-  if (attention?.unansweredAt) return "UNANSWERED";
-  return attention?.status === "WRITING" ? "WRITING" : "QUEUED";
-}
-
-/**
- * La solicitud en la tarjeta: espera desde que entró a la cola (la cola vieja, sin solicitud, desde su último
- * mensaje).
- */
-export function toAttentionCardDto(input: AttentionCardDtoInput): FunnelAttentionCardDto {
-  const { conversation } = input;
-  const { attention } = conversation;
-  const waitingSince = attention?.asesorSince ?? conversation.lastUserInteractionAt;
-  return {
-    conversationId: String(conversation._id),
-    name: attention?.name ?? null,
-    reason: attention?.reason ?? null,
-    waitingSince: waitingSince.toISOString(),
-    status: attentionCardStatus(input)
-  };
-}
-
 /** Detalle de quien nunca fue prospecto: nada contestado. */
-const NO_PROSPECT_DETAIL: FunnelProspectDetailDto = { amount: null, termWeeks: null, coverageKind: null, step: null, visitDate: null };
+const NO_PROSPECT_DETAIL: FunnelProspectDetailDto = {
+  amount: null,
+  termWeeks: null,
+  cityName: null,
+  businessDescription: null,
+  coverageKind: null,
+  step: null,
+  visitDate: null
+};
 
 /** Lo que va de la persona del embudo en la tarjeta de quien no está en él: sin etapa, sin fecha, nunca atorada y sin movimientos. */
 const NO_LEAD_FIELDS: FunnelCardLeadFieldsDto = {
@@ -152,11 +150,13 @@ const NO_LEAD_FIELDS: FunnelCardLeadFieldsDto = {
 
 /** Detalle del prospecto para la tarjeta y la ficha; `null` lo que aún no contesta (todo, si nunca fue prospecto). */
 export function toFunnelProspectDetailDto(input: FunnelProspectDetailInput): FunnelProspectDetailDto {
-  const { prospect } = input;
+  const { prospect, cityName } = input;
   if (!prospect) return NO_PROSPECT_DETAIL;
   return {
     amount: prospect.amount ?? null,
     termWeeks: prospect.termWeeks ?? null,
+    cityName,
+    businessDescription: prospect.businessDescription ?? null,
     coverageKind: prospect.coverageKind ?? null,
     step: prospect.step,
     visitDate: prospect.visitDate ?? null
@@ -182,7 +182,7 @@ function toCardLeadFieldsDto(input: FunnelCardLeadFieldsInput): FunnelCardLeadFi
 
 /** Tarjeta como la recibe el panel: lo de su persona del embudo, su nombre, su última campaña y su detalle de prospecto. */
 export function toFunnelCardDto(input: FunnelCardDtoInput): FunnelCardDto {
-  const { card, now } = input;
+  const { card, now, withPendingMessages } = input;
   const { lead, prospect } = card;
   return {
     ...toCardLeadFieldsDto({ lead, now }),
@@ -190,8 +190,8 @@ export function toFunnelCardDto(input: FunnelCardDtoInput): FunnelCardDto {
     waId: card.waId,
     displayName: prospect?.fullName ?? null,
     campaignKeyword: card.campaignKeyword,
-    prospect: toFunnelProspectDetailDto({ prospect }),
-    attention: card.conversation ? toAttentionCardDto({ conversation: card.conversation }) : null
+    prospect: toFunnelProspectDetailDto({ prospect, cityName: card.cityName }),
+    attention: card.conversation ? toAttentionCardDto({ conversation: card.conversation, pending: card.pending, withMessages: withPendingMessages }) : null
   };
 }
 
@@ -205,7 +205,7 @@ export function toFunnelBoardDto(input: FunnelBoardDtoInput): FunnelBoardDto {
       key: column.key,
       count: column.count,
       movedBy: movedByForColumn({ key: column.key }),
-      items: column.cards.map((card) => toFunnelCardDto({ card, now }))
+      items: column.cards.map((card) => toFunnelCardDto({ card, now, withPendingMessages: false }))
     }))
   };
 }
@@ -230,7 +230,7 @@ export function toFunnelLeadDetailDto(input: FunnelLeadDetailDtoInput): FunnelLe
   const { detail, now } = input;
   const { answers, conversation } = detail;
   return {
-    card: toFunnelCardDto({ card: detail.card, now }),
+    card: toFunnelCardDto({ card: detail.card, now, withPendingMessages: true }),
     history: detail.history.map((change) => toFunnelStageChangeDto({ change })),
     answers: answers ? toFunnelProspectAnswersDto({ answers }) : null,
     conversation: conversation ? toConversationDto({ conversation }) : null

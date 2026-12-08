@@ -41,7 +41,10 @@ describe('GET /api/funnel/:id · ficha completa', () => {
   it('prospecto que contestó, llegó por campaña y escribió → tarjeta, historial, "Datos del prospecto" y conversación', async () => {
     givenLeadInCalificando();
     funnelBoardDb.prospectNamesLean.mockResolvedValue([
-      { waId: LEAD_WAID, fullName: 'María López', amount: 5000, termWeeks: 8, coverageKind: 'CON_COBERTURA', step: 'RESULT', visitDate: 'martes 9' }
+      {
+        waId: LEAD_WAID, fullName: 'María López', amount: 5000, termWeeks: 8, coverageKind: 'CON_COBERTURA', step: 'RESULT', visitDate: 'martes 9',
+        cityId: new Types.ObjectId(CITY_ID), businessDescription: 'Tienda de abarrotes'
+      }
     ]);
     funnelBoardDb.touchesLean.mockResolvedValue([{ waId: LEAD_WAID, lastKeyword: 'HOLAQUIEROAPLICAR' }]);
     funnelBoardDb.phrasesLean.mockResolvedValue([{ keyword: 'HOLAQUIEROAPLICAR', phrase: '¡Hola! Quiero APLICAR' }]);
@@ -65,7 +68,10 @@ describe('GET /api/funnel/:id · ficha completa', () => {
         waId: LEAD_WAID,
         displayName: 'María López',
         campaignKeyword: '¡Hola! Quiero APLICAR',
-        prospect: { amount: 5000, termWeeks: 8, coverageKind: 'CON_COBERTURA', step: 'RESULT', visitDate: 'martes 9' },
+        prospect: {
+          amount: 5000, termWeeks: 8, coverageKind: 'CON_COBERTURA', step: 'RESULT', visitDate: 'martes 9', cityName: 'León',
+          businessDescription: 'Tienda de abarrotes'
+        },
         attention: null
       },
       history: [],
@@ -129,10 +135,14 @@ describe('GET /api/funnel/:id · ficha completa', () => {
     const body = JSON.parse(result.text);
     expect([body.answers, body.conversation]).toStrictEqual([null, null]);
     expect([body.card.displayName, body.card.campaignKeyword, body.card.conversationId, body.card.attention]).toStrictEqual([null, null, null, null]);
-    expect(body.card.prospect).toStrictEqual({ amount: null, termWeeks: null, coverageKind: null, step: null, visitDate: null });
+    expect(body.card.prospect).toStrictEqual({
+      amount: null, termWeeks: null, coverageKind: null, step: null, visitDate: null, cityName: null, businessDescription: null
+    });
   });
 
-  it('está en "Atención personalizada" → la tarjeta trae su solicitud (lectura con el filtro de la pestaña)', async () => {
+  // spec-14 A6c ("A6c, forma exacta"): en la ficha, `pending` trae además la lista (los 5 más nuevos, del más viejo al
+  // más nuevo; el aggregate ya los corta, attentionPendingPipeline.test.ts) con su hora en ISO.
+  it('está en "Atención personalizada" → la tarjeta trae su solicitud y sus pendientes con la lista (lectura con el filtro de la pestaña)', async () => {
     givenLeadInCalificando();
     const asesorSince = new Date('2026-12-07T15:00:00.000Z');
     const attention = { status: 'WRITING' as const, name: 'Ana', reason: 'no me llegó mi depósito', reasonMessages: 1, asesorSince, unansweredAt: null };
@@ -141,10 +151,37 @@ describe('GET /api/funnel/:id · ficha completa', () => {
       inAttention: { _id: new Types.ObjectId(CONVERSATION_ID), waId: LEAD_WAID, lastUserInteractionAt: new Date('2026-12-07T15:59:00.000Z'), attention }
     });
 
+    funnelBoardDb.messageAggregate.mockResolvedValue([{
+      _id: LEAD_WAID, count: 6, oldestAt: new Date('2026-12-07T16:00:00.000Z'),
+      messages: [
+        { at: new Date('2026-12-07T16:01:00.000Z'), type: 'text', text: 'hola' },
+        { at: new Date('2026-12-07T16:02:00.000Z'), type: 'image', text: '', caption: 'mi comprobante' },
+        { at: new Date('2026-12-07T16:03:00.000Z'), type: 'image', text: '' },
+        { at: new Date('2026-12-07T16:04:00.000Z'), type: 'audio', text: '' },
+        { at: new Date('2026-12-07T16:05:00.000Z'), type: 'text', text: '¿me ayudan?' }
+      ]
+    }]);
+
     const result = await funnelRequest({ method: 'GET', path: `/funnel/${LEAD_ID}` });
 
     expect(JSON.parse(result.text).card.attention).toStrictEqual({
-      conversationId: CONVERSATION_ID, name: 'Ana', reason: 'no me llegó mi depósito', waitingSince: asesorSince.toISOString(), status: 'WRITING'
+      conversationId: CONVERSATION_ID, name: 'Ana', reason: 'no me llegó mi depósito', waitingSince: asesorSince.toISOString(), status: 'WRITING',
+      pending: {
+        count: 6,
+        oldestAt: '2026-12-07T16:00:00.000Z',
+        last: { type: 'text', text: '¿me ayudan?' },
+        messages: [
+          { type: 'text', text: 'hola', at: '2026-12-07T16:01:00.000Z' },
+          { type: 'image', text: 'mi comprobante', at: '2026-12-07T16:02:00.000Z' },
+          { type: 'image', text: null, at: '2026-12-07T16:03:00.000Z' },
+          { type: 'audio', text: null, at: '2026-12-07T16:04:00.000Z' },
+          { type: 'text', text: '¿me ayudan?', at: '2026-12-07T16:05:00.000Z' }
+        ]
+      }
+    });
+    // Solo los entrantes de esa persona después de que entró a la cola (estricto).
+    expect(funnelBoardDb.messageAggregate.mock.calls[0]?.[0][0]).toStrictEqual({
+      $match: { $or: [{ waId: LEAD_WAID, direction: 'incoming', createdAt: { $gt: asesorSince } }] }
     });
     expect(funnelBoardDb.conversation.findOne).toHaveBeenCalledWith(
       { waId: LEAD_WAID, ...ATTENTION_TAB },
@@ -168,7 +205,7 @@ describe('GET /api/funnel/:id · qué lee (minimización, §18 y §23)', () => {
 
     expect(funnelBoardDb.prospectFind.mock.calls).toStrictEqual([[
       { waId: { $in: [LEAD_WAID] } },
-      { waId: 1, fullName: 1, amount: 1, termWeeks: 1, coverageKind: 1, step: 1, visitDate: 1, _id: 0 }
+      { waId: 1, fullName: 1, amount: 1, termWeeks: 1, coverageKind: 1, step: 1, visitDate: 1, cityId: 1, otherCityText: 1, businessDescription: 1, _id: 0 }
     ]]);
     expect(funnelBoardDb.prospectFindOne.mock.calls).toStrictEqual([[
       { waId: LEAD_WAID },
@@ -190,6 +227,12 @@ describe('GET /api/funnel/:id · qué lee (minimización, §18 y §23)', () => {
 
     const [call] = funnelBoardDb.prospectFindOne.mock.calls;
     expect(call?.[1]).not.toHaveProperty(field);
+  });
+
+  it('no está en "Atención personalizada" → no lee mensajes', async () => {
+    givenLeadInCalificando();
+    await funnelRequest({ method: 'GET', path: `/funnel/${LEAD_ID}` });
+    expect(funnelBoardDb.messageAggregate).not.toHaveBeenCalled();
   });
 
   it.each(NEVER_READ.filter((field) => field !== 'fullName'))('el resumen de la tarjeta no pide %s (el nombre sí: es su título)', async (field) => {

@@ -1,7 +1,8 @@
 // Textos de la pantalla "Embudo" (spec-14): el nombre de cada etapa, motivo, columna, pestaña, pregunta del bot y de
 // quién mueve, más las líneas cortas de la tarjeta y la ficha, y los de "Atención personalizada" (estado, tiempo
-// esperando y el diálogo de "Atendido"). Solo texto: qué se puede mover lo decide el servidor.
+// esperando, mensajes sin responder y el diálogo de "Atendido"). Solo texto: qué se puede mover lo decide el servidor.
 import { funnelLostReasonSchema } from '../schemas/funnel.schema';
+import { LAST_MESSAGE_LABELS } from './conversation';
 import type {
   FunnelActorInput,
   FunnelActorKind,
@@ -12,6 +13,8 @@ import type {
   FunnelDaysInStageInput,
   FunnelLostReason,
   FunnelMover,
+  FunnelPendingLabelInput,
+  FunnelPendingMessageInput,
   FunnelProspectDetailInput,
   FunnelStage,
   FunnelTabOption,
@@ -19,7 +22,7 @@ import type {
   ProspectStep
 } from '../types/funnel.types';
 import { kindStyle } from './coverage';
-import { formatFechaCita, formatPesos } from './pilotoPanel';
+import { formatFechaCita } from './pilotoPanel';
 
 /** Milisegundos de un minuto, para el tiempo esperando atención. */
 const MINUTE_MS = 60 * 1000;
@@ -128,13 +131,47 @@ export function daysInStageLabel(input: FunnelDaysInStageInput): string {
   return days === 1 ? '1 día' : `${days} días`;
 }
 
+/** Tiempo desde `waitingSince` hasta ahora: "5 min", "3 h", "1 día" o "2 días". */
+function elapsedText(input: FunnelWaitingInput): string {
+  const elapsed = Math.max(0, input.now.getTime() - new Date(input.waitingSince).getTime());
+  if (elapsed < HOUR_MS) return `${Math.floor(elapsed / MINUTE_MS)} min`;
+  if (elapsed < DAY_MS) return `${Math.floor(elapsed / HOUR_MS)} h`;
+  const days = Math.floor(elapsed / DAY_MS);
+  return days === 1 ? '1 día' : `${days} días`;
+}
+
 /** Cuánto lleva esperando atención: "Esperando 5 min", "Esperando 3 h" o "Esperando 2 días" (textos de WD). */
 export function waitingLabel(input: FunnelWaitingInput): string {
-  const elapsed = Math.max(0, input.now.getTime() - new Date(input.waitingSince).getTime());
-  if (elapsed < HOUR_MS) return `Esperando ${Math.floor(elapsed / MINUTE_MS)} min`;
-  if (elapsed < DAY_MS) return `Esperando ${Math.floor(elapsed / HOUR_MS)} h`;
-  const days = Math.floor(elapsed / DAY_MS);
-  return days === 1 ? 'Esperando 1 día' : `Esperando ${days} días`;
+  return `Esperando ${elapsedText(input)}`;
+}
+
+/** Títulos del resumen de atención (spec-14 A6c, textos aprobados por WD): lo que pidió y lo que escribió después. */
+export const FUNNEL_ATTENTION_SUMMARY_TITLES = { asked: 'Pidió', wroteAfter: 'Después escribió' } as const;
+
+/** Lo que se muestra de un mensaje sin responder que no es texto y cuyo tipo no tiene etiqueta. */
+export const FUNNEL_UNKNOWN_MESSAGE_LABEL = 'Mensaje';
+
+/**
+ * Un mensaje sin responder en texto (spec-14 A6c): su texto o caption; si no trae, la etiqueta de su tipo de la lista
+ * de chats ("📷 Foto", "🎤 Audio"…); si el tipo no tiene etiqueta, "Mensaje".
+ */
+export function pendingMessageText(input: FunnelPendingMessageInput): string {
+  const { type, text } = input.message;
+  return text ?? LAST_MESSAGE_LABELS[type] ?? FUNNEL_UNKNOWN_MESSAGE_LABEL;
+}
+
+/** Texto de la tarjeta de atención cuando ya se le respondió todo (spec-14 A6b, texto aprobado por WD). */
+export const FUNNEL_ANSWERED_LABEL = 'Respondido';
+
+/**
+ * Mensajes sin responder (spec-14 A6b, textos aprobados por WD): "1 mensaje sin responder · hace 5 min" o "3 mensajes
+ * sin responder · hace 2 h", contando desde el más viejo; "Respondido" si no tiene.
+ */
+export function pendingLabel(input: FunnelPendingLabelInput): string {
+  const { pending, now } = input;
+  if (!pending) return FUNNEL_ANSWERED_LABEL;
+  const messages = pending.count === 1 ? '1 mensaje sin responder' : `${pending.count} mensajes sin responder`;
+  return `${messages} · hace ${elapsedText({ waitingSince: pending.oldestAt, now })}`;
 }
 
 /** Motivo completo de la solicitud, o "Sin motivo" si no lo dio (para el diálogo de "Atendido"). */
@@ -145,13 +182,6 @@ export function attentionReasonText(input: FunnelAttentionInput): string {
 /** Quién hizo el cambio: su usuario si fue el equipo. */
 export function actorLabel(input: FunnelActorInput): string {
   return input.actor.username ?? ACTOR_LABELS[input.actor.kind];
-}
-
-/** Monto y plazo ("$5,000.00 · 12 sem"), o `null` si aún no los contesta. */
-export function amountLine(input: FunnelProspectDetailInput): string | null {
-  const { amount, termWeeks } = input.prospect;
-  if (amount === null) return null;
-  return termWeeks === null ? formatPesos({ monto: amount }) : `${formatPesos({ monto: amount })} · ${termWeeks} sem`;
 }
 
 /** Zona de cobertura, o `null` si no la tiene. */

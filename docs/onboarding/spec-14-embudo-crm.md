@@ -655,3 +655,97 @@ Antes había aprobado: "Sí: aprueba la vista de dos columnas (ficha + chat) en 
   - Cada línea sale solo si hay dato.
   - Solo panel. Sin tests de client: foto del Revisor → edición → veredicto. Sube junto con A5a y A5b.
 - **A5c ✅ PASA del Revisor (2026-12-08).** Cambió un solo archivo (FunnelContactHeader.tsx). Nota que no bloquea: si el patrón de "líneas opcionales" aparece una tercera vez, se saca un componente común. **A5a + A5b + A5c listos para subir juntos.**
+- **A5d, bug que reportó WD (2026-12-08), en la columna del chat de "Detalles del contacto":** "las letras se ven transparentes (como grises y no se alcanza a anotar) y no puedo hacer scroll abajo para ver toda la conversacion y poder llegar al input".
+  - **Diagnóstico probable del Arquitecto:**
+    - (1) el wrapper de la columna (`tw:min-h-0` en FunnelContactView) no es flex ni tiene alto, así que `.chat-window` (flex: 1) crece sin tope y el historial no hace scroll propio;
+    - (2) el chat legado (fondo claro #efeae2) hereda el color de texto claro del tema nuevo del Embudo, y las burbujas sin color propio salen grises sobre fondo claro.
+  - **Arreglo:**
+    - la columna del chat es un contenedor flex con alto completo y overflow oculto, y el historial hace scroll dentro;
+    - la caja para escribir siempre queda visible abajo;
+    - el chat recupera sus colores legibles, igual que en la pantalla de Chats.
+    - Solo panel. Sin cambiar ChatWindow por fuera de lo necesario, y la pantalla de Chats tiene que seguir igual.
+  - **Lección:** A5b se entregó sin probarlo en el navegador ("No lo probé en el navegador"). Desde ahora, todo cambio visual del panel se verifica en el navegador antes de IMPL LISTO.
+- **A5d ✅ PASA FINAL del Revisor (2026-12-08).**
+  - Cambiaron solo FunnelContactView y FunnelChatColumn; la pantalla de Chats no cambió.
+  - Lo verificaron en headless con el CSS real. **Falta que WD lo confirme en el panel real** (escritorio y celular).
+  - Todo A5 (a, b, c, d) más spec-15 sube junto.
+
+### A6: números de la ficha y "mensajes sin responder" (WD, 2026-12-08)
+- WD: "no me gusta como se ven los numeros con ese background… recuerda que tiene que ser algo moderno". También: "necesito que me marque cuando un cliente haya mandado mensaje y que nosotros no lo hayamos revisado (los de atencion personalizada unicamente)".
+- **WD ya subió a prod todo A5 y spec-15**: "ya subi todos los cambios anteriores, ahorita necesito hacer esas correcciones para de una vez validar".
+- **Aprobado:**
+  - probar otro diseño para los números ("1.- okay, vamos a intentarlo");
+  - la opción (A) "Sin responder" ("2.- ok"): se marca cuando el último mensaje del chat es del cliente y nadie del equipo le ha contestado desde entonces, y la marca se quita al responderle.
+- **Pendiente de WD:** elegir una de las 3 opciones de la maqueta (https://claude.ai/artifact/TiQqNrzGd3UpznWn2THZEa: 1 Franja, 2 Número protagonista, 3 Lista tipo recibo) y aprobar los textos: "N mensajes sin responder" / "1 mensaje sin responder" · "hace N", el contador en la pestaña y "primero las sin responder".
+- **WD, 2026-12-08:** "me gusta la opcion 3 de lista tipo recibo. y la opcion de atencion personalziada de los avisos me parece bien. recuerda que tienen que traer el resumen para no revisar el chat completo por fa".
+  - **A6a, números:** la opción 3 de la maqueta, "Lista tipo recibo". Etiqueta a la izquierda en muted, valor a la derecha en tabular-nums y semibold, líneas finas `border-line` entre filas. Sin caja, sin borde exterior y sin fondo. "Sin dato" en gris suave.
+  - **A6b, sin responder (aprobado con sus textos):**
+    - **Regla (decisión técnica del Arquitecto, sobre la definición que aprobó WD):** son pendientes los mensajes **entrantes** de la conversación posteriores a `max(attention.asesorSince, attention.lastPanelReplyAt)`. Las respuestas automáticas del bot no cuentan como respuesta; solo cuenta lo que contesta el equipo desde el panel.
+    - Para la cola vieja sin `attention`, el Implementador propone una referencia en el inventario.
+    - **Tarjeta:**
+      - punto azul con un parpadeo suave (apagado con prefers-reduced-motion) y raya azul a la izquierda;
+      - texto "N mensajes sin responder" / "1 mensaje sin responder" · "hace N", con N contado desde el más viejo de los pendientes;
+      - "Respondido" en gris si hay 0.
+    - **Columna:** primero las que tienen pendientes, de la espera más vieja a la más nueva; luego las demás, en su orden actual.
+    - **Pestaña:** el contador muestra cuántas tienen pendientes.
+  - **A6c, resumen ("para no revisar el chat completo"):** la forma la propone el Arquitecto y está pendiente de confirmación de WD:
+    - la tarjeta muestra el último mensaje pendiente (2 líneas) debajo del motivo;
+    - el recuadro de atención de la ficha lista los mensajes pendientes (hasta 5, con hora), para leerlos sin abrir el chat.
+- **A6b, precisiones del Arquitecto (preguntas de Tests):**
+  - (a) El `count` de la **columna** sigue siendo el total de tarjetas. Solo el contador de la **pestaña** pasa a ser cuántas tienen pendientes (lo que aprobó WD).
+  - (b) **Borde:** es pendiente el entrante con `createdAt` **estrictamente mayor** (`>`) que `max(asesorSince, lastPanelReplyAt)`. Uno con la misma fecha no cuenta.
+  - (c) La referencia de la cola vieja sin `attention` la propone el Implementador en su inventario y la decide el Arquitecto. Tests fija ese caso cuando quede escrita aquí.
+- **Inventario A6 (Implementador): decisiones del Arquitecto.**
+  - **A6a:** se aprueba `FunnelLoanReceipt` con `<dl>` (`.rcpt`); se borran FunnelLoanTile y su prop type, y `loanTiles` se renombra a `loanRows`.
+  - **A6b:**
+    - Se aprueba el pipeline puro `services/attentionPendingPipeline.ts` (una sola agregación con `$or` por conversación), `readPendingByWaId`, el mapper `pendingReference` y `sortAttentionCards`, estable.
+    - Lo de la tarjeta de atención pasa a `mappers/attentionCardDto.mapper.ts`, y los types de pendientes a `types/attention.types.ts`.
+    - (1) **Índice** `{ waId: 1, direction: 1, createdAt: 1 }` en Message: **sí**. Atlas lo crea en segundo plano; se le avisa a WD.
+    - (2) **Contador de la pestaña:** sobre todas las conversaciones de la pestaña. Son pocas (expiran en 24 h), así que el costo se acepta.
+    - (3) **Columna:** como ya se leen todas para el contador, primero se ordena por pendientes sobre todas y **después** se corta a 200. Una con pendientes no queda fuera.
+    - (4) **Plantillas, recordatorios y el video del comprobante** mandados desde el panel **no** cuentan como respuesta por ahora. Solo cuenta el texto libre del equipo, como ya decidió A4 con `markPanelReply`. Queda como deuda, para que WD decida si deben contar.
+    - **Cola vieja sin `attention`:** opción (a). La referencia es el último mensaje saliente; si nunca hubo uno, todos sus entrantes cuentan.
+  - **A6c (pendiente de WD):** se aprueba técnicamente lo propuesto: `$push`/`$slice` en la misma agregación, `lastText` en el tablero, `messages` (hasta 5) en la ficha, y los límites en limits.constants y lib/limits. Para lo que no es texto, se reutilizan las etiquetas que ya existen en el panel (`LAST_MESSAGE_LABELS` de lib/conversation.ts: "📷 Foto", "🎤 Audio"…), sin crear nuevas (§6). No se construye sin el OK de WD.
+  - **A6b: forma exacta (para los esperados de Tests):**
+    - `FunnelAttentionCardDto.pending: { count: number; oldestAt: string } | null`;
+    - `count` es la cantidad de entrantes pendientes (≥1);
+    - `oldestAt` es el `createdAt` ISO del pendiente más viejo;
+    - el campo es `null` cuando hay 0 pendientes.
+    - **Orden de la columna:** las tarjetas con `pending ≠ null` primero, por `oldestAt` ascendente (la espera más vieja arriba); después las de `pending: null`, en su orden actual. El sort es estable.
+- **A6c, redefinido y aprobado por WD (2026-12-08).** WD explicó el resumen: "si es de alguna parte del funnel, que traiga el resumen del funnel, si trae atencion personalizada… es el resumen de lo que el dijo despues de atencion personalizada… no me gustaria tener que pasar por todo el chat cada vez". Sobre la maqueta (https://claude.ai/artifact/TiQqNrzGd3UpznWn2THZEa, versión 2): "me parece bien de momento. mandalo".
+  - **Tarjeta de Atención personalizada:**
+    - debajo de la marca de sin responder, **"Pidió:"** con el motivo de la solicitud (`attention.reason`, 3 líneas);
+    - **"Después escribió:"** con el último mensaje pendiente (2 líneas, con una raya gris a la izquierda), solo si hay pendientes;
+    - sin pendientes, la tarjeta dice "Respondido" y solo muestra "Pidió:";
+    - en la cola vieja sin motivo, solo "Después escribió:".
+  - **Tarjeta de prospecto del embudo:** una línea con lo que contestó al bot: monto · plazo · ciudad · a qué se dedica, con tabular-nums. Lo que falte se omite, sin "Sin dato".
+  - **Ficha, recuadro de atención**, primero:
+    - la marca de sin responder;
+    - "Pidió" con el motivo completo;
+    - "Después escribió" con la lista de pendientes (hasta 5, con hora). Lo que no es texto usa `LAST_MESSAGE_LABELS`.
+    - Debajo, "Datos del prospecto" en formato recibo (A6a). El chat completo queda a la derecha, sin cambios.
+  - **Textos aprobados:** "Pidió:" y "Después escribió:".
+  - **Técnico:** se aprueba lo del inventario: `$push`/`$slice` en la misma agregación, `pending.lastText` en el tablero, `pending.messages` (`{ text, at }[]`, hasta 5) en la ficha, `MAX_PENDING_MESSAGES_LISTED` y `MAX_PENDING_MESSAGES_SHOWN` en los archivos de límites. Si la línea del prospecto necesita campos que la tarjeta no tiene (ciudad, a qué se dedica), se agregan al DTO de la tarjeta con la misma minimización de A5a. §24: todo se pinta como texto de React.
+  - **A6c, forma exacta (decisión del Arquitecto, a pregunta de Tests):**
+    - `pending.messages: { type: string; text: string | null; at: string }[]`, en **orden cronológico** (del más viejo al más nuevo, como en la maqueta). Con más de 5 pendientes se quedan los **5 más nuevos**.
+    - En el tablero, en lugar de `lastText`, va `pending.last: { type: string; text: string | null }`, el pendiente más nuevo.
+    - `text` es el texto del mensaje o el caption si lo trae; es `null` si no hay ninguno (foto sin caption, audio, ubicación).
+    - El servidor nunca inventa etiquetas. El panel muestra `text`, o `LAST_MESSAGE_LABELS[type]` si `text` es null. Si el `type` no está en la lista, muestra "Mensaje".
+- **IMPL LISTO A6: desviaciones aprobadas por el Arquitecto.**
+  - (1) La raya azul de la tarjeta usa `border-l-3 border-l-accent`, porque sin Preflight el box-shadow salía "none" (medido).
+  - (2) `sortAttentionCards` se llama `sortAttentionConversations`, porque ordena antes del corte.
+  - (3) En el recuadro de la ficha se omite "Pidió" si no hay motivo, como en la maqueta (cola vieja). El diálogo de "Atendido" no cambia.
+  - **Deuda anotada:** las plantillas, recordatorios y el video enviados desde el panel no quitan la marca de "sin responder".
+- **NO PASA A6 (2 hallazgos del Revisor): decisiones del Arquitecto.**
+  - **(1) La referencia de la cola vieja, escrita aquí como fuente única.** La opción (a) ya estaba decidida en "Inventario A6", y se escribe completa:
+    - Para conversaciones en la pestaña **sin** `attention`, la referencia es el **último mensaje saliente de cualquier tipo**. Si nunca hubo uno, cuentan todos sus entrantes dentro de la ventana del punto (2).
+    - **Excepción explícita a "las respuestas automáticas del bot no cuentan":** en la cola vieja la conversación está en stage ASESOR y el bot no contesta. Lo único saliente es lo que manda el equipo desde el panel (texto, plantilla, recordatorio) o el aviso de entrada a la cola. Por eso ahí cualquier saliente sirve de referencia.
+    - La regla general de A6b (`max(asesorSince, lastPanelReplyAt)`, donde el bot no cuenta) sigue igual para las que tienen `attention`.
+  - **(2) Topes de lectura** (los dos con nombre y TSDoc en `shared/limits.constants.ts`):
+    - `MAX_ATTENTION_TAB_READ = 500`: tope de conversaciones de la pestaña que se leen para el contador, el orden y los pendientes. Si se llega al tope, el contador y el orden cubren solo esas 500, ordenadas por `lastUserInteractionAt` descendente.
+    - `LEGACY_PENDING_WINDOW_MS = 7 días`: en la cola vieja, el `$match` de Message lleva además `createdAt >= ahora − 7 días`. Nunca se agrupa el historial completo.
+    - **Contexto:** WD corrió `migrate:asesor --apply` en prod el 2026-12-07 (se liberaron ~326 y quedaron ~7 de la cola vieja). Aun así, los topes quedan para que el costo no dependa de eso.
+  - **Bordes de A6c (fijados por Tests, aprobados por el Arquitecto):** un texto con solo espacios cuenta como sin texto (`text: null`, y el panel muestra la etiqueta del tipo). Un mensaje sin tipo guardado cuenta como `"text"`, que es el default de `Message.type`.
+- **A6 ✅ PASA FINAL del Revisor (2026-12-08):** A6a, A6b y A6c, servidor y panel. 3106/3106 ×3; tsc, typecheck, deps, types y build en 0.
+  - **Falta:** que WD lo confirme en el panel real (escritorio y celular) y lo suba. Al desplegar, Atlas crea el índice nuevo de Message.
+  - **Deuda:** las plantillas, recordatorios y el video del panel no quitan la marca de "sin responder".

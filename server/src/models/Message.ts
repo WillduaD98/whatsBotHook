@@ -55,4 +55,8 @@ MessageSchema.index(
 // Sin unique: un mismo archivo puede estar en un mensaje y en su comprobante.
 MessageSchema.index({ mediaUrl: 1 }, { partialFilterExpression: { mediaUrl: { $type: "string" } } });
 
+// Mensajes sin responder de la pestaña de atención (spec-14 A6b, attentionPendingPipeline): los entrantes de un teléfono
+// después de una fecha, sin recorrer todo su chat.
+MessageSchema.index({ waId: 1, direction: 1, createdAt: 1 });
+
 export const Message = mongoose.model('Message', MessageSchema)

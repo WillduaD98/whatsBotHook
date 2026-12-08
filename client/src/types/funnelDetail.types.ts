@@ -111,8 +111,10 @@ export type FunnelAnswerRowsProps = {
   rows: readonly FunnelAnswerRow[];
 };
 
-/** Props de un cuadro de crédito ("Monto", "Plazo", "Pago semanal"). */
-export type FunnelLoanTileProps = FunnelAnswerRow;
+/** Props de la lista tipo recibo del crédito (spec-14 A6a): sus filas "Monto", "Plazo" y "Pago semanal". */
+export type FunnelLoanReceiptProps = {
+  rows: readonly FunnelAnswerRow[];
+};
 
 /** Props de la etiqueta de cobertura. */
 export type FunnelCoverageChipProps = {

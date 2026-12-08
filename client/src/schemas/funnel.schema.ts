@@ -78,6 +78,8 @@ export const prospectStepSchema = z.enum([
 export const funnelProspectDetailSchema = z.object({
   amount: z.number().nullable(),
   termWeeks: z.number().nullable(),
+  cityName: z.string().nullable(),
+  businessDescription: z.string().nullable(),
   coverageKind: coverageKindSchema.nullable(),
   step: prospectStepSchema.nullable(),
   visitDate: z.string().nullable()
@@ -87,15 +89,38 @@ export const funnelProspectDetailSchema = z.object({
 export const funnelAttentionCardStatusSchema = z.enum(['WRITING', 'QUEUED', 'UNANSWERED']);
 
 /**
+ * Un mensaje sin responder (spec-14 A6c): su tipo, su texto o caption (null si no trae: foto, audio…) y cuándo llegó
+ * (ISO). La etiqueta de lo que no es texto la pone el panel.
+ */
+export const funnelPendingMessageSchema = z.object({
+  type: z.string(),
+  text: z.string().nullable(),
+  at: z.string()
+});
+
+/**
+ * Mensajes sin responder de una conversación (spec-14 A6b/A6c): cuántos, desde cuándo (el más viejo, ISO), el más
+ * nuevo (para la tarjeta) y, solo en la ficha, los más nuevos del más viejo al más nuevo.
+ */
+export const funnelAttentionPendingSchema = z.object({
+  count: z.number().int().positive(),
+  oldestAt: z.string(),
+  last: funnelPendingMessageSchema.omit({ at: true }),
+  messages: z.array(funnelPendingMessageSchema).optional()
+});
+
+/**
  * La solicitud de atención de una tarjeta (solo en la pestaña "Atención personalizada"): el id de la conversación
- * para "Atendido", nombre y motivo si los dio, desde cuándo espera (ISO) y su estado.
+ * para "Atendido", nombre y motivo si los dio, desde cuándo espera (ISO), su estado y sus mensajes sin responder
+ * (`null` si ya se le respondió).
  */
 export const funnelAttentionCardSchema = z.object({
   conversationId: z.string(),
   name: z.string().nullable(),
   reason: z.string().nullable(),
   waitingSince: z.string(),
-  status: funnelAttentionCardStatusSchema
+  status: funnelAttentionCardStatusSchema,
+  pending: funnelAttentionPendingSchema.nullable()
 });
 
 /**

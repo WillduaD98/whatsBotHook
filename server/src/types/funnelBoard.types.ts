@@ -2,9 +2,11 @@
 // prospecto, campaña), las columnas y la ficha ya armadas, y lo que responde al panel (DTO: ids en texto, fechas en
 // ISO, §3). Las etapas, motivos y reglas viven en funnel.types. Solo types (§2).
 import type { FUNNEL_ATTENTION_CARD_STATUSES } from "../shared/funnel.constants.js";
+import type { AttentionPending, AttentionPendingDto } from "./attention.types.js";
 import type { CampaignKeywordDisplayText } from "./campaign.types.js";
+import type { CoverageNames } from "./coverageNames.types.js";
 import type { ConversationDto, ConversationLean } from "./conversation.types.js";
-import type { CalendarDay } from "./date.types.js";
+import type { CalendarDay, NowInput } from "./date.types.js";
 import type { WaId } from "./whatsapp.types.js";
 import type { FunnelProspectAnswers, FunnelProspectAnswersDto } from "./funnelDetail.types.js";
 import type {
@@ -22,11 +24,12 @@ import type { ProspectLean, ProspectStep } from "./prospect.types.js";
 
 /**
  * Lo que se lee de `Prospect` para la tarjeta y la ficha (WD 2026-12-07, A2a): nombre, monto y plazo, zona, en qué
- * pregunta va y día de la visita. Proyección mínima: ni fotos, ni comprobante, ni ubicación.
+ * pregunta va y día de la visita; desde spec-14 A6c, su ciudad (del catálogo o la de "Otro") y a qué se dedica.
+ * Proyección mínima: ni fotos, ni comprobante, ni ubicación.
  */
 export type FunnelProspectSummaryLean = Pick<
   ProspectLean,
-  "waId" | "fullName" | "amount" | "termWeeks" | "coverageKind" | "step" | "visitDate"
+  "waId" | "fullName" | "amount" | "termWeeks" | "coverageKind" | "step" | "visitDate" | "cityId" | "otherCityText" | "businessDescription"
 >;
 
 /** Conversación de la pestaña "Atención personalizada": su id, teléfono, último mensaje y su solicitud. */
@@ -37,7 +40,8 @@ export type FunnelAttentionCardStatus = (typeof FUNNEL_ATTENTION_CARD_STATUSES)[
 
 /**
  * La solicitud de atención en la tarjeta como la recibe el panel: el id de la conversación (para "Atendido"), nombre y
- * motivo (`null` si no los dio), desde cuándo espera (ISO) y su estado.
+ * motivo (`null` si no los dio), desde cuándo espera (ISO), su estado y sus mensajes sin responder (`null` si no tiene,
+ * spec-14 A6b).
  */
 export type FunnelAttentionCardDto = {
   conversationId: string;
@@ -45,11 +49,52 @@ export type FunnelAttentionCardDto = {
   reason: string | null;
   waitingSince: string;
   status: FunnelAttentionCardStatus;
+  pending: AttentionPendingDto | null;
 };
 
-/** Entrada de `toAttentionCardDto`: la conversación de la tarjeta. */
+/**
+ * Entrada de `toAttentionCardDto`: la conversación de la tarjeta, sus mensajes sin responder y si van con su lista
+ * (solo en la ficha).
+ */
 export type AttentionCardDtoInput = {
   conversation: AsesorConversationLean;
+  pending: AttentionPending | null;
+  withMessages: boolean;
+};
+
+/** Entrada de `pendingReference`: la conversación de la pestaña de atención. */
+export type PendingReferenceInput = {
+  conversation: AsesorConversationLean;
+};
+
+/** Las conversaciones de la pestaña de atención (base de las entradas de pendientes y de su orden). */
+export type AttentionConversationsInput = {
+  conversations: readonly AsesorConversationLean[];
+};
+
+/** Entrada de `readPendingByWaId`: las conversaciones cuyos pendientes se leen y el momento actual. */
+export type ReadPendingInput = AttentionConversationsInput & NowInput;
+
+/** Entrada de `sortAttentionConversations`: las conversaciones en su orden actual y sus pendientes por teléfono. */
+export type SortAttentionConversationsInput = AttentionConversationsInput & {
+  pendingByWaId: ReadonlyMap<WaId, AttentionPending>;
+};
+
+/**
+ * La pestaña "Atención personalizada" leída completa: todas sus conversaciones, primero las que tienen pendientes
+ * (spec-14 A6b), y los pendientes de cada una por teléfono.
+ */
+export type AttentionTab = {
+  conversations: AsesorConversationLean[];
+  pendingByWaId: ReadonlyMap<WaId, AttentionPending>;
+};
+
+/** Lo de la pestaña de atención en la tarjeta de la ficha: su conversación y sus pendientes (`null` si no está ahí). */
+export type AttentionCardParts = Pick<FunnelCard, "conversation" | "pending">;
+
+/** Entrada de los lectores de pestaña y del contador: la pestaña de atención ya leída una vez por consulta. */
+export type FunnelBoardReadInput = {
+  attentionTab: AttentionTab;
 };
 
 /** Teléfono de un cliente ya cargado del reporte del Piloto. */
@@ -98,6 +143,7 @@ export type ConversationRefsInput = {
  */
 export type FunnelCardSupport = {
   prospectsByWaId: ReadonlyMap<WaId, FunnelProspectSummaryLean>;
+  cityNameByWaId: ReadonlyMap<WaId, string>;
   campaignByWaId: ReadonlyMap<WaId, CampaignKeywordDisplayText>;
   conversationIdByWaId: ReadonlyMap<WaId, string>;
 };
@@ -109,9 +155,16 @@ export type FunnelCardInput = {
   support: FunnelCardSupport;
 };
 
-/** Entrada de `toFunnelProspectDetailDto`: el prospecto de la tarjeta, si lo fue. */
+/** Entrada de `toFunnelProspectDetailDto`: el prospecto de la tarjeta, si lo fue, y el nombre de su ciudad. */
 export type FunnelProspectDetailInput = {
   prospect: FunnelProspectSummaryLean | null;
+  cityName: string | null;
+};
+
+/** Entrada de `toCityNamesByWaId`: los prospectos leídos y los nombres de sus ciudades del catálogo. */
+export type ProspectCityNamesInput = {
+  prospects: readonly FunnelProspectSummaryLean[];
+  names: CoverageNames;
 };
 
 /** Entrada de `toLoadedClienteCards`: los clientes cargados del reporte del Piloto y los datos de apoyo. */
@@ -120,16 +173,18 @@ export type LoadedClienteCardsInput = {
   support: FunnelCardSupport;
 };
 
-/** Entrada de `toAsesorCards`: las conversaciones con asesor, sus personas del embudo y los datos de apoyo. */
+/** Entrada de `toAsesorCards`: las conversaciones con asesor, sus personas del embudo, los datos de apoyo y sus pendientes. */
 export type AsesorCardsInput = {
   conversations: readonly AsesorConversationLean[];
   leads: readonly FunnelLeadLean[];
   support: FunnelCardSupport;
+  pendingByWaId: ReadonlyMap<WaId, AttentionPending>;
 };
 
 /**
  * Una tarjeta del tablero ya armada, antes de pasar a DTO. `conversationId`: el de su conversación, si ya escribió.
- * `conversation`: su solicitud, solo si está en "Atención personalizada".
+ * `conversation`: su solicitud, solo si está en "Atención personalizada"; `pending`: sus mensajes sin responder, solo
+ * ahí y si tiene (spec-14 A6b).
  */
 export type FunnelCard = {
   lead: FunnelLeadLean | null;
@@ -137,7 +192,9 @@ export type FunnelCard = {
   prospect: FunnelProspectSummaryLean | null;
   campaignKeyword: CampaignKeywordDisplayText | null;
   conversationId: string | null;
+  cityName: string | null;
   conversation: AsesorConversationLean | null;
+  pending: AttentionPending | null;
 };
 
 /** Cuántas personas hay en cada pestaña del tablero. */
@@ -163,10 +220,14 @@ export type FunnelColumnsInput = {
   support: FunnelCardSupport;
 };
 
-/** Entrada de `toFunnelCardDto`: la tarjeta y el momento de la consulta. */
+/**
+ * Entrada de `toFunnelCardDto`: la tarjeta, el momento de la consulta y si sus mensajes sin responder van con su lista
+ * (solo en la ficha, spec-14 A6c).
+ */
 export type FunnelCardDtoInput = {
   card: FunnelCard;
   now: Date;
+  withPendingMessages: boolean;
 };
 
 /** Entrada de `toFunnelBoardDto`: la pestaña, lo leído del tablero y el momento de la consulta. */
@@ -199,13 +260,16 @@ export type FunnelLeadDetailDtoInput = {
 };
 
 /**
- * Detalle del prospecto en la tarjeta y la ficha: monto y plazo, zona, en qué pregunta va (la clave del paso; el
- * texto lo pone el panel) y el día de la visita (`YYYY-MM-DD`). Todo `null` si no lo ha contestado o nunca fue
+ * Detalle del prospecto en la tarjeta y la ficha: monto y plazo, ciudad y a qué se dedica (la línea de la tarjeta,
+ * spec-14 A6c), zona, en qué pregunta va (la clave del paso; el texto lo pone el panel) y el día de la visita
+ * (`YYYY-MM-DD`). Todo `null` si no lo ha contestado o nunca fue
  * prospecto.
  */
 export type FunnelProspectDetailDto = {
   amount: number | null;
   termWeeks: number | null;
+  cityName: string | null;
+  businessDescription: string | null;
   coverageKind: ProspectLean["coverageKind"] | null;
   step: ProspectStep | null;
   visitDate: CalendarDay | null;

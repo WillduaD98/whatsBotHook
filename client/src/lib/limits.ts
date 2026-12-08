@@ -64,3 +64,6 @@ export const SESSION_CHECK_INTERVAL_MS = 10_000;
 
 /** La última actividad se guarda como mucho una vez en este lapso (no en cada movimiento del mouse). */
 export const ACTIVITY_WRITE_THROTTLE_MS = 5_000;
+
+/** Mensajes sin responder que se listan en la ficha, los más nuevos (spec-14 A6c, "Después escribió"). */
+export const MAX_PENDING_MESSAGES_SHOWN = 5;

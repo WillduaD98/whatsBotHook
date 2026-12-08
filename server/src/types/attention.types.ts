@@ -126,3 +126,99 @@ export type QueueEscapeInput = Pick<IncomingContent, "text" | "interactiveBtnId"
 export type QueueEscapeResult = FlowStepResult & {
   goToFaqMenu?: boolean;
 };
+
+/**
+ * Desde cuándo cuentan los mensajes sin responder de una conversación (spec-14 A6b): sus entrantes con fecha
+ * estrictamente mayor a `after`. `after: null` es la cola vieja sin solicitud: cuentan desde su último saliente de
+ * cualquier tipo (excepción de "NO PASA A6") dentro de la ventana; si no hubo uno, todos los de la ventana.
+ */
+export type PendingReference = {
+  waId: WaId;
+  after: Date | null;
+};
+
+/** Entrada de `buildAttentionPendingPipeline`: la referencia de cada conversación (al menos una) y el momento actual. */
+export type AttentionPendingPipelineInput = NowInput & {
+  references: readonly PendingReference[];
+};
+
+/** Entrada de `referenceMatch`: la referencia de una conversación y desde cuándo se revisa la cola vieja. */
+export type PendingReferenceMatchInput = {
+  reference: PendingReference;
+  legacySince: Date;
+};
+
+/** Un entrante sin responder tal como sale del aggregate: su fecha, tipo, texto y caption (como estén guardados). */
+export type PendingMessageRow = {
+  at: Date;
+  type?: string | null;
+  text?: string | null;
+  caption?: string | null;
+};
+
+/**
+ * Fila del aggregate de pendientes: el teléfono, cuántos entrantes sin responder, la fecha del más viejo y los más
+ * nuevos (hasta `MAX_PENDING_MESSAGES_LISTED`, del más viejo al más nuevo).
+ */
+export type AttentionPendingRow = {
+  _id: WaId;
+  count: number;
+  oldestAt: Date;
+  messages: PendingMessageRow[];
+};
+
+/**
+ * Un mensaje sin responder (spec-14 A6c): su tipo (`Message.type`), su texto o caption (`null` si no trae, como una foto
+ * sin caption o un audio) y cuándo llegó. El servidor no pone etiquetas: las pone el panel.
+ */
+export type AttentionPendingMessage = {
+  type: string;
+  text: string | null;
+  at: Date;
+};
+
+/** Mensajes sin responder de una conversación: cuántos, desde cuándo (el más viejo) y los más nuevos, en orden. */
+export type AttentionPending = {
+  count: number;
+  oldestAt: Date;
+  messages: AttentionPendingMessage[];
+};
+
+/** Un mensaje sin responder como lo recibe el panel en la ficha (fecha en ISO, §3). */
+export type AttentionPendingMessageDto = {
+  type: string;
+  text: string | null;
+  at: string;
+};
+
+/**
+ * Pendientes como los recibe el panel (fecha en ISO, §3): cuántos, desde cuándo y el más nuevo (`last`, para la
+ * tarjeta). `messages` (hasta `MAX_PENDING_MESSAGES_LISTED`, del más viejo al más nuevo) solo viene en la ficha.
+ */
+export type AttentionPendingDto = {
+  count: number;
+  oldestAt: string;
+  last: Pick<AttentionPendingMessageDto, "type" | "text">;
+  messages?: AttentionPendingMessageDto[];
+};
+
+/** Entrada de `meaningfulText`: el texto o caption guardado de un entrante (puede faltar). */
+export type PendingTextInput = {
+  value: string | null | undefined;
+};
+
+/** Entrada de `pendingMessageOf`: un entrante sin responder tal como sale del aggregate. */
+export type PendingMessageRowInput = {
+  message: PendingMessageRow;
+};
+
+/** Entrada de `toPendingByWaId`: las filas del aggregate. */
+export type AttentionPendingRowsInput = {
+  rows: readonly AttentionPendingRow[];
+};
+
+/** Entrada de `toAttentionPendingDto`: los pendientes de la tarjeta (`null` si no tiene) y si van con su lista (ficha). */
+export type AttentionPendingDtoInput = {
+  pending: AttentionPending | null;
+  withMessages: boolean;
+};

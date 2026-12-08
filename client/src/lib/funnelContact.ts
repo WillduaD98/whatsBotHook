@@ -1,8 +1,9 @@
 // Textos y datos de la vista "Detalles del contacto" del Embudo (spec-14 A5b, textos aprobados por WD el 2026-12-07):
-// títulos, pestañas del celular, el color del recuadro de atención y los datos de "Datos del prospecto" ya en texto.
+// títulos, pestañas del celular, el color del recuadro de atención, los datos de "Datos del prospecto" ya en texto y la
+// línea de la tarjeta de prospecto (A6c).
 // Solo texto: lo que se muestra lo decide el servidor.
 import type { BusinessAge } from '../types/prospect.types';
-import type { FunnelAttentionCardStatus } from '../types/funnel.types';
+import type { FunnelAttentionCardStatus, FunnelProspectDetailInput } from '../types/funnel.types';
 import type {
   FunnelAnswerRow,
   FunnelAnswersInput,
@@ -73,14 +74,24 @@ function termText(input: FunnelTermInput): string | null {
   return input.termWeeks === null ? null : `${input.termWeeks} semanas`;
 }
 
+/**
+ * La línea de la tarjeta de prospecto (spec-14 A6c): lo que contestó al bot, "monto · plazo · ciudad · a qué se
+ * dedica"; lo que falte se omite. `null` si no contestó nada de eso.
+ */
+export function prospectSummaryLine(input: FunnelProspectDetailInput): string | null {
+  const { amount, termWeeks, cityName, businessDescription } = input.prospect;
+  const parts = [moneyText({ amount }), termText({ termWeeks }), cityName, businessDescription].filter((part) => part !== null);
+  return parts.length === 0 ? null : parts.join(' · ');
+}
+
 /** "Sí" o "No", o `null` si no contestó. */
 function yesNoText(input: FunnelYesNoInput): string | null {
   if (input.answer === null) return null;
   return input.answer ? 'Sí' : 'No';
 }
 
-/** Los 3 cuadros del crédito: "Monto", "Plazo" y "Pago semanal". */
-export function loanTiles(input: FunnelAnswersInput): FunnelAnswerRow[] {
+/** Las 3 filas del crédito (lista tipo recibo, spec-14 A6a): "Monto", "Plazo" y "Pago semanal". */
+export function loanRows(input: FunnelAnswersInput): FunnelAnswerRow[] {
   const { amount, termWeeks, weeklyPayment } = input.answers;
   return [
     { label: 'Monto', value: moneyText({ amount }) },

@@ -12,7 +12,7 @@ import { MAX_FUNNEL_HISTORY_LISTED } from "../shared/limits.constants.js";
 import type { ConversationIdInput } from "../types/attention.types.js";
 import type { ConversationLean } from "../types/conversation.types.js";
 import type { FunnelLeadIdInput, FunnelLeadLean, FunnelStageChangeLean, FunnelWaIdInput } from "../types/funnel.types.js";
-import type { AsesorConversationLean, FunnelLeadDetail } from "../types/funnelBoard.types.js";
+import type { AsesorConversationLean, AttentionCardParts, FunnelLeadDetail } from "../types/funnelBoard.types.js";
 import type {
   ConversationWaIdLean,
   FunnelContactLookupInput,
@@ -21,6 +21,7 @@ import type {
   FunnelProspectAnswersLean
 } from "../types/funnelDetail.types.js";
 import { ATTENTION_CONVERSATION_PROJECTION, ATTENTION_TAB_FILTER } from "./asesorQueuePipeline.js";
+import { readPendingByWaId } from "./attentionPending.service.js";
 import { findCoverageNames } from "./coverageNames.service.js";
 import { readCardSupport } from "./funnelCardSupport.service.js";
 import { findFunnelLeadOrThrow } from "./funnel.service.js";
@@ -57,9 +58,18 @@ async function readHistory(input: FunnelHistoryInput): Promise<FunnelStageChange
   return FunnelStageChange.find({ waId: lead.waId }).sort({ at: -1, _id: -1 }).limit(MAX_FUNNEL_HISTORY_LISTED).lean<FunnelStageChangeLean[]>();
 }
 
-/** Su conversación, solo si está en "Atención personalizada" (en la cola o "Sin contestar"); si no, `null`. */
-async function readAttentionConversation(input: FunnelWaIdInput): Promise<AsesorConversationLean | null> {
-  return Conversation.findOne({ waId: input.waId, ...ATTENTION_TAB_FILTER }, ATTENTION_CONVERSATION_PROJECTION).lean<AsesorConversationLean>();
+/**
+ * Su conversación, solo si está en "Atención personalizada" (en la cola o "Sin contestar"), con sus mensajes sin
+ * responder (spec-14 A6b); si no está, los dos en `null`.
+ */
+async function readAttentionCardParts(input: FunnelWaIdInput): Promise<AttentionCardParts> {
+  const conversation = await Conversation.findOne(
+    { waId: input.waId, ...ATTENTION_TAB_FILTER },
+    ATTENTION_CONVERSATION_PROJECTION
+  ).lean<AsesorConversationLean>();
+  if (!conversation) return { conversation: null, pending: null };
+  const pendingByWaId = await readPendingByWaId({ conversations: [conversation], now: new Date() });
+  return { conversation, pending: pendingByWaId.get(conversation.waId) ?? null };
 }
 
 /** El armador de la ficha: todo lo de esa persona, leído en paralelo. */
@@ -70,9 +80,9 @@ async function readContactDetail(input: FunnelContactLookupInput): Promise<Funne
     readCardSupport({ waIds: [waId] }),
     readProspectAnswers({ waId }),
     Conversation.findOne({ waId }).lean<ConversationLean>(),
-    readAttentionConversation({ waId })
+    readAttentionCardParts({ waId })
   ]);
-  return { card: { ...toFunnelCard({ lead, waId, support }), conversation: attention }, history, answers, conversation };
+  return { card: { ...toFunnelCard({ lead, waId, support }), ...attention }, history, answers, conversation };
 }
 
 /** La ficha de una persona del embudo, por su id (404 si no existe). */

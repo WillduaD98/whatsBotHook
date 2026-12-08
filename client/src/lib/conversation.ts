@@ -20,8 +20,8 @@ const CONVERSATION_LIST_ERROR_MESSAGE = 'Error al cargar los chats';
 /** Mensaje si el cambio de una conversación llega con una forma inesperada. */
 const CONVERSATION_UPDATE_ERROR_MESSAGE = 'Error al actualizar la conversación';
 
-/** Resumen de la lista de chats para los mensajes que no son texto, por su tipo. */
-const LAST_MESSAGE_LABELS: Readonly<Record<string, string>> = {
+/** Resumen de la lista de chats (y de "Después escribió" del Embudo) para los mensajes que no son texto, por su tipo. */
+export const LAST_MESSAGE_LABELS: Readonly<Record<string, string>> = {
   image: '📷 Foto',
   document: '📄 Documento',
   template: '📋 Plantilla',
