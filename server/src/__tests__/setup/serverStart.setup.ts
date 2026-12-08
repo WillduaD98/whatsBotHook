@@ -7,4 +7,5 @@ vi.mock('../../config/db.js', () => ({ connectDB: fakes.serverStart.connectDB })
 vi.mock('../../services/campaignKeyword.service.js', () => ({ seedCampaignKeywords: fakes.serverStart.seedCampaignKeywords }));
 vi.mock('../../services/webhookWorker.service.js', () => ({ startWebhookWorker: fakes.serverStart.startWebhookWorker }));
 vi.mock('../../services/asesorSweep.service.js', () => ({ startAsesorSweep: fakes.serverStart.startAsesorSweep }));
+vi.mock('../../services/metaEventsWorker.service.js', () => ({ startMetaEventsWorker: fakes.serverStart.startMetaEventsWorker }));
 vi.mock('../../app.js', () => ({ createApp: fakes.serverStart.createApp }));

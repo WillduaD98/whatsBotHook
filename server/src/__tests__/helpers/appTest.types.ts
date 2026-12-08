@@ -85,3 +85,8 @@ export type SchemaIndexEntry = {
   keys: Record<string, unknown>;
   options: Record<string, unknown>;
 };
+
+/** Entrada de `stubEnv` (env.schema.test.ts): las variables de entorno del caso, además de las obligatorias. */
+export type EnvStubInput = {
+  vars: Readonly<Record<string, string>>;
+};

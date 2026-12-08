@@ -24,5 +24,9 @@ export const envSchema = z.object({
   AUTH_USERS: optionalEnvText,
   AUTH_PASSWORD_HASH: optionalEnvText,
   AUTH_PASSWORD_PLAIN: optionalEnvText,
-  AUTH_PASSWORD_PEPPER: optionalEnvText
+  AUTH_PASSWORD_PEPPER: optionalEnvText,
+  // Eventos del Embudo a Meta (spec-17): opcionales; si falta alguna, la función queda apagada.
+  META_CAPI_TOKEN: optionalEnvText,
+  META_DATASET_ID: optionalEnvText,
+  META_WABA_ID: optionalEnvText
 });

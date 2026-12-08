@@ -9,6 +9,8 @@ export const serverStart = {
   seedCampaignKeywords: vi.fn(),
   startWebhookWorker: vi.fn(),
   startAsesorSweep: vi.fn(),
+  // spec-17: el worker de eventos a Meta (síncrono: solo programa o avisa que está apagado).
+  startMetaEventsWorker: vi.fn(),
   listen: vi.fn(),
   createApp: vi.fn(() => ({ listen: serverStart.listen }))
 };
@@ -20,6 +22,7 @@ export function resetServerStart(): void {
   serverStart.seedCampaignKeywords.mockResolvedValue(undefined);
   serverStart.startWebhookWorker.mockResolvedValue(undefined);
   serverStart.startAsesorSweep.mockResolvedValue(undefined);
+  serverStart.startMetaEventsWorker.mockReturnValue(undefined);
   serverStart.listen.mockImplementation((_port: number, onListening: () => void) => onListening());
   serverStart.createApp.mockImplementation(() => ({ listen: serverStart.listen }));
 }

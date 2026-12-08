@@ -160,8 +160,12 @@ export type FunnelBotMoveInput = {
   actor: FunnelActor;
 };
 
-/** Entrada de `recordFunnelStageChange`: el cambio que se agrega al historial. */
+/**
+ * Entrada de `recordFunnelStageChange`: el cambio que se agrega al historial y la persona del embudo (`leadId`, solo
+ * para la llave del evento a Meta, spec-17; no se guarda en el historial).
+ */
 export type FunnelStageChangeInput = {
+  leadId: Types.ObjectId;
   waId: WaId;
   from: FunnelStage | undefined;
   to: FunnelStage;

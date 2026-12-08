@@ -12,6 +12,7 @@ import {
   isFunnelCliente,
   toFunnelStageUpdate
 } from "../mappers/funnel.mapper.js";
+import { isLeadSubmittedEntry } from "../mappers/metaEvents.mapper.js";
 import { Conversation } from "../models/Conversation.js";
 import { FunnelLead } from "../models/FunnelLead.js";
 import { FunnelStageChange } from "../models/FunnelStageChange.js";
@@ -31,13 +32,19 @@ import type {
 import { createLogger } from "../utils/logger.js";
 import { isDuplicateKeyError } from "../utils/mongoErrors.js";
 import { toSafeErrorFields } from "../utils/safeError.js";
+import { enqueueLeadSubmittedSafely } from "./metaEventsOutbox.service.js";
 import { existsClienteCredito } from "./clienteCredito.service.js";
 
 const log = createLogger("funnel");
 
-/** Agrega un cambio al historial (solo se crea; nunca se actualiza ni se borra). */
+/**
+ * Agrega un cambio al historial (solo se crea; nunca se actualiza ni se borra; sin el `leadId`) y, si es una entrada a
+ * "Solicitud completa", encola el evento a Meta (spec-17). El encolado nunca lanza: si falla, el cambio sigue igual.
+ */
 export async function recordFunnelStageChange(input: FunnelStageChangeInput): Promise<void> {
-  await FunnelStageChange.create(input);
+  const { leadId, ...change } = input;
+  await FunnelStageChange.create(change);
+  if (isLeadSubmittedEntry(input)) await enqueueLeadSubmittedSafely({ leadId, waId: input.waId, at: input.at });
 }
 
 /**
@@ -51,9 +58,9 @@ export async function placeInFunnel(input: FunnelPlaceInput): Promise<boolean> {
     { $setOnInsert: { ...placement, stageEnteredAt: enteredAt } },
     { upsert: true }
   );
-  if (result.upsertedCount !== 1) return false;
+  if (result.upsertedCount !== 1 || !result.upsertedId) return false;
   const { stage, lostReason } = placement;
-  await recordFunnelStageChange({ waId, from: undefined, to: stage, lostReason, actor, at: enteredAt });
+  await recordFunnelStageChange({ leadId: result.upsertedId, waId, from: undefined, to: stage, lostReason, actor, at: enteredAt });
   return true;
 }
 
@@ -95,7 +102,7 @@ async function moveFunnelStageByBot(input: FunnelBotMoveInput): Promise<void> {
   const update = toFunnelStageUpdate({ lead, to, lostReason, now });
   const moved = await FunnelLead.updateOne({ _id: lead._id, stage: lead.stage }, update);
   if (moved.modifiedCount !== 1) return;
-  await recordFunnelStageChange({ waId, from: lead.stage, to, lostReason, actor, at: now });
+  await recordFunnelStageChange({ leadId: lead._id, waId, from: lead.stage, to, lostReason, actor, at: now });
 }
 
 /**
@@ -131,7 +138,7 @@ export async function moveFunnelStageByPanel(input: FunnelPanelMoveInput): Promi
   const now = new Date();
   const moved = await FunnelLead.updateOne({ _id: lead._id, stage: from }, toFunnelStageUpdate({ lead, to, lostReason, now }));
   if (moved.modifiedCount !== 1) throw new FunnelError({ funnelCode: "ETAPA_YA_CAMBIO" });
-  await recordFunnelStageChange({ waId: lead.waId, from, to, lostReason, actor: { kind: "PANEL", username }, at: now });
+  await recordFunnelStageChange({ leadId: lead._id, waId: lead.waId, from, to, lostReason, actor: { kind: "PANEL", username }, at: now });
 }
 
 /** Ya está en el embudo (en cualquier etapa). */

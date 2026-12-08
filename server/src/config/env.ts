@@ -3,7 +3,7 @@
 // variable, nunca su valor.
 import dotenv from "dotenv";
 import { envSchema } from "../schemas/env.schema.js";
-import type { Env, ParsedEnv } from "../types/env.types.js";
+import type { Env, MetaEventsConfig, ParsedEnv } from "../types/env.types.js";
 
 dotenv.config();
 
@@ -19,6 +19,12 @@ function readEnv(): ParsedEnv {
 }
 
 const parsedEnv = readEnv();
+
+/** Los eventos a Meta (spec-17) solo se encienden con sus 3 variables, no vacías; si falta alguna, `null`. */
+function readMetaEventsConfig(input: ParsedEnv): MetaEventsConfig | null {
+  const { META_CAPI_TOKEN: token, META_DATASET_ID: datasetId, META_WABA_ID: wabaId } = input;
+  return token && datasetId && wabaId ? { token, datasetId, wabaId } : null;
+}
 
 /** Configuración validada del server. */
 export const env: Env = {
@@ -36,5 +42,6 @@ export const env: Env = {
   ...(parsedEnv.AUTH_USERS ? { AUTH_USERS: parsedEnv.AUTH_USERS } : {}),
   ...(parsedEnv.AUTH_PASSWORD_HASH ? { AUTH_PASSWORD_HASH: parsedEnv.AUTH_PASSWORD_HASH } : {}),
   ...(parsedEnv.AUTH_PASSWORD_PLAIN ? { AUTH_PASSWORD_PLAIN: parsedEnv.AUTH_PASSWORD_PLAIN } : {}),
-  ...(parsedEnv.AUTH_PASSWORD_PEPPER ? { AUTH_PASSWORD_PEPPER: parsedEnv.AUTH_PASSWORD_PEPPER } : {})
+  ...(parsedEnv.AUTH_PASSWORD_PEPPER ? { AUTH_PASSWORD_PEPPER: parsedEnv.AUTH_PASSWORD_PEPPER } : {}),
+  metaEvents: readMetaEventsConfig(parsedEnv)
 };

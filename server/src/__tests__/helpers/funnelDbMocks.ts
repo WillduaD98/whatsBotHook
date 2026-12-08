@@ -3,6 +3,7 @@
 // (escalera, prospectos, panelProspectos y embudo); los `vi.mock` están en el setup de cada proyecto. Este archivo NO
 // importa código de la app: el setup lo carga dentro de `vi.hoisted` y los tests lo importan, así todos usan la misma
 // instancia de cada `vi.fn`.
+import { Types } from 'mongoose';
 import { vi } from 'vitest';
 
 /** Un `vi.fn` por lectura/escritura de Mongo; cada consulta encadenada termina en su propio `lean`. */
@@ -67,7 +68,8 @@ export function resetFunnelDb(): void {
   funnelDb.prospectFindOne.mockImplementation(() => ({ lean: funnelDb.prospectSourceLean }));
   funnelDb.prospectSourceLean.mockResolvedValue(null);
   funnelDb.leadExists.mockResolvedValue(null);
-  funnelDb.leadUpdateOne.mockResolvedValue({ acknowledged: true, matchedCount: 0, modifiedCount: 0, upsertedCount: 1 });
+  // Como Mongo: el upsert que crea devuelve el `_id` creado (spec-17: va al historial como `leadId` del evento a Meta).
+  funnelDb.leadUpdateOne.mockResolvedValue({ acknowledged: true, matchedCount: 0, modifiedCount: 0, upsertedCount: 1, upsertedId: new Types.ObjectId() });
   funnelDb.leadFoundLean.mockResolvedValue(null);
   funnelDb.leadByIdLean.mockResolvedValue(null);
   funnelDb.leadsLean.mockResolvedValue([]);

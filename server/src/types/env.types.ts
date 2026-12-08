@@ -27,4 +27,16 @@ export type Env = {
   AUTH_PASSWORD_PEPPER?: string;
   JWT_SECRET: string;
   CONTACTO_TEL: string;
+  /** Eventos del Embudo a Meta (spec-17); `null` si falta alguna de sus 3 variables: la función queda apagada. */
+  metaEvents: MetaEventsConfig | null;
+};
+
+/**
+ * Configuración de los eventos a Meta (spec-17): el token de eventos (secreto: nunca a logs, URLs ni errores), el
+ * conjunto de datos al que se mandan y la cuenta de WhatsApp Business que los origina.
+ */
+export type MetaEventsConfig = {
+  token: string;
+  datasetId: string;
+  wabaId: string;
 };

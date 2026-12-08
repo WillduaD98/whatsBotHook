@@ -1,9 +1,10 @@
-// Arranque del server: conecta la BD, siembra las palabras de campaña iniciales, inicia el worker del webhook y el
-// barrido de la cola de atención, y levanta Express.
+// Arranque del server: conecta la BD, siembra las palabras de campaña iniciales, inicia el worker del webhook, el
+// barrido de la cola de atención y el worker de eventos a Meta, y levanta Express.
 import { createApp } from "./app.js";
 import { env } from "./config/env.js";
 import { connectDB } from "./config/db.js";
 import { startAsesorSweep } from "./services/asesorSweep.service.js";
+import { startMetaEventsWorker } from "./services/metaEventsWorker.service.js";
 import { seedCampaignKeywords } from "./services/campaignKeyword.service.js";
 import { startWebhookWorker } from "./services/webhookWorker.service.js";
 import { createLogger } from "./utils/logger.js";
@@ -24,6 +25,9 @@ async function main() {
 
   // Barrido de la cola de atención (spec-14 A4a): primera pasada ahora y luego periódica. Si falla, no se escucha.
   await startAsesorSweep();
+
+  // Eventos del Embudo a Meta (spec-17): un tic por minuto; si faltan sus variables, queda apagado (lo loguea una vez).
+  startMetaEventsWorker();
 
   const app = createApp();
   log.info("Creando aplicación express...");

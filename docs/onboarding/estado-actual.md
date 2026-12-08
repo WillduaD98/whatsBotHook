@@ -87,3 +87,4 @@ Orden acordado con WD (2026-12-02): spec-06 ✅ → spec-07 ✅ → 1 (eliminar 
   - ~~La señal `acceptedPrivacy`~~: se quitó en la corrección de spec-13 (WD: "si a las dos").
 - **spec-14 A6 + A6d ✅ PASA FINAL (2026-12-08).** Números tipo recibo, marca de "sin responder", resumen "Pidió / Después escribió" y botones sin el borde nativo. WD confirmó en local que se ve bien.
 - **spec-16 (nombre del cliente del CSV) ✅ PASA FINAL (2026-12-08).** El título en todo el panel es el nombre del CSV o "+52…"; el nombre que dio la persona sale como "Dijo llamarse:". Falta que WD lo pruebe y haga el deploy, y después que vuelva a subir el CSV con NumeroWhatsapp. Siguiente: los 4 archivos legados de spec-15.
+- **spec-17 C1 (LeadSubmitted a Meta) ✅ PASA FINAL (2026-12-08).** Falta lo de WD: las variables `META_CAPI_TOKEN`, `META_DATASET_ID` y `META_WABA_ID`, el deploy y verificar en el Administrador de eventos. Siguiente: C2.

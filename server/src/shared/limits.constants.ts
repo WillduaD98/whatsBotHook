@@ -225,3 +225,25 @@ export const ASESOR_IDLE_LIMIT_MS = 24 * 60 * 60 * 1000;
 
 /** Cada cuántos minutos corre el barrido que saca de la cola las conversaciones vencidas (spec-14 A4: entre 5 y 15). */
 export const ASESOR_SWEEP_EVERY_MINUTES = 10;
+
+/** Eventos a Meta (spec-17) que el worker reclama y manda en cada tic de un minuto, uno por petición. */
+export const META_EVENTS_BATCH_SIZE = 20;
+
+/** Intentos de envío de un evento a Meta antes de quedar `FAILED` (5xx, 429 o error de red; un 4xx de datos no reintenta). */
+export const META_EVENTS_MAX_ATTEMPTS = 5;
+
+/** Tiempo máximo de espera de cada petición de un evento a Meta (§19): 10 segundos. */
+export const META_EVENTS_TIMEOUT_MS = 10 * 1000;
+
+/**
+ * Plazo de reserva de un evento reclamado: 2 minutos. Mientras dura, ninguna otra instancia lo toma; si el proceso
+ * muere a la mitad, el evento vuelve a estar disponible al vencer. Siempre MAYOR que `META_EVENTS_TIMEOUT_MS`: así una
+ * petición en curso termina (o se corta) antes de que otra instancia pueda reclamar el mismo evento y mandarlo dos veces.
+ */
+export const META_EVENTS_CLAIM_LEASE_MS = 2 * 60 * 1000;
+
+/** Antigüedad máxima de `event_time` que Meta acepta: 7 días. Un evento más viejo queda `EXPIRED` sin mandarse. */
+export const META_EVENT_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
+
+/** Espera base del backoff exponencial entre intentos de un evento a Meta: 1 minuto (luego 2, 4, 8…). */
+export const META_EVENTS_BACKOFF_BASE_MS = 60 * 1000;
