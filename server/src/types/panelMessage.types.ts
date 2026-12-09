@@ -4,6 +4,7 @@ import type { InferSchemaType, Types } from "mongoose";
 import type { z } from "zod";
 import type { Message } from "../models/Message.js";
 import type { panelTextBodySchema } from "../schemas/panelMessage.schema.js";
+import type { GeoPoint } from "./coverage.types.js";
 import type { WaId } from "./whatsapp.types.js";
 
 /** Mensaje tal como está guardado en Mongo (derivado del modelo). */
@@ -19,6 +20,7 @@ export type MessageDtoInput = {
 /**
  * Mensaje como lo recibe el panel (spec-08 D10, campos aprobados por WD): `id` en texto y `createdAt` ISO, sin `_id`,
  * `__v`, `updatedAt` ni el id de Meta. Un opcional que no está en el documento (o es `null`, como `metadata`) no sale.
+ * `location` siempre sale: las coordenadas de una ubicación que mandó el cliente, o `null` (spec-28).
  */
 export type MessageDto = {
   id: string;
@@ -31,6 +33,7 @@ export type MessageDto = {
   caption?: string;
   metadata?: Record<string, unknown>;
   status?: string;
+  location: GeoPoint | null;
   createdAt: string;
 };
 

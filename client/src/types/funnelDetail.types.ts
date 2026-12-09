@@ -31,10 +31,15 @@ export type FunnelAnswersInput = {
   answers: FunnelProspectAnswersDto;
 };
 
-/** Un dato de "Datos del prospecto": su etiqueta y su texto (`null` → "Sin dato"). */
+/**
+ * Un dato de "Datos del prospecto": su etiqueta y su texto (`null` → "Sin dato"). Con `href`, el texto es un link que
+ * abre en pestaña nueva ("Ver en mapa"); `note` es un aviso corto al lado ("fuera de la ciudad que eligió") (spec-28).
+ */
 export type FunnelAnswerRow = {
   label: string;
   value: string | null;
+  href?: string | undefined;
+  note?: string | undefined;
 };
 
 /** Entrada de `amountText`: una cantidad en pesos, si la contestó. */

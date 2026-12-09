@@ -6,6 +6,9 @@
 //   semanal y cobertura; `null` lo que falte. Minimización (§18, §23): solo esos campos.
 // - Inventario A5: sin prospecto, `answers` es `null` (el panel no muestra el bloque).
 // - A5a punto 3: `conversation` con el mapper de la lista de chats (spec-08 D10); `null` si nunca escribió.
+// - spec-28 (WD 2026-12-09, "me parece bien ambas recomendaciones"): la ficha también manda el punto del negocio
+//   (`businessLocation`, solo lat/lng; `null` si no lo mandó) y `outsideChosenCity` (true solo con la marca
+//   UBICACION_FUERA_DE_CIUDAD). Revierte la exclusión de spec-14 ("ni ubicación").
 // - Anexo A5 (b): el id de la conversación por teléfono; el id de la ruta por conversación con Zod (`isValidObjectId`),
 //   inválido → 400 "Revisa los datos e intenta de nuevo.".
 import { Types } from 'mongoose';
@@ -33,26 +36,41 @@ const ANSWERS_DTO = {
   amount: 5000,
   termWeeks: 8,
   weeklyPayment: 750,
-  coverageKind: 'CON_COBERTURA'
+  coverageKind: 'CON_COBERTURA',
+  businessLocation: { lat: 21.125, lng: -101.686 },
+  outsideChosenCity: false
 };
 const NOTHING_ANSWERED = {
   stateName: null, cityName: null, hasBusiness: null, businessDescription: null, businessAge: null, isMainActivity: null,
-  openDays: null, amount: null, termWeeks: null, weeklyPayment: null, coverageKind: null
+  openDays: null, amount: null, termWeeks: null, weeklyPayment: null, coverageKind: null,
+  businessLocation: null, outsideChosenCity: false
 };
 
 describe('toFunnelProspectAnswersDto · "Datos del prospecto"', () => {
-  it('contestó todo → sus respuestas con los nombres del catálogo, solo los 11 campos aprobados', () => {
+  it('contestó todo → sus respuestas con los nombres del catálogo, solo los 13 campos aprobados (spec-28: +businessLocation y outsideChosenCity)', () => {
     const dto = toFunnelProspectAnswersDto({ answers: { prospect: { ...ANSWERED_PROSPECT, businessAge: 'DE_1_A_3_ANOS', openDays: 'LUNES_A_SABADO', coverageKind: 'CON_COBERTURA' }, names: NAMES } });
     expect(dto).toStrictEqual(ANSWERS_DTO);
   });
 
   it('no ha contestado nada → cada campo en null', () => {
-    expect(toFunnelProspectAnswersDto({ answers: { prospect: {}, names: NO_NAMES } })).toStrictEqual(NOTHING_ANSWERED);
+    expect(toFunnelProspectAnswersDto({ answers: { prospect: { flags: [] }, names: NO_NAMES } })).toStrictEqual(NOTHING_ANSWERED);
   });
 
   it('dijo que no tiene negocio → false (no "sin dato"); lo que no se le preguntó, null', () => {
-    const dto = toFunnelProspectAnswersDto({ answers: { prospect: { hasBusiness: false }, names: NO_NAMES } });
+    const dto = toFunnelProspectAnswersDto({ answers: { prospect: { hasBusiness: false, flags: [] }, names: NO_NAMES } });
     expect(dto).toStrictEqual({ ...NOTHING_ANSWERED, hasBusiness: false });
+  });
+
+  it('su ubicación cayó fuera de la ciudad que eligió (marca UBICACION_FUERA_DE_CIUDAD) → outsideChosenCity true, con su punto', () => {
+    const prospect = { location: { lat: 21.5, lng: -101.2 }, flags: ['UBICACION_FUERA_DE_CIUDAD' as const] };
+    const dto = toFunnelProspectAnswersDto({ answers: { prospect, names: NO_NAMES } });
+    expect(dto).toStrictEqual({ ...NOTHING_ANSWERED, businessLocation: { lat: 21.5, lng: -101.2 }, outsideChosenCity: true });
+  });
+
+  it('otras marcas (negocio nuevo, otra actividad, foto repetida) → outsideChosenCity false; las marcas no salen en la ficha', () => {
+    const flags = ['NEGOCIO_MENOS_6_MESES' as const, 'OTRA_ACTIVIDAD' as const, 'FOTO_REPETIDA' as const];
+    const dto = toFunnelProspectAnswersDto({ answers: { prospect: { location: { lat: 21.125, lng: -101.686 }, flags }, names: NO_NAMES } });
+    expect(dto).toStrictEqual({ ...NOTHING_ANSWERED, businessLocation: { lat: 21.125, lng: -101.686 }, outsideChosenCity: false });
   });
 });
 

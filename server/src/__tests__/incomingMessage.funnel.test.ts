@@ -99,6 +99,20 @@ describe('spec-14 · entrada al embudo (NUEVO)', () => {
     expect(funnelDb.leadUpdateOne).not.toHaveBeenCalled();
   });
 
+  // spec-28 punto 7 (WD 2026-12-09: "si, apruebo"): la ubicación del prospecto ya no se salta la entrada al embudo.
+  it('ubicación del prospecto en su paso (handleProspectLocation → true) → también entra a NUEVO, antes de que la atienda su flujo', async () => {
+    const { run, m } = await withConversation({ conversation: {} });
+    m.handleProspectLocation.mockResolvedValue(true);
+    await run({ from: WAID, id: MESSAGE_ID, type: 'location', location: { latitude: '21.125', longitude: '-101.686' } });
+
+    expect(funnelDb.leadUpdateOne.mock.calls).toStrictEqual([
+      [{ waId: WAID }, { $setOnInsert: { stage: 'NUEVO', stageEnteredAt: expect.any(Date) } }, { upsert: true }]
+    ]);
+    const [entryOrder] = funnelDb.leadUpdateOne.mock.invocationCallOrder;
+    const [flowOrder] = m.handleProspectLocation.mock.invocationCallOrder;
+    expect(entryOrder).toBeLessThan(flowOrder ?? 0);
+  });
+
   it('otro mensaje ganó el upsert (no lo creó este) → sin entrada en el historial', async () => {
     const { run } = await withConversation({ conversation: {} });
     funnelDb.leadUpdateOne.mockResolvedValue({ acknowledged: true, matchedCount: 1, modifiedCount: 0, upsertedCount: 0 });

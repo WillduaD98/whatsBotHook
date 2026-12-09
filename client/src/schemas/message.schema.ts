@@ -1,8 +1,12 @@
 // Schema de Zod de los mensajes que manda el servidor al panel (MessageDto, spec-08 D10): la respuesta se revisa
 // antes de usarla (§17); sus types salen con `z.output` en types/message.types.ts.
 import { z } from 'zod';
+import { geoPointSchema } from './coverage.schema';
 
-/** Un mensaje como lo manda el servidor: `id` en texto y `createdAt` ISO; los opcionales pueden no venir. */
+/**
+ * Un mensaje como lo manda el servidor: `id` en texto y `createdAt` ISO; los opcionales pueden no venir. `location`
+ * siempre viene: las coordenadas de una ubicación que mandó el cliente, o `null` (spec-28).
+ */
 export const messageDtoSchema = z.object({
   id: z.string(),
   waId: z.string(),
@@ -14,6 +18,7 @@ export const messageDtoSchema = z.object({
   caption: z.string().optional(),
   metadata: z.record(z.string(), z.unknown()).optional(),
   status: z.string().optional(),
+  location: geoPointSchema.nullable(),
   createdAt: z.string()
 });
 

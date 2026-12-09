@@ -4,6 +4,7 @@ import type { InferSchemaType } from "mongoose";
 import type { Conversation } from "../models/Conversation.js";
 import type { AttentionStatus } from "./attention.types.js";
 import type { ConversationIntent, ConversationStage } from "./conversation.types.js";
+import type { GeoPoint } from "./coverage.types.js";
 import type { FlowStepResult } from "./flow.types.js";
 import type { ConversationSlots } from "./slots.types.js";
 import type {
@@ -66,7 +67,10 @@ export type IncomingMediaDownload = {
   extension: string;
 };
 
-/** Datos con que se guarda el mensaje entrante (los opcionales solo van si existen). */
+/**
+ * Datos con que se guarda el mensaje entrante (los opcionales solo van si existen). Es también la entrada de
+ * `saveIncomingMessage` (spec-28). `location`: las coordenadas de una ubicación que mandó el cliente.
+ */
 export type IncomingMessageRecord = {
   waId: WaId;
   text: string;
@@ -75,14 +79,19 @@ export type IncomingMessageRecord = {
   mediaUrl?: string;
   mimeType?: string;
   caption?: string;
+  location?: GeoPoint;
 };
 
-/** Entrada de `buildIncomingMessageRecord`: el mensaje ya entendido más su id de Meta y la URL del adjunto guardado. */
+/**
+ * Entrada de `buildIncomingMessageRecord`: el mensaje ya entendido más su id de Meta, la URL del adjunto guardado y,
+ * si fue una ubicación, su punto (spec-28).
+ */
 export type IncomingMessageRecordInput = {
   waId: WaId;
   messageId: WhatsAppMessageId | undefined;
   content: IncomingContent;
   mediaUrl: string | undefined;
+  location: GeoPoint | undefined;
 };
 
 /** Lo que se lee de la conversación guardada (derivado del modelo). */
@@ -251,6 +260,17 @@ export type InteractiveTextInput = {
 export type MainMenuInput = {
   waId: WaId;
   phoneNumberId: BusinessPhoneNumberId | undefined;
+};
+
+/**
+ * Entrada de `handledAsProspectLocation`: el mensaje ya entendido, su punto (si fue una ubicación con coordenadas) y el
+ * número del negocio que lo recibió, para responder desde el mismo (spec-28).
+ */
+export type ProspectLocationAttemptInput = {
+  waId: WaId;
+  message: InboundWhatsAppMessage;
+  location: GeoPoint | undefined;
+  inboundPhoneNumberId: BusinessPhoneNumberId | undefined;
 };
 
 /** Entrada de `processIncomingMessage` (la arma el worker desde el `WebhookEvent`). */

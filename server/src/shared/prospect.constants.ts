@@ -54,6 +54,12 @@ export const PROSPECT_FLAGS = ["NEGOCIO_MENOS_6_MESES", "OTRA_ACTIVIDAD", "UBICA
 export const REPEATED_PHOTO_FLAG = "FOTO_REPETIDA" satisfies (typeof PROSPECT_FLAGS)[number];
 
 /**
+ * Marca cuando la ubicación de su negocio cae en una zona con cobertura, pero fuera de la ciudad que eligió (spec-11);
+ * la ficha del embudo la muestra como aviso junto a "Negocio" (spec-28).
+ */
+export const OUTSIDE_CHOSEN_CITY_FLAG = "UBICACION_FUERA_DE_CIUDAD" satisfies (typeof PROSPECT_FLAGS)[number];
+
+/**
  * Cómo va o cómo terminó el prospecto. `POR_CONFIRMAR`: mandó su solicitud completa y espera que el equipo confirme
  * la visita desde el panel; `CITA_CONFIRMADA`: el panel ya confirmó el día (spec-12).
  */

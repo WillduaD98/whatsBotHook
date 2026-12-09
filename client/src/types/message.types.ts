@@ -27,9 +27,17 @@ export type ProofVideoRequestInput = ChatRequestInput & {
 
 /**
  * Qué se muestra arriba del texto de un mensaje: foto, plantilla con video (ejemplo_comprobante_pago), plantilla con
- * imagen (consejo_semanal_v1, mensajes viejos), documento, la etiqueta del recordatorio de pago, o nada.
+ * imagen (consejo_semanal_v1, mensajes viejos), documento, la etiqueta del recordatorio de pago, la ubicación que
+ * mandó el cliente con su link al mapa (spec-28), o nada.
  */
-export type MessageAttachmentKind = 'image' | 'templateVideo' | 'templateImage' | 'document' | 'reminderTemplate' | 'none';
+export type MessageAttachmentKind =
+  | 'image'
+  | 'templateVideo'
+  | 'templateImage'
+  | 'document'
+  | 'reminderTemplate'
+  | 'location'
+  | 'none';
 
 /** Entrada de `messageAttachmentKind`: el mensaje del historial. */
 export type MessageInput = {

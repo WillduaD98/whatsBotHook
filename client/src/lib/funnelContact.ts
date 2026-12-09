@@ -1,6 +1,6 @@
 // Textos y datos de la vista "Detalles del contacto" del Embudo (spec-14 A5b, textos aprobados por WD el 2026-12-07):
-// títulos, pestañas del celular, el color del recuadro de atención, los datos de "Datos del prospecto" ya en texto y la
-// línea de la tarjeta de prospecto (A6c).
+// títulos, pestañas del celular, el color del recuadro de atención, los datos de "Datos del prospecto" ya en texto (con
+// el link "Ver en mapa" del negocio, spec-28) y la línea de la tarjeta de prospecto (A6c).
 // Solo texto: lo que se muestra lo decide el servidor.
 import type { BusinessAge } from '../types/prospect.types';
 import type { FunnelAttentionCardStatus, FunnelProspectDetailInput } from '../types/funnel.types';
@@ -13,6 +13,7 @@ import type {
   FunnelYesNoInput
 } from '../types/funnelDetail.types';
 import { BUTTON_BASE_CLASS } from './buttons';
+import { GOOGLE_MAPS_LINK_TEXT, googleMapsPointUrl } from './googleMaps';
 import { formatPesos } from './pilotoPanel';
 import { openDaysText } from './prospect';
 
@@ -39,6 +40,12 @@ export const FUNNEL_CAMPAIGN_LABEL = 'Campaña:';
 
 /** Etiqueta de la cobertura en "Ubicación". */
 export const FUNNEL_COVERAGE_LABEL = 'Cobertura';
+
+/** Etiqueta del renglón con el punto del negocio en "Ubicación" (WD, spec-28). */
+export const FUNNEL_BUSINESS_LOCATION_LABEL = 'Negocio';
+
+/** Aviso al lado de "Negocio" cuando la ubicación cayó fuera de la ciudad que eligió (WD, spec-28). */
+export const FUNNEL_OUTSIDE_CITY_NOTE = 'fuera de la ciudad que eligió';
 
 /** Lo que se muestra en un dato que no contestó. */
 export const FUNNEL_NO_DATA = 'Sin dato';
@@ -100,12 +107,25 @@ export function loanRows(input: FunnelAnswersInput): FunnelAnswerRow[] {
   ];
 }
 
-/** Los datos de "Ubicación": estado y ciudad (la cobertura va aparte, como etiqueta). */
+/**
+ * El renglón "Negocio" de "Ubicación" (spec-28): el link "Ver en mapa" al punto que mandó por WhatsApp ("Sin dato" si
+ * no lo ha mandado) y, si cayó fuera de la ciudad que eligió, el aviso al lado.
+ */
+function businessLocationRow(input: FunnelAnswersInput): FunnelAnswerRow {
+  const { businessLocation, outsideChosenCity } = input.answers;
+  const note = outsideChosenCity ? FUNNEL_OUTSIDE_CITY_NOTE : undefined;
+  if (businessLocation === null) return { label: FUNNEL_BUSINESS_LOCATION_LABEL, value: null, note };
+  const href = googleMapsPointUrl({ point: businessLocation });
+  return { label: FUNNEL_BUSINESS_LOCATION_LABEL, value: GOOGLE_MAPS_LINK_TEXT, href, note };
+}
+
+/** Los datos de "Ubicación": estado, ciudad y el negocio en el mapa (la cobertura va aparte, como etiqueta). */
 export function locationRows(input: FunnelAnswersInput): FunnelAnswerRow[] {
   const { stateName, cityName } = input.answers;
   return [
     { label: 'Estado', value: stateName },
-    { label: 'Ciudad', value: cityName }
+    { label: 'Ciudad', value: cityName },
+    businessLocationRow(input)
   ];
 }
 

@@ -52,9 +52,13 @@ export async function sendProofVideo(input: ProofVideoRequestInput): Promise<Api
   return readSchemaResponse({ response, schema: messageDtoSchema, invalidMessage: SENT_MESSAGE_ERROR_MESSAGE });
 }
 
-/** Qué se muestra arriba del texto del mensaje (mismas reglas que antes en ChatWindow). */
+/**
+ * Qué se muestra arriba del texto del mensaje (mismas reglas que antes en ChatWindow). Una ubicación con coordenadas
+ * lleva el link "Ver en mapa" (spec-28).
+ */
 export function messageAttachmentKind(input: MessageInput): MessageAttachmentKind {
-  const { type, mediaUrl, mimeType } = input.message;
+  const { type, mediaUrl, mimeType, location } = input.message;
+  if (type === 'location' && location !== null) return 'location';
   if (type === 'template' && !mediaUrl) return 'reminderTemplate';
   if (!mediaUrl) return 'none';
   if (type === 'image') return 'image';

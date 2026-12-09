@@ -1,6 +1,7 @@
 // Tests de mappers/incomingMessage.mapper.ts (spec-02 Fase 2): cómo se entiende un mensaje de WhatsApp.
 // Los esperados salen de las reglas del inventario (docs/onboarding/spec-02-inventario.md §2, P1–P7) y del código
-// original de webhookController.ts (HEAD), no de correr el mapper. Funciones puras: sin mocks.
+// original de webhookController.ts (HEAD), no de correr el mapper. Funciones puras: sin mocks. La foto de la
+// conversación (P6) y los atajos de texto están en incomingMessage.snapshot.mapper.test.ts.
 import { describe, it, expect } from 'vitest';
 import {
   parseInboundMessage,
@@ -11,9 +12,7 @@ import {
   buildMediaFilename,
   savedIncomingText,
   buildIncomingMessageRecord,
-  toConversationSnapshot,
-  asksForInformation,
-  isInBotFlow
+  toGeoPoint
 } from '../mappers/incomingMessage.mapper';
 import type { IncomingContent } from '../types/whatsapp.types';
 import type { UnknownValueInput } from '../types/unknownReaders.types';
@@ -237,80 +236,50 @@ describe('savedIncomingText (P7)', () => {
 describe('buildIncomingMessageRecord (P7)', () => {
   it('incluye messageId, mediaUrl, mimeType y caption cuando existen', () => {
     const content = contentOf({ type: 'image', text: 'mi pago', mimeType: 'image/jpeg', caption: 'mi pago' });
-    expect(buildIncomingMessageRecord({ waId: '525512345678', messageId: 'wamid.1', content, mediaUrl: '/uploads/a.jpeg' })).toStrictEqual({
+    expect(buildIncomingMessageRecord({ waId: '525512345678', messageId: 'wamid.1', content, mediaUrl: '/uploads/a.jpeg', location: undefined })).toStrictEqual({
       waId: '525512345678', text: 'mi pago', type: 'image', messageId: 'wamid.1', mediaUrl: '/uploads/a.jpeg', mimeType: 'image/jpeg', caption: 'mi pago'
     });
   });
 
   it('sin opcionales: solo waId, texto y tipo (las claves no existen)', () => {
-    const record = buildIncomingMessageRecord({ waId: '525512345678', messageId: undefined, content: contentOf({ text: 'hola' }), mediaUrl: undefined });
+    const record = buildIncomingMessageRecord({ waId: '525512345678', messageId: undefined, content: contentOf({ text: 'hola' }), mediaUrl: undefined, location: undefined });
     expect(record).toStrictEqual({ waId: '525512345678', text: 'hola', type: 'text' });
   });
 
   it('un botón se guarda con el texto "Botón: …"', () => {
     const content = contentOf({ type: 'interactive', text: 'Menú', interactiveBtnId: 'NAV_MENU', interactiveBtnTitle: 'Menú' });
-    expect(buildIncomingMessageRecord({ waId: '525512345678', messageId: 'wamid.1', content, mediaUrl: undefined }).text)
+    expect(buildIncomingMessageRecord({ waId: '525512345678', messageId: 'wamid.1', content, mediaUrl: undefined, location: undefined }).text)
       .toBe('Botón: Menú (NAV_MENU)');
   });
 });
 
-// spec-08 (cambio declarado): el snapshot ya no lleva subscriptionOfferPending, aunque una conversación vieja en BD
-// todavía lo tenga.
-describe('toConversationSnapshot (P6)', () => {
-  it('sin conversación → etapa "start", intención vacía, sin slots', () => {
-    expect(toConversationSnapshot({ conversation: null })).toStrictEqual({ stage: 'start', lastIntent: '', slots: undefined, attentionStatus: null });
-    expect(toConversationSnapshot({ conversation: undefined })).toStrictEqual({ stage: 'start', lastIntent: '', slots: undefined, attentionStatus: null });
+// spec-28 (WD 2026-12-09 + aclaración del Arquitecto): toda ubicación que manda un cliente se guarda en el historial
+// como "📍 Ubicación compartida", con sus coordenadas (`location: { lat, lng }`) y sin archivo.
+describe('ubicación en el historial (spec-28)', () => {
+  it('toGeoPoint: latitude/longitude de WhatsApp → lat/lng', () => {
+    expect(toGeoPoint({ latitude: 21.125, longitude: -101.686 })).toStrictEqual({ lat: 21.125, lng: -101.686 });
   });
 
-  it('con conversación → copia stage, lastIntent y slots; una oferta de suscripción vieja en BD se ignora', () => {
-    const conversation = { stage: 'CLIENTE:MENU', lastIntent: 'PAGOS', slots: { numeroCredito: '123' }, subscriptionOfferPending: true };
-    expect(toConversationSnapshot({ conversation })).toStrictEqual({
-      stage: 'CLIENTE:MENU', lastIntent: 'PAGOS', slots: { numeroCredito: '123' }, attentionStatus: null
+  it('savedIncomingText: una ubicación se guarda como "📍 Ubicación compartida"', () => {
+    expect(savedIncomingText(contentOf({ type: 'location' }))).toBe('📍 Ubicación compartida');
+  });
+
+  it('buildIncomingMessageRecord: ubicación → su texto, tipo location y sus coordenadas, sin mediaUrl', () => {
+    const record = buildIncomingMessageRecord({
+      waId: '525512345678', messageId: 'wamid.1', content: contentOf({ type: 'location' }), mediaUrl: undefined, location: { lat: 21.125, lng: -101.686 }
+    });
+    expect(record).toStrictEqual({
+      waId: '525512345678', text: '📍 Ubicación compartida', type: 'location', messageId: 'wamid.1', location: { lat: 21.125, lng: -101.686 }
     });
   });
 
-  it('etapa vacía → "start"; slots que no son objeto → undefined', () => {
-    const conversation = { stage: '', lastIntent: '', slots: 'roto' };
-    expect(toConversationSnapshot({ conversation })).toStrictEqual({ stage: 'start', lastIntent: '', slots: undefined, attentionStatus: null });
-  });
-
-  // spec-14 A4a: la foto lleva el estado de la solicitud de atención personalizada (o null si no hay).
-  it.each(['ASKING_NAME', 'WRITING', 'QUEUED'] as const)('con solicitud de atención en %s → attentionStatus %s', (status) => {
-    const conversation = { stage: 'ASESOR', lastIntent: 'ATENCION', slots: {}, attention: { status, reasonMessages: 1 } };
-    expect(toConversationSnapshot({ conversation }).attentionStatus).toBe(status);
-  });
-
-  it('sin solicitud (attention null, como queda por default) → attentionStatus null', () => {
-    const conversation = { stage: 'start', lastIntent: '', slots: {}, attention: null };
-    expect(toConversationSnapshot({ conversation }).attentionStatus).toBeNull();
-  });
-});
-
-// spec-11/12: el único flujo del bot con preguntas es el de prospectos (stage exacto "PROSPECTO"); la pre-solicitud vieja
-// se borró en spec-12 (paso 1).
-describe('isInBotFlow', () => {
+  // spec-28, borde aprobado por WD (2026-12-09: "si apruebo"): coordenadas dañadas → se guarda el texto, sin `location`
+  // (Mongo rechazaría un NaN y el mensaje se perdería del historial).
   it.each([
-    ['PROSPECTO', true],
-    ['prospecto', false],
-    ['PROSPECTO:STATE', false],
-    ['start', false],
-    ['CLIENTE:MENU', false],
-    ['ASESOR', false]
-  ])('etapa %s → %s', (stage, expected) => {
-    expect(isInBotFlow({ stage })).toBe(expected);
-  });
-});
-
-// spec-11: "información" entra al flujo de prospectos (E27). Recibe el texto ya en forma `menuCandidate` (minúsculas,
-// sin acentos).
-describe('asksForInformation', () => {
-  it.each([
-    ['quiero informacion', true],
-    ['informacion', true],
-    ['mas informacion por favor', true],
-    ['hola', false],
-    ['info', false]
-  ])('%j → %s', (text, expected) => {
-    expect(asksForInformation({ text })).toBe(expected);
+    { label: 'latitud', location: { lat: Number.NaN, lng: -101.686 } },
+    { label: 'longitud', location: { lat: 21.125, lng: Number.NaN } }
+  ])('buildIncomingMessageRecord: $label que no es número → "📍 Ubicación compartida" sin location ni mediaUrl', ({ location }) => {
+    const record = buildIncomingMessageRecord({ waId: '525512345678', messageId: 'wamid.1', content: contentOf({ type: 'location' }), mediaUrl: undefined, location });
+    expect(record).toStrictEqual({ waId: '525512345678', text: '📍 Ubicación compartida', type: 'location', messageId: 'wamid.1' });
   });
 });

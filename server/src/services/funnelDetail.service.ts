@@ -42,6 +42,8 @@ const ANSWERS_PROJECTION = {
   termWeeks: 1,
   weeklyPayment: 1,
   coverageKind: 1,
+  location: 1,
+  flags: 1,
   _id: 0
 } as const;
 

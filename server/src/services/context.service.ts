@@ -2,6 +2,7 @@
 import { Conversation } from "../models/Conversation.js";
 // Importa el modelo Message para persistir mensajes entrantes y salientes
 import { Message } from "../models/Message.js";
+import type { IncomingMessageRecord } from "../types/incomingMessage.types.js";
 // Utilidad para normalizar números/IDs de WhatsApp a un formato consistente
 import { normalizeTo } from "./waid.service.js";
 
@@ -23,37 +24,26 @@ export async function upsertConversation(waId: string) {
   );
 }
 
-// Guarda un mensaje entrante, con idempotencia basada en (waId, messageId) si está disponible
-export async function saveIncomingMessage(params: { 
-  waId: string; 
-  messageId?: string; 
-  text: string;
-  type?: string;
-  mediaUrl?: string;
-  mimeType?: string;
-  caption?: string;
-}) {
-  // Nota: si llega duplicado (mismo waId + messageId) Mongo lanza error por índice unique, se captura en el webhook
-  // Normaliza el waId para mantener consistencia y evitar duplicados por formato
-  const id = normalizeTo(params.waId);
-  // Construye el documento base con dirección entrante
-  const doc: any = {
-    waId: id,
+/**
+ * Guarda un mensaje entrante y sube su conversación al tope de la lista (como WhatsApp). El `waId` se normaliza; el
+ * `messageId` solo se guarda si trae texto (recortado), nunca `null`. Si llega duplicado (mismo waId + messageId) Mongo
+ * lanza por el índice único y quien llama lo atrapa. Una ubicación guarda sus coordenadas en `location` (spec-28).
+ */
+export async function saveIncomingMessage(input: IncomingMessageRecord) {
+  const waId = normalizeTo(input.waId);
+  const messageId = input.messageId?.trim();
+  const saved = await Message.create({
+    waId,
     direction: "incoming",
-    text: params.text,
-    type: params.type || 'text',
-    mediaUrl: params.mediaUrl,
-    mimeType: params.mimeType,
-    caption: params.caption
-  };
-  // Sólo asigna messageId si existe y es cadena no vacía; nunca guardar null/undefined
-  if (typeof params.messageId === "string" && params.messageId.trim().length > 0) {
-    doc.messageId = params.messageId.trim();
-  }
-  // Inserta el documento en la colección de mensajes
-  const saved = await Message.create(doc);
-  // Sube la conversación al tope de la lista (como WhatsApp)
-  await Conversation.updateOne({ waId: id }, { $set: { lastMessageAt: new Date() } });
+    text: input.text,
+    type: input.type || "text",
+    mediaUrl: input.mediaUrl,
+    mimeType: input.mimeType,
+    caption: input.caption,
+    ...(messageId ? { messageId } : {}),
+    ...(input.location ? { location: input.location } : {})
+  });
+  await Conversation.updateOne({ waId }, { $set: { lastMessageAt: new Date() } });
   return saved;
 }
 

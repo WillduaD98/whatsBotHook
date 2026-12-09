@@ -9,8 +9,11 @@ import { z } from 'zod';
  */
 export const coverageKindSchema = z.enum(['CON_COBERTURA', 'REVISAR_ASESOR', 'SIN_COBERTURA']);
 
-/** Punto del mapa en grados decimales. */
-const geoPointSchema = z.object({ lat: z.number(), lng: z.number() });
+/**
+ * Punto del mapa en grados decimales. Lo reusan el punto del negocio en la ficha del embudo y la ubicación de un
+ * mensaje del chat (spec-28).
+ */
+export const geoPointSchema = z.object({ lat: z.number(), lng: z.number() });
 
 /** Un estado como lo manda el servidor. */
 export const coverageStateDtoSchema = z.object({

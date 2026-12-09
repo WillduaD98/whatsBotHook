@@ -6,7 +6,7 @@ import { cityFromReply, stateFromReply } from "../mappers/prospectMessages.mappe
 import { classifyProspectLocation, selectableCities, selectableStates, toProspectFreeText } from "../mappers/prospect.mapper.js";
 import { loadActiveCoverage } from "../services/coverageTree.service.js";
 import { MAX_PROSPECT_OTHER_PLACE_LENGTH } from "../shared/limits.constants.js";
-import { PROSPECT_REPLY_IDS } from "../shared/prospect.constants.js";
+import { OUTSIDE_CHOSEN_CITY_FLAG, PROSPECT_REPLY_IDS } from "../shared/prospect.constants.js";
 import {
   LOCATION_RETRY_TEXT,
   NO_COVERAGE_TEXT,
@@ -98,6 +98,6 @@ export async function receiveProspectLocation(input: ReceiveProspectLocationInpu
   if (outcome.kind === "SIN_COBERTURA") {
     return endProspect({ flow, outcome: "SIN_COBERTURA_ZONA", set, text: NO_COVERAGE_ZONE_TEXT });
   }
-  const flags = outcome.outsideChosenCity ? (["UBICACION_FUERA_DE_CIUDAD"] as const) : [];
+  const flags = outcome.outsideChosenCity ? ([OUTSIDE_CHOSEN_CITY_FLAG] as const) : [];
   return moveProspect({ flow, to: "AMOUNT", set, flags });
 }

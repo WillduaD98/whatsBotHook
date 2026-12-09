@@ -50,17 +50,43 @@ describe('P0 · ubicación', () => {
     // spec-11: primero se ofrece al flujo de prospectos (paso de ubicación, T7); devolvió false.
     expect(m.handleProspectLocation).toHaveBeenCalledWith({ waId: WAID, opts: SEND_OPTS, location: { lat: 19.4326, lng: -99.1332 } });
     expect(m.upsertConversation).toHaveBeenCalledWith(WAID);
-    expect(m.saveIncomingMessage).toHaveBeenCalledWith({ waId: WAID, text: '', type: 'location', messageId: MESSAGE_ID });
+    // spec-28 (cambio declarado, aclaración del Arquitecto 2026-12-09 sobre lo aprobado por WD): toda ubicación se guarda
+    // como "📍 Ubicación compartida" (antes text: '') con sus coordenadas en `location`, sin mediaUrl.
+    expect(m.saveIncomingMessage).toHaveBeenCalledWith({
+      waId: WAID, text: '📍 Ubicación compartida', type: 'location', messageId: MESSAGE_ID, location: { lat: 19.4326, lng: -99.1332 }
+    });
   });
 
-  it('location del prospecto en el paso de ubicación (handleProspectLocation → true) → ahí termina: ni conversación ni historial', async () => {
+  // spec-28 (cambio declarado, aprobado por WD 2026-12-09: "me parece bien ambas recomendaciones"): antes terminaba sin
+  // conversación ni historial; ahora la ubicación del prospecto renueva la conversación y queda en el chat como
+  // "📍 Ubicación compartida" con sus coordenadas en `location`, sin mediaUrl. La escalera sigue sin correr.
+  it('location del prospecto en el paso de ubicación (handleProspectLocation → true) → renueva la conversación, queda en el historial y la escalera no corre', async () => {
     const { run, m } = subject;
     m.handleProspectLocation.mockResolvedValue(true);
     await run({ from: WAID, id: MESSAGE_ID, type: 'location', location: { latitude: '21.125', longitude: '-101.686' } });
     expect(m.handleProspectLocation).toHaveBeenCalledWith({ waId: WAID, opts: SEND_OPTS, location: { lat: 21.125, lng: -101.686 } });
-    expect(m.upsertConversation).not.toHaveBeenCalled();
-    expect(m.saveIncomingMessage).not.toHaveBeenCalled();
+    expect(m.upsertConversation).toHaveBeenCalledWith(WAID);
+    expect(m.saveIncomingMessage).toHaveBeenCalledWith({
+      waId: WAID, text: '📍 Ubicación compartida', type: 'location', messageId: MESSAGE_ID, location: { lat: 21.125, lng: -101.686 }
+    });
+    // spec-28 punto 7 (WD "si, apruebo"): se guarda ANTES de que la atienda su flujo, para que en el chat salga la
+    // ubicación antes de la lista de montos. Una ubicación no trae palabra de campaña: no se registra origen.
+    const [savedOrder] = m.saveIncomingMessage.mock.invocationCallOrder;
+    const [flowOrder] = m.handleProspectLocation.mock.invocationCallOrder;
+    expect(savedOrder).toBeLessThan(flowOrder ?? 0);
+    expect(m.recordCampaignTouch).not.toHaveBeenCalled();
     expectNoOtherFlow(m, 'handleProspectLocation');
+    expect(m.sendText).not.toHaveBeenCalled();
+    expect(m.sendButtons).not.toHaveBeenCalled();
+  });
+
+  // spec-28, borde aprobado por WD (2026-12-09: "si apruebo"): coordenadas que no son número → el mensaje queda en el
+  // historial con su texto, sin `location` ni mediaUrl. Lo que recibe handleProspectLocation en este caso no se fija
+  // (deuda aparte, §17).
+  it('location con coordenadas que no son número → se guarda "📍 Ubicación compartida" sin location', async () => {
+    const { run, m } = subject;
+    await run({ from: WAID, id: MESSAGE_ID, type: 'location', location: { latitude: 'abc', longitude: '-101.686' } });
+    expect(m.saveIncomingMessage).toHaveBeenCalledWith({ waId: WAID, text: '📍 Ubicación compartida', type: 'location', messageId: MESSAGE_ID });
   });
 
   it('type "location" sin objeto location → no se ofrece al flujo de prospectos (sigue el flujo normal)', async () => {

@@ -2,7 +2,9 @@
 // `unknown` del payload, saca texto/botón/adjunto, calcula con qué nombre se guarda el archivo y cómo queda en el
 // historial. Funciones puras: sin BD ni red (la descarga vive en incomingMedia.service). Los lectores tolerantes
 // del `unknown` viven en utils/unknownReaders.ts (spec-06 E1b).
+import { SHARED_LOCATION_TEXT } from "../shared/incomingMessage.constants.js";
 import { PROSPECT_STAGE } from "../shared/prospect.constants.js";
+import type { GeoPoint } from "../types/coverage.types.js";
 import type {
   AttachmentTextInput,
   ConversationSnapshot,
@@ -170,18 +172,31 @@ export function buildMediaFilename(input: MediaFilenameInput): string {
   return `${waId}-${timestamp}-${mediaId}.${extension}`;
 }
 
-/** Texto del historial (P7): un botón tocado se guarda como `Botón: <título>` y, si el título ≠ id, `Botón: <título> (<id>)`. */
+/** El punto de una ubicación de WhatsApp con los nombres del resto del sistema (`lat`/`lng`). */
+export function toGeoPoint(input: InboundLocation): GeoPoint {
+  return { lat: input.latitude, lng: input.longitude };
+}
+
+/**
+ * Texto del historial (P7): una ubicación se guarda como "📍 Ubicación compartida" (spec-28); un botón tocado, como
+ * `Botón: <título>` y, si el título ≠ id, `Botón: <título> (<id>)`.
+ */
 export function savedIncomingText(content: IncomingContent): string {
   const { type, interactiveBtnId, interactiveBtnTitle, text } = content;
+  if (type === "location") return SHARED_LOCATION_TEXT;
   if ((type !== "interactive" && type !== "button") || !interactiveBtnId) return text;
   const label = interactiveBtnTitle || interactiveBtnId;
   const suffix = interactiveBtnTitle && interactiveBtnTitle !== interactiveBtnId ? ` (${interactiveBtnId})` : "";
   return `Botón: ${label}${suffix}`;
 }
 
-/** Datos para guardar el mensaje entrante (P7): los opcionales solo se incluyen si existen. */
+/**
+ * Datos para guardar el mensaje entrante (P7): los opcionales solo se incluyen si existen. Las coordenadas solo van si
+ * las dos son números válidos: Mongo rechaza un `NaN` y el mensaje se perdería del historial (spec-28).
+ */
 export function buildIncomingMessageRecord(input: IncomingMessageRecordInput): IncomingMessageRecord {
-  const { waId, messageId, content, mediaUrl } = input;
+  const { waId, messageId, content, mediaUrl, location } = input;
+  const hasLocation = location !== undefined && Number.isFinite(location.lat) && Number.isFinite(location.lng);
   return {
     waId,
     text: savedIncomingText(content),
@@ -189,7 +204,8 @@ export function buildIncomingMessageRecord(input: IncomingMessageRecordInput): I
     ...(messageId ? { messageId } : {}),
     ...(mediaUrl ? { mediaUrl } : {}),
     ...(content.mimeType ? { mimeType: content.mimeType } : {}),
-    ...(content.caption ? { caption: content.caption } : {})
+    ...(content.caption ? { caption: content.caption } : {}),
+    ...(hasLocation ? { location } : {})
   };
 }
 

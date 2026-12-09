@@ -7,7 +7,7 @@
 // lo que manda el servidor no se limita (CLAUDE.md §4).
 import { z } from 'zod';
 import { conversationDtoSchema } from './conversation.schema';
-import { coverageKindSchema } from './coverage.schema';
+import { coverageKindSchema, geoPointSchema } from './coverage.schema';
 import { businessAgeSchema, openDaysSchema } from './prospect.schema';
 
 /** Etapas del prospecto, en el orden del tablero. */
@@ -175,7 +175,8 @@ export const funnelStageChangeSchema = z.object({
 
 /**
  * "Datos del prospecto" (spec-14 A5): lo que contestó de su lugar, su negocio y su crédito; `null` lo que no
- * contestó.
+ * contestó. `businessLocation`: el punto de su negocio que mandó por WhatsApp; `outsideChosenCity`: si cayó fuera de la
+ * ciudad que eligió (spec-28).
  */
 export const funnelProspectAnswersSchema = z.object({
   stateName: z.string().nullable(),
@@ -188,7 +189,9 @@ export const funnelProspectAnswersSchema = z.object({
   amount: z.number().nullable(),
   termWeeks: z.number().nullable(),
   weeklyPayment: z.number().nullable(),
-  coverageKind: coverageKindSchema.nullable()
+  coverageKind: coverageKindSchema.nullable(),
+  businessLocation: geoPointSchema.nullable(),
+  outsideChosenCity: z.boolean()
 });
 
 /**

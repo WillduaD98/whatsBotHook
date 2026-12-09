@@ -5,7 +5,11 @@
 // - A2a: la tarjeta lleva el nombre (título, `cardTitle`), la última campaña y el resumen del prospecto.
 // - A5a punto 2 e Inventario A5: "Datos del prospecto" (`answers`): estado y ciudad (nombre del catálogo o el texto de
 //   "otro"), su negocio, monto, plazo, pago semanal y cobertura; `null` lo que no contestó y `answers: null` si nunca
-//   fue prospecto. Minimización (§18, §23): ni nombre completo, ni ubicación, ni fotos, ni comprobante, ni flags.
+//   fue prospecto. Minimización (§18, §23): ni nombre completo, ni fotos, ni comprobante.
+// - spec-28 (WD 2026-12-09, "me parece bien ambas recomendaciones"; revierte "ni ubicación ni flags" de spec-14 solo
+//   para "Datos del prospecto"): lee `location` y `flags` y manda `businessLocation` ({lat,lng} o null) y
+//   `outsideChosenCity` (true solo con la marca UBICACION_FUERA_DE_CIUDAD). Las marcas no salen; el resumen de la
+//   tarjeta sigue sin leer ubicación ni marcas.
 // - A5a punto 3: `conversation` con el mapper de la lista de chats (spec-08 D10); `null` si nunca escribió.
 // - Anexo A5 (b): `conversationId` en la tarjeta; su solicitud (`attention`) solo si está en "Atención personalizada".
 import { Types } from 'mongoose';
@@ -24,12 +28,15 @@ const NOT_FOUND = { message: 'No encontramos a esa persona en el embudo.', code:
 const MOVES_FROM_CALIFICANDO = ['NUEVO', 'SOLICITUD_COMPLETA', 'CITA_AGENDADA', 'EN_ANALISIS', 'APROBADO', 'CREDITO_COLOCADO', 'PERDIDO'];
 /** Filtro de la pestaña "Atención personalizada" (spec-14 A4a). */
 const ATTENTION_TAB = { $or: [{ stage: 'ASESOR' }, { 'attention.unansweredAt': { $ne: null } }] };
-/** Campos del prospecto que nunca se leen para la ficha (§18, §23). */
+/** Campos del prospecto que nunca se leen para el resumen de la tarjeta (§18, §23). */
 const NEVER_READ = ['fullName', 'location', 'businessPhotos', 'addressProof', 'flags', 'matchedCircleId', 'privacyAcceptedAt', 'confirmedBy'];
+/** Campos que "Datos del prospecto" nunca lee (§18, §23); `location` y `flags` sí desde spec-28. */
+const NEVER_READ_IN_ANSWERS = ['fullName', 'businessPhotos', 'addressProof', 'matchedCircleId', 'privacyAcceptedAt', 'confirmedBy'];
 /** "Datos del prospecto" de quien empezó pero no ha contestado nada: todo `null`. */
 const NOTHING_ANSWERED = {
   stateName: null, cityName: null, hasBusiness: null, businessDescription: null, businessAge: null, isMainActivity: null,
-  openDays: null, amount: null, termWeeks: null, weeklyPayment: null, coverageKind: null
+  openDays: null, amount: null, termWeeks: null, weeklyPayment: null, coverageKind: null,
+  businessLocation: null, outsideChosenCity: false
 };
 
 /** La persona del embudo en CALIFICANDO desde hace una hora (no atorada). */
@@ -87,7 +94,9 @@ describe('GET /api/funnel/:id · ficha completa', () => {
         amount: 5000,
         termWeeks: 8,
         weeklyPayment: 750,
-        coverageKind: 'CON_COBERTURA'
+        coverageKind: 'CON_COBERTURA',
+        businessLocation: { lat: 21.125, lng: -101.686 },
+        outsideChosenCity: false
       },
       conversation: CONTACT_CONVERSATION_DTO,
       metaEvents: []
@@ -133,7 +142,7 @@ describe('GET /api/funnel/:id · ficha completa', () => {
 
   it('eligió "Otro" estado y ciudad → sus textos, sin buscar nombres en el catálogo', async () => {
     givenLeadInCalificando();
-    funnelBoardDb.answersLean.mockResolvedValue({ otherStateText: 'Texas', otherCityText: 'Houston' });
+    funnelBoardDb.answersLean.mockResolvedValue({ otherStateText: 'Texas', otherCityText: 'Houston', flags: [] });
 
     const result = await funnelRequest({ method: 'GET', path: `/funnel/${LEAD_ID}` });
 
@@ -144,11 +153,22 @@ describe('GET /api/funnel/:id · ficha completa', () => {
 
   it('empezó como prospecto pero no ha contestado nada → "Datos del prospecto" con todo en null', async () => {
     givenLeadInCalificando();
-    funnelBoardDb.answersLean.mockResolvedValue({});
+    funnelBoardDb.answersLean.mockResolvedValue({ flags: [] });
 
     const result = await funnelRequest({ method: 'GET', path: `/funnel/${LEAD_ID}` });
 
     expect(JSON.parse(result.text).answers).toStrictEqual(NOTHING_ANSWERED);
+  });
+
+  it('su ubicación cayó fuera de la ciudad que eligió → el punto de su negocio y outsideChosenCity true; las marcas no salen', async () => {
+    givenLeadInCalificando();
+    funnelBoardDb.answersLean.mockResolvedValue({ location: { lat: 21.5, lng: -101.2 }, flags: ['OTRA_ACTIVIDAD', 'UBICACION_FUERA_DE_CIUDAD'] });
+
+    const result = await funnelRequest({ method: 'GET', path: `/funnel/${LEAD_ID}` });
+
+    expect(JSON.parse(result.text).answers).toStrictEqual({
+      ...NOTHING_ANSWERED, businessLocation: { lat: 21.5, lng: -101.2 }, outsideChosenCity: true
+    });
   });
 
   it('nunca fue prospecto, ni llegó por campaña, ni escribió → answers, conversation, nombre y campaña en null', async () => {
@@ -235,7 +255,7 @@ describe('GET /api/funnel/:id · qué lee (minimización, §18 y §23)', () => {
       { waId: LEAD_WAID },
       {
         stateId: 1, cityId: 1, otherStateText: 1, otherCityText: 1, hasBusiness: 1, businessDescription: 1, businessAge: 1,
-        isMainActivity: 1, openDays: 1, amount: 1, termWeeks: 1, weeklyPayment: 1, coverageKind: 1, _id: 0
+        isMainActivity: 1, openDays: 1, amount: 1, termWeeks: 1, weeklyPayment: 1, coverageKind: 1, location: 1, flags: 1, _id: 0
       }
     ]]);
     expect(funnelBoardDb.stateFind).toHaveBeenCalledWith({ _id: { $in: [STATE_ID] } }, { name: 1 });
@@ -244,7 +264,7 @@ describe('GET /api/funnel/:id · qué lee (minimización, §18 y §23)', () => {
     expect(funnelBoardDb.conversation.findOne).toHaveBeenCalledWith({ waId: LEAD_WAID });
   });
 
-  it.each(NEVER_READ)('"Datos del prospecto" no pide %s', async (field) => {
+  it.each(NEVER_READ_IN_ANSWERS)('"Datos del prospecto" no pide %s', async (field) => {
     givenLeadInCalificando();
 
     await funnelRequest({ method: 'GET', path: `/funnel/${LEAD_ID}` });

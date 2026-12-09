@@ -2,6 +2,7 @@
 // aprobados. Puro, sin BD.
 import { messageMetadataSchema } from "../schemas/message.schema.js";
 import type { MessageDto, MessageDtoInput } from "../types/panelMessage.types.js";
+import { toGeoPointOrNull } from "./geoPoint.mapper.js";
 
 /** Lo del archivo adjunto que sí viene en el documento (los `undefined`/`null` no salen). */
 function toMediaFields(input: MessageDtoInput): Partial<MessageDto> {
@@ -38,6 +39,7 @@ export function toMessageDto(input: MessageDtoInput): MessageDto {
     text: message.text,
     ...toDetailFields(input),
     ...toMediaFields(input),
+    location: toGeoPointOrNull({ point: message.location }),
     createdAt: message.createdAt.toISOString()
   };
 }

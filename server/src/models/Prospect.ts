@@ -14,15 +14,7 @@ import {
   PROSPECT_OUTCOMES,
   PROSPECT_STEPS
 } from "../shared/prospect.constants.js";
-
-/** Ubicación del negocio que mandó el prospecto por WhatsApp (no es de Google: no aplica la regla de 30 días). */
-export const ProspectLocationSchema = new mongoose.Schema(
-  {
-    lat: { type: Number, required: true },
-    lng: { type: Number, required: true }
-  },
-  { _id: false }
-);
+import { GeoPointSchema } from "./geoPoint.schema.js";
 
 /**
  * Una foto del negocio (F1): el archivo guardado (`/uploads/<archivo>`, registrado por su `Message`) y su huella
@@ -63,7 +55,8 @@ export const ProspectSchema = new mongoose.Schema(
     otherStateText: { type: String },
     otherCityText: { type: String },
     privacyAcceptedAt: { type: Date },
-    location: { type: ProspectLocationSchema },
+    // Ubicación del negocio que mandó por WhatsApp (no es de Google: no aplica la regla de 30 días).
+    location: { type: GeoPointSchema },
     coverageKind: { type: String, enum: COVERAGE_KINDS_BY_PRIORITY },
     matchedCircleId: { type: mongoose.Schema.Types.ObjectId, ref: "CoverageCircle" },
     amount: { type: Number },

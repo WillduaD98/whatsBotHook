@@ -59,5 +59,8 @@ export const ANSWERED_PROSPECT = {
   amount: 5000,
   termWeeks: 8,
   weeklyPayment: 750,
-  coverageKind: 'CON_COBERTURA'
+  coverageKind: 'CON_COBERTURA',
+  // spec-28: el punto que mandó en el paso de ubicación y sus marcas (Mongo las da como [] por default).
+  location: { lat: 21.125, lng: -101.686 },
+  flags: []
 };

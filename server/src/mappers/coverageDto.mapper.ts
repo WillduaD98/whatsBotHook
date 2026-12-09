@@ -1,5 +1,5 @@
 // Cobertura guardada → lo que recibe el panel (spec-10, §3/§23): `id` en texto, fechas ISO, sin `_id`, `__v` ni
-// `nameKey`; `googlePlaceId` solo si hay. Puro, sin BD.
+// `nameKey`; `googlePlaceId` solo si hay; el centro de la zona, solo `lat`/`lng` (geoPoint.mapper, spec-28). Puro, sin BD.
 import type {
   CoverageChangeDto,
   CoverageChangeDtoInput,
@@ -12,6 +12,7 @@ import type {
   CoverageStateTreeDto,
   CoverageTreeInput
 } from "../types/coverage.types.js";
+import { copyGeoPoint } from "./geoPoint.mapper.js";
 
 /** Un estado como lo ve el panel. */
 export function toCoverageStateDto(input: CoverageStateDtoInput): CoverageStateDto {
@@ -46,7 +47,7 @@ export function toCoverageCircleDto(input: CoverageCircleDtoInput): CoverageCirc
     cityId: circle.cityId.toString(),
     name: circle.name,
     kind: circle.kind,
-    center: { lat: circle.center.lat, lng: circle.center.lng },
+    center: copyGeoPoint({ point: circle.center }),
     radiusMeters: circle.radiusMeters,
     ...(circle.googlePlaceId != null ? { googlePlaceId: circle.googlePlaceId } : {}),
     active: circle.active,

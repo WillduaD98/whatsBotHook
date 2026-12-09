@@ -121,7 +121,7 @@ describe('datos completos → manda la plantilla del tipo y guarda la vista prev
     const result = await postReminder({ body: { tipo: 'atraso', ...variables } });
     expect(parseJson(result.text)).toStrictEqual({
       id: '64b7f0c2a1b2c3d4e5f60911', waId: SAVED_WAID, direction: 'outgoing', text: PREVIEW_ATRASO, type: 'template',
-      metadata: { template: 'pago_atrasado', tipo: 'atraso', variables }, status: 'sent', createdAt: '2026-12-03T18:31:00.000Z'
+      metadata: { template: 'pago_atrasado', tipo: 'atraso', variables }, status: 'sent', location: null, createdAt: '2026-12-03T18:31:00.000Z'
     });
   });
 

@@ -40,11 +40,22 @@ afterEach(() => {
 
 describe('historial · cómo se guarda cada mensaje', () => {
   it('entrante de texto → incoming, waId normalizado, type text, su texto y su messageId; sube la conversación', async () => {
-    await saveIncomingMessage({ waId: '5215512345678', messageId: ' wamid.IN ', text: 'hola' });
+    // spec-28: la entrada es el registro que arma buildIncomingMessageRecord, que siempre trae `type`.
+    await saveIncomingMessage({ waId: '5215512345678', messageId: ' wamid.IN ', text: 'hola', type: 'text' });
     expect(fakes.create.mock.calls).toStrictEqual([[{
       waId: '525512345678', direction: 'incoming', text: 'hola', type: 'text', mediaUrl: undefined, mimeType: undefined, caption: undefined, messageId: 'wamid.IN'
     }]]);
     expect(fakes.updateOne).toHaveBeenCalledWith({ waId: '525512345678' }, { $set: { lastMessageAt: NOW } });
+  });
+
+  // spec-28 (WD 2026-12-09 + aclaración del Arquitecto): la ubicación queda con su texto y sus coordenadas, sin archivo.
+  it('entrante de ubicación → type location, "📍 Ubicación compartida" y sus coordenadas en location', async () => {
+    const location = { lat: 21.125, lng: -101.686 };
+    await saveIncomingMessage({ waId: '525512345678', messageId: 'wamid.LOC', text: '📍 Ubicación compartida', type: 'location', location });
+    expect(fakes.create.mock.calls).toStrictEqual([[{
+      waId: '525512345678', direction: 'incoming', text: '📍 Ubicación compartida', type: 'location', mediaUrl: undefined, mimeType: undefined,
+      caption: undefined, messageId: 'wamid.LOC', location: { lat: 21.125, lng: -101.686 }
+    }]]);
   });
 
   it('saliente (p. ej. "no te entendí") → outgoing, status sent, type text y el texto tal cual', async () => {

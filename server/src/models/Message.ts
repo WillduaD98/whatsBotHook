@@ -1,5 +1,14 @@
+// Mensajes del chat de WhatsApp (entrantes y salientes), con su adjunto, su estado de entrega, los datos de plantilla
+// (`metadata`) y, si fue una ubicación, sus coordenadas (spec-28). Es el historial que ve el panel. Fuente de
+// `MessageLean` (types/panelMessage.types.ts).
 import mongoose from 'mongoose';
+import { GeoPointSchema } from './geoPoint.schema.js';
 
+/**
+ * Schema del mensaje. `messageId` es el id de Meta (o uno generado para los salientes sin id); `mediaUrl` el archivo
+ * guardado; `location` las coordenadas de una ubicación que mandó el cliente (spec-28; los mensajes viejos no lo
+ * tienen).
+ */
 const MessageSchema = new mongoose.Schema({
     waId: {
         type: String,
@@ -40,6 +49,9 @@ const MessageSchema = new mongoose.Schema({
     metadata: {
         type: Object,
         default: null
+    },
+    location: {
+        type: GeoPointSchema
     }},
     {timestamps: true}
 );
@@ -59,4 +71,5 @@ MessageSchema.index({ mediaUrl: 1 }, { partialFilterExpression: { mediaUrl: { $t
 // después de una fecha, sin recorrer todo su chat.
 MessageSchema.index({ waId: 1, direction: 1, createdAt: 1 });
 
+/** Modelo de los mensajes del chat (colección `messages`). */
 export const Message = mongoose.model('Message', MessageSchema)

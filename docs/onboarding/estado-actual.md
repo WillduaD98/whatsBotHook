@@ -109,3 +109,6 @@ Orden acordado con WD (2026-12-02): spec-06 ✅ → spec-07 ✅ → 1 (eliminar 
 - **spec-26 ✅ PASA FINAL (2026-12-08).** Fase 3 (vitest 5, vite 8, eslint del client y @types/node 26) pendiente.
 - **Deuda (tests):** app.webhook.test y limits.app.test fallan por timeout (5 s) cuando la máquina está muy cargada; solos pasan. Revisar si conviene subir su timeout o aligerarlos (2026-12-08).
 - **spec-27 (recordatorios de la Cartera con plantillas del piloto) ✅ PASA FINAL (2026-12-08).**
+- **spec-28 (ubicación del negocio en el panel): aprobado por WD y despachado (2026-12-09).** Parte 1: link "Ver en mapa" y aviso "fuera de la ciudad que eligió" en la ficha del embudo. Parte 2: la ubicación del cliente se guarda y se ve en el chat. Alcance opción A (WD): de `context.service.ts` solo se corrige `saveIncomingMessage`; el resto del archivo sigue como deuda.
+- **Deuda (spec-28):** `handleProspectLocation` recibe coordenadas de Meta sin validar (NaN) en el paso de ubicación; validarlas con Zod en la frontera (§17), en su propia tarea (2026-12-09).
+- **spec-28 (ubicación del negocio en el panel) ✅ PASA FINAL (2026-12-09).** Deploy servidor + panel juntos; sin migración.

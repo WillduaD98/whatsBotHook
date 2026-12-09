@@ -54,6 +54,19 @@ export type GeoPoint = {
   lng: number;
 };
 
+/** Entrada de `copyGeoPoint`: un punto leído de Mongo (subdocumento `GeoPointSchema`) que sí está (spec-28). */
+export type GeoPointInput = {
+  point: GeoPoint;
+};
+
+/**
+ * Entrada de `toGeoPointOrNull`: un punto leído de Mongo (subdocumento `GeoPointSchema`) que puede no estar (spec-28:
+ * la ubicación del negocio del prospecto o la de un mensaje).
+ */
+export type OptionalGeoPointInput = {
+  point: GeoPoint | null | undefined;
+};
+
 /**
  * Lo que la clasificación necesita de un círculo: su tipo, centro, radio y si está activo de forma efectiva (círculo,
  * ciudad y estado activos; lo calcula el service).

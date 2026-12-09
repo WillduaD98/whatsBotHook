@@ -1,6 +1,7 @@
-// Lo que va arriba del texto de un mensaje: foto, plantilla con video o con imagen, documento, o la etiqueta del
-// recordatorio de pago. Los mensajes viejos de consejo_semanal_v1 se siguen mostrando (spec-08).
+// Lo que va arriba del texto de un mensaje: foto, plantilla con video o con imagen, documento, la etiqueta del
+// recordatorio de pago o el link "Ver en mapa" de una ubicación (spec-28). Los mensajes viejos de consejo_semanal_v1 se siguen mostrando (spec-08).
 import React from 'react';
+import { GOOGLE_MAPS_LINK_TEXT, googleMapsPointUrl } from '../../lib/googleMaps';
 import { messageAttachmentKind } from '../../lib/message';
 import type { MessageBubbleProps } from '../../types/chat.types';
 import { AuthedMedia } from '../AuthedMedia';
@@ -48,6 +49,19 @@ const DocumentAttachment: React.FC<MessageBubbleProps> = ({ message, authToken, 
   </div>
 );
 
+/**
+ * Ubicación que mandó el cliente (spec-28): el link "Ver en mapa" al punto exacto, en pestaña nueva. El texto
+ * "📍 Ubicación compartida" lo pinta la burbuja, como cualquier texto.
+ */
+const LocationAttachment: React.FC<MessageBubbleProps> = ({ message }) => {
+  if (message.location === null) return null;
+  return (
+    <div style={{ marginBottom: '6px' }}>
+      <a href={googleMapsPointUrl({ point: message.location })} target="_blank" rel="noopener noreferrer">{GOOGLE_MAPS_LINK_TEXT}</a>
+    </div>
+  );
+};
+
 /** La pieza que corresponde al mensaje (o nada). */
 export const MessageAttachment: React.FC<MessageBubbleProps> = (props) => {
   const { message, authToken, onUnauthorized } = props;
@@ -66,6 +80,8 @@ export const MessageAttachment: React.FC<MessageBubbleProps> = (props) => {
       return <DocumentAttachment {...props} />;
     case 'reminderTemplate':
       return <div style={{ marginBottom: '6px', fontSize: '0.8em', color: '#008069', fontWeight: 600 }}>💳 Recordatorio de pago (recordatorio_de_pago1)</div>;
+    case 'location':
+      return <LocationAttachment {...props} />;
     case 'none':
       return null;
   }

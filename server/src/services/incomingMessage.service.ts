@@ -1,6 +1,6 @@
 // Procesa un mensaje entrante de WhatsApp ya encolado (spec-02 Fase 2). Se lee como índice: clic del anuncio →
-// ubicación del prospecto → entender el mensaje → bajar la media → guardar conversación, entrada al embudo (spec-14) y
-// mensaje → probar los grupos de la escalera en orden.
+// entender el mensaje → bajar la media → guardar conversación, entrada al embudo (spec-14) y mensaje → origen de
+// campaña → ubicación del prospecto (spec-28: ya guardada en el historial) → probar los grupos de la escalera en orden.
 // Lo llama webhookWorker; no conoce req/res. Si un colaborador lanza, la excepción sube al worker (reintenta).
 import { handleProspectLocation } from "../flows/prospect.flow.js";
 import { readCtwaClid } from "../mappers/adReferral.mapper.js";
@@ -9,7 +9,8 @@ import {
   mediaDownloadFor,
   parseInboundMessage,
   readIncomingContent,
-  toConversationSnapshot
+  toConversationSnapshot,
+  toGeoPoint
 } from "../mappers/incomingMessage.mapper.js";
 import { readTextSignals } from "../mappers/incomingText.mapper.js";
 import type { CampaignTouchAttemptInput } from "../types/campaign.types.js";
@@ -17,6 +18,7 @@ import type {
   IncomingMessageContext,
   IncomingStep,
   ProcessIncomingMessageInput,
+  ProspectLocationAttemptInput,
   SaveIncomingSafelyInput
 } from "../types/incomingMessage.types.js";
 import { createLogger } from "../utils/logger.js";
@@ -89,31 +91,38 @@ async function runIncomingSteps(context: IncomingMessageContext): Promise<void> 
 }
 
 /**
- * Procesa un mensaje entrante. Si vino de un anuncio, guarda su `ctwa_clid` (spec-14). La ubicación del prospecto en
- * el paso de ubicación va directo a su flujo (P0, spec-11); cualquier otra ubicación sigue como mensaje normal
- * (spec-12). El mensaje se entiende (P1–P5), se baja la media, se asegura la conversación, quien no es cliente entra
- * al embudo como NUEVO (spec-14) y se guarda el mensaje (P6–P7), y la escalera decide la respuesta (E1–E35).
+ * La ubicación del prospecto en el paso de ubicación va a su flujo (P0, spec-11); devuelve `true` si la atendió.
+ * Cualquier otra ubicación (o mensaje) sigue a la escalera (spec-12).
+ */
+async function handledAsProspectLocation(input: ProspectLocationAttemptInput): Promise<boolean> {
+  const { waId, message, location, inboundPhoneNumberId } = input;
+  if (message.type !== "location" || !location) return false;
+  return handleProspectLocation({ waId, opts: { senderPhoneNumberId: inboundPhoneNumberId }, location });
+}
+
+/**
+ * Procesa un mensaje entrante. Si vino de un anuncio, guarda su `ctwa_clid` (spec-14). El mensaje se entiende (P1–P5),
+ * se baja la media, se asegura la conversación, quien no es cliente entra al embudo como NUEVO (spec-14) y se guarda el
+ * mensaje (P6–P7); una ubicación queda como "📍 Ubicación compartida" con sus coordenadas (spec-28). Después, la
+ * ubicación del prospecto la atiende su flujo y, si no, la escalera decide la respuesta (E1–E35). Todo mensaje, la
+ * ubicación incluida, sigue el mismo orden (WD, spec-28: "si, apruebo").
  */
 export async function processIncomingMessage(params: ProcessIncomingMessageInput): Promise<void> {
   const { waId, messageId, inboundPhoneNumberId } = params;
   const message = parseInboundMessage({ value: params.msg });
   await recordAdReferralSafely({ waId, ctwaClid: readCtwaClid({ value: params.msg }), messageId });
 
-  if (message.type === "location" && message.location) {
-    const { latitude: lat, longitude: lng } = message.location;
-    const opts = { senderPhoneNumberId: inboundPhoneNumberId };
-    if (await handleProspectLocation({ waId, opts, location: { lat, lng } })) return;
-  }
-
   const content = readIncomingContent(message);
+  const location = message.location ? toGeoPoint(message.location) : undefined;
   const mediaUrl = await downloadIncomingMedia({ waId, download: mediaDownloadFor({ message, type: content.type }) });
   const conversation = await upsertConversation(waId);
   await registerFunnelEntrySafely({ waId, clienteVerificado: conversation?.clienteVerificado === true, messageId });
-  await saveIncomingSafely({ record: buildIncomingMessageRecord({ waId, messageId, content, mediaUrl }), messageId });
+  await saveIncomingSafely({ record: buildIncomingMessageRecord({ waId, messageId, content, mediaUrl, location }), messageId });
   const campaignCatalog = await getActiveCampaignKeywords();
   const signals = readTextSignals({ content, campaignCatalog });
   await recordCampaignTouchSafely({ waId, keyword: signals.campaignKeyword, messageId });
 
+  if (await handledAsProspectLocation({ waId, message, location, inboundPhoneNumberId })) return;
   await runIncomingSteps({
     waId,
     phoneNumberId: inboundPhoneNumberId,

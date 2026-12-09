@@ -9,7 +9,7 @@ const CLIENTES_TESTS = [
   'src/__tests__/piloto.services.test.ts',
   'src/__tests__/paymentProof{,Portfolio,Rejected}.routes.test.ts',
   // spec-08: controllers del panel que se quedan y flows de atención personalizada (spec-14 A4a)/menú, sobre la misma frontera falsa.
-  'src/__tests__/{messages,conversations}.routes.test.ts',
+  'src/__tests__/{messages,messages.templates,conversations}.routes.test.ts',
   'src/__tests__/messages.paymentReminder.test.ts',
   // spec-18 B1: las rutas de la Cartera (el recordatorio sale por la misma frontera de WhatsApp).
   'src/__tests__/portfolio{,ReminderDays}.routes.test.ts',
