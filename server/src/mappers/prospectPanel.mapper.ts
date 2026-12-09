@@ -1,6 +1,7 @@
 // Panel "Solicitudes por confirmar" (spec-12), piezas puras: leer el body de "Cita confirmada" (Zod), saber si
 // todavía hay ventana de 24 horas para escribirle y armar los DTO de la lista y de la confirmación (sin `_id` ni
-// `__v`, fechas ISO, §3/§23).
+// `__v`, fechas ISO, §3/§23). Los campos de la solicitud que comparte con la ficha del embudo (spec-31) se arman en
+// un solo lugar (`toProspectApplicationFields`).
 import { ProspectPanelError } from "../errors/ProspectPanelErrores.js";
 import { prospectConfirmBodySchema } from "../schemas/prospectConfirm.schema.js";
 import { PROSPECT_CONFIRM_WINDOW_MS } from "../shared/limits.constants.js";
@@ -15,6 +16,8 @@ import type {
   PendingProspectDtosInput,
   PendingProspectListDto,
   ProspectConfirmBody,
+  ProspectApplicationFields,
+  ProspectApplicationFieldsInput,
   ProspectConfirmBodyInput,
   ProspectFileDto,
   ProspectFileDtoInput
@@ -47,27 +50,38 @@ function toProspectFileDto(input: ProspectFileDtoInput): ProspectFileDto {
   return { mediaUrl: input.file.mediaUrl, kind: input.file.kind };
 }
 
+/**
+ * Los campos de la solicitud que comparten "Solicitudes por confirmar" y la ficha del embudo (spec-31), armados en un
+ * solo lugar: id, nombre completo, marcas, fotos y comprobante (solo ruta y tipo) y su último mensaje en ISO.
+ */
+export function toProspectApplicationFields(input: ProspectApplicationFieldsInput): ProspectApplicationFields {
+  const { prospect, lastUserInteractionAt } = input;
+  return {
+    id: String(prospect._id),
+    fullName: prospect.fullName ?? null,
+    flags: prospect.flags,
+    businessPhotos: prospect.businessPhotos.map((file) => toProspectFileDto({ file })),
+    addressProof: prospect.addressProof ? toProspectFileDto({ file: prospect.addressProof }) : null,
+    lastUserInteractionAt: toIsoOrNull({ date: lastUserInteractionAt })
+  };
+}
+
 /** Una solicitud por confirmar como sale al panel, con su campaña, lugar y la hora de su último mensaje. */
 export function toPendingProspectDto(input: PendingProspectDtoInput): PendingProspectDto {
   const { prospect, lookups } = input;
   return {
-    id: String(prospect._id),
+    ...toProspectApplicationFields({ prospect, lastUserInteractionAt: lookups.lastInteractionByWaId.get(prospect.waId) }),
     waId: prospect.waId,
-    fullName: prospect.fullName ?? null,
     campaignKeyword: lookups.campaignByWaId.get(prospect.waId) ?? null,
     stateName: stateNameOf({ place: prospect, names: lookups }),
     cityName: cityNameOf({ place: prospect, names: lookups }),
     coverageKind: prospect.coverageKind ?? null,
-    flags: prospect.flags,
     businessDescription: prospect.businessDescription ?? null,
     openDays: prospect.openDays ?? null,
     amount: prospect.amount ?? null,
     termWeeks: prospect.termWeeks ?? null,
     weeklyPayment: prospect.weeklyPayment ?? null,
-    businessPhotos: prospect.businessPhotos.map((file) => toProspectFileDto({ file })),
-    addressProof: prospect.addressProof ? toProspectFileDto({ file: prospect.addressProof }) : null,
-    submittedAt: toIsoOrNull({ date: prospect.submittedAt }),
-    lastUserInteractionAt: toIsoOrNull({ date: lookups.lastInteractionByWaId.get(prospect.waId) })
+    submittedAt: toIsoOrNull({ date: prospect.submittedAt })
   };
 }
 

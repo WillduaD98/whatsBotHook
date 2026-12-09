@@ -1,6 +1,6 @@
 // Schemas de Zod de lo que manda el servidor a la pantalla "Embudo" (spec-14): el tablero de una pestaña (con la
-// solicitud de atención en sus tarjetas), la ficha de una persona (historial, "Datos del prospecto" y su
-// conversación) y la respuesta de "Mover a…". Sus types salen con `z.output` en types/funnel.types.ts y
+// solicitud de atención en sus tarjetas), la ficha de una persona (historial, "Datos del prospecto", su solicitud
+// de crédito y su conversación) y la respuesta de "Mover a…". Sus types salen con `z.output` en types/funnel.types.ts y
 // types/funnelDetail.types.ts.
 // Las listas de etapas y motivos son las del servidor (shared/funnel.constants.ts): aquí solo sirven para revisar la
 // respuesta y ponerles texto; qué movimientos se permiten lo decide el servidor (`allowedMoves`). Sin topes `.max()`:
@@ -8,7 +8,7 @@
 import { z } from 'zod';
 import { conversationDtoSchema } from './conversation.schema';
 import { coverageKindSchema, geoPointSchema } from './coverage.schema';
-import { businessAgeSchema, openDaysSchema } from './prospect.schema';
+import { businessAgeSchema, openDaysSchema, pendingProspectSchema } from './prospect.schema';
 
 /** Etapas del prospecto, en el orden del tablero. */
 export const funnelProspectStageSchema = z.enum([
@@ -75,7 +75,10 @@ export const prospectStepSchema = z.enum([
   'DONE'
 ]);
 
-/** Lo que contestó como prospecto: monto, plazo, zona, en qué pregunta va y día de la visita (`YYYY-MM-DD`). */
+/**
+ * Lo que contestó como prospecto: monto, plazo, zona, en qué pregunta va y día de la visita (`YYYY-MM-DD`); y su
+ * ciudad y zona de cobertura con el punto de su negocio para "Ver en mapa" (spec-32).
+ */
 export const funnelProspectDetailSchema = z.object({
   amount: z.number().nullable(),
   termWeeks: z.number().nullable(),
@@ -83,7 +86,10 @@ export const funnelProspectDetailSchema = z.object({
   businessDescription: z.string().nullable(),
   coverageKind: coverageKindSchema.nullable(),
   step: prospectStepSchema.nullable(),
-  visitDate: z.string().nullable()
+  visitDate: z.string().nullable(),
+  coverageCityName: z.string().nullable(),
+  coverageZoneName: z.string().nullable(),
+  businessLocation: geoPointSchema.nullable()
 });
 
 /** Estado de una solicitud de atención personalizada: escribiendo su motivo, en espera o sin contestar. */
@@ -125,8 +131,18 @@ export const funnelAttentionCardSchema = z.object({
 });
 
 /**
+ * Quién mandó el último mensaje de la conversación y cuándo (ISO), en las tarjetas de "Solicitud completa" y "Cita
+ * agendada" (spec-30); el servidor manda `null` en las demás y sin mensajes.
+ */
+export const funnelLastMessageSchema = z.object({
+  from: z.enum(['CLIENT', 'US']),
+  at: z.string()
+});
+
+/**
  * Una tarjeta del tablero. Sin persona en el embudo (`leadId` null) no tiene etapa ni movimientos; `conversationId`
- * es el de su conversación (null si nunca ha escrito); `attention` solo viene si está en "Atención personalizada".
+ * es el de su conversación (null si nunca ha escrito); `attention` solo viene si está en "Atención personalizada";
+ * `lastMessage`, solo en "Solicitud completa" y "Cita agendada" (spec-30).
  */
 export const funnelCardSchema = z.object({
   leadId: z.string().nullable(),
@@ -141,7 +157,8 @@ export const funnelCardSchema = z.object({
   allowedMoves: z.array(funnelStageSchema),
   campaignKeyword: z.string().nullable(),
   prospect: funnelProspectDetailSchema,
-  attention: funnelAttentionCardSchema.nullable()
+  attention: funnelAttentionCardSchema.nullable(),
+  lastMessage: funnelLastMessageSchema.nullable()
 });
 
 /** Una columna: su clave, cuántas hay en total, quién la mueve y sus primeras tarjetas. */
@@ -195,8 +212,9 @@ export const funnelProspectAnswersSchema = z.object({
 });
 
 /**
- * Un evento a Meta de la persona (spec-17 C1b): nombre, estado, cuándo (ISO), intentos de cuántos, y el código guardado
- * con su explicación en español (la arma el servidor; el panel no repite la tabla).
+ * Un evento a Meta de la persona (spec-17 C1b): nombre, estado, cuándo (ISO), intentos de cuántos, el código guardado
+ * con su explicación en español (la arma el servidor; el panel no repite la tabla) y, si Meta los mandó, su subcódigo
+ * y su texto ya recortado (spec-29).
  */
 export const metaEventDtoSchema = z.object({
   eventName: z.string(),
@@ -205,18 +223,29 @@ export const metaEventDtoSchema = z.object({
   attempts: z.number().int().nonnegative(),
   maxAttempts: z.number().int().positive(),
   errorCode: z.string().nullable(),
-  errorMeaning: z.string().nullable()
+  errorMeaning: z.string().nullable(),
+  errorSubcode: z.number().int().nullable(),
+  errorDetail: z.string().nullable()
 });
 
 /**
+ * La solicitud en la ficha (spec-31): los mismos campos de "Solicitudes por confirmar" (sale de su schema, sin
+ * repetirlos) y si se puede confirmar la cita (solo cuando está por confirmar).
+ */
+export const funnelApplicationSchema = pendingProspectSchema
+  .pick({ id: true, fullName: true, flags: true, businessPhotos: true, addressProof: true, lastUserInteractionAt: true })
+  .extend({ canConfirm: z.boolean() });
+
+/**
  * Respuesta de la ficha (`GET /api/funnel/:id`, `GET /api/funnel/conversation/:conversationId`) y de `POST
- * /api/funnel/:id/move`: la tarjeta, su historial, "Datos del prospecto" (null si nunca fue prospecto), su
- * conversación para el chat (null si no ha escrito) y sus eventos a Meta (siempre viene; `[]` si no hay).
+ * /api/funnel/:id/move`: la tarjeta, su historial, "Datos del prospecto" y su solicitud (los dos null si nunca fue
+ * prospecto), su conversación para el chat (null si no ha escrito) y sus eventos a Meta (siempre viene; `[]` si no hay).
  */
 export const funnelLeadDetailSchema = z.object({
   card: funnelCardSchema,
   history: z.array(funnelStageChangeSchema),
   answers: funnelProspectAnswersSchema.nullable(),
+  application: funnelApplicationSchema.nullable(),
   conversation: conversationDtoSchema.nullable(),
   metaEvents: z.array(metaEventDtoSchema)
 });

@@ -1,9 +1,11 @@
 // Textos de la pantalla "Embudo" (spec-14): el nombre de cada etapa, motivo, columna, pestaña, pregunta del bot y de
-// quién mueve, más las líneas cortas de la tarjeta y la ficha, y los de "Atención personalizada" (estado, tiempo
-// esperando, mensajes sin responder y el diálogo de "Atendido"). Solo texto: qué se puede mover lo decide el servidor.
+// quién mueve, más las líneas cortas de la tarjeta y la ficha, los de "Atención personalizada" (estado, tiempo
+// esperando, mensajes sin responder y el diálogo de "Atendido") y el aviso de quién mandó el último mensaje (spec-30),
+// con el estilo de etiqueta que comparten. Solo texto: qué se puede mover lo decide el servidor.
 import { funnelLostReasonSchema } from '../schemas/funnel.schema';
 import { contactName } from './contactName';
 import { LAST_MESSAGE_LABELS } from './conversation';
+import { FUNNEL_US_LAST_MESSAGE_NOTICE_AFTER_MS } from './limits';
 import type {
   FunnelActorInput,
   FunnelActorKind,
@@ -12,6 +14,8 @@ import type {
   FunnelCardInput,
   FunnelColumnKey,
   FunnelDaysInStageInput,
+  FunnelLastMessageNotice,
+  FunnelLastMessageNoticeInput,
   FunnelLostReason,
   FunnelMover,
   FunnelPendingLabelInput,
@@ -24,6 +28,7 @@ import type {
 } from '../types/funnel.types';
 import { kindStyle } from './coverage';
 import { formatFechaCita } from './pilotoPanel';
+import { joinParts } from './text';
 
 /** Milisegundos de un minuto, para el tiempo esperando atención. */
 const MINUTE_MS = 60 * 1000;
@@ -82,6 +87,15 @@ const FUNNEL_NO_REASON = 'Sin motivo';
 /** La etapa Perdido: en "Mover a…" se elige junto con su motivo. */
 export const FUNNEL_LOST_STAGE: FunnelStage = 'PERDIDO';
 
+/** Lo que dice la sección "Solicitud" de la ficha si la solicitud no trae nombre completo (spec-31). */
+export const FUNNEL_APPLICATION_NO_NAME = 'Sin nombre';
+
+/** Etiqueta de las marcas del expediente en la sección "Solicitud" de la ficha (spec-31). */
+export const FUNNEL_APPLICATION_FLAGS_LABEL = 'Marcas:';
+
+/** La etapa "Cita agendada": avanzar a ella solo se hace confirmando la cita (spec-31). */
+export const FUNNEL_VISIT_SCHEDULED_STAGE: FunnelStage = 'CITA_AGENDADA';
+
 /** Los 6 motivos de Perdido en el orden del diálogo (los del schema, sin repetir la lista). */
 export const FUNNEL_LOST_REASON_OPTIONS: readonly FunnelLostReason[] = funnelLostReasonSchema.options;
 
@@ -139,25 +153,57 @@ export function statedNameLine(input: FunnelCardInput): string | null {
   return card.creditName === null && stated ? `${FUNNEL_STATED_NAME_LABEL}: ${stated}` : null;
 }
 
-/** Cuánto lleva en la etapa: "Hoy", "1 día" o "N días". */
-export function daysInStageLabel(input: FunnelDaysInStageInput): string {
-  const days = Math.floor((input.now.getTime() - new Date(input.stageEnteredAt).getTime()) / DAY_MS);
-  if (days <= 0) return 'Hoy';
+/**
+ * Milisegundos desde `waitingSince` hasta ahora (nunca negativo). Lo usan los días en la etapa, el texto del tiempo y
+ * la regla de 24 h.
+ */
+function elapsedMs(input: FunnelWaitingInput): number {
+  return Math.max(0, input.now.getTime() - new Date(input.waitingSince).getTime());
+}
+
+/** Días completos desde `waitingSince` hasta ahora, en texto: "1 día" o "N días". */
+function daysText(input: FunnelWaitingInput): string {
+  const days = Math.floor(elapsedMs(input) / DAY_MS);
   return days === 1 ? '1 día' : `${days} días`;
+}
+
+/** Cuánto lleva en la etapa: "Hoy" (menos de un día), "1 día" o "N días". */
+export function daysInStageLabel(input: FunnelDaysInStageInput): string {
+  const since = { waitingSince: input.stageEnteredAt, now: input.now };
+  if (elapsedMs(since) < DAY_MS) return 'Hoy';
+  return daysText(since);
 }
 
 /** Tiempo desde `waitingSince` hasta ahora: "5 min", "3 h", "1 día" o "2 días". */
 function elapsedText(input: FunnelWaitingInput): string {
-  const elapsed = Math.max(0, input.now.getTime() - new Date(input.waitingSince).getTime());
+  const elapsed = elapsedMs(input);
   if (elapsed < HOUR_MS) return `${Math.floor(elapsed / MINUTE_MS)} min`;
   if (elapsed < DAY_MS) return `${Math.floor(elapsed / HOUR_MS)} h`;
-  const days = Math.floor(elapsed / DAY_MS);
-  return days === 1 ? '1 día' : `${days} días`;
+  return daysText(input);
 }
 
 /** Cuánto lleva esperando atención: "Esperando 5 min", "Esperando 3 h" o "Esperando 2 días" (textos de WD). */
 export function waitingLabel(input: FunnelWaitingInput): string {
   return `Esperando ${elapsedText(input)}`;
+}
+
+/** Estilo de etiqueta de la tarjeta (píldora): lo comparten el estado de atención y el aviso del último mensaje. */
+export const FUNNEL_TAG_CLASS = 'tw:rounded-full tw:bg-column tw:px-2 tw:py-0.5 tw:font-medium';
+
+/**
+ * Aviso de quién mandó el último mensaje (spec-30, textos aprobados por WD): si fue el cliente, siempre, en rojo
+ * ("💬 Cliente · espera respuesta hace 3 h"); si fuimos nosotros, solo con más de
+ * `FUNNEL_US_LAST_MESSAGE_NOTICE_AFTER_MS`, en gris ("↩️ Nosotros · sin respuesta del cliente hace 2 días"). Sin
+ * último mensaje, o nuestro y reciente, `null`.
+ */
+export function lastMessageNotice(input: FunnelLastMessageNoticeInput): FunnelLastMessageNotice | null {
+  const { lastMessage, now } = input;
+  if (!lastMessage) return null;
+  const since = { waitingSince: lastMessage.at, now };
+  const elapsed = elapsedText(since);
+  if (lastMessage.from === 'CLIENT') return { text: `💬 Cliente · espera respuesta hace ${elapsed}`, toneClass: 'tw:text-danger' };
+  if (elapsedMs(since) <= FUNNEL_US_LAST_MESSAGE_NOTICE_AFTER_MS) return null;
+  return { text: `↩️ Nosotros · sin respuesta del cliente hace ${elapsed}`, toneClass: 'tw:text-muted' };
 }
 
 /** Títulos del resumen de atención (spec-14 A6c, textos aprobados por WD): lo que pidió y lo que escribió después. */
@@ -199,10 +245,15 @@ export function actorLabel(input: FunnelActorInput): string {
   return input.actor.username ?? ACTOR_LABELS[input.actor.kind];
 }
 
-/** Zona de cobertura, o `null` si no la tiene. */
+/**
+ * Línea de cobertura de la tarjeta (spec-32): "Ciudad · Zona · Con cobertura", con lo que tenga. Ciudad y zona solo
+ * si ya mandó su ubicación (si no, solo el tipo, como antes); `null` si no hay nada.
+ */
 export function coverageLine(input: FunnelProspectDetailInput): string | null {
-  const { coverageKind } = input.prospect;
-  return coverageKind ? kindStyle({ kind: coverageKind }).label : null;
+  const { coverageKind, coverageCityName, coverageZoneName, businessLocation } = input.prospect;
+  const kind = coverageKind ? kindStyle({ kind: coverageKind }).label : null;
+  const place = businessLocation ? [coverageCityName, coverageZoneName] : [];
+  return joinParts({ parts: [...place, kind] });
 }
 
 /** En qué pregunta va ("Va en: Fotos del negocio"), o `null` si nunca fue prospecto. */

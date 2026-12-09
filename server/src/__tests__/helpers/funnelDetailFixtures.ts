@@ -47,8 +47,30 @@ export const CONTACT_CONVERSATION_DTO = {
   creditNumber: null
 };
 
-/** Lo que contestó un prospecto que llegó al resultado, tal como lo lee la proyección de "Datos del prospecto". */
+/** Id de la solicitud del prospecto de la ficha (spec-31: el panel lo usa para confirmar la cita). */
+export const APPLICATION_ID = '64b7f0c2a1b2c3d4e5f63101';
+
+/**
+ * Un prospecto que recién empezó, tal como lo lee la consulta de la ficha (spec-31): su id, `EN_CURSO` y los arreglos
+ * que Mongo siempre da (sin fotos ni marcas); sin respuestas, nombre ni comprobante.
+ */
+export const STARTED_PROSPECT = {
+  _id: new Types.ObjectId(APPLICATION_ID),
+  outcome: 'EN_CURSO',
+  businessPhotos: [],
+  flags: []
+};
+
+/**
+ * Lo que contestó un prospecto que llegó al resultado, tal como lo lee la única consulta de la ficha: sus respuestas y,
+ * desde spec-31, su solicitud (id, resultado, nombre completo, fotos, comprobante y marcas).
+ */
 export const ANSWERED_PROSPECT = {
+  _id: new Types.ObjectId(APPLICATION_ID),
+  outcome: 'POR_CONFIRMAR',
+  fullName: 'María López Hernández',
+  businessPhotos: [{ mediaUrl: '/uploads/fachada.jpg', hash: 'hash-fachada', kind: 'jpeg' }],
+  addressProof: { mediaUrl: '/uploads/comprobante.pdf', kind: 'pdf' },
   stateId: new Types.ObjectId(STATE_ID),
   cityId: new Types.ObjectId(CITY_ID),
   hasBusiness: true,

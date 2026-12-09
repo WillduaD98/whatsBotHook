@@ -14,7 +14,7 @@ export type FunnelMetaEventsProps = {
 /** Nombre en español por nombre de evento de Meta (puede no tenerlo: entonces se muestra el original). */
 export type MetaEventLabels = Readonly<Partial<Record<string, string>>>;
 
-/** Entrada de `metaEventLine`: un evento de la persona. */
+/** Entrada de `metaEventLine` y de `metaEventDetailLine` (spec-29): un evento de la persona. */
 export type MetaEventLineInput = {
   event: MetaEventDto;
 };

@@ -1,5 +1,5 @@
 // Reglas puras del embudo de crédito (spec-14 tarea A, §16 regla 9): qué movimientos de etapa se permiten a mano (y
-// la lista que se le ofrece al panel), quién mueve cada columna, cuáles hace el bot, cómo queda la persona al moverla, qué motivo de perdido sale de cada desenlace del prospecto,
+// la lista que se le ofrece al panel; avanzar a "Cita agendada" solo confirmando, spec-31), quién mueve cada columna, cuáles hace el bot, cómo queda la persona al moverla, qué motivo de perdido sale de cada desenlace del prospecto,
 // dónde entra al embudo quien todavía no está (nuevo o prospecto viejo, también en el acomodo inicial), quién es
 // cliente y cuándo una tarjeta está atorada. Sin BD.
 import {
@@ -24,6 +24,7 @@ import type {
   FunnelBotMoveCheckInput,
   FunnelClienteCheckInput,
   FunnelColumnKeyInput,
+  FunnelConfirmationMoveInput,
   FunnelEntry,
   FunnelEntryForInput,
   FunnelLeadStageUpdate,
@@ -86,12 +87,25 @@ export function isBotLostReason(input: FunnelLostReasonInput): boolean {
 }
 
 /**
+ * Avanzar a "Cita agendada" desde una etapa anterior (Nuevo, Calificando o Solicitud completa): solo se alcanza
+ * confirmando la cita, que elige el día y le avisa al cliente (spec-31, WD alcance A). Regresar ahí desde `PERDIDO`
+ * o dar un paso atrás desde `EN_ANALISIS` no cuenta: siguen como antes.
+ */
+export function isConfirmationOnlyMove(input: FunnelConfirmationMoveInput): boolean {
+  if (input.to !== FUNNEL_VISIT_SCHEDULED_STAGE) return false;
+  const fromIndex = prospectStageIndex({ stage: input.from });
+  return fromIndex !== -1 && fromIndex < prospectStageIndex({ stage: FUNNEL_VISIT_SCHEDULED_STAGE });
+}
+
+/**
  * Movimiento a mano desde el panel (WD 2026-12-07): a `PERDIDO` desde cualquier etapa con uno de los 6 motivos; de
- * `PERDIDO` solo a la etapa en que estaba; entre etapas, adelante a cualquiera y atrás solo una. Mover a la misma
- * etapa no es un movimiento. El motivo solo va cuando es a `PERDIDO`.
+ * `PERDIDO` solo a la etapa en que estaba; entre etapas, adelante a cualquiera y atrás solo una, salvo avanzar a
+ * "Cita agendada", que solo se hace confirmando la cita (spec-31). Mover a la misma etapa no es un movimiento. El
+ * motivo solo va cuando es a `PERDIDO`.
  */
 export function isAllowedManualMove(input: FunnelManualMoveCheckInput): boolean {
   const { lead, to, lostReason } = input;
+  if (isConfirmationOnlyMove({ from: lead.stage, to })) return false;
   if (to === FUNNEL_LOST_STAGE) return lead.stage !== FUNNEL_LOST_STAGE && lostReason !== undefined;
   if (lostReason !== undefined) return false;
   if (lead.stage === FUNNEL_LOST_STAGE) return to === lead.stageBeforeLost;

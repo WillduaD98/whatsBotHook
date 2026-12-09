@@ -1,0 +1,170 @@
+// La racha del perfil del piloto con los pagos de la Cartera (services/creditStreak.service.ts y creditPayment.service.ts,
+// spec-33), de punta a punta sobre la frontera falsa de setup/cartera.setup.ts (CreditPayment y ClienteCredito con la
+// semántica de Mongo que usan). Esperados desde spec-33 (WD 2026-12-09) y sus decisiones:
+// - pagar a tiempo o 1 día hábil tarde suma 1; 2 o más deja la racha en 1; "Actualizar monto" que cubre cuenta; el CSV no;
+// - deshacer: +1 → −1 (nunca baja de 0); el pago que dejó la racha en 1 → 0; pero solo si es el último efecto del
+//   crédito ("Deshacer un pago viejo", WD: "no deberia de deshacer un pago de la semana 1 en semanas posteriores");
+// - la escritura es atómica y por clave: dos aplicaciones a la vez no suman doble (§12);
+// - sin perfil del piloto no pasa nada; con perfiles repetidos del mismo crédito se aplica a todos y se avisa sin el número (D3);
+// - si falla la racha, el pago ya quedó guardado; se loguea sin datos personales y el barrido lo reintenta.
+import { Types } from 'mongoose';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { markAutomaticReset } from '../mappers/creditStreak.mapper.js';
+import { applyProofReviewSafely, changeAmountDue, mutateCreditPayment, registerPhysicalPayment, writeCsvPayments } from '../services/creditPayment.service.js';
+import { applyPendingStreakEffects, retryPendingStreakEffects } from '../services/creditStreak.service.js';
+import { givenStreakProfile, streakProfileDb, streaksOf } from './helpers/clienteCreditoStreakStore.js';
+import { givenCreditPayment, storedPayment } from './helpers/creditPaymentStore.js';
+import { openOn } from './helpers/creditStreakFixtures.js';
+import { loggedLinesAt } from './helpers/loggedLines.js';
+
+const NUMERO = '000123';
+const NOW = new Date('2026-12-15T18:00:00.000Z');
+const PAY_DEC_14 = { numeroCredito: NUMERO, dueDay: '2026-12-14', paidOn: '2026-12-14', amount: 750, username: 'ana' };
+
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(NOW);
+  vi.spyOn(process.stdout, 'write').mockImplementation(() => true);
+  vi.spyOn(process.stderr, 'write').mockImplementation(() => true);
+  givenCreditPayment({ numeroCredito: NUMERO, state: openOn({ dueDay: '2026-12-14' }) });
+});
+
+afterEach(() => {
+  vi.useRealTimers();
+  vi.restoreAllMocks();
+});
+
+describe('cubrir un pago cambia la racha del perfil', () => {
+  it.each([
+    { label: 'a tiempo (lun 14)', paidOn: '2026-12-14', racha: 6 },
+    { label: '1 día hábil tarde (mar 15)', paidOn: '2026-12-15', racha: 6 },
+    { label: '2 días hábiles tarde (mié 16)', paidOn: '2026-12-16', racha: 1 }
+  ])('pago físico $label con racha 5 → racha $racha, y el efecto queda aplicado en la cartera', async ({ paidOn, racha }) => {
+    givenStreakProfile({ numeroCredito: NUMERO, racha: 5 });
+    expect((await registerPhysicalPayment({ ...PAY_DEC_14, paidOn })).kind).toBe('SAVED');
+    expect(streaksOf({ numeroCredito: NUMERO })).toStrictEqual([racha]);
+    expect(storedPayment({ numeroCredito: NUMERO })?.history[0]?.streakEffects?.map((effect) => effect.appliedAt)).toStrictEqual([NOW]);
+  });
+
+  it('"Actualizar monto" que lo deja cubierto → +1', async () => {
+    givenStreakProfile({ numeroCredito: NUMERO, racha: 5 });
+    await registerPhysicalPayment({ ...PAY_DEC_14, amount: 500 });
+    await changeAmountDue({ numeroCredito: NUMERO, dueDay: '2026-12-14', amount: 500, username: 'ana' });
+    expect(streaksOf({ numeroCredito: NUMERO })).toStrictEqual([6]);
+  });
+
+  it('el CSV lo deja cubierto (misma fecha) → la racha no cambia', async () => {
+    givenStreakProfile({ numeroCredito: NUMERO, racha: 5 });
+    await registerPhysicalPayment({ ...PAY_DEC_14, amount: 500 });
+    expect(await writeCsvPayments({ payments: [{ numeroCredito: NUMERO, fila: 2, dueDay: '2026-12-14', amount: 500 }] })).toStrictEqual([]);
+    expect(streaksOf({ numeroCredito: NUMERO })).toStrictEqual([5]);
+  });
+
+  it('sin perfil del piloto → no pasa nada (y el pago se guarda igual)', async () => {
+    expect((await registerPhysicalPayment(PAY_DEC_14)).kind).toBe('SAVED');
+    expect(streaksOf({ numeroCredito: NUMERO })).toStrictEqual([]);
+  });
+
+  it('dos perfiles con el mismo crédito → +1 a los dos y un aviso sin el número de crédito', async () => {
+    givenStreakProfile({ numeroCredito: NUMERO, racha: 5 });
+    givenStreakProfile({ numeroCredito: NUMERO, racha: 2 });
+    await registerPhysicalPayment(PAY_DEC_14);
+    expect(streaksOf({ numeroCredito: NUMERO })).toStrictEqual([6, 3]);
+    const warns = loggedLinesAt({ level: 'warn' });
+    expect(warns).toMatchObject([{ module: 'creditStreak', profiles: 2 }]);
+    expect(JSON.stringify(warns)).not.toContain(NUMERO);
+  });
+});
+
+describe('no se aplica doble', () => {
+  it('dos aplicaciones a la vez de la misma cartera → la racha sube una sola vez', async () => {
+    givenStreakProfile({ numeroCredito: NUMERO, racha: 5 });
+    streakProfileDb.beforeWrite.mockImplementationOnce(() => {
+      throw new Error('Mongo caído');
+    });
+    await registerPhysicalPayment(PAY_DEC_14);
+    const payment = storedPayment({ numeroCredito: NUMERO });
+    if (!payment) throw new Error('no se guardó la cartera');
+    await Promise.all([applyPendingStreakEffects({ payment }), applyPendingStreakEffects({ payment })]);
+    expect(streaksOf({ numeroCredito: NUMERO })).toStrictEqual([6]);
+  });
+
+  it('falla la racha → el pago queda guardado, warn solo con el id de la cartera, pendiente; el reintento la aplica una vez', async () => {
+    givenStreakProfile({ numeroCredito: NUMERO, racha: 5 });
+    streakProfileDb.beforeWrite.mockImplementationOnce(() => {
+      throw new Error('Mongo caído');
+    });
+    expect((await registerPhysicalPayment(PAY_DEC_14)).kind).toBe('SAVED');
+    expect([streaksOf({ numeroCredito: NUMERO }), storedPayment({ numeroCredito: NUMERO })?.history[0]?.streakEffects?.[0]?.appliedAt]).toStrictEqual([[5], null]);
+    // El logger enmascara cualquier corrida larga de dígitos; un ObjectId al azar a veces la trae, así que solo se exige que vaya el id.
+    expect(loggedLinesAt({ level: 'warn' })).toMatchObject([{ module: 'creditStreak', paymentId: expect.any(String) }]);
+    expect(JSON.stringify(loggedLinesAt({ level: 'warn' }))).not.toContain(NUMERO);
+    expect(await retryPendingStreakEffects()).toBe(1);
+    expect(await retryPendingStreakEffects()).toBe(0);
+    expect(streaksOf({ numeroCredito: NUMERO })).toStrictEqual([6]);
+  });
+});
+
+describe('deshacer un comprobante revierte lo que hizo', () => {
+  const PROOF_ID = new Types.ObjectId('64b7f0c2a1b2c3d4e5f60901');
+  const PROOF = { _id: PROOF_ID, waId: '525512345678', numeroCredito: NUMERO, createdAt: new Date('2026-12-14T16:00:00.000Z'), status: 'pendiente' };
+  const VALIDATE = { proof: PROOF, phoneCreditNumber: null, validatedAmount: 750, username: 'ana', now: NOW };
+  const REJECT_AFTER = { ...VALIDATE, proof: { ...PROOF, status: 'validado' }, validatedAmount: null };
+
+  it.each([
+    { label: 'sumó +1 con racha 5 → regresa a 5', racha: 5, after: [6, 5] },
+    { label: 'sumó +1 con racha 0 → 1 y regresa a 0 (nunca baja de 0)', racha: 0, after: [1, 0] }
+  ])('$label', async ({ racha, after }) => {
+    givenStreakProfile({ numeroCredito: NUMERO, racha });
+    await applyProofReviewSafely(VALIDATE);
+    const validated = streaksOf({ numeroCredito: NUMERO });
+    await applyProofReviewSafely(REJECT_AFTER);
+    expect([...validated, ...streaksOf({ numeroCredito: NUMERO })]).toStrictEqual(after);
+  });
+
+  it('llegó 2 días hábiles tarde (racha → 1) y se deshace → 0 (WD: "se pasa a 0 si ya iba tarde")', async () => {
+    givenStreakProfile({ numeroCredito: NUMERO, racha: 5 });
+    vi.setSystemTime(new Date('2026-12-16T18:00:00.000Z'));
+    const late = { ...PROOF, createdAt: new Date('2026-12-16T16:00:00.000Z') };
+    await applyProofReviewSafely({ ...VALIDATE, proof: late, now: new Date('2026-12-16T18:00:00.000Z') });
+    const validated = streaksOf({ numeroCredito: NUMERO });
+    await applyProofReviewSafely({ ...REJECT_AFTER, proof: { ...late, status: 'validado' }, now: new Date('2026-12-16T18:00:00.000Z') });
+    expect([...validated, ...streaksOf({ numeroCredito: NUMERO })]).toStrictEqual([1, 0]);
+  });
+});
+
+// "Deshacer un pago viejo" (WD 2026-12-09): si después del pago que se deshace hubo cualquier otro efecto, la racha no
+// cambia. Los dos casos del Revisor, de punta a punta con fechas reales (lunes 14, 21 y 28 de diciembre de 2026).
+describe('deshacer un pago viejo no mueve la racha', () => {
+  const PROOF_ID = new Types.ObjectId('64b7f0c2a1b2c3d4e5f60902');
+  /** Comprobante de la semana 1 (lun 14/12) que llegó el mié 16: 2 días hábiles tarde → la racha queda en 1. */
+  const WEEK_1 = { _id: PROOF_ID, waId: '525512345678', numeroCredito: NUMERO, createdAt: new Date('2026-12-16T16:00:00.000Z'), status: 'pendiente' };
+  const AT_16 = new Date('2026-12-16T18:00:00.000Z');
+  const PHYSICAL = { numeroCredito: NUMERO, amount: 750, username: 'ana' };
+
+  it('RESTART (1) → +1 → +1 (3); deshacer la semana 1 → sigue en 3', async () => {
+    givenStreakProfile({ numeroCredito: NUMERO, racha: 5 });
+    vi.setSystemTime(AT_16);
+    await applyProofReviewSafely({ proof: WEEK_1, phoneCreditNumber: null, validatedAmount: 750, username: 'ana', now: AT_16 });
+    await registerPhysicalPayment({ ...PHYSICAL, dueDay: '2026-12-21', paidOn: '2026-12-21' });
+    await registerPhysicalPayment({ ...PHYSICAL, dueDay: '2026-12-28', paidOn: '2026-12-28' });
+    const before = streaksOf({ numeroCredito: NUMERO });
+    await applyProofReviewSafely({ proof: { ...WEEK_1, status: 'validado' }, phoneCreditNumber: null, validatedAmount: null, username: 'ana', now: AT_16 });
+    expect([...before, ...streaksOf({ numeroCredito: NUMERO })]).toStrictEqual([3, 3]);
+  });
+
+  it('RESTART → RESET → RESTART → +1 (2); deshacer la semana 1 → sigue en 2', async () => {
+    givenStreakProfile({ numeroCredito: NUMERO, racha: 5 });
+    vi.setSystemTime(AT_16);
+    await applyProofReviewSafely({ proof: WEEK_1, phoneCreditNumber: null, validatedAmount: 750, username: 'ana', now: AT_16 });
+    // Semana 2 (lun 21) sin cubrir: el jue 24 es el 3.er día hábil → reinicio automático (racha 0).
+    vi.setSystemTime(new Date('2026-12-24T18:00:00.000Z'));
+    const reset = await mutateCreditPayment({ numeroCredito: NUMERO, mutate: (state) => markAutomaticReset({ state, now: new Date('2026-12-24T18:00:00.000Z') }) });
+    expect(reset.kind).toBe('SAVED');
+    await registerPhysicalPayment({ ...PHYSICAL, dueDay: '2026-12-21', paidOn: '2026-12-24' });
+    await registerPhysicalPayment({ ...PHYSICAL, dueDay: '2026-12-28', paidOn: '2026-12-28' });
+    const before = streaksOf({ numeroCredito: NUMERO });
+    await applyProofReviewSafely({ proof: { ...WEEK_1, status: 'validado' }, phoneCreditNumber: null, validatedAmount: null, username: 'ana', now: AT_16 });
+    expect([...before, ...streaksOf({ numeroCredito: NUMERO })]).toStrictEqual([2, 2]);
+  });
+});

@@ -1,6 +1,7 @@
 // Plantillas del piloto "droga del pago" que el asesor manda desde el chat: cuáles hay, qué datos pide cada una, el
 // aviso si falta alguno y la llamada al servidor (respuesta revisada con su schema, spec-08). Nombre, racha, nivel y
-// límite los pone el servidor desde la BD. Movido tal cual de PilotoTemplateModal.tsx.
+// límite los pone el servidor desde la BD (la racha la calcula con los pagos, spec-33). Movido tal cual de
+// PilotoTemplateModal.tsx.
 import { messageDtoSchema } from '../schemas/message.schema';
 import { apiFetch } from './api';
 import type { ApiOutcome } from '../types/api.types';

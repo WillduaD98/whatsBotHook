@@ -105,6 +105,15 @@ export type RevertConfirmedVisitInput = {
 /** Entrada de `toPendingProspectDtos`: lo que devolvió `listPendingProspects`, tal cual. */
 export type PendingProspectDtosInput = PendingProspectsData;
 
+/**
+ * Lo que se lee de la solicitud para sus campos compartidos (spec-31): id, nombre completo, marcas, fotos y
+ * comprobante, y la hora de su último mensaje (de su conversación).
+ */
+export type ProspectApplicationFieldsInput = {
+  prospect: Pick<ProspectLean, "_id" | "fullName" | "flags" | "businessPhotos" | "addressProof">;
+  lastUserInteractionAt: Date | null | undefined;
+};
+
 /** Entrada de `toPendingProspectDto`: una solicitud y los datos de apoyo de la lista. */
 export type PendingProspectDtoInput = {
   prospect: ProspectLean;
@@ -140,6 +149,15 @@ export type PendingProspectDto = {
   submittedAt: string | null;
   lastUserInteractionAt: string | null;
 };
+
+/**
+ * Los campos de la solicitud que comparten "Solicitudes por confirmar" y la ficha del embudo (spec-31): id, nombre
+ * completo, marcas, fotos, comprobante y la hora de su último mensaje.
+ */
+export type ProspectApplicationFields = Pick<
+  PendingProspectDto,
+  "id" | "fullName" | "flags" | "businessPhotos" | "addressProof" | "lastUserInteractionAt"
+>;
 
 /** Respuesta de la lista: las solicitudes que se muestran y cuántas hay en total (puede ser más que el tope). */
 export type PendingProspectListDto = {

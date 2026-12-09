@@ -11,7 +11,7 @@ import { FunnelLeadDetail } from './FunnelLeadDetail';
 
 /** Barra, pestañas (celular) y las dos columnas; la que no está elegida se oculta solo en el celular. */
 export const FunnelContactView: React.FC<FunnelContactViewProps> = ({ screen, authToken, onUnauthorized }) => {
-  const { lead, move, attended, pane } = screen;
+  const { lead, move, attended, pane, confirmVisit } = screen;
   const card = lead.detail?.card ?? null;
 
   return (
@@ -20,7 +20,14 @@ export const FunnelContactView: React.FC<FunnelContactViewProps> = ({ screen, au
       <FunnelContactTabs pane={pane} onSelect={screen.selectPane} />
       <div className="tw:grid tw:min-h-0 tw:flex-1 tw:grid-rows-[minmax(0,1fr)] tw:gap-6 tw:md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
         <div className={`tw:min-h-0 tw:overflow-y-auto tw:pr-1 ${pane === 'ficha' ? '' : 'tw:hidden tw:md:block'}`}>
-          <FunnelLeadDetail detail={lead.detail} error={lead.error} onOpenAttended={attended.open} />
+          <FunnelLeadDetail
+            detail={lead.detail}
+            error={lead.error}
+            onOpenAttended={attended.open}
+            authToken={authToken}
+            onUnauthorized={onUnauthorized}
+            open={confirmVisit.open}
+          />
         </div>
         <div className={`tw:min-h-0 tw:flex-col ${pane === 'chat' ? 'tw:flex' : 'tw:hidden tw:md:flex'}`}>
           <FunnelChatColumn

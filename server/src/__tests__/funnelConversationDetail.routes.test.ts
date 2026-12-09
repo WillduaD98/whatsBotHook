@@ -66,14 +66,20 @@ describe('GET /api/funnel/conversation/:conversationId · la ficha', () => {
         displayName: null,
         creditName: 'Ana Ruiz',
         campaignKeyword: null,
-        prospect: { amount: null, termWeeks: null, coverageKind: null, step: null, visitDate: null, cityName: null, businessDescription: null },
-        attention: null
+        prospect: {
+          amount: null, termWeeks: null, coverageKind: null, step: null, visitDate: null, cityName: null, businessDescription: null,
+          coverageCityName: null, coverageZoneName: null, businessLocation: null
+        },
+        attention: null,
+        lastMessage: null  // spec-30: la ficha no lo lleva (Aclaración)
       },
       history: [],
       answers: null,
       conversation: { ...CONTACT_CONVERSATION_DTO, waId: CLIENT_WAID, creditName: 'Ana Ruiz', creditNumber: '000123' },
       // spec-17 "C1b: precisiones": sin lead, `metaEvents` viene vacío y no se consulta.
-      metaEvents: []
+      metaEvents: [],
+      // spec-31: sin solicitud de prospecto, `application` en null.
+      application: null
     });
     expect(funnelBoardDb.metaEventFind).not.toHaveBeenCalled();
     expect(funnelBoardDb.conversation.findById).toHaveBeenCalledWith(CONVERSATION_ID, { waId: 1 });

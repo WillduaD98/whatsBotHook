@@ -3,7 +3,9 @@
 // - Etapas en orden: NUEVO → CALIFICANDO → SOLICITUD_COMPLETA → CITA_AGENDADA → EN_ANALISIS → APROBADO →
 //   CREDITO_COLOCADO, más PERDIDO con motivo (WD 2026-12-07, "1.- me sirven las etapas").
 // - A mano ("Reglas de negocio de la tarea A", regla 4, y P3): adelante a cualquier etapa siguiente, atrás solo una, a
-//   PERDIDO desde cualquier etapa con uno de los 6 motivos, y de PERDIDO regresa a la etapa en que estaba.
+//   PERDIDO desde cualquier etapa con uno de los 6 motivos, y de PERDIDO regresa a la etapa en que estaba. spec-31 (WD
+//   2026-12-09, alcance A): AVANZAR a CITA_AGENDADA desde NUEVO, CALIFICANDO o SOLICITUD_COMPLETA ya no se hace a mano
+//   (solo confirmando la cita); los regresos (de PERDIDO a CITA_AGENDADA, un paso atrás desde EN_ANALISIS) siguen igual.
 // - El bot (P1 y D1, WD "2.- si"): solo avanza, desde cualquier etapa anterior a EN_ANALISIS, y puede mandar a
 //   PERDIDO desde ahí; de EN_ANALISIS en adelante no toca a nadie. Excepción aprobada con "2.- si": "si el bot lo había
 //   marcado como perdido (por ejemplo, sin cobertura) y vuelve a intentarlo, regresa a 'Calificando'"; solo con
@@ -20,6 +22,7 @@ import {
   funnelPlacementForOutcome,
   isAllowedBotMove,
   isAllowedManualMove,
+  isConfirmationOnlyMove,
   isFunnelCliente,
   isStaleInStage,
   movedByForColumn,
@@ -34,7 +37,11 @@ const LOST_REASONS = ['SIN_COBERTURA', 'SIN_NEGOCIO', 'NO_ACEPTO_AVISO', 'RECHAZ
 describe('isAllowedManualMove · "Mover a…" del panel', () => {
   const CASES: FunnelMoveCase[] = [
     { from: { stage: 'NUEVO' }, to: 'CREDITO_COLOCADO', allowed: true },
-    { from: { stage: 'CALIFICANDO' }, to: 'CITA_AGENDADA', allowed: true },
+    // spec-31 (cambio declarado): antes true.
+    { from: { stage: 'CALIFICANDO' }, to: 'CITA_AGENDADA', allowed: false },
+    { from: { stage: 'NUEVO' }, to: 'CITA_AGENDADA', allowed: false },
+    { from: { stage: 'SOLICITUD_COMPLETA' }, to: 'CITA_AGENDADA', allowed: false },
+    { from: { stage: 'EN_ANALISIS' }, to: 'CITA_AGENDADA', allowed: true },
     { from: { stage: 'APROBADO' }, to: 'CREDITO_COLOCADO', allowed: true },
     { from: { stage: 'CITA_AGENDADA' }, to: 'SOLICITUD_COMPLETA', allowed: true },
     { from: { stage: 'CITA_AGENDADA' }, to: 'CALIFICANDO', allowed: false },
@@ -62,12 +69,31 @@ describe('isAllowedManualMove · "Mover a…" del panel', () => {
 // etapas; PERDIDO se ofrece si se puede ir con algún motivo.
 describe('allowedManualMoves · a dónde puede mover el panel', () => {
   it.each([
-    [{ stage: 'NUEVO' as const }, ['CALIFICANDO', 'SOLICITUD_COMPLETA', 'CITA_AGENDADA', 'EN_ANALISIS', 'APROBADO', 'CREDITO_COLOCADO', 'PERDIDO']],
+    // spec-31 (cambio declarado): CITA_AGENDADA ya no se ofrece desde NUEVO, CALIFICANDO ni SOLICITUD_COMPLETA.
+    [{ stage: 'NUEVO' as const }, ['CALIFICANDO', 'SOLICITUD_COMPLETA', 'EN_ANALISIS', 'APROBADO', 'CREDITO_COLOCADO', 'PERDIDO']],
+    [{ stage: 'SOLICITUD_COMPLETA' as const }, ['CALIFICANDO', 'EN_ANALISIS', 'APROBADO', 'CREDITO_COLOCADO', 'PERDIDO']],
+    [{ stage: 'EN_ANALISIS' as const }, ['CITA_AGENDADA', 'APROBADO', 'CREDITO_COLOCADO', 'PERDIDO']],
+    [{ stage: 'PERDIDO' as const, lostReason: 'DESISTIO' as const, stageBeforeLost: 'CITA_AGENDADA' as const }, ['CITA_AGENDADA']],
     [{ stage: 'CITA_AGENDADA' as const }, ['SOLICITUD_COMPLETA', 'EN_ANALISIS', 'APROBADO', 'CREDITO_COLOCADO', 'PERDIDO']],
     [{ stage: 'CREDITO_COLOCADO' as const }, ['APROBADO', 'PERDIDO']],
     [{ stage: 'PERDIDO' as const, lostReason: 'DESISTIO' as const, stageBeforeLost: 'EN_ANALISIS' as const }, ['EN_ANALISIS']]
   ])('%j → %j', (from, expected) => {
     expect(allowedManualMoves({ lead: leadAt(from) })).toStrictEqual(expected);
+  });
+});
+
+// spec-31 (WD 2026-12-09, alcance A): qué movimiento solo se puede hacer confirmando la cita.
+describe('isConfirmationOnlyMove · avanzar a "Cita agendada" solo confirmando', () => {
+  it.each([
+    { from: 'NUEVO', to: 'CITA_AGENDADA', expected: true },
+    { from: 'CALIFICANDO', to: 'CITA_AGENDADA', expected: true },
+    { from: 'SOLICITUD_COMPLETA', to: 'CITA_AGENDADA', expected: true },
+    { from: 'EN_ANALISIS', to: 'CITA_AGENDADA', expected: false },
+    { from: 'PERDIDO', to: 'CITA_AGENDADA', expected: false },
+    { from: 'CITA_AGENDADA', to: 'CITA_AGENDADA', expected: false },
+    { from: 'SOLICITUD_COMPLETA', to: 'EN_ANALISIS', expected: false }
+  ] as const)('$from → $to → $expected', ({ from, to, expected }) => {
+    expect(isConfirmationOnlyMove({ from, to })).toBe(expected);
   });
 });
 

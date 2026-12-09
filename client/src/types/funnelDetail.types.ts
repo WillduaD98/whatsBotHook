@@ -1,5 +1,6 @@
 // Types de la vista "Detalles del contacto" del Embudo (spec-14 A5b): "Datos del prospecto" que manda el servidor,
-// cómo se pide la ficha (por persona del embudo o por conversación), la pestaña del celular y las props de sus piezas.
+// cómo se pide la ficha (por persona del embudo o por conversación), la pestaña del celular y las props de sus piezas
+// (con la sección de su solicitud, spec-31).
 // Solo types (§25).
 import type { LucideIcon } from 'lucide-react';
 import type { ReactNode } from 'react';
@@ -8,8 +9,10 @@ import type { funnelProspectAnswersSchema } from '../schemas/funnel.schema';
 import type { ApiAccessInput } from './api.types';
 import type { CoverageKind } from './coverage.types';
 import type {
+  FunnelApplicationDto,
   FunnelAttentionInput,
   FunnelCardActions,
+  FunnelConfirmVisitState,
   FunnelCardDto,
   FunnelCardInput,
   FunnelContactPaneInput,
@@ -74,15 +77,27 @@ export type FunnelContactTabsProps = FunnelContactPaneInput & {
 };
 
 /** Props de la columna de la ficha: lo cargado, el error y "Atendido" (botón grande al final en el celular). */
-export type FunnelContactFichaProps = Pick<FunnelCardActions, 'onOpenAttended'> & {
+export type FunnelContactFichaProps = FunnelContactFichaActions & {
   detail: FunnelLeadDetailDto | null;
   error: string | null;
 };
 
+/** Lo que la ficha necesita además de sus datos: "Atendido", la sesión (fotos) y abrir "Confirmar cita" (spec-31). */
+export type FunnelContactFichaActions = ApiAccessInput &
+  Pick<FunnelCardActions, 'onOpenAttended'> &
+  Pick<FunnelConfirmVisitState, 'open'>;
+
 /** Props de lo ya cargado de la ficha. */
-export type FunnelContactBodyProps = Pick<FunnelCardActions, 'onOpenAttended'> & {
+export type FunnelContactBodyProps = FunnelContactFichaActions & {
   detail: FunnelLeadDetailDto;
 };
+
+/** Props de la sección "Solicitud" de la ficha (spec-31): la tarjeta, su solicitud, la sesión y "Confirmar cita". */
+export type FunnelApplicationSectionProps = ApiAccessInput &
+  FunnelCardInput &
+  Pick<FunnelConfirmVisitState, 'open'> & {
+    application: FunnelApplicationDto;
+  };
 
 /** Props de la columna del chat: la sesión, la ficha (si ya cargó) y cómo volver a la ficha en el celular. */
 export type FunnelChatColumnProps = ApiAccessInput & {

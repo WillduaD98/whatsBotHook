@@ -1,7 +1,7 @@
 // Valores fijos del embudo de crédito (spec-14 tarea A): las etapas del prospecto en orden, la etapa de perdido, los
-// motivos de perdido (los que pone el bot y los que pone el panel), quién hace un cambio, las pestañas del tablero y
-// las columnas que no son una etapa. Los types derivados viven en types/funnel.types.ts; el mapa de transiciones, en
-// mappers/funnel.mapper.ts.
+// motivos de perdido (los que pone el bot y los que pone el panel), quién hace un cambio, las pestañas del tablero,
+// las columnas que no son una etapa y quién mandó el último mensaje en las tarjetas (spec-30). Los types derivados
+// viven en types/funnel.types.ts y types/funnelBoard.types.ts; el mapa de transiciones, en mappers/funnel.mapper.ts.
 
 /**
  * Etapas del prospecto, en orden (WD 2026-12-07). El orden decide qué es "adelante" y "atrás" al mover una tarjeta.
@@ -78,3 +78,12 @@ export const FUNNEL_ASESOR_COLUMN = "ASESOR";
  * en espera, o "Sin contestar" (salió de la cola a las 24 h sin respuesta del panel).
  */
 export const FUNNEL_ATTENTION_CARD_STATUSES = ["WRITING", "QUEUED", "UNANSWERED"] as const;
+
+/** Quién mandó el último mensaje de la conversación en la tarjeta (spec-30): el cliente, o nosotros (bot o equipo). */
+export const FUNNEL_LAST_MESSAGE_SENDERS = ["CLIENT", "US"] as const;
+
+/**
+ * Columnas del tablero de prospectos cuyas tarjetas muestran quién mandó el último mensaje (spec-30, WD: "de momento
+ * en solicitud completa, cita agendada"). En las demás columnas y pestañas no se calcula.
+ */
+export const FUNNEL_LAST_MESSAGE_STAGES = [FUNNEL_SUBMITTED_STAGE, FUNNEL_VISIT_SCHEDULED_STAGE] as const;

@@ -1,5 +1,5 @@
 // Ventana para mandar a un chat una de las plantillas del piloto "droga del pago". Nombre, racha, nivel y límite los
-// pone el servidor desde la BD (CSV de Créditos); aquí solo se captura lo que pide cada plantilla: monto, fecha y/o
+// pone el servidor desde la BD (CSV de Créditos; la racha la calcula con los pagos, spec-33); aquí solo se captura lo que pide cada plantilla: monto, fecha y/o
 // beneficio. El estado vive en components/piloto/usePilotoTemplate.
 import React from 'react';
 import type { PilotoTemplateModalProps } from '../types/piloto.types';

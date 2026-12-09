@@ -263,6 +263,12 @@ export const META_EVENT_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
 /** Espera base del backoff exponencial entre intentos de un evento a Meta: 1 minuto (luego 2, 4, 8…). */
 export const META_EVENTS_BACKOFF_BASE_MS = 60 * 1000;
 
+/**
+ * Caracteres (code points) del texto de Meta que se guarda de un rechazo (`lastErrorDetail`, spec-29) y que la ficha
+ * muestra como "Detalle de Meta"; lo que pase se recorta con "…".
+ */
+export const META_ERROR_DETAIL_MAX_LENGTH = 300;
+
 /** Días entre un pago semanal y el siguiente (spec-18, WD: "si alguien paga los lunes, siempre paga los lunes"). */
 export const WEEKLY_PAYMENT_INTERVAL_DAYS = 7;
 
@@ -277,6 +283,28 @@ export const PORTFOLIO_AMOUNT_MAX = 1_000_000;
  * (concurrencia optimista por `revision`, §12). Pasados estos, la escritura falla en vez de pisar el cambio ajeno.
  */
 export const CREDIT_PAYMENT_WRITE_ATTEMPTS = 3;
+
+/** Días hábiles tarde con los que cubrir un pago todavía suma +1 a la racha (spec-33, WD: "hasta 1 día hábil tarde"). */
+export const STREAK_MAX_LATE_BUSINESS_DAYS = 1;
+
+/**
+ * Días hábiles sin cubrir el pago con los que la racha se reinicia sola a 0: al empezar el 3.er día hábil después del
+ * día de pago (spec-33, WD: "al tercer día hábil"). Es la ventana para que el equipo valide el 2.º día hábil un pago que
+ * llegó el 1.º. Cubrirlo con 2 días hábiles tarde o más (antes o después del reinicio) deja la racha en 1.
+ */
+export const STREAK_AUTO_RESET_LATE_BUSINESS_DAYS = 3;
+
+/** Cada cuántos minutos corre el barrido de la racha: reinicios automáticos y efectos que quedaron sin aplicar (spec-33). */
+export const STREAK_SWEEP_EVERY_MINUTES = 30;
+
+/** Carteras que revisa cada barrida de la racha, por tipo de trabajo; lo que no alcanza queda para la siguiente. */
+export const STREAK_SWEEP_BATCH_SIZE = 200;
+
+/**
+ * Efectos de racha recientes que guarda cada perfil del piloto para no aplicar dos veces el mismo (spec-33). Con un pago
+ * por semana, 60 son más de un año; un reintento llega en minutos.
+ */
+export const STREAK_EFFECTS_KEPT = 60;
 
 /** Días de atraso desde los que "Recordatorio" sugiere `regulariza_tu_pago` (spec-18: 1 día → `pago_atrasado`). */
 export const PORTFOLIO_REMINDER_TWO_DAYS_LATE = 2;

@@ -1,7 +1,8 @@
 // Bandeja de salida de los eventos del Embudo a Meta (spec-17), con el patrón de `WebhookEvent`: se encola al cambiar
 // de etapa y un worker la manda después. `dedupeKey` es único: cada persona del embudo manda cada evento una sola vez
-// en la vida (Meta no quita duplicados en este canal). Minimización (§18): ni nombre, ni teléfono cifrado, ni datos
-// de la solicitud; de Meta solo se guarda el código del último error.
+// contado por Meta (Meta no quita duplicados en este canal); uno rechazado o vencido nunca contó y se reactiva al
+// volver a entrar a la etapa (spec-29). Minimización (§18): ni nombre, ni teléfono cifrado, ni datos de la solicitud;
+// de Meta solo se guarda el código, el subcódigo y el texto del último error (este último solo para la ficha).
 import mongoose from "mongoose";
 import { META_EVENT_PENDING_STATUS, META_EVENT_STATUSES } from "../shared/metaEvents.constants.js";
 
@@ -20,8 +21,13 @@ export const MetaConversionEventSchema = new mongoose.Schema(
     status: { type: String, enum: META_EVENT_STATUSES, required: true, default: META_EVENT_PENDING_STATUS },
     attempts: { type: Number, required: true, default: 0, min: 0 },
     nextAttemptAt: { type: Date, required: true },
-    // Solo el código de error de Meta (o `HTTP_<status>` / `NETWORK` / `INVALID_RESPONSE`), nunca el mensaje crudo.
+    // El código de error de Meta (o `HTTP_<status>` / `NETWORK` / `INVALID_RESPONSE`).
     lastErrorCode: { type: String, default: null },
+    // `error_subcode` de Meta (spec-29): qué dato rechazó. Es un número; puede ir a los logs.
+    lastErrorSubcode: { type: Number, default: null },
+    // Texto de Meta para el usuario (`error_user_title: error_user_msg`, o `message`), recortado a
+    // `META_ERROR_DETAIL_MAX_LENGTH` (spec-29). Solo para la ficha (detrás de login), nunca a los logs (§22).
+    lastErrorDetail: { type: String, default: null },
     // Id de rastreo de Meta de la última respuesta (no es PII); para buscar el caso con Meta. Va a logs, no al panel.
     lastFbtraceId: { type: String, default: null },
     // Cuándo Meta lo recibió (solo en `SENT`).

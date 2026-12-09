@@ -1,20 +1,26 @@
-// Bandeja de salida de los eventos a Meta (spec-17): encola `LeadSubmitted` al entrar a "Solicitud completa", reclama
-// pendientes de forma atómica para el worker (§12), guarda el desenlace de cada envío y lee los de una persona para su
-// ficha (spec-17 C1b). Logs sin PII (§22): nunca el
-// `waId`, el `ctwa_clid` ni el cuerpo.
+// Bandeja de salida de los eventos a Meta (spec-17): encola `LeadSubmitted` al entrar a "Solicitud completa" (o
+// reactiva el mismo registro si nunca contó en Meta, spec-29), reclama pendientes de forma atómica para el worker
+// (§12), guarda el desenlace de cada envío y lee los de una persona para su ficha (spec-17 C1b). Logs sin PII (§22):
+// nunca el `waId`, el `ctwa_clid`, el cuerpo ni el texto de Meta.
 import { env } from "../config/env.js";
 import { toDedupeKey } from "../mappers/metaEvents.mapper.js";
 import { AdReferral } from "../models/AdReferral.js";
 import { MetaConversionEvent } from "../models/MetaConversionEvent.js";
 import { META_EVENTS_CLAIM_LEASE_MS } from "../shared/limits.constants.js";
-import { META_EVENT_PENDING_STATUS, META_LEAD_SUBMITTED_EVENT } from "../shared/metaEvents.constants.js";
+import {
+  META_EVENT_NEVER_COUNTED_STATUSES,
+  META_EVENT_PENDING_STATUS,
+  META_LEAD_SUBMITTED_EVENT
+} from "../shared/metaEvents.constants.js";
 import type {
   AdReferralClidLean,
   LeadMetaEventsInput,
   LeadSubmittedEnqueueInput,
   MetaConversionEventLean,
   MetaEventClaimInput,
+  MetaEventFreshFields,
   MetaEventOutcomeInput,
+  MetaEventReactivateInput,
   MetaEventSummaryLean
 } from "../types/metaEvents.types.js";
 import { createLogger } from "../utils/logger.js";
@@ -23,31 +29,50 @@ import { toSafeErrorFields } from "../utils/safeError.js";
 
 const log = createLogger("meta-events");
 
-/** Encola el evento si la persona llegó por un anuncio (tiene `AdReferral`); sin clic, no hay evento (spec-17). */
-async function enqueueLeadSubmitted(input: LeadSubmittedEnqueueInput): Promise<void> {
-  const referral = await AdReferral.findOne({ waId: input.waId }, { lastCtwaClid: 1, _id: 0 }).lean<AdReferralClidLean>();
-  if (!referral) return;
-  await MetaConversionEvent.create({
-    waId: input.waId,
-    leadId: input.leadId,
-    eventName: META_LEAD_SUBMITTED_EVENT,
-    dedupeKey: toDedupeKey({ leadId: input.leadId, eventName: META_LEAD_SUBMITTED_EVENT }),
-    eventTime: input.at,
-    ctwaClid: referral.lastCtwaClid,
-    nextAttemptAt: new Date()
-  });
+/** Un evento sin error de Meta: al mandarse bien y al reactivarse se limpian el código, el subcódigo y el texto. */
+const CLEARED_META_ERROR = { lastErrorCode: null, lastErrorSubcode: null, lastErrorDetail: null } as const;
+
+/**
+ * Reactiva el evento de la persona si nunca contó en Meta (`FAILED` o `EXPIRED`, spec-29), en una sola operación
+ * atómica (§12): vuelve a `PENDING` con la nueva entrada, sin intentos ni error. Si está `SENT` o `PENDING` (aunque el
+ * worker lo esté mandando), el filtro no coincide y no se toca; dos entradas a la vez reactivan una sola vez.
+ */
+async function reactivateNeverCountedEvent(input: MetaEventReactivateInput): Promise<void> {
+  const { dedupeKey, fresh } = input;
+  const result = await MetaConversionEvent.updateOne(
+    { dedupeKey, status: { $in: [...META_EVENT_NEVER_COUNTED_STATUSES] } },
+    { $set: { status: META_EVENT_PENDING_STATUS, attempts: 0, ...fresh, lastFbtraceId: null, sentAt: null, ...CLEARED_META_ERROR } }
+  );
+  if (result.modifiedCount !== 1) return;
+  log.info("Evento a Meta reactivado", { eventName: META_LEAD_SUBMITTED_EVENT, leadId: input.leadId?.toString() ?? null, dedupeKey });
 }
 
 /**
- * Encola `LeadSubmitted` sin romper nunca el movimiento del embudo: con la función apagada no hace nada; un duplicado
- * (ya se encoló para esa persona, de por vida) se ignora en silencio; cualquier otra falla se loguea sin PII y se sigue.
+ * Encola el evento si la persona llegó por un anuncio (tiene `AdReferral`); sin clic, no hay evento (spec-17). Si ya
+ * tiene uno (llave duplicada), se intenta reactivar: solo pasa si nunca contó en Meta (spec-29).
+ */
+async function enqueueLeadSubmitted(input: LeadSubmittedEnqueueInput): Promise<void> {
+  const referral = await AdReferral.findOne({ waId: input.waId }, { lastCtwaClid: 1, _id: 0 }).lean<AdReferralClidLean>();
+  if (!referral) return;
+  const fresh: MetaEventFreshFields = { eventTime: input.at, ctwaClid: referral.lastCtwaClid, nextAttemptAt: new Date() };
+  const dedupeKey = toDedupeKey({ leadId: input.leadId, eventName: META_LEAD_SUBMITTED_EVENT });
+  try {
+    await MetaConversionEvent.create({ waId: input.waId, leadId: input.leadId, eventName: META_LEAD_SUBMITTED_EVENT, dedupeKey, ...fresh });
+  } catch (error: unknown) {
+    if (!isDuplicateKeyError({ error })) throw error;
+    await reactivateNeverCountedEvent({ dedupeKey, leadId: input.leadId, fresh });
+  }
+}
+
+/**
+ * Encola (o reactiva) `LeadSubmitted` sin romper nunca el movimiento del embudo: con la función apagada no hace nada;
+ * un evento que Meta ya contó o que sigue pendiente no se toca; cualquier falla se loguea sin PII y se sigue.
  */
 export async function enqueueLeadSubmittedSafely(input: LeadSubmittedEnqueueInput): Promise<void> {
   if (!env.metaEvents) return;
   try {
     await enqueueLeadSubmitted(input);
   } catch (error: unknown) {
-    if (isDuplicateKeyError({ error })) return;
     log.warn("No se encoló el evento a Meta; se sigue", { eventName: META_LEAD_SUBMITTED_EVENT, error: toSafeErrorFields(error) });
   }
 }
@@ -67,15 +92,19 @@ export async function claimNextMetaEvent(input: MetaEventClaimInput): Promise<Me
 }
 
 /**
- * Guarda el desenlace del envío: el estado; el rastreo de Meta si vino; en un error, su código; en un reintento, su
- * siguiente turno; y si se mandó, cuándo (`sentAt`) y sin error (se limpia el de un intento anterior).
+ * Guarda el desenlace del envío: el estado; el rastreo de Meta si vino; en un error, su código, su subcódigo y su texto
+ * (spec-29); en un reintento, su siguiente turno; y si se mandó, cuándo (`sentAt`) y sin error (se limpia el de un
+ * intento anterior).
  */
 export async function saveMetaEventOutcome(input: MetaEventOutcomeInput): Promise<void> {
   const { outcome } = input;
   const trace = outcome.status !== "EXPIRED" && outcome.fbtraceId ? { lastFbtraceId: outcome.fbtraceId } : {};
-  const error = outcome.status === "FAILED" || outcome.status === META_EVENT_PENDING_STATUS ? { lastErrorCode: outcome.errorCode } : {};
+  const error =
+    outcome.status === "FAILED" || outcome.status === META_EVENT_PENDING_STATUS
+      ? { lastErrorCode: outcome.errorCode, lastErrorSubcode: outcome.errorSubcode, lastErrorDetail: outcome.errorDetail }
+      : {};
   const retry = outcome.status === META_EVENT_PENDING_STATUS ? { nextAttemptAt: outcome.nextAttemptAt } : {};
-  const sent = outcome.status === "SENT" ? { sentAt: input.at, lastErrorCode: null } : {};
+  const sent = outcome.status === "SENT" ? { sentAt: input.at, ...CLEARED_META_ERROR } : {};
   await MetaConversionEvent.updateOne({ _id: input.id }, { $set: { status: outcome.status, ...trace, ...error, ...retry, ...sent } });
 }
 
@@ -83,7 +112,7 @@ export async function saveMetaEventOutcome(input: MetaEventOutcomeInput): Promis
 export async function readLeadMetaEvents(input: LeadMetaEventsInput): Promise<MetaEventSummaryLean[]> {
   return MetaConversionEvent.find(
     { leadId: input.leadId },
-    { eventName: 1, status: 1, attempts: 1, lastErrorCode: 1, sentAt: 1, updatedAt: 1, _id: 0 }
+    { eventName: 1, status: 1, attempts: 1, lastErrorCode: 1, lastErrorSubcode: 1, lastErrorDetail: 1, sentAt: 1, updatedAt: 1, _id: 0 }
   )
     .sort({ createdAt: 1 })
     .lean<MetaEventSummaryLean[]>();

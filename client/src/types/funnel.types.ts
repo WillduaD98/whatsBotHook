@@ -5,6 +5,7 @@ import type { DragEndEvent, SensorDescriptor, SensorOptions, UniqueIdentifier, u
 import type { z } from 'zod';
 import type {
   funnelActorKindSchema,
+  funnelApplicationSchema,
   funnelAttentionCardSchema,
   funnelAttentionCardStatusSchema,
   funnelAttentionPendingSchema,
@@ -13,6 +14,7 @@ import type {
   funnelCardSchema,
   funnelColumnKeySchema,
   funnelColumnSchema,
+  funnelLastMessageSchema,
   funnelLeadDetailSchema,
   funnelLostReasonSchema,
   funnelMoverSchema,
@@ -50,6 +52,24 @@ export type FunnelProspectDetailDto = z.output<typeof funnelProspectDetailSchema
 
 /** Una tarjeta del tablero. */
 export type FunnelCardDto = z.output<typeof funnelCardSchema>;
+
+/** Quién mandó el último mensaje de la tarjeta y cuándo (spec-30). */
+export type FunnelLastMessageDto = z.output<typeof funnelLastMessageSchema>;
+
+/** Entrada de `lastMessageNotice`: el último mensaje de la tarjeta (o `null`) y el momento actual. */
+export type FunnelLastMessageNoticeInput = {
+  lastMessage: FunnelLastMessageDto | null;
+  now: Date;
+};
+
+/** El aviso del último mensaje en la tarjeta (spec-30): su texto y la clase de su tono (rojo o gris). */
+export type FunnelLastMessageNotice = {
+  text: string;
+  toneClass: 'tw:text-danger' | 'tw:text-muted';
+};
+
+/** Props del aviso del último mensaje: el de la tarjeta (o `null`). */
+export type FunnelLastMessageNoticeProps = Pick<FunnelLastMessageNoticeInput, 'lastMessage'>;
 
 /** Estado de una solicitud de atención personalizada. */
 export type FunnelAttentionCardStatus = z.output<typeof funnelAttentionCardStatusSchema>;
@@ -164,6 +184,9 @@ export type FunnelStageChangeDto = z.output<typeof funnelStageChangeSchema>;
 
 /** La ficha de una persona: su tarjeta y su historial. */
 export type FunnelLeadDetailDto = z.output<typeof funnelLeadDetailSchema>;
+
+/** Su solicitud de crédito en la ficha (spec-31): lo de "Solicitudes por confirmar" y si se puede confirmar la cita. */
+export type FunnelApplicationDto = z.output<typeof funnelApplicationSchema>;
 
 /** A dónde se mueve: la etapa y, si es Perdido, el motivo. */
 export type FunnelMoveChoice = {
@@ -330,10 +353,53 @@ export type FunnelDropInput = {
   columns: readonly FunnelColumnDto[];
 };
 
-/** Entrada de `useFunnelDrag`: las columnas a la vista y qué hacer al soltar una tarjeta en una columna permitida. */
+/**
+ * Entrada de `useFunnelDrag`: las columnas a la vista, qué hacer al soltar una tarjeta en una columna permitida y al
+ * soltarla en "Cita agendada" cuando solo se llega confirmando la cita (spec-31).
+ */
 export type FunnelDragHookInput = {
   columns: readonly FunnelColumnDto[];
   onDrop: (input: FunnelOpenMoveInput) => void;
+  onDropConfirmVisit: (input: FunnelCardInput) => void;
+};
+
+/** Lo que está por confirmarse: la tarjeta y su solicitud (`null` mientras se pide, al soltar en el tablero). */
+export type FunnelConfirmVisitPending = FunnelCardInput & {
+  application: FunnelApplicationDto | null;
+};
+
+/** Entrada de abrir "Confirmar cita" desde la ficha: la tarjeta y su solicitud, ya cargada. */
+export type FunnelConfirmVisitOpenInput = FunnelCardInput & {
+  application: FunnelApplicationDto;
+};
+
+/** Entrada de `loadDropConfirmation`: con qué sesión se pide y la tarjeta que se soltó en "Cita agendada". */
+export type FunnelDropConfirmationInput = Pick<ApiAccessInput, 'authToken'> & FunnelCardInput;
+
+/**
+ * Qué sale de soltar en "Cita agendada" (spec-31): su solicitud se puede confirmar (se abre el día), o el servidor sí
+ * la movió (la tarjeta venía vieja y ese regreso sí se permite).
+ */
+export type FunnelDropConfirmation = { kind: 'confirm'; application: FunnelApplicationDto } | { kind: 'moved' };
+
+/** Entrada de `useFunnelConfirmVisit`: la sesión y qué hacer cuando ya se confirmó (recargar tablero y ficha). */
+export type FunnelConfirmVisitHookInput = ApiAccessInput & {
+  onConfirmed: () => void;
+};
+
+/** Estado de "Confirmar cita": lo pendiente, el texto del servidor si no se puede, y abrir, cerrar y terminar. */
+export type FunnelConfirmVisitState = {
+  pending: FunnelConfirmVisitPending | null;
+  error: string | null;
+  open: (input: FunnelConfirmVisitOpenInput) => void;
+  openFromDrop: (input: FunnelCardInput) => void;
+  close: () => void;
+  done: () => Promise<void>;
+};
+
+/** Props de la ventana "Confirmar cita": la sesión y su estado. */
+export type FunnelConfirmVisitDialogProps = ApiAccessInput & {
+  confirmVisit: FunnelConfirmVisitState;
 };
 
 /** Lo que da `useFunnelDrag` al `DndContext`: los sensores (puntero con distancia y teclado) y qué hacer al soltar. */
@@ -360,6 +426,7 @@ export type FunnelScreenState = FunnelTabInput & {
   pane: FunnelContactPane;
   selectPane: (input: FunnelContactPaneInput) => void;
   move: FunnelMoveState;
+  confirmVisit: FunnelConfirmVisitState;
 };
 
 /** Props de la pantalla: las de todos los paneles. */
@@ -394,8 +461,8 @@ export type FunnelCardActions = {
   onOpenAttended: (input: FunnelOpenAttendedInput) => void;
 };
 
-/** Props del tablero: las columnas a la vista y las acciones de las tarjetas. */
-export type FunnelBoardProps = FunnelCardActions & {
+/** Props del tablero: las columnas a la vista, las acciones de las tarjetas y soltar en "Cita agendada" (spec-31). */
+export type FunnelBoardProps = FunnelCardActions & Pick<FunnelDragHookInput, 'onDropConfirmVisit'> & {
   columns: readonly FunnelColumnDto[];
 };
 

@@ -31,7 +31,7 @@ vi.mock('../services/metaEventsClient.service.js', () => ({ postMetaEvent: fakes
 vi.mock('node-cron', () => ({ default: { schedule: fakes.schedule } }));
 
 import { runMetaEventsTick, startMetaEventsWorker } from '../services/metaEventsWorker.service.js';
-import { loggedLinesAt } from './helpers/loggedLines.js';
+import { loggedInfoLines, loggedLinesAt } from './helpers/loggedLines.js';
 
 const NOW = new Date('2026-12-08T12:00:00.000Z');
 const CONFIG = { token: 'TOKEN-SECRETO', datasetId: '123', wabaId: '456' };
@@ -43,11 +43,6 @@ const EVENT = {
   eventTime: new Date('2026-12-08T11:00:00.000Z'), ctwaClid: CLID, status: 'PENDING', attempts: 1, nextAttemptAt: NOW, lastErrorCode: null
 };
 const ACCEPTED = { kind: 'http', status: 200, body: { events_received: 1 } };
-
-/** Las líneas `info` que escribió el logger en stdout, ya parseadas. */
-function infoLines(): object[] {
-  return vi.mocked(process.stdout.write).mock.calls.map(([chunk]) => JSON.parse(String(chunk)));
-}
 
 beforeEach(() => {
   fakes.env.metaEvents = CONFIG;
@@ -72,14 +67,14 @@ describe('startMetaEventsWorker · arranque', () => {
     startMetaEventsWorker();
     expect(fakes.schedule).toHaveBeenCalledWith('* * * * *', expect.any(Function));
     expect(fakes.claim).not.toHaveBeenCalled();
-    expect(infoLines()).toStrictEqual([{ level: 'info', time: expect.any(String), module: 'meta-events-worker', message: 'Eventos a Meta activados' }]);
+    expect(loggedInfoLines()).toStrictEqual([{ level: 'info', time: expect.any(String), module: 'meta-events-worker', message: 'Eventos a Meta activados' }]);
   });
 
   it('falta alguna variable → no programa nada y lo dice UNA vez, sin valores', () => {
     fakes.env.metaEvents = null;
     startMetaEventsWorker();
     expect(fakes.schedule).not.toHaveBeenCalled();
-    expect(infoLines()).toStrictEqual([{ level: 'info', time: expect.any(String), module: 'meta-events-worker', message: 'Eventos a Meta desactivados' }]);
+    expect(loggedInfoLines()).toStrictEqual([{ level: 'info', time: expect.any(String), module: 'meta-events-worker', message: 'Eventos a Meta desactivados' }]);
   });
 
   it('un tic que falla → no lanza; error sin el token; el siguiente vuelve a intentar', async () => {
@@ -136,7 +131,9 @@ describe('runMetaEventsTick · un tic', () => {
     await runMetaEventsTick({ config: CONFIG });
     expect(fakes.post).toHaveBeenCalledTimes(1);
     expect(fakes.save.mock.calls).toStrictEqual([[{
-      id: EVENT._id, outcome: { status: 'PENDING', errorCode: 'HTTP_503', fbtraceId: null, nextAttemptAt: new Date('2026-12-08T12:02:00.000Z') }, at: NOW
+      id: EVENT._id,
+      outcome: { status: 'PENDING', errorCode: 'HTTP_503', fbtraceId: null, errorSubcode: null, errorDetail: null, nextAttemptAt: new Date('2026-12-08T12:02:00.000Z') },
+      at: NOW
     }]]);
   });
 });
@@ -147,7 +144,7 @@ describe('runMetaEventsTick · un log por desenlace (C1b)', () => {
 
   /** El único log que dejó el tic (de cualquier nivel). */
   function onlyLine(): object {
-    const lines = [...infoLines(), ...loggedLinesAt({ level: 'warn' }), ...loggedLinesAt({ level: 'error' })];
+    const lines = [...loggedInfoLines(), ...loggedLinesAt({ level: 'warn' }), ...loggedLinesAt({ level: 'error' })];
     expect(lines).toHaveLength(1);
     return lines[0] ?? {};
   }
@@ -166,9 +163,20 @@ describe('runMetaEventsTick · un log por desenlace (C1b)', () => {
     const line = onlyLine();
     expect(line).toStrictEqual({
       ...BASE, level: 'error', message: 'Evento a Meta rechazado', ...WHO,
-      attempt: 1, maxAttempts: 5, errorCode: '190', errorMeaning: 'El token no es válido o expiró', fbtraceId: 'FBTRACE'
+      attempt: 1, maxAttempts: 5, errorCode: '190', errorMeaning: 'El token no es válido o expiró', fbtraceId: 'FBTRACE', errorSubcode: null
     });
     expect(JSON.stringify(line)).not.toContain('crudo');
+  });
+
+  // spec-29 parte 2: el log lleva solo el subcódigo (número); el texto de Meta nunca, porque podría repetir lo que mandamos.
+  it('FAILED con subcódigo y textos de Meta → el log lleva errorSubcode, nunca el texto', async () => {
+    fakes.claim.mockResolvedValueOnce(EVENT);
+    const error = { code: 100, error_subcode: 2804003, error_user_title: `título ${WAID}`, error_user_msg: `detalle ${CLID}`, message: 'crudo' };
+    fakes.post.mockResolvedValue({ kind: 'http', status: 400, body: { error } });
+    await runMetaEventsTick({ config: CONFIG });
+    const line = onlyLine();
+    expect(line).toMatchObject({ level: 'error', message: 'Evento a Meta rechazado', errorCode: '100', errorSubcode: 2804003 });
+    for (const text of ['título', 'detalle', 'crudo', WAID, CLID]) expect(JSON.stringify(line)).not.toContain(text);
   });
 
   it('reintento → warn "Evento a Meta falló; se reintenta" con nextAttemptAt en ISO', async () => {
@@ -178,7 +186,7 @@ describe('runMetaEventsTick · un log por desenlace (C1b)', () => {
     expect(onlyLine()).toStrictEqual({
       ...BASE, level: 'warn', message: 'Evento a Meta falló; se reintenta', ...WHO,
       attempt: 1, maxAttempts: 5, errorCode: 'NETWORK', errorMeaning: 'Meta no respondió (red o tiempo de espera)', fbtraceId: null,
-      nextAttemptAt: '2026-12-08T12:01:00.000Z'
+      errorSubcode: null, nextAttemptAt: '2026-12-08T12:01:00.000Z'
     });
   });
 

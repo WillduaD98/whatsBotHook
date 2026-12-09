@@ -1,16 +1,23 @@
 // Types del tablero del embudo (spec-14 tareas A y A2a): lo que se lee para armar las tarjetas (persona del embudo,
-// prospecto, campaña), las columnas y la ficha ya armadas, y lo que responde al panel (DTO: ids en texto, fechas en
-// ISO, §3). Las etapas, motivos y reglas viven en funnel.types. Solo types (§2).
-import type { FUNNEL_ATTENTION_CARD_STATUSES } from "../shared/funnel.constants.js";
+// prospecto, campaña, quién mandó el último mensaje), las columnas y la ficha ya armadas, y lo que responde al panel
+// (DTO: ids en texto, fechas en ISO, §3). Las etapas, motivos y reglas viven en funnel.types. Solo types (§2).
+import type { FUNNEL_ATTENTION_CARD_STATUSES, FUNNEL_LAST_MESSAGE_SENDERS } from "../shared/funnel.constants.js";
 import type { AttentionPending, AttentionPendingDto } from "./attention.types.js";
 import type { CampaignKeywordDisplayText } from "./campaign.types.js";
+import type { CoverageCircleLean, GeoPoint } from "./coverage.types.js";
 import type { CoverageNames } from "./coverageNames.types.js";
 import type { CreditContact } from "./credit.types.js";
 import type { MetaEventDto, MetaEventSummaryLean } from "./metaEvents.types.js";
 import type { ConversationDto, ConversationLean } from "./conversation.types.js";
 import type { CalendarDay, NowInput } from "./date.types.js";
+import type { MessageLean } from "./panelMessage.types.js";
 import type { WaId } from "./whatsapp.types.js";
-import type { FunnelProspectAnswers, FunnelProspectAnswersDto } from "./funnelDetail.types.js";
+import type {
+  FunnelApplicationDto,
+  FunnelApplicationLean,
+  FunnelProspectAnswers,
+  FunnelProspectAnswersDto
+} from "./funnelDetail.types.js";
 import type {
   FunnelActorKind,
   FunnelColumnKey,
@@ -26,13 +33,36 @@ import type { ProspectLean, ProspectStep } from "./prospect.types.js";
 
 /**
  * Lo que se lee de `Prospect` para la tarjeta y la ficha (WD 2026-12-07, A2a): nombre, monto y plazo, zona, en qué
- * pregunta va y día de la visita; desde spec-14 A6c, su ciudad (del catálogo o la de "Otro") y a qué se dedica.
- * Proyección mínima: ni fotos, ni comprobante, ni ubicación.
+ * pregunta va y día de la visita; desde spec-14 A6c, su ciudad (del catálogo o la de "Otro") y a qué se dedica; desde
+ * spec-32, la zona de cobertura donde cayó y el punto de su negocio (para "Ver en mapa"). Ni fotos, ni comprobante.
  */
 export type FunnelProspectSummaryLean = Pick<
   ProspectLean,
-  "waId" | "fullName" | "amount" | "termWeeks" | "coverageKind" | "step" | "visitDate" | "cityId" | "otherCityText" | "businessDescription"
+  | "waId"
+  | "fullName"
+  | "amount"
+  | "termWeeks"
+  | "coverageKind"
+  | "step"
+  | "visitDate"
+  | "cityId"
+  | "otherCityText"
+  | "businessDescription"
+  | "matchedCircleId"
+  | "location"
 >;
+
+/** Zona de cobertura leída para las tarjetas (spec-32): su nombre y su ciudad. */
+export type FunnelCoverageCircleLean = Pick<CoverageCircleLean, "_id" | "name" | "cityId">;
+
+/**
+ * Dónde cae la cobertura de una tarjeta (spec-32): la ciudad de la zona donde cayó su ubicación (o la que eligió, si
+ * no cayó en una o esa ciudad no está en el catálogo) y el nombre de la zona (`null` si no cayó en una).
+ */
+export type FunnelCoverageZone = {
+  cityName: string | null;
+  zoneName: string | null;
+};
 
 /** Conversación de la pestaña "Atención personalizada": su id, teléfono, último mensaje y su solicitud. */
 export type AsesorConversationLean = Pick<ConversationLean, "_id" | "waId" | "lastUserInteractionAt" | "attention">;
@@ -121,9 +151,41 @@ export type LoadedClientsColumnRow = {
   clientes: LoadedClienteLean[];
 };
 
-/** Entrada de las búsquedas por varios teléfonos (`readCardSupport`). */
+/**
+ * Entrada de las búsquedas por varios teléfonos (`readCardSupport`, `readCardLastMessages` y
+ * `buildFunnelLastMessagePipeline`, spec-30).
+ */
 export type FunnelWaIdsInput = {
   waIds: readonly WaId[];
+};
+
+/** Quién mandó el último mensaje en la tarjeta (spec-30): el cliente o nosotros (bot o equipo). */
+export type FunnelLastMessageSender = (typeof FUNNEL_LAST_MESSAGE_SENDERS)[number];
+
+/** El último mensaje de una conversación como lo lee la tarjeta (spec-30): solo su dirección y su fecha (sin texto, §18). */
+export type FunnelLastMessageLean = Pick<MessageLean, "direction"> & {
+  at: Date;
+};
+
+/** Fila del aggregate del último mensaje (`buildFunnelLastMessagePipeline`): el teléfono y su último mensaje. */
+export type FunnelLastMessageRow = FunnelLastMessageLean & {
+  waId: WaId;
+};
+
+/** Entrada de `toLastMessagesByWaId`: las filas leídas del último mensaje. */
+export type FunnelLastMessageRowsInput = {
+  rows: readonly FunnelLastMessageRow[];
+};
+
+/** Entrada de `toLastMessageDto`: el último mensaje leído de la tarjeta. */
+export type FunnelLastMessageDtoInput = {
+  lastMessage: FunnelLastMessageLean;
+};
+
+/** El último mensaje como lo recibe el panel (spec-30): quién lo mandó y cuándo (ISO). */
+export type FunnelLastMessageDto = {
+  from: FunnelLastMessageSender;
+  at: string;
 };
 
 /** Entrada de `toProspectsByWaId`: los prospectos leídos. */
@@ -146,6 +208,8 @@ export type ConversationRefsInput = {
 export type FunnelCardSupport = {
   prospectsByWaId: ReadonlyMap<WaId, FunnelProspectSummaryLean>;
   cityNameByWaId: ReadonlyMap<WaId, string>;
+  /** Ciudad y zona de cobertura de cada prospecto (spec-32). */
+  coverageByWaId: ReadonlyMap<WaId, FunnelCoverageZone>;
   campaignByWaId: ReadonlyMap<WaId, CampaignKeywordDisplayText>;
   conversationIdByWaId: ReadonlyMap<WaId, string>;
   creditContactByWaId: ReadonlyMap<WaId, CreditContact>;
@@ -158,15 +222,46 @@ export type FunnelCardInput = {
   support: FunnelCardSupport;
 };
 
-/** Entrada de `toFunnelProspectDetailDto`: el prospecto de la tarjeta, si lo fue, y el nombre de su ciudad. */
+/**
+ * Entrada de `toFunnelProspectDetailDto`: el prospecto de la tarjeta, si lo fue, el nombre de su ciudad y su ciudad y
+ * zona de cobertura (spec-32).
+ */
 export type FunnelProspectDetailInput = {
   prospect: FunnelProspectSummaryLean | null;
   cityName: string | null;
+  coverage: FunnelCoverageZone | null;
 };
 
 /** Entrada de `toCityNamesByWaId`: los prospectos leídos y los nombres de sus ciudades del catálogo. */
 export type ProspectCityNamesInput = {
   prospects: readonly FunnelProspectSummaryLean[];
+  names: CoverageNames;
+};
+
+/** Entrada de `matchedCircleIdsOf` y `readMatchedCircles` (spec-32): los prospectos leídos del tablero. */
+export type FunnelMatchedCirclesInput = Pick<ProspectCityNamesInput, "prospects">;
+
+/** Entrada de `circlePlacesOf` (spec-32): las zonas leídas, para pedir el nombre de sus ciudades. */
+export type FunnelCoverageCirclesInput = {
+  circles: readonly FunnelCoverageCircleLean[];
+};
+
+/** Entrada de `toCoverageZonesByWaId` (spec-32): los prospectos, sus zonas leídas y los nombres del catálogo. */
+export type FunnelCoverageZonesInput = ProspectCityNamesInput & FunnelCoverageCirclesInput;
+
+/** Entrada de `toCoverageDetailDto` (spec-32): el prospecto de la tarjeta y su ciudad y zona de cobertura. */
+export type FunnelCoverageDetailInput = {
+  prospect: FunnelProspectSummaryLean;
+  coverage: FunnelCoverageZone | null;
+};
+
+/** La parte de cobertura del detalle de la tarjeta (spec-32): ciudad, zona y el punto de su negocio. */
+export type FunnelCoverageDetailDto = Pick<FunnelProspectDetailDto, "coverageCityName" | "coverageZoneName" | "businessLocation">;
+
+/** Entrada de `coverageZoneOf`: un prospecto, las zonas por id (en texto) y los nombres del catálogo. */
+export type FunnelCoverageZoneInput = {
+  prospect: FunnelProspectSummaryLean;
+  circlesById: ReadonlyMap<string, FunnelCoverageCircleLean>;
   names: CoverageNames;
 };
 
@@ -196,9 +291,13 @@ export type FunnelCard = {
   campaignKeyword: CampaignKeywordDisplayText | null;
   conversationId: string | null;
   cityName: string | null;
+  /** Ciudad y zona de cobertura (spec-32); `null` si nunca fue prospecto. */
+  coverage: FunnelCoverageZone | null;
   conversation: AsesorConversationLean | null;
   pending: AttentionPending | null;
   creditContact: CreditContact | null;
+  /** Solo en "Solicitud completa" y "Cita agendada" del tablero de prospectos (spec-30); `null` en lo demás. */
+  lastMessage: FunnelLastMessageLean | null;
 };
 
 /** Cuántas personas hay en cada pestaña del tablero. */
@@ -222,7 +321,12 @@ export type FunnelColumnsInput = {
   rows: readonly FunnelColumnRow[];
   keys: readonly FunnelColumnKey[];
   support: FunnelCardSupport;
+  /** El último mensaje de las tarjetas que lo muestran (spec-30); las demás no están. */
+  lastMessageByWaId: ReadonlyMap<WaId, FunnelLastMessageLean>;
 };
+
+/** Entrada de `lastMessageWaIds` (spec-30): las filas del aggregate de columnas. */
+export type FunnelColumnRowsInput = Pick<FunnelColumnsInput, "rows">;
 
 /**
  * Entrada de `toFunnelCardDto`: la tarjeta, el momento de la consulta y si sus mensajes sin responder van con su lista
@@ -243,12 +347,15 @@ export type FunnelBoardDtoInput = {
 
 /**
  * La ficha ya leída: la tarjeta (con su solicitud si está en atención), su historial (lo más reciente primero; vacío
- * si no está en el embudo), lo que contestó como prospecto y su conversación (`null` si no lo fue o no ha escrito).
+ * si no está en el embudo), lo que contestó como prospecto y su solicitud de crédito (spec-31), y su conversación
+ * (`null` si no lo fue o no ha escrito).
  */
 export type FunnelLeadDetail = {
   card: FunnelCard;
   history: FunnelStageChangeLean[];
   answers: FunnelProspectAnswers | null;
+  /** Su solicitud de crédito (spec-31); `null` si nunca fue prospecto. */
+  application: FunnelApplicationLean | null;
   conversation: ConversationLean | null;
   /** Sus eventos a Meta (spec-17 C1b), del más viejo al más nuevo; `[]` sin persona del embudo o sin eventos. */
   metaEvents: MetaEventSummaryLean[];
@@ -279,6 +386,12 @@ export type FunnelProspectDetailDto = {
   coverageKind: ProspectLean["coverageKind"] | null;
   step: ProspectStep | null;
   visitDate: CalendarDay | null;
+  /** La ciudad de la zona donde cayó su ubicación, o la que eligió (spec-32). */
+  coverageCityName: string | null;
+  /** El nombre de la zona de cobertura donde cayó, o `null` (spec-32). */
+  coverageZoneName: string | null;
+  /** El punto que mandó de su negocio, para "Ver en mapa" (spec-32); `null` si todavía no lo manda. */
+  businessLocation: GeoPoint | null;
 };
 
 /**
@@ -303,6 +416,8 @@ export type FunnelCardDto = {
   prospect: FunnelProspectDetailDto;
   /** Solo en la pestaña "Atención personalizada" (spec-14 A4a); `null` en las demás. */
   attention: FunnelAttentionCardDto | null;
+  /** Quién mandó el último mensaje y cuándo (spec-30); `null` sin mensajes o fuera de las dos columnas que lo muestran. */
+  lastMessage: FunnelLastMessageDto | null;
 };
 
 /** Lo que aporta a la tarjeta su persona del embudo (todo vacío si no está en él). */
@@ -340,13 +455,15 @@ export type FunnelStageChangeDto = {
 
 /**
  * Respuesta de `GET /api/funnel/:id`, `GET /api/funnel/conversation/:conversationId` y `POST /api/funnel/:id/move`:
- * la tarjeta, su historial, "Datos del prospecto" (`null` si nunca fue prospecto) y su conversación para el chat
- * (`null` si no ha escrito).
+ * la tarjeta, su historial, "Datos del prospecto" y su solicitud (spec-31; los dos `null` si nunca fue prospecto) y
+ * su conversación para el chat (`null` si no ha escrito).
  */
 export type FunnelLeadDetailDto = {
   card: FunnelCardDto;
   history: FunnelStageChangeDto[];
   answers: FunnelProspectAnswersDto | null;
+  /** Su solicitud de crédito para confirmar la cita (spec-31); `null` si nunca fue prospecto. */
+  application: FunnelApplicationDto | null;
   conversation: ConversationDto | null;
   /** Sus eventos a Meta (spec-17 C1b); siempre viene, `[]` si no hay. */
   metaEvents: MetaEventDto[];

@@ -7,7 +7,7 @@ import { DomainError, INVALID_DATA_CODE, INVALID_DATA_MESSAGE, INVALID_DATA_STAT
 /**
  * Texto de cada error. Datos inválidos es el genérico de DomainError; los demás los aprobó WD (spec-14, 2026-12-07:
  * "okay, estoy de acuerdo, apruebo"; el de la conversación, en A5: "Textos: aprueba todos, incluido 'No encontramos
- * esa conversación. Recarga el tablero.'").
+ * esa conversación. Recarga el tablero.'"; el de la cita, en spec-31).
  */
 const FUNNEL_ERROR_MESSAGES: Readonly<Record<FunnelErrorCode, string>> = {
   [INVALID_DATA_CODE]: INVALID_DATA_MESSAGE,
@@ -15,12 +15,14 @@ const FUNNEL_ERROR_MESSAGES: Readonly<Record<FunnelErrorCode, string>> = {
   CONVERSACION_NO_ENCONTRADA: "No encontramos esa conversación. Recarga el tablero.",
   MOVIMIENTO_NO_PERMITIDO: "Ese cambio de etapa no está permitido.",
   ETAPA_YA_CAMBIO: "Alguien más ya cambió la etapa de esta persona. Recarga el tablero.",
-  ATENCION_YA_CERRADA: "Esta conversación ya no está en atención personalizada. Recarga el tablero."
+  ATENCION_YA_CERRADA: "Esta conversación ya no está en atención personalizada. Recarga el tablero.",
+  CITA_SOLO_CONFIRMANDO: "Para agendar la cita usa 'Confirmar cita' y elige el día."
 };
 
 /**
  * Código HTTP de cada error: forma o movimiento no permitido → 400, persona o conversación inexistente → 404, la etapa
- * ya no es la que vio el panel, o la conversación ya no está en atención personalizada → 409.
+ * ya no es la que vio el panel, la conversación ya no está en atención personalizada, o la cita se agenda solo
+ * confirmándola (spec-31) → 409.
  */
 const FUNNEL_ERROR_STATUS: Readonly<Record<FunnelErrorCode, DomainErrorStatus>> = {
   [INVALID_DATA_CODE]: INVALID_DATA_STATUS,
@@ -28,7 +30,8 @@ const FUNNEL_ERROR_STATUS: Readonly<Record<FunnelErrorCode, DomainErrorStatus>> 
   CONVERSACION_NO_ENCONTRADA: 404,
   MOVIMIENTO_NO_PERMITIDO: 400,
   ETAPA_YA_CAMBIO: 409,
-  ATENCION_YA_CERRADA: 409
+  ATENCION_YA_CERRADA: 409,
+  CITA_SOLO_CONFIRMANDO: 409
 };
 
 /** Error del tablero del embudo: mensaje seguro y su código de dominio. */

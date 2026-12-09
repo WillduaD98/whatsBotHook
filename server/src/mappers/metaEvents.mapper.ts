@@ -1,10 +1,11 @@
 // Piezas puras de los eventos del Embudo a Meta (spec-17), sin BD ni red: qué cambio de etapa dispara el evento, la
 // llave de una vez por persona y evento, el cuerpo exacto que se manda, si un evento ya venció, el siguiente turno con
-// backoff, qué hacer con cada respuesta de Meta, la explicación en español de cada código y el evento para la ficha
-// (spec-17 C1b). Los desenlaces son valores (§9a), no excepciones.
+// backoff, qué hacer con cada respuesta de Meta (con su subcódigo y su texto recortado, spec-29), la explicación en
+// español de cada código y el evento para la ficha (spec-17 C1b). Los desenlaces son valores (§9a), no excepciones.
 import { metaErrorResponseSchema } from "../schemas/metaErrorResponse.schema.js";
 import { metaEventsResponseSchema } from "../schemas/metaEventsResponse.schema.js";
 import {
+  META_ERROR_DETAIL_MAX_LENGTH,
   META_EVENT_MAX_AGE_MS,
   META_EVENTS_BACKOFF_BASE_MS,
   META_EVENTS_MAX_ATTEMPTS
@@ -27,6 +28,7 @@ import type { FunnelStageChangeInput } from "../types/funnel.types.js";
 import type {
   MetaBackoffInput,
   MetaDedupeKeyInput,
+  MetaErrorDetailInput,
   MetaErrorMeaningInput,
   MetaErrorRead,
   MetaEventAgeInput,
@@ -39,7 +41,11 @@ import type {
   MetaSendClassifyInput,
   MetaSendOutcome
 } from "../types/metaEvents.types.js";
+import { truncateText } from "../utils/normalize.js";
 import { isUnsignedInteger } from "../utils/textPatterns.js";
+
+/** Un error nuestro (red, respuesta rara) o un body sin error legible de Meta no trae subcódigo ni texto de Meta. */
+const NO_META_ERROR_DETAIL = { errorSubcode: null, errorDetail: null } as const;
 
 /**
  * El cambio es una ENTRADA a "Solicitud completa" que cuenta para Meta (spec-17): viene de otra etapa (o es su primera
@@ -49,7 +55,10 @@ export function isLeadSubmittedEntry(input: FunnelStageChangeInput): boolean {
   return input.to === FUNNEL_SUBMITTED_STAGE && input.from !== input.to && input.actor.kind !== "MIGRACION";
 }
 
-/** `{leadId}:{eventName}`: única en la bandeja (una vez por persona y evento, de por vida) y `event_id` para Meta. */
+/**
+ * `{leadId}:{eventName}`: única en la bandeja (un registro por persona y evento; si nunca contó en Meta se reactiva el
+ * mismo, spec-29) y `event_id` para Meta.
+ */
 export function toDedupeKey(input: MetaDedupeKeyInput): string {
   return `${input.leadId.toString()}:${input.eventName}`;
 }
@@ -85,19 +94,39 @@ export function buildMetaEventBody(input: MetaEventBodyInput): MetaEventBody {
   };
 }
 
-/** El código del error de Meta (`error.code`) o, si no viene, `HTTP_<estado>`, y su rastreo. Nunca el mensaje crudo. */
+/**
+ * El texto de Meta de un rechazo (spec-29): "<title>: <msg>"; con solo uno, ese; sin ninguno, `message`; sin nada,
+ * `null`. Un texto vacío cuenta como que no vino. Se recorta a `META_ERROR_DETAIL_MAX_LENGTH` (con "…").
+ */
+function metaErrorDetail(input: MetaErrorDetailInput): string | null {
+  const userParts = [input.title, input.userMessage].flatMap((part) => (part?.trim() ? [part.trim()] : []));
+  const text = userParts.length > 0 ? userParts.join(": ") : input.message?.trim();
+  if (!text) return null;
+  return truncateText({ text, maxLength: META_ERROR_DETAIL_MAX_LENGTH });
+}
+
+/**
+ * El código del error de Meta (`error.code`) o, si no viene, `HTTP_<estado>`; su rastreo; y su subcódigo y su texto
+ * (spec-29). El texto va a la ficha, nunca a los logs (§22).
+ */
 export function readMetaError(input: MetaResponseInput): MetaErrorRead {
   const parsed = metaErrorResponseSchema.safeParse(input.body);
   const error = parsed.success ? parsed.data.error : undefined;
-  const errorCode = error?.code !== undefined ? String(error.code) : `${META_HTTP_ERROR_PREFIX}${input.status}`;
-  return { errorCode, fbtraceId: error?.fbtrace_id ?? null };
+  const httpErrorCode = `${META_HTTP_ERROR_PREFIX}${input.status}`;
+  if (!error) return { errorCode: httpErrorCode, fbtraceId: null, ...NO_META_ERROR_DETAIL };
+  return {
+    errorCode: error.code !== undefined ? String(error.code) : httpErrorCode,
+    fbtraceId: error.fbtrace_id ?? null,
+    errorSubcode: error.error_subcode ?? null,
+    errorDetail: metaErrorDetail({ title: error.error_user_title, userMessage: error.error_user_msg, message: error.message })
+  };
 }
 
 /** Falla que puede pasar sola (5xx, 429, red): otro turno con backoff, o `FAILED` si ya se agotaron los intentos. */
 export function retryOrFail(input: MetaRetryInput): MetaSendOutcome {
-  const { errorCode, fbtraceId } = input;
-  if (input.attempts >= META_EVENTS_MAX_ATTEMPTS) return { status: "FAILED", errorCode, fbtraceId };
-  return { status: "PENDING", errorCode, fbtraceId, nextAttemptAt: nextBackoffAt(input) };
+  const { attempts, now, ...error } = input;
+  if (attempts >= META_EVENTS_MAX_ATTEMPTS) return { status: "FAILED", ...error };
+  return { status: "PENDING", ...error, nextAttemptAt: nextBackoffAt({ attempts, now }) };
 }
 
 /** 2xx: mandado solo si la respuesta tiene la forma de Meta y dice que recibió el evento; si no, falla ruidosa. */
@@ -105,7 +134,8 @@ function classifyAccepted(input: MetaResponseInput): MetaSendOutcome {
   const parsed = metaEventsResponseSchema.safeParse(input.body);
   if (parsed.success && parsed.data.events_received > 0) return { status: "SENT", fbtraceId: parsed.data.fbtrace_id ?? null };
   const trace = metaEventsResponseSchema.pick({ fbtrace_id: true }).safeParse(input.body);
-  return { status: "FAILED", errorCode: META_INVALID_RESPONSE_CODE, fbtraceId: trace.success ? (trace.data.fbtrace_id ?? null) : null };
+  const fbtraceId = trace.success ? (trace.data.fbtrace_id ?? null) : null;
+  return { status: "FAILED", errorCode: META_INVALID_RESPONSE_CODE, fbtraceId, ...NO_META_ERROR_DETAIL };
 }
 
 /**
@@ -114,7 +144,9 @@ function classifyAccepted(input: MetaResponseInput): MetaSendOutcome {
  */
 export function classifyMetaSend(input: MetaSendClassifyInput): MetaSendOutcome {
   const { result, attempts, now } = input;
-  if (result.kind === "network") return retryOrFail({ errorCode: META_NETWORK_ERROR_CODE, fbtraceId: null, attempts, now });
+  if (result.kind === "network") {
+    return retryOrFail({ errorCode: META_NETWORK_ERROR_CODE, fbtraceId: null, ...NO_META_ERROR_DETAIL, attempts, now });
+  }
   if (result.status >= 200 && result.status < 300) return classifyAccepted(result);
   const error = readMetaError(result);
   if (result.status === 429 || result.status >= 500) return retryOrFail({ ...error, attempts, now });
@@ -147,7 +179,10 @@ export function metaErrorMeaning(input: MetaErrorMeaningInput): string {
   return META_UNKNOWN_ERROR_MEANING;
 }
 
-/** Un evento para la ficha: cuándo es `sentAt` si se mandó (si no, su última actualización) y su error explicado. */
+/**
+ * Un evento para la ficha: cuándo es `sentAt` si se mandó (si no, su última actualización), su error explicado y el
+ * subcódigo y el texto de Meta si vinieron (spec-29; un evento de antes no los trae → `null`).
+ */
 export function toMetaEventDto(input: MetaEventDtoInput): MetaEventDto {
   const { event } = input;
   const errorCode = event.lastErrorCode ?? null;
@@ -158,6 +193,8 @@ export function toMetaEventDto(input: MetaEventDtoInput): MetaEventDto {
     attempts: event.attempts,
     maxAttempts: META_EVENTS_MAX_ATTEMPTS,
     errorCode,
-    errorMeaning: errorCode ? metaErrorMeaning({ errorCode }) : null
+    errorMeaning: errorCode ? metaErrorMeaning({ errorCode }) : null,
+    errorSubcode: event.lastErrorSubcode ?? null,
+    errorDetail: event.lastErrorDetail ?? null
   };
 }

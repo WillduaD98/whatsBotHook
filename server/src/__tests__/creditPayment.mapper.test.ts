@@ -25,7 +25,8 @@ import {
 } from '../mappers/creditPayment.mapper.js';
 
 const NOW = new Date('2026-12-08T18:00:00.000Z');
-const EMPTY = { currentAmount: null, amountUpdatedDay: null, appliedTotal: 0, applications: [], amountChanges: [], history: [], shortfall: null };
+// spec-33: cada pago abierto empieza sin efectos en la racha (openCycle los deja en []).
+const EMPTY = { currentAmount: null, amountUpdatedDay: null, appliedTotal: 0, applications: [], amountChanges: [], history: [], shortfall: null, streakEffects: [] };
 /** El pago que toca: lunes 07/12/2026, $750, sin nada aplicado. */
 const STATE = { ...EMPTY, scheduledDay: '2026-12-07', dueDay: '2026-12-07', originalAmount: 750 };
 const PROOF = { kind: 'PROOF' as const, proofId: 'p1', amount: 300, paidOn: '2026-12-07', onTime: true, by: 'ana', at: NOW };
@@ -56,7 +57,9 @@ describe('applyPayment', () => {
       ...EMPTY, scheduledDay: '2026-12-14', dueDay: '2026-12-14', originalAmount: 750,
       history: [{
         dueDay: '2026-12-07', originalAmount: 750, currentAmount: 800, appliedTotal: 800,
-        applications: [PROOF, { ...PROOF, proofId: 'p2', amount: 500 }], amountChanges: [], closedAt: NOW, closedBy: 'PAYMENT'
+        applications: [PROOF, { ...PROOF, proofId: 'p2', amount: 500 }], amountChanges: [], closedAt: NOW, closedBy: 'PAYMENT',
+        // spec-33: lo cubrió a tiempo (pagado el 07/12, le tocaba el 07/12) → +1, pendiente de aplicar al perfil.
+        streakEffects: [{ key: '2026-12-07:2026-12-08T18:00:00.000Z', change: 'INCREMENT', appliedAt: null }]
       }]
     });
   });
@@ -106,7 +109,7 @@ describe('applyCsvPayment · el CSV manda', () => {
     const next = applyCsvPayment({ state, payment: { dueDay: '2026-11-16', amount: 800 }, now: NOW });
     expect(next).toStrictEqual({
       ...EMPTY, scheduledDay: '2026-11-16', dueDay: '2026-11-16', originalAmount: 800,
-      history: [{ dueDay: '2026-12-07', originalAmount: 750, currentAmount: null, appliedTotal: 300, applications: [PROOF], amountChanges: [], closedAt: NOW, closedBy: 'CSV' }]
+      history: [{ dueDay: '2026-12-07', originalAmount: 750, currentAmount: null, appliedTotal: 300, applications: [PROOF], amountChanges: [], closedAt: NOW, closedBy: 'CSV', streakEffects: [] }]
     });
   });
 });

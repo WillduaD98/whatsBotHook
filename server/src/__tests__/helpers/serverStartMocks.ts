@@ -13,6 +13,8 @@ export const serverStart = {
   startMetaEventsWorker: vi.fn(),
   // spec-20: el barrido de fotos faltantes (su primera pasada nunca lanza).
   startProspectPhotosSweep: vi.fn(),
+  // spec-33: el barrido de la racha automática (síncrono: solo programa, sin pasada al arrancar).
+  startCreditStreakSweep: vi.fn(),
   // spec-23: el aviso "IA activada" / "IA desactivada" al arrancar.
   logAiRouterStatus: vi.fn(),
   listen: vi.fn(),
@@ -28,6 +30,7 @@ export function resetServerStart(): void {
   serverStart.startAsesorSweep.mockResolvedValue(undefined);
   serverStart.startMetaEventsWorker.mockReturnValue(undefined);
   serverStart.startProspectPhotosSweep.mockResolvedValue(undefined);
+  serverStart.startCreditStreakSweep.mockReturnValue(undefined);
   serverStart.logAiRouterStatus.mockReturnValue(undefined);
   serverStart.listen.mockImplementation((_port: number, onListening: () => void) => onListening());
   serverStart.createApp.mockImplementation(() => ({ listen: serverStart.listen }));

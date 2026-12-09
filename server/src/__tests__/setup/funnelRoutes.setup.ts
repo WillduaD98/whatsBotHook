@@ -12,6 +12,8 @@ vi.mock('../../models/CampaignKeyword.js', () => board.fakeCampaignKeywordModule
 // spec-14 A5a: los nombres de estado y ciudad de "Datos del prospecto".
 vi.mock('../../models/CoverageState.js', () => board.fakeCoverageStateModule);
 vi.mock('../../models/CoverageCity.js', () => board.fakeCoverageCityModule);
+// spec-32: las zonas de cobertura de las tarjetas.
+vi.mock('../../models/CoverageCircle.js', () => board.fakeCoverageCircleModule);
 // spec-14 A6b: los mensajes sin responder de la pestaña de atención.
 vi.mock('../../models/Message.js', () => board.fakeMessageModule);
 // spec-16: el crédito (nombre del CSV) de cada tarjeta.

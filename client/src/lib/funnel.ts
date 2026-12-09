@@ -1,18 +1,23 @@
 // Embudo en el panel (spec-14): llamadas al servidor (tablero de una pestaña, ficha, "Mover a…" y "Atendido") con la
 // respuesta revisada por su schema, cómo se abre la ficha de una tarjeta, el body de mover, qué abre soltar una
-// tarjeta arrastrada y el buscador, que filtra en el panel lo que ya se cargó.
+// tarjeta arrastrada (en "Cita agendada", "Confirmar cita", spec-31) y el buscador, que filtra en el panel lo que ya
+// se cargó.
 import { funnelBoardSchema, funnelLeadDetailSchema } from '../schemas/funnel.schema';
 import type { ApiOutcome } from '../types/api.types';
+import type { DialogSubmitOutcome } from '../types/dialog.types';
 import type {
   FunnelAttendedOutcome,
   FunnelAttendedRequestInput,
   FunnelBoardDto,
   FunnelBoardRequestInput,
+  FunnelCardDto,
   FunnelCardInput,
   FunnelCardQueryInput,
   FunnelColumnDto,
   FunnelContactRequestInput,
   FunnelContactTarget,
+  FunnelDropConfirmation,
+  FunnelDropConfirmationInput,
   FunnelDropInput,
   FunnelLeadDetailDto,
   FunnelMoveBody,
@@ -24,6 +29,7 @@ import type {
 } from '../types/funnel.types';
 import { apiFetch } from './api';
 import { readApiErrorMessage, readSchemaResponse } from './apiResponse';
+import { FUNNEL_VISIT_SCHEDULED_STAGE } from './funnelLabels';
 import { foldForSearch } from './text';
 
 /** Mensaje si el tablero no carga o llega con una forma inesperada. */
@@ -111,17 +117,49 @@ export function toMoveBody(input: FunnelMoveBodyInput): FunnelMoveBody {
   return choice.lostReason ? { from, to: choice.to, lostReason: choice.lostReason } : { from, to: choice.to };
 }
 
+/** La tarjeta que se arrastró (por su `leadId`), si está entre las columnas a la vista. */
+function droppedCard(input: FunnelDropInput): FunnelCardDto | undefined {
+  return input.columns.flatMap((column) => column.items).find((item) => item.leadId === input.activeId);
+}
+
 /**
  * Lo que abre soltar una tarjeta: la tarjeta y la etapa de la columna, solo si esa etapa está en sus movimientos
  * permitidos (los manda el servidor). Fuera de columna, en su misma columna o en una no permitida → `null`: no se abre
  * nada y la tarjeta regresa sola a su lugar.
  */
 export function toDropMove(input: FunnelDropInput): FunnelOpenMoveInput | null {
-  const { activeId, overId, columns } = input;
-  if (overId === null) return null;
-  const card = columns.flatMap((column) => column.items).find((item) => item.leadId === activeId);
-  const to = card?.allowedMoves.find((stage) => stage === overId);
+  if (input.overId === null) return null;
+  const card = droppedCard(input);
+  const to = card?.allowedMoves.find((stage) => stage === input.overId);
   return card && to ? { card, to } : null;
+}
+
+/**
+ * Soltar en "Cita agendada" sin poder moverla ahí a mano (spec-31): la tarjeta, para abrir "Confirmar cita". Si ahí sí
+ * se puede mover (un regreso), lo atiende `toDropMove`; en otra columna, o una tarjeta sin etapa → `null`.
+ */
+export function toDropConfirmVisit(input: FunnelDropInput): FunnelCardInput | null {
+  if (input.overId !== FUNNEL_VISIT_SCHEDULED_STAGE) return null;
+  const card = droppedCard(input);
+  return card?.stage ? { card } : null;
+}
+
+/**
+ * Lo que sigue al soltar en "Cita agendada" (spec-31): pide la ficha; si su solicitud se puede confirmar, la regresa
+ * para elegir el día. Si no, intenta el movimiento para que el servidor diga por qué no (su texto vive en un solo
+ * lugar); si el servidor sí la movió, lo avisa. Sesión vencida o rechazo → tal cual.
+ */
+export async function loadDropConfirmation(input: FunnelDropConfirmationInput): Promise<DialogSubmitOutcome<FunnelDropConfirmation>> {
+  const { authToken, card } = input;
+  const target = contactTargetOf({ card });
+  if (!target || !card.leadId || !card.stage) return { status: 'rejected', message: FUNNEL_MOVE_ERROR_MESSAGE };
+  const contact = await fetchFunnelContact({ authToken, target });
+  if (contact.status !== 'ok') return contact;
+  const { application } = contact.data;
+  if (application?.canConfirm) return { status: 'ok', data: { kind: 'confirm', application } };
+  const choice = { to: FUNNEL_VISIT_SCHEDULED_STAGE, lostReason: null };
+  const moved = await moveFunnelLead({ authToken, leadId: card.leadId, body: toMoveBody({ from: card.stage, choice }) });
+  return moved.status === 'ok' ? { status: 'ok', data: { kind: 'moved' } } : moved;
 }
 
 /** La tarjeta coincide con lo buscado: su nombre o su número contienen el texto (sin acentos ni mayúsculas). */

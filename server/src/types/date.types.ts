@@ -34,6 +34,19 @@ export type CalendarDayRangeInput = {
 };
 
 /**
+ * Entrada de `countBusinessDaysAfter`: los días hábiles después de `from` y hasta `to` (incluido), contando solo hasta
+ * `limit` (a quien llama no le importa pasar de ahí, y así no recorre años de días).
+ */
+export type BusinessDaysAfterInput = CalendarDayRangeInput & {
+  limit: number;
+};
+
+/** Entrada de `nthBusinessDayBackInMexico`: el día desde el que se cuenta hacia atrás (incluido) y cuántos hábiles. */
+export type BusinessDayBackInput = CalendarDayInput & {
+  count: number;
+};
+
+/**
  * El siguiente pago semanal (spec-18): `scheduledDay` es su día normal (la cadencia, +7) y `dueDay` el día en que toca,
  * corrido al siguiente día hábil si el normal cae en festivo.
  */

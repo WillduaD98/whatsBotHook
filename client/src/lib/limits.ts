@@ -2,6 +2,12 @@
 // spec-10 (cobertura configurable); los que hoy viven en otros archivos se mueven aquí en su tarea propia (deuda de
 // spec-09). Deben coincidir con server/src/shared/limits.constants.ts.
 
+/**
+ * En las tarjetas del embudo (spec-30), el aviso gris "Nosotros · sin respuesta del cliente" sale solo cuando nuestro
+ * último mensaje tiene más de este tiempo: 24 h.
+ */
+export const FUNNEL_US_LAST_MESSAGE_NOTICE_AFTER_MS = 24 * 60 * 60 * 1000;
+
 /** Radio mínimo de una zona de cobertura, en metros. */
 export const COVERAGE_MIN_RADIUS_METERS = 100;
 

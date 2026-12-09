@@ -33,11 +33,12 @@ afterEach(() => {
 describe('arranque del server (hoy)', () => {
   // spec-17 "Bordes fijados por Tests" (3): el worker de eventos a Meta va después del barrido y antes de la app.
   // spec-20 "Diseño B": el barrido de fotos arranca donde arranca asesorSweep (después de él).
-  it('BD → siembra → worker → barrido → barrido de fotos → eventos a Meta → app → escucha en el puerto, en ese orden', async () => {
+  // spec-33: el barrido de la racha se programa después de los eventos a Meta y antes de la app (sin pasada al arrancar).
+  it('BD → siembra → worker → barrido → barrido de fotos → eventos a Meta → racha → app → escucha en el puerto, en ese orden', async () => {
     await startServer();
     const order = [
       serverStart.connectDB, serverStart.seedCampaignKeywords, serverStart.startWebhookWorker, serverStart.startAsesorSweep,
-      serverStart.startProspectPhotosSweep, serverStart.startMetaEventsWorker, serverStart.createApp, serverStart.listen
+      serverStart.startProspectPhotosSweep, serverStart.startMetaEventsWorker, serverStart.startCreditStreakSweep, serverStart.createApp, serverStart.listen
     ]
       .map((fake) => fake.mock.invocationCallOrder[0] ?? Number.NaN);
     expect(order).toStrictEqual([...order].sort((a, b) => a - b));

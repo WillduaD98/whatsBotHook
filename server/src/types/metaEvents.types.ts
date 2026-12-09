@@ -1,5 +1,6 @@
 // Types de los eventos del Embudo a Meta (spec-17): la bandeja de salida, el cuerpo que se manda, la respuesta de la
-// petición, el desenlace de cada envío y las entradas de su mapper y sus services. Solo types (§2).
+// petición, el desenlace de cada envío, la reactivación de uno que nunca contó (spec-29) y las entradas de su mapper y
+// sus services. Solo types (§2).
 import type { InferSchemaType, Types } from "mongoose";
 import type { MetaConversionEventSchema } from "../models/MetaConversionEvent.js";
 import type { META_EVENT_STATUSES } from "../shared/metaEvents.constants.js";
@@ -17,6 +18,20 @@ export type LeadSubmittedEnqueueInput = {
   leadId: Types.ObjectId;
   waId: WaId;
   at: Date;
+};
+
+/**
+ * Lo que cambia en cada entrada a la etapa (spec-29): el momento de la entrada, el último clic del anuncio y el turno
+ * (ahora). Lo usan el registro nuevo y la reactivación de uno que nunca contó en Meta.
+ */
+export type MetaEventFreshFields = Pick<MetaConversionEventLean, "eventTime" | "ctwaClid" | "nextAttemptAt">;
+
+/**
+ * Entrada de la reactivación (spec-29): la llave del evento existente, la persona del embudo (solo para el log) y lo
+ * fresco de la nueva entrada.
+ */
+export type MetaEventReactivateInput = Pick<MetaConversionEventLean, "dedupeKey" | "leadId"> & {
+  fresh: MetaEventFreshFields;
 };
 
 /** El clic del anuncio leído para el evento: solo el último `ctwa_clid` (proyección mínima). */
@@ -95,10 +110,22 @@ export type MetaResponseInput = {
   body: unknown;
 };
 
-/** Lo que se guarda de un error: el código (de Meta o nuestro) y el id de rastreo de Meta si vino (no es PII). */
+/**
+ * Lo que se guarda de un error: el código (de Meta o nuestro), el id de rastreo de Meta si vino (no es PII) y, si
+ * Meta los mandó (spec-29), su subcódigo y su texto para el usuario ya recortado. En un error nuestro, ambos `null`.
+ */
 export type MetaErrorRead = {
   errorCode: string;
   fbtraceId: string | null;
+  errorSubcode: number | null;
+  errorDetail: string | null;
+};
+
+/** Entrada del armado del detalle de un error (spec-29): los textos que Meta puede mandar, todos opcionales. */
+export type MetaErrorDetailInput = {
+  title?: string | undefined;
+  userMessage?: string | undefined;
+  message?: string | undefined;
 };
 
 /** Entrada de `metaErrorMeaning`: el código guardado (`190`, `HTTP_503`, `NETWORK`…). */
@@ -140,7 +167,10 @@ export type LeadMetaEventsInput = {
 };
 
 /** Lo que la ficha lee de cada evento de la persona (proyección mínima: ni `ctwaClid`, ni `waId`, ni rastreo). */
-export type MetaEventSummaryLean = Pick<MetaConversionEventLean, "eventName" | "status" | "attempts" | "lastErrorCode" | "sentAt" | "updatedAt">;
+export type MetaEventSummaryLean = Pick<
+  MetaConversionEventLean,
+  "eventName" | "status" | "attempts" | "lastErrorCode" | "lastErrorSubcode" | "lastErrorDetail" | "sentAt" | "updatedAt"
+>;
 
 /** Entrada de `toMetaEventDto`: un evento leído para la ficha. */
 export type MetaEventDtoInput = {
@@ -149,7 +179,8 @@ export type MetaEventDtoInput = {
 
 /**
  * Un evento a Meta como lo ve la ficha (spec-17 C1b): su nombre, su estado, cuándo (`sentAt` si se mandó, si no la
- * última actualización, en ISO), cuántos intentos lleva de cuántos, y su error con la explicación en español.
+ * última actualización, en ISO), cuántos intentos lleva de cuántos, su error con la explicación en español y, si Meta
+ * los mandó, su subcódigo y su texto ("Detalle de Meta", spec-29).
  */
 export type MetaEventDto = {
   eventName: string;
@@ -159,6 +190,8 @@ export type MetaEventDto = {
   maxAttempts: number;
   errorCode: string | null;
   errorMeaning: string | null;
+  errorSubcode: number | null;
+  errorDetail: string | null;
 };
 
 /** Entrada del envío de un evento reclamado: el evento, la configuración y el momento de ahora. */

@@ -32,8 +32,8 @@ async function sendClaimedEvent(input: MetaEventSendInput): Promise<MetaSendOutc
 /**
  * Un log por desenlace (spec-17 C1b), para saber exactamente qué evento de quién: rechazado → error; reintento o
  * vencido → aviso; enviado → info. Con el evento, la persona del embudo (o `null` en eventos de antes de C1b; la
- * `dedupeKey` también la lleva), el intento, el código con su explicación y el rastreo de Meta. Nunca `waId`,
- * `ctwa_clid`, token, URL, cuerpo ni el mensaje crudo de Meta (§22).
+ * `dedupeKey` también la lleva), el intento, el código con su explicación, el subcódigo (solo el número, spec-29) y el
+ * rastreo de Meta. Nunca `waId`, `ctwa_clid`, token, URL, cuerpo ni el texto de Meta (§22): ese va solo a la ficha.
  */
 function logMetaEventOutcome(input: MetaEventLogInput): void {
   const { event, outcome } = input;
@@ -52,6 +52,7 @@ function logMetaEventOutcome(input: MetaEventLogInput): void {
     maxAttempts: META_EVENTS_MAX_ATTEMPTS,
     errorCode: outcome.errorCode,
     errorMeaning: metaErrorMeaning({ errorCode: outcome.errorCode }),
+    errorSubcode: outcome.errorSubcode,
     fbtraceId: outcome.fbtraceId
   };
   if (outcome.status === "FAILED") log.error("Evento a Meta rechazado", failure);

@@ -20,9 +20,10 @@ import { resolveRowWaId } from "./creditsCsv.mapper.js";
 
 /**
  * Columnas que hacen que una fila sea del piloto (además de su Credit). El teléfono solo ya no cuenta (spec-16): una
- * fila con teléfono y sin estas columnas es solo del catálogo.
+ * fila con teléfono y sin estas columnas es solo del catálogo. La racha tampoco: la calcula el sistema con los pagos
+ * (spec-33); la columna se acepta y se ignora.
  */
-const PILOTO_COLUMNS = ["limite", "plazos", "nivel", "racha", "renovaciones"] as const;
+const PILOTO_COLUMNS = ["limite", "plazos", "nivel", "renovaciones"] as const;
 
 /** Una fila es del piloto si trae al menos una columna del piloto con valor; si no, solo se carga su Credit. */
 export function hasPilotData(input: ClienteCreditoCsvRow): boolean {
@@ -70,15 +71,15 @@ function parseRequiredFields(input: ClienteCreditoCsvRow): ClienteCreditoRequire
   return { ok: true, fields: { numeroCredito, waId, limite, plazos } };
 }
 
-/** nivel, racha y renovaciones: solo se incluyen si vinieron, para no pisar con defaults lo que ya hay en BD. */
+/**
+ * nivel y renovaciones: solo se incluyen si vinieron, para no pisar con defaults lo que ya hay en BD. La racha no se lee:
+ * la calcula el sistema (spec-33) y un perfil nuevo empieza en 0.
+ */
 function parseOptionalFields(input: ClienteCreditoCsvRow): ClienteCreditoOptionalOutcome {
   const nivel = parseOptionalInteger({ cell: input.nivel });
   if (nivel === null || (nivel !== undefined && !isNivelConfianza(nivel))) {
     return { ok: false, reason: "nivel debe ser 1, 2, 3 o 4" };
   }
-
-  const racha = parseOptionalInteger({ cell: input.racha });
-  if (racha === null) return { ok: false, reason: "racha debe ser un entero mayor o igual a 0" };
 
   const renovaciones = parseOptionalInteger({ cell: input.renovaciones });
   if (renovaciones === null) return { ok: false, reason: "renovaciones debe ser un entero mayor o igual a 0" };
@@ -87,7 +88,6 @@ function parseOptionalFields(input: ClienteCreditoCsvRow): ClienteCreditoOptiona
     ok: true,
     fields: {
       ...(nivel !== undefined && { nivel }),
-      ...(racha !== undefined && { racha }),
       ...(renovaciones !== undefined && { renovaciones })
     }
   };

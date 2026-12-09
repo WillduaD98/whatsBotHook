@@ -41,7 +41,7 @@ export const CreditsCsvUpload: React.FC<CreditsCsvUploadProps> = ({ upload }) =>
     <div className="stats-filters" style={{ gridTemplateColumns: '1fr auto' }}>
       <div className="stats-filter">
         <label className="stats-label">
-          Archivo (columnas: numeroCredito, nombre, clabe, referencia · piloto opcional: waId, limite, plazos, nivel, racha, renovaciones)
+          Archivo (columnas: numeroCredito, nombre, clabe, referencia · piloto opcional: waId, limite, plazos, nivel, renovaciones · la racha se calcula sola con los pagos)
         </label>
         <input
           className="stats-input"

@@ -1,18 +1,20 @@
 // Transiciones puras de la cartera de un crédito (spec-18 B1), sin BD: aplicar un pago (primero al faltante de un pago
 // cerrado, luego al que toca), cerrar el pago cuando lo aplicado alcanza lo que toca y abrir el siguiente (+7 con
-// festivos), cargar el pago del CSV ("el CSV manda"), actualizar el monto y deshacer un comprobante rechazado. El
-// service las aplica con concurrencia optimista (§12); aquí no hay fechas de "ahora" que no lleguen por la entrada.
+// festivos), cargar el pago del CSV ("el CSV manda"), actualizar el monto y deshacer un comprobante rechazado. Al
+// cubrir o deshacer un pago se anota su efecto en la racha (reglas en creditStreak.mapper, spec-33). El service las
+// aplica con concurrencia optimista (§12); aquí no hay fechas de "ahora" que no lleguen por la entrada.
 import type {
+  ClosedApplicationInput,
   ClosedCreditPayment,
   CloseCycleInput,
   CreditAmountDueInput,
   CreditAmountUpdateInput,
   CreditPaymentApplication,
   CreditPaymentApplyInput,
+  CreditPaymentCloseInput,
   CreditPaymentCycle,
   CreditPaymentShortfall,
   CreditPaymentState,
-  CreditPaymentStateInput,
   CreditPaymentStateReadInput,
   CreditPendingInput,
   CreditProofRemovalInput,
@@ -31,6 +33,7 @@ import type { CalendarDay } from "../types/date.types.js";
 import { nextWeeklyDueDay, todayInMexico } from "../utils/fecha.js";
 import { round2 } from "../utils/money.js";
 import { normalizeCreditNumber } from "../utils/normalize.js";
+import { countCoveredCycle, streakEffectsOf, withStreakUndo } from "./creditStreak.mapper.js";
 
 /** Solo el estado de la cartera de un documento leído (sin `_id`, número, `revision` ni fechas de Mongoose). */
 export function toCreditPaymentState(input: CreditPaymentStateReadInput): CreditPaymentState {
@@ -44,6 +47,7 @@ export function toCreditPaymentState(input: CreditPaymentStateReadInput): Credit
     appliedTotal: payment.appliedTotal,
     applications: payment.applications,
     amountChanges: payment.amountChanges,
+    streakEffects: streakEffectsOf({ cycle: payment }),
     history: payment.history,
     shortfall: payment.shortfall
   };
@@ -84,11 +88,12 @@ function openCycle(input: OpenCycleInput): CreditPaymentCycle {
     amountUpdatedDay: null,
     appliedTotal: 0,
     applications: [],
-    amountChanges: []
+    amountChanges: [],
+    streakEffects: []
   };
 }
 
-/** El pago actual pasa al historial, cerrado ahora y por esa razón. */
+/** El pago actual pasa al historial, cerrado ahora y por esa razón, con sus efectos en la racha. */
 function toClosed(input: CloseCycleInput): ClosedCreditPayment {
   const { cycle } = input;
   return {
@@ -98,6 +103,7 @@ function toClosed(input: CloseCycleInput): ClosedCreditPayment {
     appliedTotal: cycle.appliedTotal,
     applications: cycle.applications,
     amountChanges: cycle.amountChanges,
+    streakEffects: streakEffectsOf({ cycle }),
     closedAt: input.closedAt,
     closedBy: input.closedBy
   };
@@ -105,17 +111,34 @@ function toClosed(input: CloseCycleInput): ClosedCreditPayment {
 
 /**
  * Si lo aplicado ya alcanza lo que toca, el pago se cierra (al historial) y se abre el siguiente: su día normal +7 (con
- * festivos) y el mismo monto original (regla 2). Si no, el estado queda igual.
+ * festivos) y el mismo monto original (regla 2). Si cubrirlo cuenta para la racha, se anota su efecto (spec-33). Si no
+ * está cubierto, el estado queda igual.
  */
-export function closeIfCovered(input: CreditPaymentStateInput): CreditPaymentState {
+export function closeIfCovered(input: CreditPaymentCloseInput): CreditPaymentState {
   const { state, now } = input;
   if (pendingOf({ cycle: state }) > 0) return state;
   const next = nextWeeklyDueDay({ day: state.scheduledDay });
+  const cycle = input.countsForStreak ? countCoveredCycle({ cycle: state }) : state;
   return {
     ...openCycle({ ...next, amount: state.originalAmount }),
-    history: [...state.history, toClosed({ cycle: state, closedAt: now, closedBy: "PAYMENT" })],
+    history: [...state.history, toClosed({ cycle, closedAt: now, closedBy: "PAYMENT" })],
     shortfall: state.shortfall
   };
+}
+
+/**
+ * Abona un pago físico a un pago cerrado con faltante. Si con eso vuelve a quedar cubierto y lo había cerrado un pago,
+ * cuenta otra vez en la racha con el día de este pago (spec-33, WD: "cuenta otra vez, con su fecha real").
+ */
+function addToClosed(input: ClosedApplicationInput): ClosedCreditPayment {
+  const { closed, application } = input;
+  const added: ClosedCreditPayment = {
+    ...closed,
+    appliedTotal: round2(closed.appliedTotal + application.amount),
+    applications: [...closed.applications, application]
+  };
+  const recovered = pendingOf({ cycle: added }) === 0 && added.closedBy === "PAYMENT";
+  return recovered ? countCoveredCycle({ cycle: added }) : added;
 }
 
 /** Lo que cubre un pago del faltante de un pago cerrado: cuánto se le abona allá y el faltante que queda. */
@@ -125,9 +148,7 @@ function coverShortfall(input: CreditPaymentApplyInput): ShortfallCoverage {
   if (!shortfall || application.kind !== "PHYSICAL") return { state, rest: application.amount };
   const used = Math.min(application.amount, shortfall.amount);
   const history = state.history.map((closed) =>
-    closed.dueDay === shortfall.dueDay
-      ? { ...closed, appliedTotal: round2(closed.appliedTotal + used), applications: [...closed.applications, { ...application, amount: used }] }
-      : closed
+    closed.dueDay === shortfall.dueDay ? addToClosed({ closed, application: { ...application, amount: used } }) : closed
   );
   const left = round2(shortfall.amount - used);
   return { state: { ...state, history, shortfall: left > 0 ? { ...shortfall, amount: left } : null }, rest: round2(application.amount - used) };
@@ -146,14 +167,14 @@ export function applyPayment(input: CreditPaymentApplyInput): CreditPaymentState
     appliedTotal: round2(covered.state.appliedTotal + covered.rest),
     applications: [...covered.state.applications, application]
   };
-  return closeIfCovered({ state, now: input.now });
+  return closeIfCovered({ state, now: input.now, countsForStreak: true });
 }
 
 /**
  * El CSV manda (regla 1 y decisión 1): con la misma fecha que el pago que toca, se conservan los pagos aplicados, se
- * pisa el monto original y el actualizado vuelve a `null` (si ya queda cubierto, se cierra). Con otra fecha, el pago
- * que toca pasa al historial (`CSV`) y se abre uno nuevo con la fecha y el monto del CSV, tal cual (sin correr por
- * festivo). En los dos casos se quita el faltante de un pago cerrado.
+ * pisa el monto original y el actualizado vuelve a `null` (si ya queda cubierto, se cierra, sin contar para la racha:
+ * lo cubrió el CSV, spec-33). Con otra fecha, el pago que toca pasa al historial (`CSV`) y se abre uno nuevo con la
+ * fecha y el monto del CSV, tal cual (sin correr por festivo). En los dos casos se quita el faltante de un pago cerrado.
  */
 export function applyCsvPayment(input: CsvPaymentApplyInput): CreditPaymentState {
   const { state, payment, now } = input;
@@ -164,12 +185,13 @@ export function applyCsvPayment(input: CsvPaymentApplyInput): CreditPaymentState
     return { ...fresh, history, shortfall: null };
   }
   const same: CreditPaymentState = { ...state, originalAmount: payment.amount, currentAmount: null, amountUpdatedDay: null, shortfall: null };
-  return closeIfCovered({ state: same, now });
+  return closeIfCovered({ state: same, now, countsForStreak: false });
 }
 
 /**
  * "Actualizar monto" (regla 5): el monto nuevo queda como el que toca, con su cambio en el historial (quién, cuándo, de y
- * a) y el día de hoy, que quita el aviso por hoy. Si con lo ya aplicado queda cubierto, se cierra.
+ * a) y el día de hoy, que quita el aviso por hoy. Si con lo ya aplicado queda cubierto, se cierra y cuenta para la
+ * racha con el día del último pago aplicado (spec-33, D2).
  */
 export function updateAmount(input: CreditAmountUpdateInput): CreditPaymentState {
   const { state, amount, by, now } = input;
@@ -180,7 +202,7 @@ export function updateAmount(input: CreditAmountUpdateInput): CreditPaymentState
     amountUpdatedDay: todayInMexico({ now }),
     amountChanges: [...state.amountChanges, change]
   };
-  return closeIfCovered({ state: updated, now });
+  return closeIfCovered({ state: updated, now, countsForStreak: true });
 }
 
 /** Quita el comprobante de un ciclo y resta su monto; `null` si no estaba en ese ciclo. */
@@ -203,16 +225,18 @@ function addShortfall(input: ShortfallAddInput): CreditPaymentShortfall {
 /**
  * Deshace un comprobante que pasó de validado a otro estado: si está en el pago que toca, se resta ahí. Si está en un
  * pago ya cerrado, se resta del historial sin reabrirlo ni mover fechas, y lo que ahora le falta se suma al faltante
- * (decisión 3). `null` si ese comprobante no estaba aplicado.
+ * (decisión 3); si por eso dejó de estar cubierto, se revierte su efecto en la racha (spec-33). `null` si ese
+ * comprobante no estaba aplicado.
  */
 export function removeProofPayment(input: CreditProofRemovalInput): CreditPaymentState | null {
-  const { state, proofId } = input;
+  const { state, proofId, now } = input;
   const current = withoutProof({ cycle: state, proofId });
   if (current) return { ...state, ...current };
   const index = state.history.findIndex((closed) => closed.applications.some((application) => application.proofId === proofId));
   const closed = index >= 0 ? state.history[index] : undefined;
-  const reopened = closed ? withoutProof({ cycle: closed, proofId }) : null;
-  if (!closed || !reopened) return null;
+  const withoutIt = closed ? withoutProof({ cycle: closed, proofId }) : null;
+  if (!closed || !withoutIt) return null;
+  const reopened = pendingOf({ cycle: withoutIt }) > 0 ? withStreakUndo({ state, index, cycle: withoutIt, now }) : withoutIt;
   const history = state.history.map((entry, position) => (position === index ? reopened : entry));
   const missing = round2(pendingOf({ cycle: reopened }) - pendingOf({ cycle: closed }));
   const shortfall = missing > 0 ? addShortfall({ current: state.shortfall, added: { dueDay: closed.dueDay, amount: missing } }) : state.shortfall;

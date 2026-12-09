@@ -9,6 +9,7 @@ import {
   funnelEntryFor,
   isAllowedBotMove,
   isAllowedManualMove,
+  isConfirmationOnlyMove,
   isFunnelCliente,
   toFunnelStageUpdate
 } from "../mappers/funnel.mapper.js";
@@ -126,14 +127,15 @@ export async function findFunnelLeadOrThrow(input: FunnelLeadIdInput): Promise<F
 }
 
 /**
- * "Mover a…" del panel: 404 si no existe, 409 si su etapa ya no es la que vio el panel, 400 si el mapa no permite el
- * movimiento. La escritura es condicional a la etapa leída: si otro la movió antes, 409. Deja el cambio en el
- * historial con el usuario del token.
+ * "Mover a…" del panel: 404 si no existe, 409 si su etapa ya no es la que vio el panel, 409 si avanza a "Cita
+ * agendada" (se agenda solo confirmando la cita, spec-31), 400 si el mapa no permite el movimiento. La escritura es
+ * condicional a la etapa leída: si otro la movió antes, 409. Deja el cambio en el historial con el usuario del token.
  */
 export async function moveFunnelStageByPanel(input: FunnelPanelMoveInput): Promise<void> {
   const { from, to, lostReason, username } = input;
   const lead = await findFunnelLeadOrThrow(input);
   if (lead.stage !== from) throw new FunnelError({ funnelCode: "ETAPA_YA_CAMBIO" });
+  if (isConfirmationOnlyMove({ from, to })) throw new FunnelError({ funnelCode: "CITA_SOLO_CONFIRMANDO" });
   if (!isAllowedManualMove({ lead, to, lostReason })) throw new FunnelError({ funnelCode: "MOVIMIENTO_NO_PERMITIDO" });
   const now = new Date();
   const moved = await FunnelLead.updateOne({ _id: lead._id, stage: from }, toFunnelStageUpdate({ lead, to, lostReason, now }));

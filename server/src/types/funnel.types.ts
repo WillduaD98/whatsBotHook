@@ -85,6 +85,12 @@ export type FunnelManualMoveCheckInput = {
   lostReason: FunnelLostReason | undefined;
 };
 
+/** Entrada de `isConfirmationOnlyMove` (spec-31): de qué etapa sale la persona y a cuál la quiere mover el panel. */
+export type FunnelConfirmationMoveInput = {
+  from: FunnelStage;
+  to: FunnelStage;
+};
+
 /** Entrada de `isAllowedBotMove`: dónde está la persona y a qué etapa la movería el bot. */
 export type FunnelBotMoveCheckInput = {
   lead: FunnelLeadPosition;
@@ -298,7 +304,8 @@ export type AdReferralAttemptInput = {
 
 /**
  * Códigos de error del tablero del embudo (`ATENCION_YA_CERRADA`: "Atendido" sobre una conversación que ya salió;
- * `CONVERSACION_NO_ENCONTRADA`: el detalle por conversación de una que no existe).
+ * `CONVERSACION_NO_ENCONTRADA`: el detalle por conversación de una que no existe; `CITA_SOLO_CONFIRMANDO`: avanzar a
+ * mano a "Cita agendada", que solo se alcanza confirmando la cita, spec-31).
  */
 export type FunnelErrorCode =
   | InvalidDataCode
@@ -306,7 +313,8 @@ export type FunnelErrorCode =
   | "CONVERSACION_NO_ENCONTRADA"
   | "MOVIMIENTO_NO_PERMITIDO"
   | "ETAPA_YA_CAMBIO"
-  | "ATENCION_YA_CERRADA";
+  | "ATENCION_YA_CERRADA"
+  | "CITA_SOLO_CONFIRMANDO";
 
 /** Entrada de `FunnelError`: qué desenlace de error fue. */
 export type FunnelErrorInput = {

@@ -1,5 +1,5 @@
-// Lectura de lo que el logger escribió en stderr durante un test (el logger escribe una línea JSON por evento; `warn` y
-// `error` van a stderr). Requiere que el test haya espiado `process.stderr.write` (vi.spyOn) en su beforeEach.
+// Lectura de lo que el logger escribió durante un test (una línea JSON por evento; `warn` y `error` van a stderr;
+// `info`, a stdout). Requiere que el test haya espiado `process.stderr.write` / `process.stdout.write` (vi.spyOn).
 import { vi } from 'vitest';
 import type { JsonBody } from './broadcastTest.types.js';
 import { parseJson } from './json.js';
@@ -10,6 +10,14 @@ export function loggedLinesAt(input: LoggedLevelInput): JsonBody[] {
   return vi.mocked(process.stderr.write).mock.calls
     .map(([chunk]) => parseJson(String(chunk)))
     .filter((line) => line.level === input.level);
+}
+
+/**
+ * Las líneas `info` que escribió el logger en stdout, ya parseadas (movida de metaEventsWorker.service.test.ts en
+ * spec-29 para no duplicarla). Requiere que el test haya espiado `process.stdout.write`.
+ */
+export function loggedInfoLines(): JsonBody[] {
+  return vi.mocked(process.stdout.write).mock.calls.map(([chunk]) => parseJson(String(chunk)));
 }
 
 /** Las líneas `error` que escribió el logger en stderr, ya parseadas. */

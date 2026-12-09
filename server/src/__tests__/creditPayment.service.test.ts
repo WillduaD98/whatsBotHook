@@ -12,8 +12,8 @@
 // - Regla 4: "Pago físico" lleva su fecha de pago; a tiempo si es a más tardar el día que tocaba.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-const store = await vi.hoisted(async () => import('./helpers/creditPaymentStore.js'));
-vi.mock('../models/CreditPayment.js', () => store.fakeCreditPaymentModule);
+// Frontera falsa (CreditPayment, ClienteCredito y node-cron): setup/cartera.setup.ts (proyecto vitest "cartera", spec-33).
+import * as store from './helpers/creditPaymentStore.js';
 
 import { changeAmountDue, mutateCreditPayment, registerPhysicalPayment, writeCsvPayments } from '../services/creditPayment.service.js';
 import { loggedLinesAt } from './helpers/loggedLines.js';
@@ -24,12 +24,11 @@ const NOW = new Date('2026-12-08T18:00:00.000Z');
 /** Pago abierto del lunes 07/12/2026 por $750, sin nada aplicado. */
 const OPEN = {
   scheduledDay: '2026-12-07', dueDay: '2026-12-07', originalAmount: 750, currentAmount: null, amountUpdatedDay: null,
-  appliedTotal: 0, applications: [], amountChanges: [], history: [], shortfall: null
+  appliedTotal: 0, applications: [], amountChanges: [], history: [], shortfall: null, streakEffects: []
 };
 const PHYSICAL_300 = { kind: 'PHYSICAL' as const, proofId: null, amount: 300, paidOn: '2026-12-07', onTime: true, by: 'ana', at: NOW };
 
 beforeEach(() => {
-  store.resetCreditPaymentDb();
   vi.useFakeTimers({ toFake: ['Date'] });
   vi.setSystemTime(NOW);
   vi.spyOn(process.stdout, 'write').mockImplementation(() => true);
@@ -118,7 +117,7 @@ describe('writeCsvPayments · "el CSV manda"', () => {
     const saved = storedPayment({ numeroCredito: NUMERO });
     expect(saved).toMatchObject({ scheduledDay: '2026-12-14', dueDay: '2026-12-14', originalAmount: 800, appliedTotal: 0, applications: [], shortfall: null });
     expect(saved?.history).toStrictEqual([{
-      dueDay: '2026-12-07', originalAmount: 750, currentAmount: null, appliedTotal: 300, applications: [PHYSICAL_300], amountChanges: [], closedAt: NOW, closedBy: 'CSV'
+      dueDay: '2026-12-07', originalAmount: 750, currentAmount: null, appliedTotal: 300, applications: [PHYSICAL_300], amountChanges: [], closedAt: NOW, closedBy: 'CSV', streakEffects: []
     }]);
   });
 

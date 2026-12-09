@@ -16,6 +16,7 @@ import { BUTTON_BASE_CLASS } from './buttons';
 import { GOOGLE_MAPS_LINK_TEXT, googleMapsPointUrl } from './googleMaps';
 import { formatPesos } from './pilotoPanel';
 import { openDaysText } from './prospect';
+import { joinParts } from './text';
 
 /** Título de la vista. */
 export const FUNNEL_CONTACT_TITLE = 'Detalles del contacto';
@@ -33,7 +34,10 @@ export const FUNNEL_CONTACT_PANES: readonly FunnelContactPaneOption[] = [
 export const FUNNEL_ANSWERS_TITLE = 'Datos del prospecto';
 
 /** Subtítulos de las secciones de la ficha. */
-export const FUNNEL_SECTION_TITLES = { location: 'Ubicación', business: 'Negocio', history: 'Historial' } as const;
+export const FUNNEL_SECTION_TITLES = { location: 'Ubicación', business: 'Negocio', history: 'Historial', application: 'Solicitud' } as const;
+
+/** Botón de la sección "Solicitud" que abre la ventana para elegir el día de la visita (spec-31). */
+export const FUNNEL_CONFIRM_VISIT_BUTTON = 'Confirmar cita';
 
 /** Etiqueta de la campaña con que llegó. */
 export const FUNNEL_CAMPAIGN_LABEL = 'Campaña:';
@@ -83,12 +87,13 @@ function termText(input: FunnelTermInput): string | null {
 
 /**
  * La línea de la tarjeta de prospecto (spec-14 A6c): lo que contestó al bot, "monto · plazo · ciudad · a qué se
- * dedica"; lo que falte se omite. `null` si no contestó nada de eso.
+ * dedica"; lo que falte se omite. `null` si no contestó nada de eso. Si ya mandó su ubicación, la ciudad elegida no va
+ * aquí: la línea de cobertura ya dice la ciudad de su zona (spec-32, WD "A").
  */
 export function prospectSummaryLine(input: FunnelProspectDetailInput): string | null {
-  const { amount, termWeeks, cityName, businessDescription } = input.prospect;
-  const parts = [moneyText({ amount }), termText({ termWeeks }), cityName, businessDescription].filter((part) => part !== null);
-  return parts.length === 0 ? null : parts.join(' · ');
+  const { amount, termWeeks, cityName, businessDescription, businessLocation } = input.prospect;
+  const chosenCity = businessLocation ? null : cityName;
+  return joinParts({ parts: [moneyText({ amount }), termText({ termWeeks }), chosenCity, businessDescription] });
 }
 
 /** "Sí" o "No", o `null` si no contestó. */

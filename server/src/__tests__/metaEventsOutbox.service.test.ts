@@ -2,10 +2,15 @@
 // modelos AdReferral y MetaConversionEvent y la config (`env.metaEvents`); el service corre real. Esperados desde
 // spec-17:
 // - C1 punto 1: sin las 3 variables, no se encola nada. Punto 3: con AdReferral se encola `LeadSubmitted` con el
-//   `lastCtwaClid` (último clic) y `eventTime` = el momento del cambio; sin AdReferral, nada. Un duplicado (11000 en
-//   `dedupeKey`) se ignora en silencio; cualquier otro error no rompe el movimiento: se loguea sin PII y se sigue
-//   ("Precisiones": el encolado nunca lanza). Punto 2: campos y minimización (sin nombre ni teléfono cifrado).
-// - "Precisiones": `dedupeKey` = `{leadId}:LeadSubmitted`, una vez por lead de por vida.
+//   `lastCtwaClid` (último clic) y `eventTime` = el momento del cambio; sin AdReferral, nada. Cualquier error no rompe
+//   el movimiento: se loguea sin PII y se sigue ("Precisiones": el encolado nunca lanza). Punto 2: campos y
+//   minimización (sin nombre ni teléfono cifrado).
+// - "Precisiones": `dedupeKey` = `{leadId}:LeadSubmitted`. spec-29 parte 1 (WD 2026-12-09: "si, apruebo las dos"): una
+//   vez CONTADO por Meta. Si ya existe (11000) y quedó FAILED o EXPIRED, se reactiva en una sola operación atómica
+//   (§12) con la nueva entrada; si quedó SENT o PENDING no se toca (antes: "un duplicado se ignora en silencio", que
+//   sigue siendo así solo para SENT/PENDING). Log "Evento a Meta reactivado" sin waId, clic ni cuerpo (§22).
+// - spec-29 parte 2: FAILED/PENDING guardan además `lastErrorSubcode` y `lastErrorDetail`; SENT los limpia; la ficha
+//   los lee.
 // - C1 punto 4 e "Inventario C1" (1): reclamo atómico (`findOneAndUpdate`, §12) de un pendiente cuyo turno llegó, con
 //   un plazo de reserva de 2 min (literal, §4); el intento se suma al reclamar.
 // - C1b punto 2: se guardan `leadId`, `lastFbtraceId` (si vino) y `sentAt`; punto 5: al pasar a SENT, `lastErrorCode`
@@ -41,13 +46,15 @@ vi.mock('../models/MetaConversionEvent.js', () => ({
 }));
 
 import { claimNextMetaEvent, enqueueLeadSubmittedSafely, readLeadMetaEvents, saveMetaEventOutcome } from '../services/metaEventsOutbox.service.js';
-import { loggedLinesAt } from './helpers/loggedLines.js';
+import { loggedInfoLines, loggedLinesAt } from './helpers/loggedLines.js';
 
 const LEAD_ID = '64b7f0c2a1b2c3d4e5f60101';
 const WAID = '525512345678';
 const AT = new Date('2026-12-08T11:00:00.000Z');
 const NOW = new Date('2026-12-08T12:00:00.000Z');
 const ENQUEUE = { leadId: new Types.ObjectId(LEAD_ID), waId: WAID, at: AT };
+/** Lo que lanza Mongo cuando la llave `dedupeKey` ya existe. */
+const DUPLICATE = Object.assign(new Error('E11000 duplicate key'), { code: 11000 });
 
 beforeEach(() => {
   fakes.env.metaEvents = { token: 'test-capi', datasetId: '123', wabaId: '456' };
@@ -57,9 +64,12 @@ beforeEach(() => {
   fakes.claimedLean.mockResolvedValue(null);
   for (const fake of [fakes.referralFindOne, fakes.eventCreate, fakes.eventFindOneAndUpdate, fakes.eventUpdateOne]) fake.mockClear();
   fakes.eventCreate.mockResolvedValue({});
+  // Cada caso arranca sin el desenlace que haya fijado otro (reactivado, sin cambios o caído).
+  fakes.eventUpdateOne.mockResolvedValue({ acknowledged: true, matchedCount: 0, modifiedCount: 0 });
   vi.useFakeTimers({ toFake: ['Date'] });
   vi.setSystemTime(NOW);
   vi.spyOn(process.stderr, 'write').mockImplementation(() => true);
+  vi.spyOn(process.stdout, 'write').mockImplementation(() => true);
 });
 
 afterEach(() => {
@@ -94,10 +104,40 @@ describe('enqueueLeadSubmittedSafely · encolar LeadSubmitted', () => {
     expect([fakes.referralFindOne.mock.calls.length, fakes.eventCreate.mock.calls.length]).toStrictEqual([0, 0]);
   });
 
-  it('ya se encoló para esa persona (11000 en dedupeKey) → se ignora en silencio', async () => {
-    fakes.eventCreate.mockRejectedValue(Object.assign(new Error('E11000 duplicate key'), { code: 11000 }));
+  it('ya existe y nunca contó en Meta (FAILED o EXPIRED) → se reactiva el mismo, atómico, con la nueva entrada y el clic actual', async () => {
+    fakes.eventCreate.mockRejectedValue(DUPLICATE);
+    fakes.referralLean.mockResolvedValue({ lastCtwaClid: 'ARAkLmN0-nuevo' });
+    fakes.eventUpdateOne.mockResolvedValue({ acknowledged: true, matchedCount: 1, modifiedCount: 1 });
     await expect(enqueueLeadSubmittedSafely(ENQUEUE)).resolves.toBeUndefined();
+    expect(fakes.eventUpdateOne.mock.calls).toStrictEqual([[
+      { dedupeKey: `${LEAD_ID}:LeadSubmitted`, status: { $in: ['FAILED', 'EXPIRED'] } },
+      { $set: {
+        status: 'PENDING', attempts: 0, eventTime: AT, ctwaClid: 'ARAkLmN0-nuevo', nextAttemptAt: NOW,
+        lastFbtraceId: null, sentAt: null, lastErrorCode: null, lastErrorSubcode: null, lastErrorDetail: null
+      } }
+    ]]);
+    expect(loggedInfoLines()).toStrictEqual([{
+      level: 'info', time: expect.any(String), module: 'meta-events', message: 'Evento a Meta reactivado',
+      eventName: 'LeadSubmitted', leadId: LEAD_ID, dedupeKey: `${LEAD_ID}:LeadSubmitted`
+    }]);
     expect(loggedLinesAt({ level: 'warn' })).toStrictEqual([]);
+  });
+
+  it('ya existe y Meta sí lo contó o está pendiente (SENT o PENDING: el filtro no lo encuentra) → no cambia nada, sin log', async () => {
+    fakes.eventCreate.mockRejectedValue(DUPLICATE);
+    fakes.eventUpdateOne.mockResolvedValue({ acknowledged: true, matchedCount: 0, modifiedCount: 0 });
+    await expect(enqueueLeadSubmittedSafely(ENQUEUE)).resolves.toBeUndefined();
+    expect([loggedInfoLines(), loggedLinesAt({ level: 'warn' })]).toStrictEqual([[], []]);
+  });
+
+  it('ya existe y falla la reactivación → no lanza; warn sin teléfono ni clic', async () => {
+    fakes.eventCreate.mockRejectedValue(DUPLICATE);
+    fakes.eventUpdateOne.mockRejectedValue(new Error(`Mongo caído ${WAID}`));
+    await expect(enqueueLeadSubmittedSafely(ENQUEUE)).resolves.toBeUndefined();
+    const lines = loggedLinesAt({ level: 'warn' });
+    expect(lines).toMatchObject([{ module: 'meta-events', eventName: 'LeadSubmitted' }]);
+    expect(JSON.stringify(lines)).not.toContain('ARAkLmN0');
+    expect(loggedInfoLines()).toStrictEqual([]);
   });
 
   it('otra falla → no lanza; warn sin teléfono ni clic', async () => {
@@ -136,11 +176,15 @@ describe('saveMetaEventOutcome · el desenlace', () => {
   const NEXT = new Date('2026-12-08T12:01:00.000Z');
 
   it.each([
-    ['SENT (con rastreo)', { status: 'SENT' as const, fbtraceId: 'T1' }, { status: 'SENT', lastFbtraceId: 'T1', sentAt: NOW, lastErrorCode: null }],
-    ['SENT (sin rastreo)', { status: 'SENT' as const, fbtraceId: null }, { status: 'SENT', sentAt: NOW, lastErrorCode: null }],
+    // spec-29: mandar bien limpia código, subcódigo y detalle.
+    ['SENT (con rastreo)', { status: 'SENT' as const, fbtraceId: 'T1' },
+      { status: 'SENT', lastFbtraceId: 'T1', sentAt: NOW, lastErrorCode: null, lastErrorSubcode: null, lastErrorDetail: null }],
+    ['SENT (sin rastreo)', { status: 'SENT' as const, fbtraceId: null }, { status: 'SENT', sentAt: NOW, lastErrorCode: null, lastErrorSubcode: null, lastErrorDetail: null }],
     ['EXPIRED', { status: 'EXPIRED' as const }, { status: 'EXPIRED' }],
-    ['FAILED', { status: 'FAILED' as const, errorCode: '100', fbtraceId: 'T2' }, { status: 'FAILED', lastFbtraceId: 'T2', lastErrorCode: '100' }],
-    ['PENDING (reintento por red)', { status: 'PENDING' as const, errorCode: 'NETWORK', fbtraceId: null, nextAttemptAt: NEXT }, { status: 'PENDING', lastErrorCode: 'NETWORK', nextAttemptAt: NEXT }]
+    ['FAILED', { status: 'FAILED' as const, errorCode: '100', fbtraceId: 'T2', errorSubcode: 2804003, errorDetail: 'Parámetro inválido' },
+      { status: 'FAILED', lastFbtraceId: 'T2', lastErrorCode: '100', lastErrorSubcode: 2804003, lastErrorDetail: 'Parámetro inválido' }],
+    ['PENDING (reintento por red)', { status: 'PENDING' as const, errorCode: 'NETWORK', fbtraceId: null, errorSubcode: null, errorDetail: null, nextAttemptAt: NEXT },
+      { status: 'PENDING', lastErrorCode: 'NETWORK', lastErrorSubcode: null, lastErrorDetail: null, nextAttemptAt: NEXT }]
   ])('%s → solo esos campos', async (_label, outcome, set) => {
     await saveMetaEventOutcome({ id, outcome, at: NOW });
     expect(fakes.eventUpdateOne.mock.calls).toStrictEqual([[{ _id: id }, { $set: set }]]);
@@ -148,14 +192,14 @@ describe('saveMetaEventOutcome · el desenlace', () => {
 });
 
 describe('readLeadMetaEvents · los eventos de un lead para su ficha', () => {
-  it('una consulta por leadId, del más viejo al más nuevo, sin ctwaClid ni fbtrace', async () => {
+  it('una consulta por leadId, del más viejo al más nuevo, con subcódigo y detalle (spec-29), sin ctwaClid ni fbtrace', async () => {
     const rows = [{ eventName: 'LeadSubmitted', status: 'SENT' }];
     fakes.summariesLean.mockResolvedValue(rows);
     const leadId = new Types.ObjectId(LEAD_ID);
     expect(await readLeadMetaEvents({ leadId })).toBe(rows);
     expect(fakes.eventFind.mock.calls).toStrictEqual([[
       { leadId },
-      { eventName: 1, status: 1, attempts: 1, lastErrorCode: 1, sentAt: 1, updatedAt: 1, _id: 0 }
+      { eventName: 1, status: 1, attempts: 1, lastErrorCode: 1, lastErrorSubcode: 1, lastErrorDetail: 1, sentAt: 1, updatedAt: 1, _id: 0 }
     ]]);
     expect(fakes.eventSort).toHaveBeenCalledWith({ createdAt: 1 });
   });

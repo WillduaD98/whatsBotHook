@@ -1,7 +1,8 @@
 // Formas del tablero del embudo (spec-14 tarea A): lee lo que manda el panel (query, body e id de conversación, con
-// Zod, §17) y arma lo que responde (columnas con quién las mueve, tarjetas con su prospecto, campaña, id de su
-// conversación, etapas permitidas y, en la pestaña de atención, su solicitud; ficha con historial, "Datos del
-// prospecto" y conversación: ids en texto y fechas en ISO, §3). Puro.
+// Zod, §17) y arma lo que responde (columnas con quién las mueve, tarjetas con su prospecto (con su ciudad y zona de
+// cobertura y el punto de su negocio, spec-32), campaña, id de su
+// conversación, etapas permitidas, quién mandó el último mensaje (spec-30) y, en la pestaña de atención, su solicitud;
+// ficha con historial, "Datos del prospecto" y conversación: ids en texto y fechas en ISO, §3). Puro.
 import { FunnelError } from "../errors/FunnelErrores.js";
 import { funnelBoardQuerySchema, funnelConversationParamsSchema, funnelMoveBodySchema } from "../schemas/funnel.schema.js";
 import type { ConversationIdInput, ConversationIdParamsInput } from "../types/attention.types.js";
@@ -19,6 +20,11 @@ import type {
   FunnelCardLeadFieldsInput,
   FunnelColumn,
   FunnelColumnsInput,
+  FunnelLastMessageDto,
+  FunnelLastMessageDtoInput,
+  FunnelLastMessageLean,
+  FunnelLastMessageRowsInput,
+  FunnelLastMessageSender,
   FunnelLeadDetailDto,
   FunnelLeadDetailDtoInput,
   FunnelProspectDetailDto,
@@ -34,10 +40,11 @@ import type { WaId } from "../types/whatsapp.types.js";
 import { toAttentionCardDto } from "./attentionCardDto.mapper.js";
 import { toConversationDto } from "./conversationDto.mapper.js";
 import { cityNameOf } from "./coverageNames.mapper.js";
+import { toCoverageDetailDto } from "./funnelCoverage.mapper.js";
 import { creditContactOf } from "./credit.mapper.js";
 import { toMetaEventDto } from "./metaEvents.mapper.js";
 import { allowedManualMoves, isStaleInStage, movedByForColumn } from "./funnel.mapper.js";
-import { toFunnelProspectAnswersDto } from "./funnelDetail.mapper.js";
+import { toFunnelApplicationDto, toFunnelProspectAnswersDto } from "./funnelDetail.mapper.js";
 
 /** Query de la lista del tablero; si no cumple el schema → 400 "Revisa los datos e intenta de nuevo." (sin detalles). */
 export function toFunnelBoardQuery(input: FunnelBoardQueryInput): FunnelBoardQuery {
@@ -73,20 +80,45 @@ export function toFunnelCard(input: FunnelCardInput): FunnelCard {
     campaignKeyword: support.campaignByWaId.get(waId) ?? null,
     conversationId: support.conversationIdByWaId.get(waId) ?? null,
     cityName: support.cityNameByWaId.get(waId) ?? null,
+    coverage: support.coverageByWaId.get(waId) ?? null,
     conversation: null,
     pending: null,
-    creditContact: creditContactOf({ contacts: support.creditContactByWaId, waId })
+    creditContact: creditContactOf({ contacts: support.creditContactByWaId, waId }),
+    lastMessage: null
   };
 }
 
-/** Las columnas en el orden pedido, con su conteo y sus tarjetas. Una columna sin personas sale vacía, con 0. */
+/**
+ * Las columnas en el orden pedido, con su conteo y sus tarjetas. Una columna sin personas sale vacía, con 0. Cada
+ * tarjeta lleva su último mensaje si está en `lastMessageByWaId` (spec-30).
+ */
 export function toFunnelColumns(input: FunnelColumnsInput): FunnelColumn[] {
-  const { rows, keys, support } = input;
+  const { rows, keys, support, lastMessageByWaId } = input;
   return keys.map((key) => {
     const row = rows.find((candidate) => candidate._id === key);
-    const cards = (row?.leads ?? []).map((lead) => toFunnelCard({ lead, waId: lead.waId, support }));
+    const cards = (row?.leads ?? []).map((lead) => ({
+      ...toFunnelCard({ lead, waId: lead.waId, support }),
+      lastMessage: lastMessageByWaId.get(lead.waId) ?? null
+    }));
     return { key, count: row?.count ?? 0, cards };
   });
+}
+
+/** El último mensaje leído de cada teléfono (spec-30), por teléfono. */
+export function toLastMessagesByWaId(input: FunnelLastMessageRowsInput): ReadonlyMap<WaId, FunnelLastMessageLean> {
+  return new Map(input.rows.map((row) => [row.waId, { direction: row.direction, at: row.at }]));
+}
+
+/** Quién manda según la dirección guardada del mensaje: entrante → el cliente; saliente (bot, plantilla o equipo) → nosotros. */
+const SENDER_BY_DIRECTION: Readonly<Record<FunnelLastMessageLean["direction"], FunnelLastMessageSender>> = {
+  incoming: "CLIENT",
+  outgoing: "US"
+};
+
+/** El último mensaje para el panel (spec-30): quién lo mandó y cuándo, en ISO. */
+export function toLastMessageDto(input: FunnelLastMessageDtoInput): FunnelLastMessageDto {
+  const { lastMessage } = input;
+  return { from: SENDER_BY_DIRECTION[lastMessage.direction], at: lastMessage.at.toISOString() };
 }
 
 /** Cada prospecto leído, por teléfono. */
@@ -138,7 +170,10 @@ const NO_PROSPECT_DETAIL: FunnelProspectDetailDto = {
   businessDescription: null,
   coverageKind: null,
   step: null,
-  visitDate: null
+  visitDate: null,
+  coverageCityName: null,
+  coverageZoneName: null,
+  businessLocation: null
 };
 
 /** Lo que va de la persona del embudo en la tarjeta de quien no está en él: sin etapa, sin fecha, nunca atorada y sin movimientos. */
@@ -151,9 +186,12 @@ const NO_LEAD_FIELDS: FunnelCardLeadFieldsDto = {
   allowedMoves: []
 };
 
-/** Detalle del prospecto para la tarjeta y la ficha; `null` lo que aún no contesta (todo, si nunca fue prospecto). */
+/**
+ * Detalle del prospecto para la tarjeta y la ficha; `null` lo que aún no contesta (todo, si nunca fue prospecto). Con
+ * su ciudad y zona de cobertura y el punto de su negocio (spec-32; solo `lat` y `lng`).
+ */
 export function toFunnelProspectDetailDto(input: FunnelProspectDetailInput): FunnelProspectDetailDto {
-  const { prospect, cityName } = input;
+  const { prospect, cityName, coverage } = input;
   if (!prospect) return NO_PROSPECT_DETAIL;
   return {
     amount: prospect.amount ?? null,
@@ -162,7 +200,8 @@ export function toFunnelProspectDetailDto(input: FunnelProspectDetailInput): Fun
     businessDescription: prospect.businessDescription ?? null,
     coverageKind: prospect.coverageKind ?? null,
     step: prospect.step,
-    visitDate: prospect.visitDate ?? null
+    visitDate: prospect.visitDate ?? null,
+    ...toCoverageDetailDto({ prospect, coverage })
   };
 }
 
@@ -194,8 +233,9 @@ export function toFunnelCardDto(input: FunnelCardDtoInput): FunnelCardDto {
     displayName: prospect?.fullName ?? null,
     creditName: card.creditContact?.creditName ?? null,
     campaignKeyword: card.campaignKeyword,
-    prospect: toFunnelProspectDetailDto({ prospect, cityName: card.cityName }),
-    attention: card.conversation ? toAttentionCardDto({ conversation: card.conversation, pending: card.pending, withMessages: withPendingMessages }) : null
+    prospect: toFunnelProspectDetailDto({ prospect, cityName: card.cityName, coverage: card.coverage }),
+    attention: card.conversation ? toAttentionCardDto({ conversation: card.conversation, pending: card.pending, withMessages: withPendingMessages }) : null,
+    lastMessage: card.lastMessage ? toLastMessageDto({ lastMessage: card.lastMessage }) : null
   };
 }
 
@@ -227,16 +267,18 @@ export function toFunnelStageChangeDto(input: FunnelStageChangeDtoInput): Funnel
 }
 
 /**
- * Respuesta de la ficha: la tarjeta, su historial (lo más reciente primero), "Datos del prospecto" (`null` si nunca fue
- * prospecto), su conversación para el chat (`null` si no ha escrito) y sus eventos a Meta (spec-17 C1b; `[]` si no hay).
+ * Respuesta de la ficha: la tarjeta, su historial (lo más reciente primero), "Datos del prospecto" y su solicitud
+ * (spec-31, con la hora de su último mensaje para el aviso de 24 h; los dos `null` si nunca fue prospecto), su
+ * conversación para el chat (`null` si no ha escrito) y sus eventos a Meta (spec-17 C1b; `[]` si no hay).
  */
 export function toFunnelLeadDetailDto(input: FunnelLeadDetailDtoInput): FunnelLeadDetailDto {
   const { detail, now } = input;
-  const { answers, conversation } = detail;
+  const { answers, application, conversation } = detail;
   return {
     card: toFunnelCardDto({ card: detail.card, now, withPendingMessages: true }),
     history: detail.history.map((change) => toFunnelStageChangeDto({ change })),
     answers: answers ? toFunnelProspectAnswersDto({ answers }) : null,
+    application: application ? toFunnelApplicationDto({ application, lastUserInteractionAt: conversation?.lastUserInteractionAt }) : null,
     conversation: conversation ? toConversationDto({ conversation, creditContact: detail.card.creditContact }) : null,
     metaEvents: detail.metaEvents.map((event) => toMetaEventDto({ event }))
   };

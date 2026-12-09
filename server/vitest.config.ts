@@ -32,9 +32,11 @@ const PANEL_PROSPECTOS_TESTS = ['src/__tests__/prospectPanel{,.confirmFailure,.f
 // Handler POST /webhook (spec-07): comparten la frontera falsa (cola, worker, estatus) y el servidor de prueba.
 const WEBHOOK_TESTS = ['src/__tests__/webhookController{,.batch}.test.ts'];
 // Rutas del tablero del embudo (spec-14 A1): router real de /api con los modelos del embudo y de las pestañas falsos.
-const EMBUDO_TESTS = ['src/__tests__/funnel{.routes,.backfill.service,LeadDetail.routes,ConversationDetail.routes,AttentionTab.routes,StageChange.routes}.test.ts'];
+const EMBUDO_TESTS = ['src/__tests__/funnel{.routes,.backfill.service,LeadDetail.routes,ConversationDetail.routes,AttentionTab.routes,StageChange.routes,LastMessage.routes,Application.routes,LeadDetail.reads.routes,Coverage.routes}.test.ts'];
 // Cola de atención y su barrido (spec-14 A4a ronda 3): Conversation y node-cron falsos.
 const BARRIDO_TESTS = ['src/__tests__/asesorSweep.service.test.ts'];
+// Cartera y racha automática (spec-33): CreditPayment, ClienteCredito y node-cron falsos; services y mappers reales.
+const CARTERA_TESTS = ['src/__tests__/{creditPayment,creditPaymentProof,creditStreak,creditStreakSweep}.service.test.ts'];
 // Arranque del server (spec-14 A4a ronda 3, línea base): index.ts real con la BD, la siembra, el worker y la app falsos.
 const ARRANQUE_TESTS = ['src/__tests__/serverStart.test.ts'];
 // Worker de la cola del webhook (spec-14, línea base): la cola en BD y el procesamiento del mensaje falsos.
@@ -117,6 +119,10 @@ export default defineConfig({
       },
       {
         extends: true,
+        test: { name: 'cartera', include: CARTERA_TESTS, setupFiles: ['src/__tests__/setup/cartera.setup.ts'] }
+      },
+      {
+        extends: true,
         test: {
           name: 'arranque',
           include: ARRANQUE_TESTS,
@@ -136,7 +142,7 @@ export default defineConfig({
         test: {
           name: 'unit',
           include: ['src/**/*.test.ts'],
-          exclude: [...configDefaults.exclude, ...ESCALERA_TESTS, ...CLIENTES_TESTS, ...CAMPANAS_TESTS, ...COBERTURA_TESTS, ...PROSPECTOS_TESTS, ...PANEL_PROSPECTOS_TESTS, ...WEBHOOK_TESTS, ...WORKER_TESTS, ...EMBUDO_TESTS, ...ARRANQUE_TESTS, ...BARRIDO_TESTS, ...APP_TESTS]
+          exclude: [...configDefaults.exclude, ...ESCALERA_TESTS, ...CLIENTES_TESTS, ...CAMPANAS_TESTS, ...COBERTURA_TESTS, ...PROSPECTOS_TESTS, ...PANEL_PROSPECTOS_TESTS, ...WEBHOOK_TESTS, ...WORKER_TESTS, ...EMBUDO_TESTS, ...ARRANQUE_TESTS, ...BARRIDO_TESTS, ...CARTERA_TESTS, ...APP_TESTS]
         }
       }
     ]

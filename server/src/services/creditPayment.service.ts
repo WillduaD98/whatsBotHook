@@ -39,6 +39,7 @@ import { todayInMexico } from "../utils/fecha.js";
 import { createLogger } from "../utils/logger.js";
 import { isDuplicateKeyError } from "../utils/mongoErrors.js";
 import { toSafeErrorFields } from "../utils/safeError.js";
+import { applyPendingStreakEffectsSafely } from "./creditStreak.service.js";
 
 const log = createLogger("creditPayment");
 
@@ -50,7 +51,8 @@ async function readCreditPayment(input: CreditPaymentLookupInput): Promise<Credi
 /**
  * Cambia la cartera de un crédito sin pisar otra escritura: lee, calcula y guarda solo si `revision` sigue igual; si
  * cambió, repite hasta `CREDIT_PAYMENT_WRITE_ATTEMPTS` veces y después falla (500, falla nuestra). Si el panel mandó el
- * día que vio y el pago ya es otro, no escribe (`DUE_DAY_CHANGED`). Una mutación que no cambia nada no escribe.
+ * día que vio y el pago ya es otro, no escribe (`DUE_DAY_CHANGED`). Una mutación que no cambia nada no escribe. Ya
+ * guardada, aplica en el perfil del piloto los efectos de racha que quedaron pendientes (spec-33; nunca falla por eso).
  */
 export async function mutateCreditPayment(input: CreditPaymentMutateInput): Promise<CreditPaymentMutateOutcome> {
   for (let attempt = 0; attempt < CREDIT_PAYMENT_WRITE_ATTEMPTS; attempt++) {
@@ -64,7 +66,9 @@ export async function mutateCreditPayment(input: CreditPaymentMutateInput): Prom
       { $set: next, $inc: { revision: 1 } },
       { new: true }
     ).lean<CreditPaymentLean>();
-    if (saved) return { kind: "SAVED", payment: saved };
+    if (!saved) continue;
+    await applyPendingStreakEffectsSafely({ payment: saved });
+    return { kind: "SAVED", payment: saved };
   }
   throw new Error("La cartera del crédito cambió en cada intento de escritura");
 }

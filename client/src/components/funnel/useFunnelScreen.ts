@@ -1,6 +1,7 @@
 // Estado de la pantalla "Embudo": junta la pestaña abierta, el buscador, el tablero, la ficha "Detalles del contacto"
-// (y su pestaña en el celular), "Mover a…" y "Atendido". Al confirmar un movimiento se pone la ficha que regresó el
-// servidor y se recarga el tablero; al marcar "Atendido", se recargan el tablero y la ficha abierta.
+// (y su pestaña en el celular), "Mover a…", "Atendido" y "Confirmar cita" (spec-31). Al confirmar un movimiento se pone
+// la ficha que regresó el servidor y se recarga el tablero; al marcar "Atendido" o confirmar la cita, se recargan el
+// tablero y la ficha abierta.
 import { useCallback, useMemo, useState } from 'react';
 import { contactTargetOf, filterColumns } from '../../lib/funnel';
 import type { ApiAccessInput } from '../../types/api.types';
@@ -17,6 +18,7 @@ import type {
 } from '../../types/funnel.types';
 import { useFunnelAttended } from './useFunnelAttended';
 import { useFunnelBoard } from './useFunnelBoard';
+import { useFunnelConfirmVisit } from './useFunnelConfirmVisit';
 import { useFunnelLead } from './useFunnelLead';
 import { useFunnelMove } from './useFunnelMove';
 
@@ -40,11 +42,12 @@ export function useFunnelScreen(input: ApiAccessInput): FunnelScreenState {
     [replace, reload]
   );
   const move = useFunnelMove({ authToken, onUnauthorized, onMoved });
-  const onAttended = useCallback(() => {
+  const reloadLeadAndBoard = useCallback(() => {
     reloadLead();
     void reload();
   }, [reloadLead, reload]);
-  const attended = useFunnelAttended({ authToken, onUnauthorized, onAttended });
+  const attended = useFunnelAttended({ authToken, onUnauthorized, onAttended: reloadLeadAndBoard });
+  const confirmVisit = useFunnelConfirmVisit({ authToken, onUnauthorized, onConfirmed: reloadLeadAndBoard });
   const columns = useMemo(() => filterColumns({ columns: board.board?.columns ?? [], query }), [board.board, query]);
   const openDetail = useCallback((opened: FunnelCardInput) => {
     setPane('ficha');
@@ -65,6 +68,7 @@ export function useFunnelScreen(input: ApiAccessInput): FunnelScreenState {
     pane,
     selectPane: (selected: FunnelContactPaneInput) => setPane(selected.pane),
     move,
-    attended
+    attended,
+    confirmVisit
   };
 }

@@ -2,6 +2,7 @@
 // Se busca por waId; el nombre, la CLABE y la referencia NO se duplican aquí: salen de Credit vía numeroCredito.
 import mongoose from "mongoose";
 import { NIVELES_CONFIANZA, PLAZOS_SEMANAS, TASA_SEMANAL_DEFAULT } from "../shared/clienteCredito.constants.js";
+import { CREDIT_STREAK_CHANGES } from "../shared/creditPayment.constants.js";
 import { normalizeCreditNumber } from "../utils/normalize.js";
 
 /**
@@ -25,8 +26,20 @@ export const ClienteCreditoSchema = new mongoose.Schema(
     plazos: { type: [{ type: Number, enum: [...PLAZOS_SEMANAS] }], default: [] },
     tasaSemanal: { type: Number, required: true, min: 0, default: TASA_SEMANAL_DEFAULT },
     nivel: { type: Number, required: true, enum: [...NIVELES_CONFIANZA], default: 1 },
-    // Pagos seguidos en tiempo y forma (no semanas); es el número que muestran las plantillas.
+    // Pagos seguidos en tiempo y forma (no semanas); es el número que muestran las plantillas. La calcula el sistema con
+    // los pagos de la Cartera (spec-33); el CSV ya no la cambia y un perfil nuevo empieza en 0.
     racha: { type: Number, required: true, min: 0, default: 0 },
+    // Claves de los últimos efectos de racha ya aplicados (spec-33), para no aplicar dos veces el mismo; se guardan los
+    // últimos `STREAK_EFFECTS_KEPT`.
+    streakEffects: {
+      type: [
+        new mongoose.Schema(
+          { key: { type: String, required: true }, change: { type: String, enum: CREDIT_STREAK_CHANGES, required: true } },
+          { _id: false }
+        )
+      ],
+      default: []
+    },
     renovaciones: { type: Number, required: true, min: 0, default: 0 },
     activo: { type: Boolean, default: true }
   },

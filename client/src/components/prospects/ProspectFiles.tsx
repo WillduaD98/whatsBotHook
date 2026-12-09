@@ -1,19 +1,21 @@
-// Archivos de una solicitud: las 3 fotos del negocio y el comprobante de domicilio, pedidos con la sesión (§23).
+// Archivos de una solicitud: las 3 fotos del negocio y el comprobante de domicilio, pedidos con la sesión (§23). Lo
+// usan "Solicitudes por confirmar" y la ficha del embudo (spec-31), con el estilo del embudo (Tailwind `tw:`).
 import React from 'react';
 import type { ProspectFileProps, ProspectFilesProps } from '../../types/prospect.types';
 import { AuthedMedia } from '../AuthedMedia';
 
-/** Miniatura de cada imagen (se abre en otra pestaña). */
-const THUMBNAIL_STYLE: React.CSSProperties = { width: '96px', height: '96px', objectFit: 'cover', borderRadius: '6px', cursor: 'pointer' };
-
-/** Una imagen en miniatura o, si es PDF, un enlace para abrirlo. */
+/** Una imagen en miniatura (se abre en otra pestaña) o, si es PDF, un enlace para abrirlo. */
 const ProspectFile: React.FC<ProspectFileProps> = ({ file, label, authToken, onUnauthorized }) => (
   <AuthedMedia mediaUrl={file.mediaUrl} authToken={authToken} onUnauthorized={onUnauthorized}>
     {(url) =>
       file.kind === 'pdf' ? (
-        <a href={url} target="_blank" rel="noreferrer">📄 {label} (PDF)</a>
+        <a href={url} target="_blank" rel="noreferrer" className="tw:text-sm tw:text-accent tw:underline">
+          📄 {label} (PDF)
+        </a>
       ) : (
-        <img src={url} alt={label} title={label} style={THUMBNAIL_STYLE} onClick={() => window.open(url, '_blank')} />
+        <a href={url} target="_blank" rel="noreferrer" title={label}>
+          <img src={url} alt={label} className="tw:block tw:size-24 tw:cursor-pointer tw:rounded-lg tw:object-cover" />
+        </a>
       )
     }
   </AuthedMedia>
@@ -21,7 +23,7 @@ const ProspectFile: React.FC<ProspectFileProps> = ({ file, label, authToken, onU
 
 /** Las fotos del negocio y el comprobante, uno junto a otro. */
 export const ProspectFiles: React.FC<ProspectFilesProps> = ({ prospect, authToken, onUnauthorized }) => (
-  <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', alignItems: 'center', marginTop: '8px' }}>
+  <div className="tw:mt-2 tw:flex tw:flex-wrap tw:items-center tw:gap-2">
     {prospect.businessPhotos.map((file, index) => (
       <ProspectFile key={file.mediaUrl} file={file} label={`Foto ${index + 1}`} authToken={authToken} onUnauthorized={onUnauthorized} />
     ))}

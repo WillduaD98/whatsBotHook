@@ -76,7 +76,8 @@ describe('GET /api/funnel?tab=… · tablero', () => {
       lostReason: null,
       stageEnteredAt: ENTERED_TWO_DAYS_AGO.toISOString(),
       stale: true,
-      allowedMoves: ['NUEVO', 'SOLICITUD_COMPLETA', 'CITA_AGENDADA', 'EN_ANALISIS', 'APROBADO', 'CREDITO_COLOCADO', 'PERDIDO'],
+      // spec-31: CITA_AGENDADA ya no se ofrece desde CALIFICANDO (solo se llega confirmando la cita).
+      allowedMoves: ['NUEVO', 'SOLICITUD_COMPLETA', 'EN_ANALISIS', 'APROBADO', 'CREDITO_COLOCADO', 'PERDIDO'],
       conversationId: CONVERSATION_ID,
       waId: LEAD_WAID,
       displayName: 'María López',
@@ -85,14 +86,19 @@ describe('GET /api/funnel?tab=… · tablero', () => {
       // spec-14 A6c: la línea de la tarjeta de prospecto suma la ciudad y a qué se dedica.
       prospect: {
         amount: 5000, termWeeks: 8, coverageKind: 'CON_COBERTURA', step: 'RESULT', visitDate: null, cityName: 'León',
-        businessDescription: 'Tienda de abarrotes'
+        businessDescription: 'Tienda de abarrotes',
+        // spec-32 "Casos de borde" (a): todavía no manda su ubicación → los 3 en null.
+        coverageCityName: null, coverageZoneName: null, businessLocation: null
       },
-      attention: null
+      attention: null,
+      // spec-30: CALIFICANDO no es "Solicitud completa" ni "Cita agendada" → sin último mensaje.
+      lastMessage: null
     });
     expect(funnelDb.leadAggregate.mock.calls[0]?.[0][0]).toStrictEqual({ $match: { stage: { $in: PROSPECT_COLUMNS } } });
     expect(funnelBoardDb.prospectFind).toHaveBeenCalledWith(
       { waId: { $in: [LEAD_WAID] } },
-      { waId: 1, fullName: 1, amount: 1, termWeeks: 1, coverageKind: 1, step: 1, visitDate: 1, cityId: 1, otherCityText: 1, businessDescription: 1, _id: 0 }
+      // spec-32: la tarjeta lee también la zona donde cayó y su punto.
+      { waId: 1, fullName: 1, amount: 1, termWeeks: 1, coverageKind: 1, step: 1, visitDate: 1, cityId: 1, otherCityText: 1, businessDescription: 1, matchedCircleId: 1, location: 1, _id: 0 }
     );
     expect(funnelBoardDb.cityFind).toHaveBeenCalledWith({ _id: { $in: [CITY_ID] } }, { name: 1 });
     // spec-14 A5a (Anexo A5 b): el id de la conversación de cada tarjeta, con una sola lectura por teléfono.
@@ -184,9 +190,11 @@ describe('POST /api/funnel/:id/move · "Mover a…"', () => {
     }]]);
   });
 
+  // spec-31 (cambio de dato aprobado por el Arquitecto): el destino de los dos 409 de concurrencia pasa de CITA_AGENDADA
+  // a EN_ANALISIS, porque CITA_AGENDADA ya no se alcanza moviendo a mano; así siguen cuidando su propia regla.
   it('la etapa ya no es la que vio el panel → 409, sin escribir', async () => {
     funnelDb.leadByIdLean.mockResolvedValue(leadAt({ stage: 'SOLICITUD_COMPLETA' }));
-    const result = await funnelRequest({ method: 'POST', path: `/funnel/${LEAD_ID}/move`, json: { from: 'CALIFICANDO', to: 'CITA_AGENDADA' } });
+    const result = await funnelRequest({ method: 'POST', path: `/funnel/${LEAD_ID}/move`, json: { from: 'CALIFICANDO', to: 'EN_ANALISIS' } });
     expect(result.status).toBe(409);
     expect(JSON.parse(result.text)).toStrictEqual(ALREADY_CHANGED);
     expect(funnelDb.leadUpdateOne).not.toHaveBeenCalled();
@@ -195,7 +203,7 @@ describe('POST /api/funnel/:id/move · "Mover a…"', () => {
   it('otro la movió entre la lectura y la escritura (la condicional no gana) → 409, sin historial', async () => {
     funnelDb.leadByIdLean.mockResolvedValue(leadAt({ stage: 'CALIFICANDO' }));
     funnelDb.leadUpdateOne.mockResolvedValue({ acknowledged: true, matchedCount: 0, modifiedCount: 0, upsertedCount: 0 });
-    const result = await funnelRequest({ method: 'POST', path: `/funnel/${LEAD_ID}/move`, json: { from: 'CALIFICANDO', to: 'CITA_AGENDADA' } });
+    const result = await funnelRequest({ method: 'POST', path: `/funnel/${LEAD_ID}/move`, json: { from: 'CALIFICANDO', to: 'EN_ANALISIS' } });
     expect(result.status).toBe(409);
     expect(JSON.parse(result.text)).toStrictEqual(ALREADY_CHANGED);
     expect(funnelDb.historyCreate).not.toHaveBeenCalled();

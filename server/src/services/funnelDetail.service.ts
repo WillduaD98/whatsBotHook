@@ -1,7 +1,8 @@
 // Ficha "Detalles del contacto" del embudo (spec-14 A5a): se abre por la persona del embudo (`GET /api/funnel/:id`) o
 // por su conversación (`GET /api/funnel/conversation/:conversationId`, para quien no está en el embudo). Las dos
 // formas usan un solo armador: la tarjeta (con su solicitud si está en atención), el historial, "Datos del prospecto",
-// la conversación para el chat y sus eventos a Meta (spec-17 C1b). Solo lee, en paralelo; sin datos de la persona en logs.
+// su solicitud de crédito para confirmar la cita (spec-31), la conversación para el chat y sus eventos a Meta (spec-17
+// C1b). Solo lee, en paralelo; sin datos de la persona en logs.
 import { toFunnelCard } from "../mappers/funnelDto.mapper.js";
 import { FunnelError } from "../errors/FunnelErrores.js";
 import { Conversation } from "../models/Conversation.js";
@@ -17,8 +18,8 @@ import type {
   ConversationWaIdLean,
   FunnelContactLookupInput,
   FunnelHistoryInput,
-  FunnelProspectAnswers,
-  FunnelProspectAnswersLean
+  FunnelProspectParts,
+  FunnelProspectReadLean
 } from "../types/funnelDetail.types.js";
 import { ATTENTION_CONVERSATION_PROJECTION, ATTENTION_TAB_FILTER } from "./asesorQueuePipeline.js";
 import { readPendingByWaId } from "./attentionPending.service.js";
@@ -27,8 +28,16 @@ import { readCardSupport } from "./funnelCardSupport.service.js";
 import { readLeadMetaEvents } from "./metaEventsOutbox.service.js";
 import { findFunnelLeadOrThrow } from "./funnel.service.js";
 
-/** Lo que se lee del prospecto para "Datos del prospecto" (proyección mínima, §18/§23). */
-const ANSWERS_PROJECTION = {
+/**
+ * Lo que se lee del prospecto en una sola consulta: lo de "Datos del prospecto" y lo de su solicitud para confirmar la
+ * cita (spec-31: id, en qué va, nombre completo, fotos y comprobante). Nada más (§18/§23).
+ */
+const PROSPECT_PROJECTION = {
+  _id: 1,
+  outcome: 1,
+  fullName: 1,
+  businessPhotos: 1,
+  addressProof: 1,
   stateId: 1,
   cityId: 1,
   otherStateText: 1,
@@ -43,15 +52,17 @@ const ANSWERS_PROJECTION = {
   weeklyPayment: 1,
   coverageKind: 1,
   location: 1,
-  flags: 1,
-  _id: 0
+  flags: 1
 } as const;
 
-/** Lo que contestó como prospecto, con los nombres de su estado y ciudad; `null` si nunca fue prospecto. */
-async function readProspectAnswers(input: FunnelWaIdInput): Promise<FunnelProspectAnswers | null> {
-  const prospect = await Prospect.findOne({ waId: input.waId }, ANSWERS_PROJECTION).lean<FunnelProspectAnswersLean>();
+/**
+ * Lo que contestó como prospecto (con los nombres de su estado y ciudad) y su solicitud, de una sola lectura; `null`
+ * si nunca fue prospecto.
+ */
+async function readProspectParts(input: FunnelWaIdInput): Promise<FunnelProspectParts | null> {
+  const prospect = await Prospect.findOne({ waId: input.waId }, PROSPECT_PROJECTION).lean<FunnelProspectReadLean>();
   if (!prospect) return null;
-  return { prospect, names: await findCoverageNames({ places: [prospect] }) };
+  return { answers: { prospect, names: await findCoverageNames({ places: [prospect] }) }, application: prospect };
 }
 
 /** Su historial de etapas, lo más reciente primero (hasta el tope); vacío si no está en el embudo. */
@@ -78,15 +89,22 @@ async function readAttentionCardParts(input: FunnelWaIdInput): Promise<Attention
 /** El armador de la ficha: todo lo de esa persona, leído en paralelo. */
 async function readContactDetail(input: FunnelContactLookupInput): Promise<FunnelLeadDetail> {
   const { waId, lead } = input;
-  const [history, support, answers, conversation, attention, metaEvents] = await Promise.all([
+  const [history, support, prospect, conversation, attention, metaEvents] = await Promise.all([
     readHistory({ lead }),
     readCardSupport({ waIds: [waId] }),
-    readProspectAnswers({ waId }),
+    readProspectParts({ waId }),
     Conversation.findOne({ waId }).lean<ConversationLean>(),
     readAttentionCardParts({ waId }),
     lead ? readLeadMetaEvents({ leadId: lead._id }) : []
   ]);
-  return { card: { ...toFunnelCard({ lead, waId, support }), ...attention }, history, answers, conversation, metaEvents };
+  return {
+    card: { ...toFunnelCard({ lead, waId, support }), ...attention },
+    history,
+    answers: prospect?.answers ?? null,
+    application: prospect?.application ?? null,
+    conversation,
+    metaEvents
+  };
 }
 
 /** La ficha de una persona del embudo, por su id (404 si no existe). */

@@ -11,7 +11,7 @@ const PORTFOLIO_ERROR_MESSAGES: Readonly<Record<PortfolioErrorCode, string>> = {
   PAGO_YA_CAMBIO: "Alguien más ya cambió este pago. Recarga la cartera.",
   SIN_TELEFONO: "Este crédito no tiene teléfono en el CSV; no se puede mandar el recordatorio.",
   RECORDATORIO_AUN_NO: "Aún no toca: se puede mandar desde 2 días antes",
-  SIN_DATOS_PILOTO: "No se puede mandar: a este cliente le falta racha, nivel y límite. Cárgalos en el CSV de Créditos",
+  SIN_DATOS_PILOTO: "No se puede mandar: a este cliente le falta nivel y límite. Cárgalos en el CSV de Créditos",
   SIN_MONTO_POR_COBRAR: "Este pago ya no tiene monto por cobrar; revisa la Cartera",
   FALTA_BENEFICIO_RECORDATORIO: "Elige el beneficio de la plantilla de 2 días antes"
 };

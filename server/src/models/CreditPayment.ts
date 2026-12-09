@@ -1,9 +1,10 @@
 // Modelo Mongoose de la cartera del producto semanal (`CreditPayment`, spec-18 B1): uno por crédito, con el pago que
 // toca (fecha y montos), lo aplicado (comprobantes y pagos físicos, con quién y cuándo), los cambios de monto, el
-// historial de pagos cerrados y el faltante de un pago cerrado al que le rechazaron un comprobante. El estado (vence
-// hoy, atrasado, al corriente) no se guarda: se calcula al leer. Cada escritura sube `revision` (concurrencia, §12).
+// historial de pagos cerrados, el faltante de un pago cerrado al que le rechazaron un comprobante y el efecto de cada
+// pago en la racha (spec-33). El estado (vence hoy, atrasado, al corriente) no se guarda: se calcula al leer. Cada
+// escritura sube `revision` (concurrencia, §12), salvo la marca de "efecto aplicado" (ver creditStreak.service).
 import mongoose from "mongoose";
-import { CREDIT_PAYMENT_CLOSERS, CREDIT_PAYMENT_KINDS } from "../shared/creditPayment.constants.js";
+import { CREDIT_PAYMENT_CLOSERS, CREDIT_PAYMENT_KINDS, CREDIT_STREAK_CHANGES } from "../shared/creditPayment.constants.js";
 
 /** Un pago aplicado (comprobante o pago físico). */
 const ApplicationSchema = new mongoose.Schema(
@@ -30,6 +31,19 @@ const AmountChangeSchema = new mongoose.Schema(
   { _id: false }
 );
 
+/**
+ * Un efecto del pago en la racha del perfil del piloto (spec-33): su clave única, el cambio y cuándo quedó aplicado en
+ * el perfil (`null` = pendiente; el barrido de la racha lo reintenta).
+ */
+const StreakEffectSchema = new mongoose.Schema(
+  {
+    key: { type: String, required: true },
+    change: { type: String, enum: CREDIT_STREAK_CHANGES, required: true },
+    appliedAt: { type: Date, default: null }
+  },
+  { _id: false }
+);
+
 /** Un pago ya cerrado (cubierto o reemplazado por el CSV). */
 const ClosedPaymentSchema = new mongoose.Schema(
   {
@@ -39,6 +53,7 @@ const ClosedPaymentSchema = new mongoose.Schema(
     appliedTotal: { type: Number, required: true },
     applications: { type: [ApplicationSchema], default: [] },
     amountChanges: { type: [AmountChangeSchema], default: [] },
+    streakEffects: { type: [StreakEffectSchema], default: [] },
     closedAt: { type: Date, required: true },
     closedBy: { type: String, enum: CREDIT_PAYMENT_CLOSERS, required: true }
   },
@@ -58,6 +73,7 @@ const CreditPaymentSchema = new mongoose.Schema(
     appliedTotal: { type: Number, default: 0 },
     applications: { type: [ApplicationSchema], default: [] },
     amountChanges: { type: [AmountChangeSchema], default: [] },
+    streakEffects: { type: [StreakEffectSchema], default: [] },
     history: { type: [ClosedPaymentSchema], default: [] },
     shortfall: {
       type: new mongoose.Schema({ dueDay: { type: String, required: true }, amount: { type: Number, required: true } }, { _id: false }),

@@ -1,0 +1,68 @@
+// Types de la racha automática (spec-33): las entradas de las transiciones puras que deciden el efecto de un pago en la
+// racha (cubrirlo, deshacerlo, el reinicio automático), los efectos pendientes de aplicar en el perfil del piloto y las
+// escrituras que los aplican. El efecto guardado en la cartera vive en creditPayment.types. Solo types (§2).
+import type { Types } from "mongoose";
+import type {
+  ClosedCreditPayment,
+  CreditPaymentCycle,
+  CreditPaymentLean,
+  CreditPaymentState,
+  CreditStreakEffect
+} from "./creditPayment.types.js";
+
+/** Lo que las piezas de la racha leen de un pago (el que toca o uno cerrado): su día, lo aplicado y sus efectos. */
+export type StreakCycle = Pick<CreditPaymentCycle, "dueDay" | "applications" | "streakEffects">;
+
+/** Entrada de las piezas que trabajan sobre un pago (el que toca o uno cerrado). */
+export type StreakCycleInput<TCycle extends StreakCycle> = {
+  cycle: TCycle;
+};
+
+/**
+ * Entrada de `withStreakUndo`: el estado, la posición en el historial del pago cerrado al que se le quitó un
+ * comprobante, ese pago ya sin el comprobante (y que dejó de estar cubierto) y ahora.
+ */
+export type StreakUndoInput = {
+  state: CreditPaymentState;
+  index: number;
+  cycle: ClosedCreditPayment;
+  now: Date;
+};
+
+/**
+ * Entrada de la decisión de qué hace deshacer un pago: el efecto que contaba y si después hubo otro efecto de racha en
+ * el crédito (+1, reinicio o pago tarde en un pago posterior).
+ */
+export type StreakUndoChangeInput = {
+  counted: CreditStreakEffect;
+  hadLaterEffect: boolean;
+};
+
+/** Entrada de `pendingStreakEffects`: la cartera (el pago que toca y el historial). */
+export type PendingStreakEffectsInput = {
+  state: CreditPaymentState;
+};
+
+/** Un efecto que falta aplicar en el perfil: el efecto y si está en un pago cerrado (si no, en el que toca). */
+export type PendingStreakEffect = {
+  effect: CreditStreakEffect;
+  inHistory: boolean;
+};
+
+/** Entrada de `applyPendingStreakEffects`: la cartera como quedó guardada. */
+export type StreakEffectsApplyInput = {
+  payment: CreditPaymentLean;
+};
+
+/** Entrada de la escritura de un efecto en los perfiles del piloto de un crédito: el número y el efecto. */
+export type StreakProfileChangeInput = {
+  numeroCredito: string;
+  effect: CreditStreakEffect;
+};
+
+/** Entrada de la marca "aplicado" de un efecto en la cartera: el documento, el efecto pendiente y cuándo. */
+export type StreakEffectMarkInput = {
+  paymentId: Types.ObjectId;
+  pending: PendingStreakEffect;
+  at: Date;
+};

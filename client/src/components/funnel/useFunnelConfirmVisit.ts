@@ -1,0 +1,55 @@
+// Estado de la ventana "Confirmar cita" del embudo (spec-31): se abre desde la ficha (con su solicitud ya cargada) o
+// al soltar una tarjeta en "Cita agendada" (pide su solicitud; si no se puede confirmar, queda el texto del servidor;
+// si se cerró antes de que llegara, no se vuelve a abrir).
+// Confirmar es lo mismo de "Solicitudes por confirmar" (ConfirmVisitForm); aquí solo se abre, se cierra y se recarga.
+import { useCallback, useState } from 'react';
+import { FUNNEL_LEAD_ERROR_MESSAGE, loadDropConfirmation } from '../../lib/funnel';
+import type {
+  FunnelCardInput,
+  FunnelConfirmVisitHookInput,
+  FunnelConfirmVisitOpenInput,
+  FunnelConfirmVisitPending,
+  FunnelConfirmVisitState
+} from '../../types/funnel.types';
+import { useDialogSubmit } from '../ui/useDialogSubmit';
+
+/** Abre, cierra y termina "Confirmar cita"; al confirmarse (o si el servidor ya la movió) avisa con `onConfirmed`. */
+export function useFunnelConfirmVisit(input: FunnelConfirmVisitHookInput): FunnelConfirmVisitState {
+  const { authToken, onUnauthorized, onConfirmed } = input;
+  const [pending, setPending] = useState<FunnelConfirmVisitPending | null>(null);
+  const { error, clearError, run } = useDialogSubmit({ onUnauthorized, fallbackMessage: FUNNEL_LEAD_ERROR_MESSAGE });
+
+  const close = useCallback(() => setPending(null), []);
+  // Regresa una promesa porque es el `onConfirmed` de ConfirmVisitForm (la lista de spec-12 espera a recargarse).
+  const done = useCallback(() => {
+    setPending(null);
+    onConfirmed();
+    return Promise.resolve();
+  }, [onConfirmed]);
+  const open = useCallback(
+    (opened: FunnelConfirmVisitOpenInput) => {
+      clearError();
+      setPending(opened);
+    },
+    [clearError]
+  );
+  const openFromDrop = useCallback(
+    (dropped: FunnelCardInput) => {
+      const { card } = dropped;
+      clearError();
+      setPending({ card, application: null });
+      void run({
+        send: () => loadDropConfirmation({ authToken, card }),
+        // Si mientras llegaba se cerró (o se abrió otra), cerrar canceló la intención: no se vuelve a abrir.
+        onDone: ({ data }) => {
+          const next = data.kind === 'confirm' ? { card, application: data.application } : null;
+          setPending((current) => (current?.card === card ? next : current));
+          if (data.kind === 'moved') onConfirmed();
+        }
+      });
+    },
+    [authToken, clearError, run, onConfirmed]
+  );
+
+  return { pending, error, open, openFromDrop, close, done };
+}

@@ -1,6 +1,6 @@
 // Textos de los renglones "Meta · …" de la ficha del embudo (spec-17 C1b): el nombre de cada evento en español y la
-// frase de su estado (enviado, rechazado con su explicación, pendiente, reintentando o vencido). La explicación de cada
-// código la manda el servidor; aquí no se repite la tabla (§6).
+// frase de su estado (enviado, rechazado con su explicación, pendiente, reintentando o vencido) y, debajo de un rechazo,
+// el "Detalle de Meta" (spec-29). La explicación de cada código la manda el servidor; aquí no se repite la tabla (§6).
 import type { MetaEventLabels, MetaEventLineInput } from '../types/metaEvents.types';
 import { shortDateTime } from './chatDates';
 
@@ -8,6 +8,9 @@ import { shortDateTime } from './chatDates';
 const META_EVENT_LABELS: MetaEventLabels = {
   LeadSubmitted: 'Solicitud enviada'
 };
+
+/** Etiqueta del renglón con el texto que mandó Meta en un rechazo (spec-29). */
+const META_DETAIL_LABEL = 'Detalle de Meta';
 
 /** La frase del estado del evento, sin el prefijo "Meta · {nombre}: ". */
 function metaEventStatusText(input: MetaEventLineInput): string {
@@ -36,4 +39,17 @@ function nextAttempt(input: MetaEventLineInput): number {
 export function metaEventLine(input: MetaEventLineInput): string {
   const name = META_EVENT_LABELS[input.event.eventName] ?? input.event.eventName;
   return `Meta · ${name}: ${metaEventStatusText(input)}`;
+}
+
+/**
+ * El renglón de debajo de un rechazo (spec-29), solo en `FAILED`: "Detalle de Meta: <texto>" más " (subcódigo N)" si
+ * hay; con subcódigo sin texto, "Detalle de Meta: subcódigo N"; sin ninguno (u otro estado), `null` y no se pinta.
+ */
+export function metaEventDetailLine(input: MetaEventLineInput): string | null {
+  const { event } = input;
+  if (event.status !== 'FAILED') return null;
+  const subcode = event.errorSubcode === null ? null : `subcódigo ${event.errorSubcode}`;
+  if (event.errorDetail === null) return subcode === null ? null : `${META_DETAIL_LABEL}: ${subcode}`;
+  const suffix = subcode === null ? '' : ` (${subcode})`;
+  return `${META_DETAIL_LABEL}: ${event.errorDetail}${suffix}`;
 }

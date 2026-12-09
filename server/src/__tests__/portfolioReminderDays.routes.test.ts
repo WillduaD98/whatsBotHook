@@ -30,7 +30,8 @@ const PATH = `/portfolio/${NUMERO}/reminder`;
 const NOT_YET = { message: 'Aún no toca: se puede mandar desde 2 días antes', code: 'RECORDATORIO_AUN_NO' };
 const NO_BENEFIT = { message: 'Elige el beneficio de la plantilla de 2 días antes', code: 'FALTA_BENEFICIO_RECORDATORIO' };
 const INVALID_DATA = { message: 'Revisa los datos e intenta de nuevo.', code: 'DATOS_INVALIDOS' };
-const NO_PILOT = { message: 'No se puede mandar: a este cliente le falta racha, nivel y límite. Cárgalos en el CSV de Créditos', code: 'SIN_DATOS_PILOTO' };
+// spec-33 (cambio declarado, "Decisiones técnicas"): la racha se calcula sola, el texto ya no la pide.
+const NO_PILOT = { message: 'No se puede mandar: a este cliente le falta nivel y límite. Cárgalos en el CSV de Créditos', code: 'SIN_DATOS_PILOTO' };
 const NO_AMOUNT = { message: 'Este pago ya no tiene monto por cobrar; revisa la Cartera', code: 'SIN_MONTO_POR_COBRAR' };
 
 /** El pago de cartera del crédito (monto 1,500) con ese día que toca, sin nada aplicado. */

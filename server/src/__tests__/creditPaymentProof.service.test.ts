@@ -12,8 +12,8 @@
 import { Types } from 'mongoose';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-const store = await vi.hoisted(async () => import('./helpers/creditPaymentStore.js'));
-vi.mock('../models/CreditPayment.js', () => store.fakeCreditPaymentModule);
+// Frontera falsa (CreditPayment, ClienteCredito y node-cron): setup/cartera.setup.ts (proyecto vitest "cartera", spec-33).
+import * as store from './helpers/creditPaymentStore.js';
 
 import { applyProofReviewSafely } from '../services/creditPayment.service.js';
 import { loggedLinesAt } from './helpers/loggedLines.js';
@@ -28,14 +28,13 @@ const PROOF_ID = new Types.ObjectId('64b7f0c2a1b2c3d4e5f60801');
 const ARRIVED = new Date('2026-12-07T16:00:00.000Z');
 const OPEN = {
   scheduledDay: '2026-12-07', dueDay: '2026-12-07', originalAmount: 750, currentAmount: null, amountUpdatedDay: null,
-  appliedTotal: 0, applications: [], amountChanges: [], history: [], shortfall: null
+  appliedTotal: 0, applications: [], amountChanges: [], history: [], shortfall: null, streakEffects: []
 };
 const PENDING_PROOF = { _id: PROOF_ID, waId: WAID, numeroCredito: NUMERO, createdAt: ARRIVED, status: 'pendiente' };
 const VALIDATE_300 = { proof: PENDING_PROOF, phoneCreditNumber: null, validatedAmount: 300, username: 'ana', now: NOW };
 const APPLIED_300 = { kind: 'PROOF', proofId: PROOF_ID.toString(), amount: 300, paidOn: '2026-12-07', onTime: true, by: 'ana', at: NOW };
 
 beforeEach(() => {
-  store.resetCreditPaymentDb();
   vi.spyOn(process.stdout, 'write').mockImplementation(() => true);
   vi.spyOn(process.stderr, 'write').mockImplementation(() => true);
 });

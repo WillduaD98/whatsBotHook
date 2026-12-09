@@ -17,7 +17,7 @@ export type ClienteCreditoLean = InferSchemaType<typeof ClienteCreditoSchema> & 
 
 /**
  * Columnas del piloto tal como llegan en el CSV de créditos (todo texto, sin validar), con los dos teléfonos de la
- * fila (spec-16).
+ * fila (spec-16). `racha` se acepta y se ignora: la calcula el sistema con los pagos (spec-33).
  */
 export type ClienteCreditoCsvRow = CreditPhoneCsvRow & {
   numeroCredito?: string;
@@ -28,14 +28,16 @@ export type ClienteCreditoCsvRow = CreditPhoneCsvRow & {
   renovaciones?: string;
 };
 
-/** Perfil ya validado, listo para escribir. nivel/racha/renovaciones vacíos en el CSV no se tocan (al crear usan su default). */
+/**
+ * Perfil ya validado, listo para escribir. nivel/renovaciones vacíos en el CSV no se tocan (al crear usan su default);
+ * la racha nunca la pone el CSV (spec-33: un perfil nuevo empieza en 0).
+ */
 export type ClienteCreditoInput = {
   waId: WaId;
   numeroCredito: string;
   limite: number;
   plazos: PlazoSemanas[];
   nivel?: NivelConfianza;
-  racha?: number;
   renovaciones?: number;
 };
 
@@ -61,7 +63,7 @@ export type ClienteCreditoRequiredOutcome =
   | { ok: false; reason: string };
 
 /** Campos opcionales de una fila del piloto ya validados; `undefined` = no vino (no se toca en BD). */
-type ClienteCreditoOptionalFields = Pick<ClienteCreditoInput, "nivel" | "racha" | "renovaciones">;
+type ClienteCreditoOptionalFields = Pick<ClienteCreditoInput, "nivel" | "renovaciones">;
 
 /** Resultado de validar los campos opcionales: los campos o el motivo por el que se omite la fila. */
 export type ClienteCreditoOptionalOutcome =

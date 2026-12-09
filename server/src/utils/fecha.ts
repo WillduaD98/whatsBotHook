@@ -1,7 +1,7 @@
 // Helpers genéricos de fechas en la zona horaria del negocio (centro de México), sobre date-fns + @date-fns/tz (WD,
 // spec-12): el día de hoy y de mañana, el día escrito en español, si un día es hábil y el siguiente día hábil. Día no
 // hábil = sábado, domingo o festivo oficial o bancario de México (date-holidays, tipos "public" y "bank"). Además, el
-// momento que fue cierto tiempo antes (cortes por antigüedad).
+// momento que fue cierto tiempo antes (cortes por antigüedad) y los días hábiles entre dos días (racha, spec-33).
 import { tz } from "@date-fns/tz";
 import {
   addDays,
@@ -20,6 +20,8 @@ import { es } from "date-fns/locale/es";
 import Holidays from "date-holidays";
 import { WEEKLY_PAYMENT_INTERVAL_DAYS } from "../shared/limits.constants.js";
 import type {
+  BusinessDayBackInput,
+  BusinessDaysAfterInput,
   CalendarDay,
   CalendarDayInput,
   CalendarDayNowInput,
@@ -176,6 +178,34 @@ export function nextWeeklyDueDay(input: CalendarDayInput): WeeklyDueDays {
     dueDay = shiftDay({ day: dueDay, days: 1 });
   }
   return { scheduledDay, dueDay };
+}
+
+/**
+ * Días hábiles de México después de `from` y hasta `to` incluido (spec-33: "días hábiles tarde"), sin pasar de `limit`.
+ * Vie 13/03/2026 → mar 17/03/2026 = 1 (el lunes 16 es festivo). `to` igual o antes de `from` da 0.
+ */
+export function countBusinessDaysAfter(input: BusinessDaysAfterInput): number {
+  let count = 0;
+  let day = shiftDay({ day: input.from, days: 1 });
+  while (day <= input.to && count < input.limit) {
+    if (isBusinessDayInMexico({ day })) count++;
+    day = shiftDay({ day, days: 1 });
+  }
+  return count;
+}
+
+/**
+ * El día hábil número `count` contando hacia atrás desde `day` (incluido si es hábil): con count 1 y un sábado, el
+ * viernes; con count 2 y un miércoles hábil, el martes (spec-33: corte del reinicio automático).
+ */
+export function nthBusinessDayBackInMexico(input: BusinessDayBackInput): CalendarDay {
+  let day = input.day;
+  let found = isBusinessDayInMexico({ day }) ? 1 : 0;
+  while (found < input.count) {
+    day = shiftDay({ day, days: -1 });
+    if (isBusinessDayInMexico({ day })) found++;
+  }
+  return day;
 }
 
 /** Días de calendario de `from` a `to` (07/12 → 08/12 = 1; el mismo día = 0; `to` antes de `from` da negativo). */

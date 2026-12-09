@@ -1,12 +1,14 @@
 // Pipelines del tablero del embudo (spec-14 tareas A y A2a, §15): constructores puros, sin BD. Agrupan a las personas
 // de `FunnelLead` en columnas (por etapa o por motivo de perdido), con su conteo total y las primeras tarjetas (las que
-// llevan más tiempo en su etapa primero), y leen los clientes cargados que no están ya en Crédito colocado (para que
-// la pestaña Clientes no muestre ni cuente dos veces a la misma persona).
+// llevan más tiempo en su etapa primero), leen los clientes cargados que no están ya en Crédito colocado (para que
+// la pestaña Clientes no muestre ni cuente dos veces a la misma persona) y el último mensaje de las tarjetas que lo
+// muestran (spec-30), reusando el `$lookup` de la lista de chats.
 import type { PipelineStage } from "mongoose";
 import { FUNNEL_PLACED_STAGE } from "../shared/funnel.constants.js";
 import { MAX_FUNNEL_ITEMS_PER_STAGE } from "../shared/limits.constants.js";
 import type { FunnelColumnsPipelineInput } from "../types/funnel.types.js";
-import type { FunnelLoadedClientsPipelineInput } from "../types/funnelBoard.types.js";
+import type { FunnelLoadedClientsPipelineInput, FunnelWaIdsInput } from "../types/funnelBoard.types.js";
+import { buildLastMessageLookup, LAST_MESSAGE_LOOKUP_FIELD } from "./conversationListPipeline.js";
 
 /**
  * Stages del aggregate sobre `FunnelLead`: solo las etapas pedidas, de la más vieja a la más nueva, y una fila por
@@ -64,4 +66,25 @@ export function buildLoadedClientsColumnPipeline(input: FunnelLoadedClientsPipel
 /** Cuántos clientes cargados no están ya en Crédito colocado: `[{ count }]`, o vacío si no hay ninguno. */
 export function buildLoadedClientsCountPipeline(input: FunnelLoadedClientsPipelineInput): PipelineStage[] {
   return [...notPlacedInFunnelStages(input), { $count: "count" }];
+}
+
+/**
+ * Stages sobre `Conversation` (spec-30): de esos teléfonos, la dirección y la fecha de su último mensaje (una fila por
+ * teléfono, `{ waId, direction, at }`, ver `FunnelLastMessageRow`). Sin mensajes no aparece. Ni texto ni tipo salen
+ * (minimización, §18).
+ */
+export function buildFunnelLastMessagePipeline(input: FunnelWaIdsInput): PipelineStage[] {
+  return [
+    { $match: { waId: { $in: [...input.waIds] } } },
+    buildLastMessageLookup(),
+    {
+      $project: {
+        _id: 0,
+        waId: 1,
+        direction: { $arrayElemAt: [`$${LAST_MESSAGE_LOOKUP_FIELD}.direction`, 0] },
+        at: { $arrayElemAt: [`$${LAST_MESSAGE_LOOKUP_FIELD}.createdAt`, 0] }
+      }
+    },
+    { $match: { at: { $ne: null } } }
+  ];
 }

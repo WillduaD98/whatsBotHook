@@ -11,10 +11,12 @@
 // Los esperados salen del calendario, no de correr la librería.
 import { describe, expect, it } from 'vitest';
 import {
+  countBusinessDaysAfter,
   formatSpanishDay,
   isBeforeTodayInMexico,
   isBusinessDayInMexico,
   nextBusinessDayInMexico,
+  nthBusinessDayBackInMexico,
   todayInMexico,
   tomorrowInMexico
 } from '../utils/fecha.js';
@@ -102,5 +104,30 @@ describe('isBeforeTodayInMexico: el día de la visita ya pasó', () => {
     { label: 'el viernes, ya el sábado 00:00 en México', day: '2026-12-04', now: SATURDAY_0000_MX, expected: true }
   ])('$label ($day) → $expected', ({ day, now, expected }) => {
     expect(isBeforeTodayInMexico({ day, now })).toBe(expected);
+  });
+});
+
+// spec-33: días hábiles tarde = días hábiles de México en (día que tocaba, día que pagó], con tope; y el corte del
+// reinicio automático (el día hábil N hacia atrás, hoy incluido si es hábil). El lun 16/03/2026 es festivo.
+describe('countBusinessDaysAfter: días hábiles tarde (spec-33)', () => {
+  it.each([
+    { label: 'el mismo día', from: '2026-12-14', to: '2026-12-14', limit: 2, days: 0 },
+    { label: 'antes del día', from: '2026-12-14', to: '2026-12-11', limit: 2, days: 0 },
+    { label: 'lun → mar', from: '2026-12-14', to: '2026-12-15', limit: 2, days: 1 },
+    { label: 'vie 13/03 → mar 17/03 (lun 16 festivo)', from: '2026-03-13', to: '2026-03-17', limit: 2, days: 1 },
+    { label: 'sáb 19/12 → lun 21/12', from: '2026-12-19', to: '2026-12-21', limit: 2, days: 1 },
+    { label: 'lun → vie, con tope 2', from: '2026-12-14', to: '2026-12-18', limit: 2, days: 2 }
+  ])('$label → $days', ({ from, to, limit, days }) => {
+    expect(countBusinessDaysAfter({ from, to, limit })).toBe(days);
+  });
+});
+
+describe('nthBusinessDayBackInMexico: el corte del reinicio automático (spec-33)', () => {
+  it.each([
+    { label: 'jue 17/12, 3 hacia atrás (hoy cuenta)', day: '2026-12-17', count: 3, back: '2026-12-15' },
+    { label: 'mar 29/12, 3 hacia atrás (salta el fin de semana y el vie 25 festivo)', day: '2026-12-29', count: 3, back: '2026-12-24' },
+    { label: 'sáb 19/12, 1 hacia atrás (hoy no es hábil)', day: '2026-12-19', count: 1, back: '2026-12-18' }
+  ])('$label → $back', ({ day, count, back }) => {
+    expect(nthBusinessDayBackInMexico({ day, count })).toBe(back);
   });
 });

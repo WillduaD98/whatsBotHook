@@ -1,6 +1,8 @@
 // Tests del mapper que valida las columnas del piloto (ClienteCredito) en el CSV de créditos. spec-05 E1: nombres en
 // inglés (hasPilotData, classifyPilotRows), el rechazo de una fila trae `reason` (el texto es el mismo) y la
 // clasificación recuerda la fila original de cada perfil (para regresar a su fila los errores de BD, rareza #20).
+// spec-33 (WD 2026-12-09: "la fuente de verdad es la que tenemos nosotros, no la del csv"; D5 y "Decisiones técnicas"):
+// la columna `racha` se acepta y se ignora sin error; ya no entra al perfil ni cuenta como dato del piloto.
 import { describe, it, expect } from 'vitest';
 import {
   classifyPilotRows,
@@ -31,6 +33,10 @@ describe('hasPilotData', () => {
   it('basta una columna del piloto con valor', () => {
     expect(hasPilotData({ numeroCredito: '10483', limite: '6000' })).toBe(true);
   });
+
+  it('spec-33: una fila que solo trae racha ya no es del piloto', () => {
+    expect(hasPilotData({ numeroCredito: '10483', racha: '7' })).toBe(false);
+  });
 });
 
 describe('parseClienteCreditoCsvRow', () => {
@@ -43,7 +49,6 @@ describe('parseClienteCreditoCsvRow', () => {
         limite: 10000,
         plazos: [4, 8, 12, 16],
         nivel: 2,
-        racha: 7,
         renovaciones: 1
       }
     });
@@ -105,10 +110,11 @@ describe('parseClienteCreditoCsvRow', () => {
     });
   });
 
-  it('racha no entera se rechaza', () => {
-    expect(parseClienteCreditoCsvRow({ ...filaValida, racha: 'siete' })).toEqual({
-      ok: false,
-      reason: 'racha debe ser un entero mayor o igual a 0'
+  // spec-33 (cambio declarado): antes "racha no entera se rechaza"; ahora la racha no se lee.
+  it.each([['siete'], ['-3'], ['99']])('racha "%s" → se ignora sin error; el perfil no la lleva', (racha) => {
+    expect(parseClienteCreditoCsvRow({ ...filaValida, racha })).toEqual({
+      ok: true,
+      input: { waId: '525512345678', numeroCredito: '10483', limite: 10000, plazos: [4, 8, 12, 16], nivel: 2, renovaciones: 1 }
     });
   });
 
@@ -146,7 +152,6 @@ describe('classifyPilotRows', () => {
           limite: 10000,
           plazos: [4, 8, 12, 16],
           nivel: 2,
-          racha: 7,
           renovaciones: 1
         }
       ],

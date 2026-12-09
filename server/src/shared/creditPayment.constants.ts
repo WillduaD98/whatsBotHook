@@ -1,5 +1,6 @@
 // Valores fijos de la cartera del producto semanal (spec-18 B1): las pestañas de la pantalla Cartera, cómo se cumplió
-// un pago (comprobante o pago físico) y por qué se cerró un pago (cubierto o reemplazado por el CSV).
+// un pago (comprobante o pago físico), por qué se cerró un pago (cubierto o reemplazado por el CSV) y lo que un pago le
+// hace a la racha (spec-33).
 
 /** Pestañas de la Cartera: vence hoy, atrasados y al corriente. */
 export const PORTFOLIO_TABS = ["today", "late", "current"] as const;
@@ -9,3 +10,19 @@ export const CREDIT_PAYMENT_KINDS = ["PROOF", "PHYSICAL"] as const;
 
 /** Por qué se cerró un pago: lo aplicado alcanzó el monto que tocaba, o el CSV trajo otra fecha ("el CSV manda"). */
 export const CREDIT_PAYMENT_CLOSERS = ["PAYMENT", "CSV"] as const;
+
+/**
+ * Lo que un pago le hace a la racha del perfil del piloto (spec-33): `INCREMENT` +1 (cubierto a tiempo o 1 día hábil
+ * tarde), `RESTART` = 1 (cubierto tarde o después del reinicio: es el primero de una racha nueva), `RESET` = 0 (el
+ * reinicio automático), `DECREMENT` −1 sin bajar de 0 (se deshizo un +1), `CANCEL` = 0 (se deshizo un `RESTART`; WD:
+ * "se pasa a 0 si ya iba tarde") y `KEEP` sin cambio (se deshizo un pago que ya no es el último efecto de racha
+ * del crédito).
+ */
+export const CREDIT_STREAK_CHANGES = ["INCREMENT", "RESTART", "RESET", "DECREMENT", "CANCEL", "KEEP"] as const;
+
+/**
+ * Primer día de pago ("YYYY-MM-DD", México) que revisa el reinicio automático de la racha (spec-33, WD: "solo los pagos
+ * cuyo día cae en la fecha del deploy o después"). Los pagos de antes no se reinician solos; los pagos registrados
+ * cuentan igual para todos. Se ajusta al día real del deploy.
+ */
+export const CREDIT_STREAK_AUTO_RESET_START_DAY = "2026-12-09";

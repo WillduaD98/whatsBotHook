@@ -146,3 +146,9 @@ Ningún mock de tests se toca.
 - **Pruebas:** 3812 tests en 161 archivos (antes 3796 en 157). tsc, typecheck, deps y lint en 0. En el panel, tsc, lint y build en 0.
 - **Deploy:** servidor y panel **juntos**: el panel nuevo exige `location` en cada mensaje. No hay migración. Los prospectos que ya mandaron su ubicación salen con el link desde el primer día; los mensajes de ubicación viejos salen sin link.
 - **Deuda:** `handleProspectLocation` recibe las coordenadas sin validar (§17). El resto de `context.service.ts` sigue pendiente (opción A).
+
+## Librerías evaluadas (Arquitecto, 2026-12-09; agregada después del PASA para cumplir la regla 7)
+
+- **Link a Google Maps:** `URL` y `URLSearchParams` nativos, sin llave ni dependencia (ver parte 1).
+- **Coordenadas en la frontera:** Zod, ya instalado (`geoPointSchema`).
+- Conclusión: ninguna librería nueva.

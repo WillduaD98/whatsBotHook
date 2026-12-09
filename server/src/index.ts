@@ -5,6 +5,7 @@ import { env } from "./config/env.js";
 import { connectDB } from "./config/db.js";
 import { logAiRouterStatus } from "./services/aiRouter.service.js";
 import { startAsesorSweep } from "./services/asesorSweep.service.js";
+import { startCreditStreakSweep } from "./services/creditStreakSweep.service.js";
 import { startMetaEventsWorker } from "./services/metaEventsWorker.service.js";
 import { seedCampaignKeywords } from "./services/campaignKeyword.service.js";
 import { startProspectPhotosSweep } from "./services/prospectPhotosSweep.service.js";
@@ -33,6 +34,9 @@ async function main() {
 
   // Eventos del Embudo a Meta (spec-17): un tic por minuto; si faltan sus variables, queda apagado (lo loguea una vez).
   startMetaEventsWorker();
+
+  // Racha automática (spec-33): reinicios al 3.er día hábil sin pagar y efectos pendientes, periódico.
+  startCreditStreakSweep();
 
   // IA de "no te entendí" (spec-23): sin ANTHROPIC_API_KEY queda apagada; lo loguea una vez.
   logAiRouterStatus();

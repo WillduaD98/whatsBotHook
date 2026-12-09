@@ -22,7 +22,7 @@ export const PilotoTemplatePicker: React.FC<PilotoTemplatePartProps> = ({ state 
       ))}
     </div>
     <div style={{ fontSize: '0.85em', color: '#667' }}>
-      <code>{state.template.id}</code> · {state.template.ayuda} Nombre, racha, nivel y límite salen del CSV de Créditos.
+      <code>{state.template.id}</code> · {state.template.ayuda} Nombre, nivel y límite salen del CSV de Créditos; la racha se calcula sola con los pagos.
     </div>
   </>
 );

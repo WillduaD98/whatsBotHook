@@ -1,8 +1,8 @@
 // Reglas de texto del panel (§4/§25: toda regex vive en client/src/lib/ como constante con nombre y se usa a través
 // de una función). Movidas tal cual de Sidebar.tsx y ChatWindow.tsx (spec-08, WD B3); el buscador del embudo agrega
 // la comparación sin acentos (spec-14); la vista "Detalles del contacto" agrega el punto sin doble signo y las
-// iniciales del avatar (spec-14 A5b).
-import type { TextInput } from '../types/text.types';
+// iniciales del avatar (spec-14 A5b); las líneas de la tarjeta unen sus partes con " · " (spec-32).
+import type { JoinPartsInput, TextInput } from '../types/text.types';
 import { FUNNEL_AVATAR_INITIALS } from './limits';
 
 /** Todo lo que no es dígito. */
@@ -22,6 +22,18 @@ const WHITESPACE = /\s+/;
 
 /** Una letra de cualquier alfabeto (para saber si una palabra empieza con letra y no con número o signo). */
 const LETTER = /\p{L}/u;
+
+/** Separador de las partes de una línea corta de la tarjeta ("León · Centro · Con cobertura"). */
+const PARTS_SEPARATOR = ' · ';
+
+/**
+ * Las partes que hay, unidas con " · " ("$5,000 · 16 semanas"); las `null` se omiten. `null` si no queda ninguna.
+ * Una sola copia para las líneas de la tarjeta del embudo (spec-32).
+ */
+export function joinParts(input: JoinPartsInput): string | null {
+  const parts = input.parts.flatMap((part) => (part === null ? [] : [part]));
+  return parts.length === 0 ? null : parts.join(PARTS_SEPARATOR);
+}
 
 /** El texto para comparar en un buscador: sin acentos y en minúsculas ("María" → "maria"). */
 export function foldForSearch(input: TextInput): string {

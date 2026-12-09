@@ -2,7 +2,7 @@
 // Prospect (el nombre y el detalle de cada tarjeta), ClienteCredito (clientes cargados), Conversation (pestaña Asesor)
 // y la última campaña de cada tarjeta (CampaignTouch y CampaignKeyword, spec-14 A2a). La ficha (spec-14 A5a) suma: el
 // id de la conversación de cada tarjeta, "Datos del prospecto" (`Prospect.findOne`), los nombres de estado y ciudad
-// (CoverageState y CoverageCity) y la conversación de la persona (`Conversation.findOne` / `findById`). Los `vi.mock`
+// (CoverageState y CoverageCity; spec-32 suma CoverageCircle) y la conversación de la persona (`Conversation.findOne` / `findById`). Los `vi.mock`
 // están en setup/funnelRoutes.setup.ts. Este archivo NO importa código de la app.
 import { Types } from 'mongoose';
 import { vi } from 'vitest';
@@ -46,6 +46,9 @@ export const funnelBoardDb = {
   stateFind: vi.fn((_filter: object, _projection: object) => ({ lean: funnelBoardDb.stateNamesLean })),
   cityNamesLean: vi.fn(),
   cityFind: vi.fn((_filter: object, _projection: object) => ({ lean: funnelBoardDb.cityNamesLean })),
+  // spec-32: las zonas de cobertura donde cayó cada tarjeta (una sola lectura por tablero).
+  circlesLean: vi.fn(),
+  circleFind: vi.fn((_filter: object, _projection: object) => ({ lean: funnelBoardDb.circlesLean })),
   clienteCredito: createSortedListFake(),
   conversation: createSortedListFake(),
   touchesLean: vi.fn(),
@@ -68,6 +71,8 @@ export const fakeProspectModule = { Prospect: { find: funnelBoardDb.prospectFind
 export const fakeCoverageStateModule = { CoverageState: { find: funnelBoardDb.stateFind } };
 /** Módulo falso de models/CoverageCity.ts: los nombres de las ciudades. */
 export const fakeCoverageCityModule = { CoverageCity: { find: funnelBoardDb.cityFind } };
+/** Módulo falso de models/CoverageCircle.ts: el nombre y la ciudad de cada zona (spec-32). */
+export const fakeCoverageCircleModule = { CoverageCircle: { find: funnelBoardDb.circleFind } };
 /** Módulo falso de models/ClienteCredito.ts. */
 export const fakeClienteCreditoModule = { ClienteCredito: funnelBoardDb.clienteCredito };
 /** Módulo falso de models/Conversation.ts. */
@@ -92,8 +97,9 @@ export function resetFunnelBoardDb(): void {
   funnelBoardDb.prospectFind.mockClear();
   funnelBoardDb.answersLean.mockReset();
   funnelBoardDb.answersLean.mockResolvedValue(null);
-  for (const find of [funnelBoardDb.prospectFindOne, funnelBoardDb.stateFind, funnelBoardDb.cityFind]) find.mockClear();
-  for (const lean of [funnelBoardDb.touchesLean, funnelBoardDb.phrasesLean, funnelBoardDb.stateNamesLean, funnelBoardDb.cityNamesLean]) {
+  for (const find of [funnelBoardDb.prospectFindOne, funnelBoardDb.stateFind, funnelBoardDb.cityFind, funnelBoardDb.circleFind]) find.mockClear();
+  const leans = [funnelBoardDb.touchesLean, funnelBoardDb.phrasesLean, funnelBoardDb.stateNamesLean, funnelBoardDb.cityNamesLean, funnelBoardDb.circlesLean];
+  for (const lean of leans) {
     lean.mockReset();
     lean.mockResolvedValue([]);
   }

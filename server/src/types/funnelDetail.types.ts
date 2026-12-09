@@ -1,11 +1,12 @@
 // Types de la ficha "Detalles del contacto" del embudo (spec-14 A5a): lo que contestó el prospecto ("Datos del
-// prospecto"), cómo se lee y cómo sale al panel, y las entradas del armador del detalle (por persona del embudo o por
-// conversación). Solo types (§2).
+// prospecto") y su solicitud para confirmar la cita (spec-31), cómo se leen y cómo salen al panel, y las entradas del
+// armador del detalle (por persona del embudo o por conversación). Solo types (§2).
 import type { CoverageKind, GeoPoint } from "./coverage.types.js";
 import type { CoverageNames } from "./coverageNames.types.js";
 import type { ConversationLean } from "./conversation.types.js";
 import type { FunnelLeadLean } from "./funnel.types.js";
 import type { BusinessAge, OpenDays, ProspectLean } from "./prospect.types.js";
+import type { ProspectApplicationFields } from "./prospectPanel.types.js";
 import type { WaId } from "./whatsapp.types.js";
 
 /**
@@ -36,6 +37,35 @@ export type FunnelProspectAnswersLean = Pick<
 export type FunnelProspectAnswers = {
   prospect: FunnelProspectAnswersLean;
   names: CoverageNames;
+};
+
+/**
+ * Lo que se lee de `Prospect` para su solicitud en la ficha (spec-31, WD revierte la minimización de spec-14): el id
+ * para confirmar, en qué va, nombre completo, marcas, fotos del negocio y comprobante.
+ */
+export type FunnelApplicationLean = Pick<ProspectLean, "_id" | "outcome" | "fullName" | "flags" | "businessPhotos" | "addressProof">;
+
+/** El prospecto leído en una sola consulta: lo de "Datos del prospecto" y lo de la solicitud. */
+export type FunnelProspectReadLean = FunnelProspectAnswersLean & FunnelApplicationLean;
+
+/** Lo del prospecto en la ficha (una sola lectura): sus respuestas con los nombres del catálogo y su solicitud. */
+export type FunnelProspectParts = {
+  answers: FunnelProspectAnswers;
+  application: FunnelApplicationLean;
+};
+
+/** Entrada de `toFunnelApplicationDto`: la solicitud y la hora de su último mensaje (para el aviso de 24 h). */
+export type FunnelApplicationDtoInput = {
+  application: FunnelApplicationLean;
+  lastUserInteractionAt: Date | null | undefined;
+};
+
+/**
+ * La solicitud en la ficha (spec-31): los campos que comparte con `GET /api/prospects` y si se puede confirmar la
+ * cita (solo `POR_CONFIRMAR`).
+ */
+export type FunnelApplicationDto = ProspectApplicationFields & {
+  canConfirm: boolean;
 };
 
 /** Entrada de `toFunnelProspectAnswersDto`: lo que contestó el prospecto. */

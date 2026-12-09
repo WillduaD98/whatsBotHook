@@ -76,6 +76,11 @@ export type PendingProspectInput = {
   prospect: PendingProspectDto;
 };
 
+/** Entrada de `flagsLabel`: las marcas de la solicitud (de esta pantalla o de la ficha del embudo, spec-31). */
+export type FlagsLabelInput = {
+  prospect: Pick<PendingProspectDto, 'flags'>;
+};
+
 /** Lo que entrega `usePendingProspects`: la lista, cuántas hay en total, si carga, su error y volver a pedirla. */
 export type PendingProspectsState = {
   items: PendingProspectDto[];
@@ -107,8 +112,10 @@ export type PendingProspectCardProps = Pick<AdminPanelProps, 'authToken' | 'onUn
   onConfirmed: () => Promise<void>;
 };
 
-/** Props de los archivos de una solicitud. */
-export type ProspectFilesProps = Pick<PendingProspectCardProps, 'prospect' | 'authToken' | 'onUnauthorized'>;
+/** Props de los archivos de una solicitud (de esta pantalla o de la ficha del embudo, spec-31): solo sus archivos. */
+export type ProspectFilesProps = Pick<PendingProspectCardProps, 'authToken' | 'onUnauthorized'> & {
+  prospect: Pick<PendingProspectDto, 'businessPhotos' | 'addressProof'>;
+};
 
 /** Props de un archivo (miniatura o enlace al PDF). */
 export type ProspectFileProps = Pick<PendingProspectCardProps, 'authToken' | 'onUnauthorized'> & {
@@ -119,8 +126,13 @@ export type ProspectFileProps = Pick<PendingProspectCardProps, 'authToken' | 'on
 /** Props de los datos de la solicitud. */
 export type ProspectDetailsProps = Pick<PendingProspectCardProps, 'prospect'>;
 
-/** Props de "Cita confirmada": la tarjeta completa (para el tiempo que queda y la confirmación). */
-export type ConfirmVisitFormProps = PendingProspectCardProps;
+/**
+ * Props de "Cita confirmada" (de esta pantalla o de la ficha del embudo, spec-31): la solicitud (su id y su último
+ * mensaje, para el tiempo que queda), la sesión, la hora actual y qué hacer al confirmarse.
+ */
+export type ConfirmVisitFormProps = Omit<PendingProspectCardProps, 'prospect'> & {
+  prospect: Pick<PendingProspectDto, 'id' | 'lastUserInteractionAt'>;
+};
 
 /** Props de la lista de solicitudes. */
 export type PendingProspectListProps = Pick<PendingProspectCardProps, 'authToken' | 'onUnauthorized' | 'now'> & {

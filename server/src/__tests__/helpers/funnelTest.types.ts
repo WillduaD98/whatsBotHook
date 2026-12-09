@@ -4,7 +4,9 @@ import type { CreditContactRow } from '../../types/credit.types.js';
 import type { FunnelLeadLean, FunnelLostReason, FunnelProspectStage, FunnelStage } from '../../types/funnel.types.js';
 import type { UpdateWithAggregationPipeline } from 'mongoose';
 import type { ConversationLean } from '../../types/conversation.types.js';
-import type { AsesorConversationLean } from '../../types/funnelBoard.types.js';
+import type {
+  AsesorConversationLean, FunnelCoverageZone, FunnelLastMessageDto, FunnelProspectDetailDto, FunnelProspectSummaryLean
+} from '../../types/funnelBoard.types.js';
 
 /** Entrada de `leadAt`: la etapa de la persona y, si está en PERDIDO, su motivo y la etapa en que estaba. */
 export type LeadAtInput = {
@@ -55,6 +57,19 @@ export type BoardColumnSummary = [string, number, number];
 export type BoardItemFixture = {
   waId: string;
   stage: string | null;
+  /** spec-30: quién mandó el último mensaje (solo "Solicitud completa" y "Cita agendada" del tablero de prospectos). */
+  lastMessage: FunnelLastMessageDto | null;
+  /** spec-32: el detalle de la tarjeta, con su ciudad, zona y punto de cobertura. */
+  prospect: BoardCoverageFixture;
+};
+
+/** Una tarjeta del tablero como [teléfono, lastMessage] (spec-30). */
+export type BoardLastMessageSummary = [string, FunnelLastMessageDto | null];
+
+/** Entrada de `leadOf` (spec-30): una persona del embudo con su propio teléfono, en esa etapa. */
+export type LeadOfInput = {
+  waId: string;
+  stage: FunnelStage;
 };
 
 /** Columna del tablero tal como la lee el test de la respuesta JSON. */
@@ -138,3 +153,22 @@ export type AttentionPendingRowFixture = AttentionPendingRow;
 
 /** Fila de la lectura del crédito de cada teléfono (spec-16) tal como la devuelve `Credit.aggregate`. */
 export type CreditContactRowFixture = CreditContactRow;
+
+/** Un caso de `toCoverageZonesByWaId` (spec-32): el prospecto de la tarjeta y la ciudad y zona que le tocan. */
+export type CoverageZoneCase = {
+  label: string;
+  prospect: FunnelProspectSummaryLean;
+  zone: FunnelCoverageZone;
+};
+
+/** Entrada de `prospectInZone` (spec-32): el teléfono del prospecto y la zona donde cayó su ubicación. */
+export type ProspectInZoneInput = {
+  waId: string;
+  matchedCircleId: string;
+};
+
+/** Una tarjeta del tablero como [teléfono, su detalle de cobertura] (spec-32). */
+export type BoardCoverageSummary = [string, BoardCoverageFixture];
+
+/** La línea de cobertura de una tarjeta tal como la lee el test de la respuesta JSON (spec-32). */
+export type BoardCoverageFixture = Pick<FunnelProspectDetailDto, 'coverageCityName' | 'coverageZoneName' | 'businessLocation'>;

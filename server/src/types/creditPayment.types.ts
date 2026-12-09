@@ -1,8 +1,9 @@
 // Types de la cartera del producto semanal (spec-18 B1): el pago que toca de cada crédito (`CreditPayment`), sus pagos
 // aplicados y cambios de monto, su historial, las entradas de sus transiciones puras y de sus escrituras (CSV,
-// comprobantes, pago físico, monto). Lo de la pantalla Cartera vive en portfolio.types. Solo types (§2).
+// comprobantes, pago físico, monto) y el efecto de cada pago en la racha (spec-33). Lo de la pantalla Cartera vive en
+// portfolio.types y las entradas de las piezas de la racha en creditStreak.types. Solo types (§2).
 import type { Types } from "mongoose";
-import type { CREDIT_PAYMENT_CLOSERS, CREDIT_PAYMENT_KINDS } from "../shared/creditPayment.constants.js";
+import type { CREDIT_PAYMENT_CLOSERS, CREDIT_PAYMENT_KINDS, CREDIT_STREAK_CHANGES } from "../shared/creditPayment.constants.js";
 import type { CalendarDay } from "./date.types.js";
 
 /** Cómo se aplicó un pago: `PROOF` (comprobante validado) o `PHYSICAL` ("Pago físico"). */
@@ -33,9 +34,23 @@ export type CreditAmountChange = {
   to: number;
 };
 
+/** Lo que un pago le hace a la racha (spec-33): uno de `CREDIT_STREAK_CHANGES`. */
+export type CreditStreakChange = (typeof CREDIT_STREAK_CHANGES)[number];
+
+/**
+ * Un efecto de un pago en la racha del perfil del piloto (spec-33): su clave única (la que impide aplicarlo dos veces
+ * en el perfil), el cambio y cuándo quedó aplicado en el perfil (`null` = pendiente; el barrido lo reintenta).
+ */
+export type CreditStreakEffect = {
+  key: string;
+  change: CreditStreakChange;
+  appliedAt: Date | null;
+};
+
 /**
  * El pago que toca de un crédito: su día normal (cadencia) y el día en que toca (corrido si fue festivo), el monto
- * original (del CSV), el actualizado (o `null`), el día en que se actualizó, lo aplicado y su detalle.
+ * original (del CSV), el actualizado (o `null`), el día en que se actualizó, lo aplicado y su detalle, y sus efectos en
+ * la racha (spec-33; falta en los documentos de antes, por eso es opcional).
  */
 export type CreditPaymentCycle = {
   scheduledDay: CalendarDay;
@@ -46,6 +61,7 @@ export type CreditPaymentCycle = {
   appliedTotal: number;
   applications: CreditPaymentApplication[];
   amountChanges: CreditAmountChange[];
+  streakEffects?: CreditStreakEffect[];
 };
 
 /** Un pago ya cerrado: el ciclo como quedó, cuándo y por qué se cerró. */
@@ -132,6 +148,14 @@ export type CreditPaymentStateInput = {
   now: Date;
 };
 
+/**
+ * Entrada de `closeIfCovered`: el estado, ahora y si cubrirlo cuenta para la racha (spec-33: sí cuando lo cubrieron
+ * pagos o "Actualizar monto"; no cuando lo cubrió el CSV).
+ */
+export type CreditPaymentCloseInput = CreditPaymentStateInput & {
+  countsForStreak: boolean;
+};
+
 /** Entrada de `applyPayment`: el estado, el pago a aplicar y ahora. */
 export type CreditPaymentApplyInput = CreditPaymentStateInput & {
   application: CreditPaymentApplication;
@@ -170,6 +194,12 @@ export type CloseCycleInput = {
   cycle: CreditPaymentCycle;
   closedAt: Date;
   closedBy: CreditPaymentCloser;
+};
+
+/** Entrada de la suma de un pago físico a un pago cerrado con faltante: el pago cerrado y lo que se le abona. */
+export type ClosedApplicationInput = {
+  closed: ClosedCreditPayment;
+  application: CreditPaymentApplication;
 };
 
 /** Lo que dejó un pago físico al cubrir el faltante de un pago cerrado: el estado y lo que sobra para el que toca. */

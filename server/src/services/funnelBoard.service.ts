@@ -2,12 +2,14 @@
 // motivo, clientes y asesor) con el contador de cada pestaña. Cada tarjeta lleva el detalle de su prospecto, su última
 // campaña y el id de su conversación (funnelCardSupport.service). La ficha vive en funnelDetail.service. Solo lee; los
 // movimientos viven en funnel.service. Las respuestas tienen tope (§24). La pestaña de atención se lee una vez por
-// consulta (attentionPending.service): de ahí salen su columna y su contador (spec-14 A6b).
+// consulta (attentionPending.service): de ahí salen su columna y su contador (spec-14 A6b). Las tarjetas de "Solicitud
+// completa" y "Cita agendada" llevan quién mandó el último mensaje (spec-30), en una sola consulta por tablero.
 import { toAsesorCards, toFunnelColumns, toLoadedClienteCards } from "../mappers/funnelDto.mapper.js";
 import { ClienteCredito } from "../models/ClienteCredito.js";
 import { FunnelLead } from "../models/FunnelLead.js";
 import {
   FUNNEL_ASESOR_COLUMN,
+  FUNNEL_LAST_MESSAGE_STAGES,
   FUNNEL_LOADED_CLIENTS_COLUMN,
   FUNNEL_LOST_REASONS,
   FUNNEL_LOST_STAGE,
@@ -20,21 +22,39 @@ import type {
   FunnelBoard,
   FunnelBoardReadInput,
   FunnelColumn,
+  FunnelColumnRowsInput,
   FunnelCountRow,
   FunnelLoadedClientsPipelineInput,
   FunnelTabCounts,
   LoadedClientsColumnRow
 } from "../types/funnelBoard.types.js";
+import type { WaId } from "../types/whatsapp.types.js";
 import { readAttentionTab } from "./attentionPending.service.js";
-import { readCardSupport } from "./funnelCardSupport.service.js";
+import { readCardLastMessages, readCardSupport } from "./funnelCardSupport.service.js";
 import { buildFunnelColumnsPipeline, buildLoadedClientsColumnPipeline, buildLoadedClientsCountPipeline } from "./funnelListPipeline.js";
 
-/** Columnas de personas del embudo agrupadas por etapa o por motivo, en el orden de `keys`. */
+/** Teléfonos de todas las tarjetas de esas filas, en su orden. */
+function leadWaIds(input: FunnelColumnRowsInput): WaId[] {
+  return input.rows.flatMap((row) => row.leads.map((lead) => lead.waId));
+}
+
+/** Teléfonos de las tarjetas que muestran el último mensaje: las de "Solicitud completa" y "Cita agendada" (spec-30). */
+function lastMessageWaIds(input: FunnelColumnRowsInput): WaId[] {
+  return leadWaIds({ rows: input.rows.filter((row) => FUNNEL_LAST_MESSAGE_STAGES.some((stage) => stage === row._id)) });
+}
+
+/**
+ * Columnas de personas del embudo agrupadas por etapa o por motivo, en el orden de `keys`; las tarjetas de las dos
+ * columnas de spec-30 llevan su último mensaje (en paralelo con los datos de apoyo).
+ */
 async function readLeadColumns(input: FunnelColumnsQueryInput): Promise<FunnelColumn[]> {
   const { stages, groupBy, keys } = input;
   const rows = await FunnelLead.aggregate<FunnelColumnRow>(buildFunnelColumnsPipeline({ stages, groupBy }));
-  const support = await readCardSupport({ waIds: rows.flatMap((row) => row.leads.map((lead) => lead.waId)) });
-  return toFunnelColumns({ rows, keys, support });
+  const [support, lastMessageByWaId] = await Promise.all([
+    readCardSupport({ waIds: leadWaIds({ rows }) }),
+    readCardLastMessages({ waIds: lastMessageWaIds({ rows }) })
+  ]);
+  return toFunnelColumns({ rows, keys, support, lastMessageByWaId });
 }
 
 /**

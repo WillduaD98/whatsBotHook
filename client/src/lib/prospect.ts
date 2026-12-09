@@ -6,6 +6,7 @@ import type { ApiErrorMessageInput, ApiOutcome } from '../types/api.types';
 import type {
   ConfirmVisitOutcome,
   ConfirmVisitRequestInput,
+  FlagsLabelInput,
   ListTruncatedInput,
   NowDateInput,
   OpenDays,
@@ -136,8 +137,8 @@ export function openDaysLabel(input: PendingProspectInput): string {
   return openDays ? openDaysText({ openDays }) : '—';
 }
 
-/** Marcas del expediente separadas por coma, o "Sin marcas". */
-export function flagsLabel(input: PendingProspectInput): string {
+/** Marcas del expediente separadas por coma, o "Sin marcas" (aquí y en la ficha del embudo, spec-31). */
+export function flagsLabel(input: FlagsLabelInput): string {
   const labels = input.prospect.flags.map((flag) => FLAG_LABELS[flag]);
   return labels.length > 0 ? labels.join(', ') : 'Sin marcas';
 }

@@ -5,6 +5,11 @@ export type TextInput = {
   text: string;
 };
 
+/** Entrada de `joinParts`: las partes de una línea corta, `null` las que no hay (spec-32). */
+export type JoinPartsInput = {
+  parts: readonly (string | null)[];
+};
+
 /** Entrada de una función que recibe una fecha ISO (la que manda el servidor). */
 export type IsoDateInput = {
   date: string;

@@ -112,3 +112,34 @@ Orden acordado con WD (2026-12-02): spec-06 ✅ → spec-07 ✅ → 1 (eliminar 
 - **spec-28 (ubicación del negocio en el panel): aprobado por WD y despachado (2026-12-09).** Parte 1: link "Ver en mapa" y aviso "fuera de la ciudad que eligió" en la ficha del embudo. Parte 2: la ubicación del cliente se guarda y se ve en el chat. Alcance opción A (WD): de `context.service.ts` solo se corrige `saveIncomingMessage`; el resto del archivo sigue como deuda.
 - **Deuda (spec-28):** `handleProspectLocation` recibe coordenadas de Meta sin validar (NaN) en el paso de ubicación; validarlas con Zod en la frontera (§17), en su propia tarea (2026-12-09).
 - **spec-28 (ubicación del negocio en el panel) ✅ PASA FINAL (2026-12-09).** Deploy servidor + panel juntos; sin migración.
+- **spec-29 (eventos a Meta: reenviar el rechazado al volver a "Solicitud completa" y guardar el motivo de Meta): aprobado por WD y despachado (2026-12-09).** Causa del código 100: META_DATASET_ID no era el conjunto de datos de WhatsApp; WD ya lo corrigió en Render.
+- **spec-30 (quién mandó el último mensaje, en las tarjetas de "Solicitud completa" y "Cita agendada"): aprobado por WD (2026-12-09).** Se despacha cuando spec-29 tenga PASA.
+- **spec-29 ✅ PASA FINAL (2026-12-09).** Deploy servidor + panel juntos; sin migración.
+- **Deuda (spec-30):** constante compartida de dirección de mensaje ("incoming"/"outgoing"); hoy está privada en attentionPendingPipeline.ts y suelta en unknownReportPipeline.ts. Propuesta para WD: índice `{waId:1, createdAt:-1}` en Message para acelerar el último mensaje (tablero y lista de chats).
+- **spec-31 (confirmar la cita desde el embudo, paso 1 de unificar con "Solicitudes por confirmar"): aprobado por WD (2026-12-09).** Se despacha cuando spec-30 tenga PASA. El paso 2 (quitar la pantalla vieja) va en otro spec cuando WD confirme que el paso 1 funciona.
+- **Deuda (spec-30):** `client/src/lib/portfolio.ts:133` repite el formato "1 día / N días" que ahora vive en `daysText` (privada en `lib/funnelLabels.ts`). Unificar cuando una tarea toque portfolio.ts.
+- **spec-30 ✅ PASA FINAL (2026-12-09).** Deploy servidor + panel juntos; sin migración.
+- **spec-32 (ciudad y zona de cobertura con link "Ver en mapa" en la tarjeta del embudo): aprobado por WD (2026-12-09).** Se despacha cuando spec-31 tenga PASA. Después sigue la racha automática (spec-33), que espera la respuesta de WD sobre el caso de pagar 2 días hábiles tarde.
+- **spec-33 (racha automática con los pagos de la Cartera): aprobado por WD (2026-12-09).** Se despacha cuando spec-32 tenga PASA.
+- **spec-31 ✅ PASA FINAL (2026-12-09).** Deploy servidor + panel juntos. El paso 2 (quitar "Solicitudes por confirmar") va en un spec aparte. **spec-32 despachado.** Además, WD quiere el borrado de los chats de prospectos que nunca fueron clientes; falta que responda plazo, retención SOFOM, aviso y si se borran también los eventos del webhook.
+- **Limpieza de prospectos (futuro spec-34), respuestas de WD (2026-12-09):** "1.- 30 dias para los que no son clientes. 2.- este no es en sistema de originacion, entonces no importa esa ley. 3.- si me parece bien [aviso antes de borrar]. 4.- si [eventos del webhook a 30 días]. 5.- necesito que se guarden para la data analisis los datos de los prospectos que nunca terminaron el embudo, pero no quiero guardar una card vacia". Falta que WD apruebe qué campos van al registro de análisis anónimo.
+- **spec-34 (limpieza de prospectos inactivos con registro anónimo de análisis + TTL de 30 días a WebhookEvent): aprobado por WD (2026-12-09).** Se despacha cuando spec-33 tenga PASA.
+- **Deuda (spec-32):** `client/src/lib/portfolio.ts:141` y `client/src/lib/conversation.ts:89` repiten el "unir partes con \" · \"" que spec-32 deja como función compartida. Unificar cuando una tarea toque esos archivos.
+- **spec-32 ✅ PASA FINAL (2026-12-09).** Deploy servidor + panel juntos. **spec-33 despachado.**
+- **Deuda (test intermitente, 2026-12-09):** `app.webhook` (y una vez `incomingMessage.funnel`) falla a veces en orden aleatorio y pasa al repetir. Lo vieron el Implementador en spec-32 y spec-33. Investigar en una tarea propia: probablemente es estado compartido entre tests.
+- **spec-33 ✅ PASA FINAL (2026-12-09).** Deploy HOY, por la fecha de arranque 2026-12-09. **spec-34 despachado.**
+- **Deuda (spec-33):**
+  - el logger enmascara las corridas de dígitos dentro de los ObjectId (paymentId parcial en los logs); no enmascarar ids conocidos o loguearlos con prefijo;
+  - el `.lean<Pick<CreditPaymentLean,"numeroCredito">[]>()` del barrido debería tener un type con nombre.
+- **Idea de WD en evaluación: bloqueo de morosos y sospecha de fraude (futuro spec-35).** El Arquitecto propuso:
+  - un botón "Bloquear" con motivo;
+  - pasar a Perdido y cancelar la visita;
+  - un mensaje neutro del bot;
+  - no mandar el evento a Meta;
+  - excluirlos del borrado de spec-34;
+  - un sello en la tarjeta;
+  - la detección automática por teléfono de los morosos de la Cartera.
+  Espera 4 respuestas de WD.
+- **spec-35 (bloqueo de morosos y sospecha de fraude): respuestas de WD (2026-12-09).** "1.- mensaje neutro. 2.- me gustan esas dos opciones. 3.- si. 4.- de forma manual. 5.- necesito poder modificar por que [...] si el aviso de meta hubiera entrado a ese prospecto que completo, le hubiera mandado a meta que mas clientes asi". Falta resolver con WD el punto 5: un evento ya enviado a Meta no se puede borrar.
+- **spec-34:** WD aprobó la exclusión desde cita en adelante, que cuenten los mensajes del equipo y subirlo apagado. **OK de edición dado.** Para spec-35, WD también aprobó ("me parece bien") mandar a Meta los eventos "Aprobado" y "Crédito colocado".
+- **Corrección (2026-12-09):** "mandar a Meta 'Aprobado' y 'Crédito colocado'" **no** va en spec-35. Ya es **C2 de spec-17**: `QualifiedLead` solo se mide y nunca se optimiza; `Purchase` es la meta para optimizar. WD pidió fundamentar todo lo de Meta. **No hay forma documentada de borrar un evento ya enviado** (búsqueda del 2026-12-09).
