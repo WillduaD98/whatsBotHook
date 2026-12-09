@@ -56,7 +56,7 @@ describe('rechazar → el aviso con el botón de Atención personalizada', () =>
 
     expect(res.status).toBe(200);
     expect(clienteMocks.paymentProofFindByIdAndUpdate).toHaveBeenCalledWith(PROOF_ID, { $set: { status: 'rechazado', rejectedPaymentDay: dueDay } });
-    expect(clienteMocks.sendButtons.mock.calls).toStrictEqual([[WAID, text, BUTTON, undefined]]);
+    expect(clienteMocks.sendButtons.mock.calls).toStrictEqual([[{ to: WAID, bodyText: text, buttons: BUTTON, senderPhoneNumberId: undefined }]]);
     expect(clienteMocks.sendText).not.toHaveBeenCalled();
     expect(clienteMocks.paymentProofFindById.mock.invocationCallOrder[0]).toBeLessThan(clienteMocks.paymentProofFindByIdAndUpdate.mock.invocationCallOrder[0] ?? 0);
   });
@@ -100,7 +100,7 @@ describe('rechazar · fallas', () => {
     const res = await patchProof({ id: PROOF_ID, body: { status: 'rechazado' } });
     expect(res.status).toBe(200);
     expect(clienteMocks.paymentProofFindByIdAndUpdate).toHaveBeenCalledWith(PROOF_ID, { $set: { status: 'rechazado', rejectedPaymentDay: null } });
-    expect(clienteMocks.sendButtons.mock.calls[0]?.[1]).toContain(WITHOUT_DAY);
+    expect(clienteMocks.sendButtons.mock.calls[0]?.[0]?.bodyText).toContain(WITHOUT_DAY);
     const warns = loggedLinesAt({ level: 'warn' });
     expect(warns).toMatchObject([{ proofId: PROOF_ID }]);
     expect(JSON.stringify(warns)).not.toContain('5512345678');

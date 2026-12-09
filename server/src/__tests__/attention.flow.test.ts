@@ -51,7 +51,7 @@ function runQueue(input: QueueEscapeCaseInput): ReturnType<typeof handleQueueEsc
 
 /** Lo que se mandó por texto, en orden. */
 function sentTexts(): string[] {
-  return m.sendText.mock.calls.map(([, text]) => text);
+  return m.sendText.mock.calls.map(([sent]) => sent.text);
 }
 
 describe('enterAttention · cualquiera puede pedirla', () => {
@@ -134,7 +134,7 @@ describe('answerAttentionQuestion · nombre y motivo', () => {
         }
       }
     ]]);
-    expect(m.sendButtons.mock.calls).toStrictEqual([[WAID, ANYTHING_ELSE, [DONE_BUTTON], SEND_OPTS]]);
+    expect(m.sendButtons.mock.calls).toStrictEqual([[{ to: WAID, bodyText: ANYTHING_ELSE, buttons: [DONE_BUTTON], ...SEND_OPTS }]]);
   });
 
   it('motivo sin texto (una foto sin pie) → se vuelve a preguntar el motivo', async () => {
@@ -222,18 +222,18 @@ describe('sendUnknownEscalation · 3.er "no entendí" seguido', () => {
   it('con teléfono de contacto → el teléfono con el horario, y los botones "Atención personal" y "Menú"', async () => {
     testEnv.CONTACTO_TEL = '477 123 4567';
     await sendUnknownEscalation({ waId: WAID, opts: SEND_OPTS });
-    expect(m.sendButtons.mock.calls).toStrictEqual([[
-      WAID,
-      `Parece que no te estoy entendiendo 🙏 Puedes llamarnos al 477 123 4567 ${HOURS}, o pedir atención personalizada aquí mismo.`,
-      BUTTONS,
-      SEND_OPTS
-    ]]);
+    expect(m.sendButtons.mock.calls).toStrictEqual([[{
+      to: WAID,
+      bodyText: `Parece que no te estoy entendiendo 🙏 Puedes llamarnos al 477 123 4567 ${HOURS}, o pedir atención personalizada aquí mismo.`,
+      buttons: BUTTONS,
+      ...SEND_OPTS
+    }]]);
   });
 
   it('sin teléfono de contacto → se omite esa parte', async () => {
     await sendUnknownEscalation({ waId: WAID, opts: SEND_OPTS });
     expect(m.sendButtons.mock.calls).toStrictEqual([[
-      WAID, 'Parece que no te estoy entendiendo 🙏 Puedes pedir atención personalizada aquí mismo.', BUTTONS, SEND_OPTS
+      { to: WAID, bodyText: 'Parece que no te estoy entendiendo 🙏 Puedes pedir atención personalizada aquí mismo.', buttons: BUTTONS, ...SEND_OPTS }
     ]]);
   });
 });

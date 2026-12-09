@@ -32,6 +32,8 @@ export type Env = {
   metaEvents: MetaEventsConfig | null;
   /** IA de "no te entendí" (spec-23); `null` si falta `ANTHROPIC_API_KEY`: la IA queda apagada. */
   aiRouter: AiRouterConfig | null;
+  /** Limpieza de prospectos inactivos (spec-34): `true` solo con `PROSPECT_PURGE_ENABLED=true`; apagada no borra nada. */
+  prospectPurgeEnabled: boolean;
 };
 
 /**

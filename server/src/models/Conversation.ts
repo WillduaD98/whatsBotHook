@@ -1,6 +1,7 @@
 // Modelo Mongoose de la conversación de WhatsApp (`Conversation`): una por teléfono, con en qué parte del bot va
 // (stage, última intención y slots de los flujos), cuándo escribió por última vez, la marca de cliente verificado y,
-// desde spec-14 A4a, la solicitud de atención personalizada y el contador de "no entendí" seguidos.
+// desde spec-14 A4a, la solicitud de atención personalizada y el contador de "no entendí" seguidos. Desde spec-34, el
+// último mensaje del equipo y el reclamo de la limpieza de prospectos inactivos.
 import mongoose from "mongoose";
 import { ATTENTION_STATUSES } from "../shared/attention.constants.js";
 
@@ -44,10 +45,18 @@ const ConversationSchema = new mongoose.Schema(
     // (`AI_ROUTER_MAX_CALLS_PER_HOUR + 1` = tope alcanzado). Contadores técnicos, sin PII. Sin default: faltan hasta
     // la 1.ª consulta (el pipeline del tope los lee con `$ifNull`).
     aiRouterWindowStartedAt: { type: Date },
-    aiRouterCalls: { type: Number, min: 0 }
+    aiRouterCalls: { type: Number, min: 0 },
+    // Último mensaje que le mandó el equipo desde el panel (spec-34): cuenta como actividad para la limpieza de
+    // prospectos. Solo desde el deploy de spec-34; los de antes no se pueden reconstruir.
+    lastTeamMessageAt: { type: Date, default: null },
+    // Reclamo de la limpieza de prospectos (spec-34): mientras no vence, otra instancia no toma esta conversación.
+    purgeClaimedUntil: { type: Date, default: null }
   },
   { timestamps: true }
 );
+
+// La limpieza de prospectos (spec-34) busca por última actividad del cliente.
+ConversationSchema.index({ lastUserInteractionAt: 1 });
 
 /** Modelo Mongoose de `Conversation` (un documento por `waId`). */
 export const Conversation = mongoose.model("Conversation", ConversationSchema);

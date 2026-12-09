@@ -32,7 +32,6 @@ import {
 import { ClienteCredito } from '../models/ClienteCredito.js';
 import { Credit } from '../models/Credit.js';
 import { normalizeText as routerNormalizeText } from '../services/router.service.js';
-import { normalizeTo as waidNormalizeTo } from '../services/waid.service.js';
 
 describe('normalizeText · acentos', () => {
   it.each([
@@ -235,7 +234,7 @@ describe('setter de numeroCredito en los modelos (Credit, ClienteCredito)', () =
 
 describe('normalizeTo · 521 + 10 dígitos → 52…', () => {
   it('"5215512345678" (521 + 10 dígitos) → "525512345678"', () => {
-    expect(normalizeTo('5215512345678')).toBe('525512345678');
+    expect(normalizeTo({ waId: '5215512345678' })).toBe('525512345678');
   });
 
   it.each([
@@ -246,15 +245,15 @@ describe('normalizeTo · 521 + 10 dígitos → 52…', () => {
     ['15512345678', 'otro país'],
     ['', 'vacío']
   ])('%j (%s) → sin cambio', (input) => {
-    expect(normalizeTo(input)).toBe(input);
+    expect(normalizeTo({ waId: input })).toBe(input);
   });
 });
 
 describe('re-export desde los services de origen (importadores legado sin cambios)', () => {
   // spec-05 E1: credit.service ya no re-exporta normalizeCreditNumber (sus importadores usan utils/normalize).
-  it('router.service y waid.service exponen la MISMA función de utils/normalize', () => {
+  // spec-34: waid.service.ts se borró (código muerto); normalizeTo se importa de utils/normalize.
+  it('router.service expone la MISMA función de utils/normalize', () => {
     expect(routerNormalizeText).toBe(normalizeText);
-    expect(waidNormalizeTo).toBe(normalizeTo);
   });
 });
 

@@ -9,7 +9,10 @@ import type { OriginalModule } from '../helpers/moduleMocks.types.js';
 
 const harness = await vi.hoisted(async () => import('../helpers/clienteModuleMocks.js'));
 vi.mock('../../config/env.js', () => harness.mockedModule({ module: 'env', original: {} }));
-vi.mock('../../services/whatsapp.service.js', async (orig) => harness.mockedModule({ module: 'whatsapp', original: await orig<OriginalModule>() }));
+// spec-34: el envío por WhatsApp vive en tres módulos; los tres llevan los mismos envíos falsos.
+vi.mock('../../services/whatsappMessage.service.js', async (orig) => harness.mockedModule({ module: 'whatsapp', original: await orig<OriginalModule>() }));
+vi.mock('../../services/whatsappTemplates.service.js', async (orig) => harness.mockedModule({ module: 'whatsapp', original: await orig<OriginalModule>() }));
+vi.mock('../../services/whatsappMediaUpload.service.js', async (orig) => harness.mockedModule({ module: 'whatsapp', original: await orig<OriginalModule>() }));
 vi.mock('../../models/Conversation.js', async (orig) => harness.mockedModule({ module: 'conversation', original: await orig<OriginalModule>() }));
 vi.mock('../../models/Message.js', async (orig) => harness.mockedModule({ module: 'message', original: await orig<OriginalModule>() }));
 vi.mock('../../models/Credit.js', async (orig) => harness.mockedModule({ module: 'credit', original: await orig<OriginalModule>() }));

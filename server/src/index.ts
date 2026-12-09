@@ -7,6 +7,7 @@ import { logAiRouterStatus } from "./services/aiRouter.service.js";
 import { startAsesorSweep } from "./services/asesorSweep.service.js";
 import { startCreditStreakSweep } from "./services/creditStreakSweep.service.js";
 import { startMetaEventsWorker } from "./services/metaEventsWorker.service.js";
+import { startProspectPurgeSweep } from "./services/prospectPurgeSweep.service.js";
 import { seedCampaignKeywords } from "./services/campaignKeyword.service.js";
 import { startProspectPhotosSweep } from "./services/prospectPhotosSweep.service.js";
 import { startWebhookWorker } from "./services/webhookWorker.service.js";
@@ -37,6 +38,9 @@ async function main() {
 
   // Racha automática (spec-33): reinicios al 3.er día hábil sin pagar y efectos pendientes, periódico.
   startCreditStreakSweep();
+
+  // Limpieza de prospectos inactivos (spec-34): diaria; sin PROSPECT_PURGE_ENABLED=true queda apagada (lo loguea).
+  startProspectPurgeSweep();
 
   // IA de "no te entendí" (spec-23): sin ANTHROPIC_API_KEY queda apagada; lo loguea una vez.
   logAiRouterStatus();

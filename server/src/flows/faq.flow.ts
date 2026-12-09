@@ -23,13 +23,13 @@ export async function sendFaqMenu(input: SendFaqMenuInput): Promise<void> {
   const { waId, page, opts } = input;
   const buttons = page === 1 ? FAQ_MENU_FIRST_PAGE_BUTTONS : FAQ_MENU_SECOND_PAGE_BUTTONS;
   await sendButtonsAndLog({ waId, body: FAQ_MENU_BODY_TEXT, buttons, opts });
-  await updateConversationState(waId, { stage: faqMenuStage({ page }), lastIntent: FAQ_MENU_INTENT });
+  await updateConversationState({ waId, patch: { stage: faqMenuStage({ page }), lastIntent: FAQ_MENU_INTENT } });
 }
 
 /** Respuesta a un tema: guarda la intención, manda su texto y luego los botones de siguiente paso. */
 async function answerFaqTopic(input: FaqTopicReplyInput): Promise<void> {
   const { waId, intent, opts } = input;
-  await updateConversationState(waId, { lastIntent: intent });
+  await updateConversationState({ waId, patch: { lastIntent: intent } });
   await sendTextAndLog({ waId, text: buildReply({ intent }), opts });
   await sendButtonsAndLog({ waId, body: NEXT_STEP_QUESTION_TEXT, buttons: FAQ_AFTER_TOPIC_BUTTONS, opts });
 }

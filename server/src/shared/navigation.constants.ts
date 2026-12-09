@@ -24,6 +24,9 @@ export const MAIN_MENU_BODY_TEXT = "Hola 👋 Soy el asistente de *TandaYa*.\n\n
 /** Botón "Tengo dudas 📌" del menú principal (abre el menú de preguntas frecuentes). */
 export const MAIN_MENU_FAQ_BUTTON = { id: MENU_FAQ_BUTTON_ID, title: "Tengo dudas 📌" } as const;
 
+/** Botón "Soy cliente" del menú principal: entra al flujo de cliente (E10). */
+export const CLIENTE_SOY_BUTTON = { id: "CLIENTE_SOY", title: "👤 Soy cliente" } as const;
+
 /** Pregunta que acompaña a los botones de siguiente paso, después de una respuesta informativa. */
 export const NEXT_STEP_QUESTION_TEXT = "¿Qué quieres hacer ahora?";
 

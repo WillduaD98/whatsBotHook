@@ -38,8 +38,8 @@ describe('"no entendí" seguidos', () => {
     m.registerUnknownMessage.mockResolvedValue(count);
     await run(textMsg('asdkjaslkdj'));
     expect(m.registerUnknownMessage).toHaveBeenCalledWith({ waId: WAID });
-    expect(m.sendText.mock.calls).toStrictEqual([[WAID, UNKNOWN_REPLY, SEND_OPTS]]);
-    expect(m.sendButtons.mock.calls).toStrictEqual([[WAID, MAIN_MENU_BODY, [FAQ_BUTTON, CLIENTE_BUTTON, APPLY_BUTTON], SEND_OPTS]]);
+    expect(m.sendText.mock.calls).toStrictEqual([[{ to: WAID, text: UNKNOWN_REPLY, ...SEND_OPTS }]]);
+    expect(m.sendButtons.mock.calls).toStrictEqual([[{ to: WAID, bodyText: MAIN_MENU_BODY, buttons: [FAQ_BUTTON, CLIENTE_BUTTON, APPLY_BUTTON], ...SEND_OPTS }]]);
     expect(m.sendUnknownEscalation).not.toHaveBeenCalled();
     expect(m.resetUnknownCount).not.toHaveBeenCalled();
   });

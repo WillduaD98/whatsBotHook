@@ -9,7 +9,7 @@ const flow = await vi.hoisted(async () => import('../helpers/prospectFlowMocks.j
 const coverage = await vi.hoisted(async () => import('../helpers/coverageDbMocks.js'));
 
 vi.mock('../../models/Prospect.js', () => flow.fakeProspectModule);
-vi.mock('../../services/whatsapp.service.js', () => flow.fakeWhatsappModule);
+vi.mock('../../services/whatsappMessage.service.js', () => flow.fakeWhatsappModule);
 vi.mock('../../flows/prospectLocationRequest.flow.js', () => flow.fakeLocationRequestModule);
 vi.mock('../../services/context.service.js', () => flow.fakeContextModule);
 vi.mock('../../services/prospectMedia.service.js', () => flow.fakeProspectMediaModule);

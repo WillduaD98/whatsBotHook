@@ -2,6 +2,8 @@
 // qué número del negocio sale un envío, los botones y el contenido de un mensaje entrante, las formas de los mensajes
 // interactivos y plantillas de Graph que arma el bot, y las entradas de los envíos que además los guardan en el
 // historial del chat (flows/_shared.ts). Solo types (§2).
+import type { z } from "zod";
+import type { whatsappMediaUploadResponseSchema } from "../schemas/whatsappMediaUpload.schema.js";
 import type { SchemaIssueField } from "./schema.types.js";
 
 /**
@@ -9,6 +11,16 @@ import type { SchemaIssueField } from "./schema.types.js";
  * ver `normalizeTo`). Es dato personal (§18/§22): nunca va completo a los logs.
  */
 export type WaId = string;
+
+/** Entrada de `normalizeTo` y `waIdVariants` (utils/normalize.ts): un número de WhatsApp en cualquier formato. */
+export type WaIdInput = {
+  waId: WaId;
+};
+
+/** Entrada de `waIdListVariants` (utils/normalize.ts): varios números de WhatsApp. */
+export type WaIdListInput = {
+  waIds: readonly WaId[];
+};
 
 /**
  * Id que Meta le da a cada mensaje de WhatsApp, entrante o saliente (el "wamid", p. ej. `wamid.HBgM…`). En los
@@ -75,10 +87,94 @@ export type WhatsAppLocationRequestInteractive = {
   action: { name: "send_location" };
 };
 
-/** Lo que se manda en un mensaje, sin el destino: su tipo y su contenido (hoy, solo el de "pedir ubicación"). */
-export type WhatsAppOutgoingMessage = {
-  type: "interactive";
-  interactive: WhatsAppLocationRequestInteractive;
+/** Un botón de respuesta de un mensaje interactivo, como lo pide Graph. */
+export type WhatsAppReplyButton = {
+  type: "reply";
+  reply: MenuButton;
+};
+
+/** Objeto `interactive` de un mensaje con botones (1 a 3). */
+export type WhatsAppButtonsInteractive = {
+  type: "button";
+  body: WhatsAppInteractiveBody;
+  action: { buttons: WhatsAppReplyButton[] };
+};
+
+/** Objeto `template` de un mensaje: el nombre de la plantilla, su idioma y sus parámetros. */
+export type WhatsAppTemplatePayload = {
+  name: string;
+  language: { code: string };
+  components: WhatsAppTemplateComponent[];
+};
+
+/**
+ * Lo que se manda en un mensaje, sin el destino: su tipo y su contenido (texto, botones, lista, "pedir ubicación" o
+ * plantilla).
+ */
+export type WhatsAppOutgoingMessage =
+  | { type: "text"; text: { body: string } }
+  | {
+      type: "interactive";
+      interactive: WhatsAppLocationRequestInteractive | WhatsAppButtonsInteractive | WhatsAppListInteractive;
+    }
+  | { type: "template"; template: WhatsAppTemplatePayload };
+
+/** Entrada de `sendText`: a quién, el texto y desde qué número del negocio. */
+export type SendTextInput = SendOptions & {
+  to: WaId;
+  text: string;
+};
+
+/** Entrada de `sendButtons`: a quién, el texto, de 1 a 3 botones y desde qué número del negocio. */
+export type SendButtonsInput = SendOptions & {
+  to: WaId;
+  bodyText: string;
+  buttons: readonly MenuButton[];
+};
+
+/** Entrada de `sendList`: a quién, la lista y desde qué número del negocio. */
+export type SendListInput = SendOptions & {
+  to: WaId;
+  list: WhatsAppListInput;
+};
+
+/** Entrada de `sendTemplate`: a quién, la plantilla con sus parámetros y desde qué número del negocio. */
+export type SendTemplateInput = SendOptions & {
+  to: WaId;
+  template: WhatsAppTemplateInput;
+};
+
+/** Entrada de `sendTemplateEjemploComprobantePago`: a quién, el id del video ya subido a Meta y desde qué número. */
+export type PaymentProofExampleTemplateInput = SendOptions & {
+  to: WaId;
+  mediaId: string;
+};
+
+/** Entrada de `uploadImageMedia`: el archivo (imagen o video) y desde qué número del negocio. */
+export type MediaUploadInput = SendOptions & {
+  buffer: Buffer;
+  filename: string;
+  mimeType: string;
+};
+
+/** Una parte del cuerpo multipart de la subida: sus cabeceras y su contenido. */
+export type MultipartPart = {
+  headers: string;
+  content: Buffer;
+};
+
+/** Entrada del armado del cuerpo multipart: sus partes, en orden. */
+export type MultipartBodyInput = {
+  parts: readonly MultipartPart[];
+};
+
+/** Lo que devuelve la subida de un archivo a Meta: su mediaId. */
+export type UploadedMedia = z.output<typeof whatsappMediaUploadResponseSchema>;
+
+/** El cuerpo multipart ya armado y el separador que va en su `Content-Type`. */
+export type MultipartBody = {
+  body: Buffer;
+  boundary: string;
 };
 
 /** Entrada de `postWhatsAppMessage`: a quién, desde qué número del negocio (o el de siempre) y qué mensaje. */
@@ -134,9 +230,16 @@ export type WhatsAppTemplateTextParameter = {
   text: string;
 };
 
+/** Parámetro de video de un encabezado de plantilla: el mediaId ya subido a Meta. */
+export type WhatsAppTemplateVideoParameter = {
+  type: "video";
+  video: { id: string };
+};
+
 /** Un componente de plantilla tal como lo espera Graph. */
 export type WhatsAppTemplateComponent =
   | { type: "header"; parameters: Array<WhatsAppTemplateImageParameter> }
+  | { type: "header"; parameters: Array<WhatsAppTemplateVideoParameter> }
   | { type: "header"; parameters: Array<WhatsAppTemplateTextParameter> }
   | { type: "body"; parameters: Array<WhatsAppTemplateTextParameter> };
 

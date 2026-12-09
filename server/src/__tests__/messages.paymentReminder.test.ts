@@ -97,8 +97,7 @@ describe('campos obligatorios por tipo → 400 "Missing fields" sin mandar nada'
     expect(result).toStrictEqual({ status: 400, text: JSON.stringify({ message: `Missing fields: ${missing}` }) });
     expect(result.text).not.toContain(USER_MARKER);
     expect(m.messageCreate).not.toHaveBeenCalled();
-    expect(m.sendTemplateRecordatorioPago).not.toHaveBeenCalled();
-    expect(m.sendTemplateRecordatorioPagoHoy).not.toHaveBeenCalled();
+    expect(m.sendTemplate).not.toHaveBeenCalled();
   });
 });
 
@@ -108,7 +107,7 @@ describe('datos completos → manda la plantilla del tipo y guarda la vista prev
     const variables = { nombre: NOMBRE, fecha: FECHA, monto: MONTO, clabe: CLABE, referencia: REFERENCIA };
     const result = await postReminder({ body: { tipo: 'antes', ...variables } });
     expect(result.status).toBe(200);
-    expect(m.sendTemplateRecordatorioPago).toHaveBeenCalledWith(PANEL_WAID, variables);
+    expect(m.sendTemplate.mock.calls).toStrictEqual([[{ to: PANEL_WAID, template: { name: 'recordatorio_de_pago1', bodyParams: [NOMBRE, FECHA, MONTO, CLABE, REFERENCIA] } }]]);
     expect(savedMessages()).toEqual([expect.objectContaining({
       waId: SAVED_WAID, text: PREVIEW_ANTES, messageId: OUT_IDS.template, type: 'template',
       metadata: { template: 'recordatorio_de_pago1', tipo: 'antes', variables }
@@ -128,7 +127,7 @@ describe('datos completos → manda la plantilla del tipo y guarda la vista prev
   it('hoy: recordatorio_hoy_es_tu_pago con monto, clabe y referencia', async () => {
     const variables = { monto: MONTO, clabe: CLABE, referencia: REFERENCIA };
     await postReminder({ body: { tipo: 'hoy', nombre: NOMBRE, ...variables } });
-    expect(m.sendTemplateRecordatorioPagoHoy).toHaveBeenCalledWith(PANEL_WAID, variables);
+    expect(m.sendTemplate.mock.calls).toStrictEqual([[{ to: PANEL_WAID, template: { name: 'recordatorio_hoy_es_tu_pago', bodyParams: [MONTO, CLABE, REFERENCIA] } }]]);
     expect(savedMessages()).toEqual([expect.objectContaining({
       text: PREVIEW_HOY, type: 'template', metadata: { template: 'recordatorio_hoy_es_tu_pago', tipo: 'hoy', variables }
     })]);
@@ -137,7 +136,7 @@ describe('datos completos → manda la plantilla del tipo y guarda la vista prev
   it('atraso: pago_atrasado con clabe y referencia', async () => {
     const variables = { clabe: CLABE, referencia: REFERENCIA };
     await postReminder({ body: { tipo: 'atraso', ...variables } });
-    expect(m.sendTemplatePagoAtrasado).toHaveBeenCalledWith(PANEL_WAID, variables);
+    expect(m.sendTemplate.mock.calls).toStrictEqual([[{ to: PANEL_WAID, template: { name: 'pago_atrasado', bodyParams: [CLABE, REFERENCIA] } }]]);
     expect(savedMessages()).toEqual([expect.objectContaining({
       text: PREVIEW_ATRASO, type: 'template', metadata: { template: 'pago_atrasado', tipo: 'atraso', variables }
     })]);
@@ -146,7 +145,7 @@ describe('datos completos → manda la plantilla del tipo y guarda la vista prev
   it('atraso2: regulariza_tu_pago con nombre, clabe y referencia', async () => {
     const variables = { nombre: NOMBRE, clabe: CLABE, referencia: REFERENCIA };
     await postReminder({ body: { tipo: 'atraso2', ...variables } });
-    expect(m.sendTemplateRegularizaTuPago).toHaveBeenCalledWith(PANEL_WAID, variables);
+    expect(m.sendTemplate.mock.calls).toStrictEqual([[{ to: PANEL_WAID, template: { name: 'regulariza_tu_pago', bodyParams: [NOMBRE, CLABE, REFERENCIA] } }]]);
     expect(savedMessages()).toEqual([expect.objectContaining({
       text: PREVIEW_ATRASO2, type: 'template', metadata: { template: 'regulariza_tu_pago', tipo: 'atraso2', variables }
     })]);
@@ -155,7 +154,7 @@ describe('datos completos → manda la plantilla del tipo y guarda la vista prev
   it('atrasolargo: pago_atrasado_cobranza con nombre, clabe y referencia (rareza r1: sin el punto de más al final)', async () => {
     const variables = { nombre: NOMBRE, clabe: CLABE, referencia: REFERENCIA };
     await postReminder({ body: { tipo: 'atrasolargo', ...variables } });
-    expect(m.sendTemplatePagoAtrasadoCobranza).toHaveBeenCalledWith(PANEL_WAID, variables);
+    expect(m.sendTemplate.mock.calls).toStrictEqual([[{ to: PANEL_WAID, template: { name: 'pago_atrasado_cobranza', bodyParams: [NOMBRE, CLABE, REFERENCIA] } }]]);
     expect(savedMessages()).toEqual([expect.objectContaining({
       text: PREVIEW_ATRASOLARGO, type: 'template', metadata: { template: 'pago_atrasado_cobranza', tipo: 'atrasolargo', variables }
     })]);
@@ -163,13 +162,12 @@ describe('datos completos → manda la plantilla del tipo y guarda la vista prev
 
   it('el tipo no distingue mayúsculas ni espacios: " HOY " → recordatorio del día de pago', async () => {
     await postReminder({ body: { tipo: ' HOY ', monto: MONTO, clabe: CLABE, referencia: REFERENCIA } });
-    expect(m.sendTemplateRecordatorioPagoHoy).toHaveBeenCalledTimes(1);
-    expect(m.sendTemplateRecordatorioPago).not.toHaveBeenCalled();
+    expect(m.sendTemplate.mock.calls.map(([sent]) => sent.template.name)).toStrictEqual(['recordatorio_hoy_es_tu_pago']);
   });
 
   it('los datos se mandan sin espacios a los lados', async () => {
     await postReminder({ body: { tipo: 'atraso', clabe: `  ${CLABE} `, referencia: ` ${REFERENCIA}` } });
-    expect(m.sendTemplatePagoAtrasado).toHaveBeenCalledWith(PANEL_WAID, { clabe: CLABE, referencia: REFERENCIA });
+    expect(m.sendTemplate.mock.calls).toStrictEqual([[{ to: PANEL_WAID, template: { name: 'pago_atrasado', bodyParams: [CLABE, REFERENCIA] } }]]);
   });
 
   it('body como lista en lugar de objeto → 400 "Missing fields: tipo" sin mandar nada (WD 2026-12-03)', async () => {
@@ -190,22 +188,14 @@ describe('datos completos → manda la plantilla del tipo y guarda la vista prev
     const result = await postReminder({ body: { ...tipoPart, ...variables } });
     expect(result).toStrictEqual({ status: 400, text: JSON.stringify({ message: 'Unknown reminder type' }) });
     expect(result.text).not.toContain(USER_MARKER);
-    for (const sendPanelTemplate of [
-      m.sendTemplateRecordatorioPago,
-      m.sendTemplateRecordatorioPagoHoy,
-      m.sendTemplatePagoAtrasado,
-      m.sendTemplateRegularizaTuPago,
-      m.sendTemplatePagoAtrasadoCobranza
-    ]) {
-      expect(sendPanelTemplate).not.toHaveBeenCalled();
-    }
+    expect(m.sendTemplate).not.toHaveBeenCalled();
     expect(m.messageCreate).not.toHaveBeenCalled();
   });
 });
 
 describe('fallas', () => {
   it('Meta falla al mandar la plantilla → 500 con mensaje genérico y no se guarda nada', async () => {
-    m.sendTemplatePagoAtrasado.mockRejectedValue(new Error('Meta caído'));
+    m.sendTemplate.mockRejectedValue(new Error('Meta caído'));
     expect(await postReminder({ body: { tipo: 'atraso', clabe: CLABE, referencia: REFERENCIA } })).toStrictEqual({
       status: 500,
       text: JSON.stringify({ message: 'Error sending payment reminder template' })

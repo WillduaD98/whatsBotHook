@@ -123,5 +123,5 @@ export function toCreditContactsByWaId(input: CreditContactRowsInput): ReadonlyM
 
 /** El crédito para mostrar de ese teléfono (se normaliza: "521…" encuentra al de "52…"); `null` si no tiene. */
 export function creditContactOf(input: CreditContactLookupInput): CreditContact | null {
-  return input.contacts.get(normalizeTo(input.waId)) ?? null;
+  return input.contacts.get(normalizeTo({ waId: input.waId })) ?? null;
 }

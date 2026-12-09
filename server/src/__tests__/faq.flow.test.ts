@@ -48,7 +48,7 @@ describe('sendFaqMenu', () => {
     { page: 2 as const, buttons: PAGE_2, saved: SAVED_PAGE_2 }
   ])('página $page → sus 3 botones, guardada con el messageId de Meta y stage FAQ_MENU:$page', async ({ page, buttons, saved }) => {
     await sendFaqMenu({ waId: WAID, page, opts: SEND_OPTS });
-    expect(m.sendButtons.mock.calls).toStrictEqual([[WAID, MENU_BODY, buttons, SEND_OPTS]]);
+    expect(m.sendButtons.mock.calls).toStrictEqual([[{ to: WAID, bodyText: MENU_BODY, buttons, ...SEND_OPTS }]]);
     expect(savedMessages()).toStrictEqual([expect.objectContaining({ waId: WAID, text: saved, messageId: OUT_IDS.buttons, type: 'interactive' })]);
     expect(statePatches()).toStrictEqual([{ stage: `FAQ_MENU:${page}`, lastIntent: 'FAQ_MENU' }]);
   });
@@ -61,7 +61,7 @@ describe('handleFaqFlow · navegación entre páginas', () => {
   ])('$label', async ({ stage, interactiveBtnId, buttons, page }) => {
     const result = await handleFaqFlow({ waId: WAID, stage, type: 'interactive', interactiveBtnId, ...SEND_OPTS });
     expect(result).toStrictEqual({ handled: true });
-    expect(m.sendButtons.mock.calls).toStrictEqual([[WAID, MENU_BODY, buttons, SEND_OPTS]]);
+    expect(m.sendButtons.mock.calls).toStrictEqual([[{ to: WAID, bodyText: MENU_BODY, buttons, ...SEND_OPTS }]]);
     expect(statePatches()).toStrictEqual([{ stage: `FAQ_MENU:${page}`, lastIntent: 'FAQ_MENU' }]);
   });
 
@@ -70,7 +70,7 @@ describe('handleFaqFlow · navegación entre páginas', () => {
     { stage: 'FAQ_MENU:2', buttons: PAGE_2 }
   ])('un texto en $stage → repite esa página', async ({ stage, buttons }) => {
     expect(await handleFaqFlow({ waId: WAID, stage, type: 'text', interactiveBtnId: undefined, ...SEND_OPTS })).toStrictEqual({ handled: true });
-    expect(m.sendButtons.mock.calls).toStrictEqual([[WAID, MENU_BODY, buttons, SEND_OPTS]]);
+    expect(m.sendButtons.mock.calls).toStrictEqual([[{ to: WAID, bodyText: MENU_BODY, buttons, ...SEND_OPTS }]]);
   });
 
   it.each(['NAV_MENU', 'NAV_FAQ', 'MENU_CREDITO'])('otro botón (%s) → no lo atiende el FAQ y no manda nada', async (interactiveBtnId) => {
@@ -92,10 +92,10 @@ describe('handleFaqFlow · temas', () => {
     expect(result).toStrictEqual({ handled: true });
     expect(statePatches()).toStrictEqual([{ lastIntent: intent }]);
 
-    const [[to, reply, opts]] = m.sendText.mock.calls;
+    const [[{ to, text: reply, ...opts }]] = m.sendText.mock.calls;
     expect([to, opts]).toStrictEqual([WAID, SEND_OPTS]);
     expect(reply.length).toBeGreaterThan(0);
-    expect(m.sendButtons.mock.calls).toStrictEqual([[WAID, NEXT_BODY, NEXT_BUTTONS, SEND_OPTS]]);
+    expect(m.sendButtons.mock.calls).toStrictEqual([[{ to: WAID, bodyText: NEXT_BODY, buttons: NEXT_BUTTONS, ...SEND_OPTS }]]);
 
     const [savedReply, savedNext] = savedMessages();
     expect(savedReply).toMatchObject({ waId: WAID, text: reply });

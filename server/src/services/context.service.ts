@@ -1,25 +1,42 @@
-// Importa el modelo Conversation para leer/escribir estado de conversación en MongoDB
+// Estado de la conversación y su historial en Mongo: crea o actualiza la conversación de un teléfono, guarda los
+// mensajes entrantes y salientes (subiendo la conversación al tope de la lista), cambia en qué parte del bot va y
+// actualiza el estatus de entrega de un saliente. El teléfono siempre se guarda en el formato interno (`normalizeTo`).
 import { Conversation } from "../models/Conversation.js";
-// Importa el modelo Message para persistir mensajes entrantes y salientes
 import { Message } from "../models/Message.js";
+import {
+  MESSAGE_DELIVERY_RANK,
+  MESSAGE_DELIVERY_STATUSES,
+  MESSAGE_FAILED_STATUS,
+  MESSAGE_READ_STATUS
+} from "../shared/message.constants.js";
+import type { ConversationStateUpdateInput } from "../types/conversation.types.js";
 import type { IncomingMessageRecord } from "../types/incomingMessage.types.js";
-// Utilidad para normalizar números/IDs de WhatsApp a un formato consistente
-import { normalizeTo } from "./waid.service.js";
+import type {
+  DeliveryStatusChangeInput,
+  DeliveryStatusInput,
+  DeliveryStatusRankInput,
+  DeliveryStatusTextInput,
+  OutgoingMessageRecordInput
+} from "../types/panelMessage.types.js";
+import type { WebhookStatusUpdate } from "../types/webhook.types.js";
+import type { WaIdInput } from "../types/whatsapp.types.js";
+import { normalizeTo } from "../utils/normalize.js";
 
-// Crea o actualiza (upsert) una conversación asociada a un waId
-export async function upsertConversation(waId: string) {
-  // Normaliza el identificador del remitente para consistencia y claves de índice
-  const id = normalizeTo(waId);
-  // Busca la conversación por waId y, si no existe, la inserta con ese waId
+/** Suscripción con la que nace una conversación nueva. */
+const NEW_CONVERSATION_SUBSCRIPTION = "SUSCRITO";
+
+/**
+ * Crea la conversación del teléfono si no existe (suscrita) y deja la hora de su último mensaje: abre su ventana de
+ * 24 h. Devuelve la conversación ya actualizada.
+ */
+export async function upsertConversation(input: WaIdInput) {
+  const waId = normalizeTo(input);
   return Conversation.findOneAndUpdate(
-    // Filtro por waId normalizado
-    { waId: id },
-    // Actualizamos el timestamp del último mensaje del usuario (abre su ventana de 24 h)
+    { waId },
     {
-        $setOnInsert: { waId: id, subscriptionStatus: "SUSCRITO" },
-        $set: { lastUserInteractionAt: new Date() }
+      $setOnInsert: { waId, subscriptionStatus: NEW_CONVERSATION_SUBSCRIPTION },
+      $set: { lastUserInteractionAt: new Date() }
     },
-    // new: true devuelve el documento actualizado; upsert: true crea si no existe
     { new: true, upsert: true }
   );
 }
@@ -30,7 +47,7 @@ export async function upsertConversation(waId: string) {
  * lanza por el índice único y quien llama lo atrapa. Una ubicación guarda sus coordenadas en `location` (spec-28).
  */
 export async function saveIncomingMessage(input: IncomingMessageRecord) {
-  const waId = normalizeTo(input.waId);
+  const waId = normalizeTo({ waId: input.waId });
   const messageId = input.messageId?.trim();
   const saved = await Message.create({
     waId,
@@ -47,64 +64,68 @@ export async function saveIncomingMessage(input: IncomingMessageRecord) {
   return saved;
 }
 
-// Guarda un mensaje saliente generado por el bot
-export async function saveOutgoingMessage(params: { waId: string; text: string; messageId?: string; type?: string; mediaUrl?: string; mimeType?: string; caption?: string; metadata?: any }) {
-  // Normaliza el waId para mantener consistencia en la clave
-  const id = normalizeTo(params.waId);
-  // Si no tenemos un id del Graph, generamos uno único para evitar colisiones en índices antiguos
-  const outId = typeof params.messageId === "string" && params.messageId.trim().length > 0
-    ? params.messageId.trim()
-    : `out-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
-  // Crea un documento con dirección saliente y el texto enviado
+/** El id de Meta recortado o, si no vino, uno propio `out-…` para no chocar con el índice único. */
+function outgoingMessageIdOf(input: OutgoingMessageRecordInput): string {
+  const messageId = input.messageId?.trim();
+  return messageId ? messageId : `out-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+}
+
+/** Guarda un mensaje saliente (enviado) y sube su conversación al tope de la lista. */
+export async function saveOutgoingMessage(input: OutgoingMessageRecordInput) {
+  const waId = normalizeTo({ waId: input.waId });
   const saved = await Message.create({
-    waId: id,
+    waId,
     direction: "outgoing",
     status: "sent",
-    messageId: outId,
-    type: params.type || "text",
-    mediaUrl: params.mediaUrl,
-    mimeType: params.mimeType,
-    caption: params.caption,
-    metadata: params.metadata ?? null,
-    text: params.text
+    messageId: outgoingMessageIdOf(input),
+    type: input.type || "text",
+    mediaUrl: input.mediaUrl,
+    mimeType: input.mimeType,
+    caption: input.caption,
+    metadata: input.metadata ?? null,
+    text: input.text
   });
-  await Conversation.updateOne({ waId: id }, { $set: { lastMessageAt: new Date() } });
+  await Conversation.updateOne({ waId }, { $set: { lastMessageAt: new Date() } });
   return saved;
 }
 
-// Obtiene los mensajes recientes para un waId, ordenados por fecha de creación descendente
-export async function getRecentMessages(waId: string, limit = 15) {
-  // Normaliza el waId para el filtro
-  const id = normalizeTo(waId);
-  // Busca por waId, ordena por createdAt descendente y limita el número de resultados
-  return Message.find({ waId: id }).sort({ createdAt: -1 }).limit(limit);
+/** Cambia lo que traiga `patch` en la conversación del teléfono y la devuelve ya cambiada (`null` si no existe). */
+export async function updateConversationState(input: ConversationStateUpdateInput) {
+  return Conversation.findOneAndUpdate({ waId: normalizeTo({ waId: input.waId }) }, { $set: input.patch }, { new: true });
 }
 
-// Actualiza el estado de la conversación (etapa, último intent, slots) mediante un $set parcial
-export async function updateConversationState(waId: string, patch: Partial<{ stage: string; lastIntent: string; slots: any; verificationStatus: string; subscriptionStatus: string; subscriptionOfferPending: boolean; noCoverageLocation: any; clienteVerificado: boolean }>) {
-  // Normaliza el waId para localizar la conversación correcta
-  const id = normalizeTo(waId);
-  // Aplica el parche al documento de conversación y devuelve la versión actualizada
-  const updated = await Conversation.findOneAndUpdate({ waId: id }, { $set: patch }, { new: true });
-  return updated;
+/** Si el estatus que llegó es uno de entrega conocido. */
+function isDeliveryStatus(input: DeliveryStatusTextInput): input is DeliveryStatusInput {
+  return MESSAGE_DELIVERY_STATUSES.some((status) => status === input.status);
 }
 
+/** Lugar de un estatus en el avance normal (0 si no está: vacío, "failed" o desconocido). */
+function deliveryRankOf(input: DeliveryStatusRankInput): number {
+  return Object.entries(MESSAGE_DELIVERY_RANK).find(([name]) => name === input.status)?.[1] ?? 0;
+}
 
-// Actualiza el estado (sent/delivered/read/failed) de un mensaje saliente por su wamid
-export async function updateMessageStatusByWamid(messageId: string, status: string) {
-  const allowed = ["sent", "delivered", "read", "failed"];
-  if (!messageId || !allowed.includes(status)) return null;
-  const m: any = await Message.findOne({ messageId });
-  if (!m) return null;
-  const order: Record<string, number> = { sent: 1, delivered: 2, read: 3 };
-  const cur: string | undefined = m.status;
-  if (status === "failed") {
-    if (cur !== "read") { m.status = "failed"; await m.save(); }
-    return m;
+/**
+ * Si el estatus que llegó reemplaza al actual: "failed" reemplaza todo menos "leído"; los demás solo avanzan (o
+ * reemplazan a uno vacío o "failed").
+ */
+function replacesDeliveryStatus(input: DeliveryStatusChangeInput): boolean {
+  const { current, next } = input;
+  if (next === MESSAGE_FAILED_STATUS) return current !== MESSAGE_READ_STATUS;
+  return !current || current === MESSAGE_FAILED_STATUS || deliveryRankOf({ status: current }) < deliveryRankOf({ status: next });
+}
+
+/**
+ * Actualiza el estatus de entrega (sent/delivered/read/failed) de un saliente por su wamid. Devuelve el mensaje, o
+ * `null` si no hay wamid, el estatus no es de entrega o el mensaje no existe.
+ */
+export async function updateMessageStatusByWamid(input: WebhookStatusUpdate) {
+  const statusInput = { status: input.status };
+  if (!input.wamid || !isDeliveryStatus(statusInput)) return null;
+  const message = await Message.findOne({ messageId: input.wamid });
+  if (!message) return null;
+  if (replacesDeliveryStatus({ current: message.status, next: statusInput.status })) {
+    message.status = statusInput.status;
+    await message.save();
   }
-  if (!cur || cur === "failed" || (order[cur] ?? 0) < (order[status] ?? 0)) {
-    m.status = status;
-    await m.save();
-  }
-  return m;
+  return message;
 }

@@ -1,6 +1,6 @@
 // Lectura del POST del recordatorio de pago desde el panel: a quién, qué tipo y con qué datos. Lo que entra se valida
-// con Zod (`schemas/paymentReminder.schema.ts`); aquí quedan nuestras reglas: los obligatorios de cada tipo y los
-// mensajes 400.
+// con Zod (`schemas/paymentReminder.schema.ts`); aquí quedan nuestras reglas: los obligatorios de cada tipo, los
+// mensajes 400 y las variables de la plantilla de cobranza en su orden (spec-34).
 import { routeWaIdSchema } from "../schemas/common.schema.js";
 import { paymentReminderBodySchema } from "../schemas/paymentReminder.schema.js";
 import { PAYMENT_REMINDER_REQUIRED_FIELDS } from "../shared/paymentReminder.constants.js";
@@ -22,6 +22,14 @@ export function pickReminderVariables(input: PaymentReminderFieldsInput): Paymen
   const variables: PaymentReminderVariables = {};
   for (const field of PAYMENT_REMINDER_REQUIRED_FIELDS[input.kind]) variables[field] = input.fields[field];
   return variables;
+}
+
+/**
+ * Variables del body de la plantilla de cobranza del tipo, en el orden {{1}}, {{2}}… de Meta (el de
+ * `PAYMENT_REMINDER_REQUIRED_FIELDS`) y recortadas; un dato que falta va vacío.
+ */
+export function reminderBodyParams(input: PaymentReminderFieldsInput): string[] {
+  return PAYMENT_REMINDER_REQUIRED_FIELDS[input.kind].map((field) => (input.fields[field] ?? "").trim());
 }
 
 /**

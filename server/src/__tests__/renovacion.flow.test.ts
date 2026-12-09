@@ -111,7 +111,7 @@ describe('enterRenewal', () => {
     withCatalog({ clientes: [MARIA], credits: [MARIA_CREDIT] });
     await enterRenewal({ waId: WAID, entry: 'TEMPLATE', slots: OTHER_SLOTS, ...SEND_OPTS });
     expect(statePatches()).toStrictEqual([stepPatch({ stage: 'RENOVACION:monto', renovacion: {} })]);
-    expect(m.sendText.mock.calls).toStrictEqual([[WAID, PEDIR_MONTO, SEND_OPTS]]);
+    expect(m.sendText.mock.calls).toStrictEqual([[{ to: WAID, text: PEDIR_MONTO, ...SEND_OPTS }]]);
     expect(m.sendButtons).not.toHaveBeenCalled();
     expect(savedMessages()).toStrictEqual([expect.objectContaining({ waId: WAID, text: PEDIR_MONTO, messageId: OUT_IDS.text })]);
   });
@@ -120,7 +120,7 @@ describe('enterRenewal', () => {
     withCatalog({ clientes: [MARIA], credits: [MARIA_CREDIT] });
     await enterRenewal({ waId: WAID, entry: 'TEXT', slots: OTHER_SLOTS, ...SEND_OPTS });
     expect(statePatches()).toStrictEqual([stepPatch({ stage: 'RENOVACION:oferta', renovacion: {} })]);
-    const [[to, body, buttons, opts]] = m.sendButtons.mock.calls;
+    const [[{ to, bodyText: body, buttons, ...opts }]] = m.sendButtons.mock.calls;
     expect([to, buttons, opts]).toStrictEqual([WAID, OFERTA_BUTTONS, SEND_OPTS]);
     for (const dato of ['María López', '*7 pagos*', '*Nivel 2*', '*$10,000*', '4, 8, 12 y 16 semanas']) expect(body).toContain(dato);
     expect(m.sendText).not.toHaveBeenCalled();
@@ -133,14 +133,14 @@ describe('enterRenewal', () => {
     expect(statePatches()).toStrictEqual([]);
     expectAttentionStarted({ status: 'ASKING_NAME', name: null });
     expect(m.sendButtons).not.toHaveBeenCalled();
-    expect(m.sendText.mock.calls.map(([, text]) => text)).not.toContain(PEDIR_MONTO);
+    expect(m.sendText.mock.calls.map(([sent]) => sent.text)).not.toContain(PEDIR_MONTO);
   });
 
   it.each(NO_RENEWAL_CASES)('$label → aviso de NO RENOVACIÓN y cierra el flujo, sin monto ni asesor', async ({ profile, entry }) => {
     withCatalog({ clientes: [{ ...MARIA, ...profile }], credits: [MARIA_CREDIT] });
     await enterRenewal({ waId: WAID, entry, slots: OTHER_SLOTS, ...SEND_OPTS });
     expect(statePatches()).toStrictEqual([EXIT_PATCH]);
-    expect(m.sendText.mock.calls).toStrictEqual([[WAID, NO_RENOVACION, SEND_OPTS]]);
+    expect(m.sendText.mock.calls).toStrictEqual([[{ to: WAID, text: NO_RENOVACION, ...SEND_OPTS }]]);
     expect(m.sendButtons).not.toHaveBeenCalled();
   });
 });
@@ -161,7 +161,7 @@ describe('handleRenewalFlow · fuera del flujo y salidas', () => {
   it('oferta + "Calcular 🧮" → pide el monto', async () => {
     expect(await turn({ stage: 'RENOVACION:oferta', interactiveBtnId: 'RENOV_CALCULAR' })).toStrictEqual({ handled: true });
     expect(statePatches()).toStrictEqual([stepPatch({ stage: 'RENOVACION:monto', renovacion: {} })]);
-    expect(m.sendText.mock.calls).toStrictEqual([[WAID, PEDIR_MONTO, SEND_OPTS]]);
+    expect(m.sendText.mock.calls).toStrictEqual([[{ to: WAID, text: PEDIR_MONTO, ...SEND_OPTS }]]);
   });
 
   it.each([
@@ -170,14 +170,14 @@ describe('handleRenewalFlow · fuera del flujo y salidas', () => {
   ])('%s → "escribe *renovar*" y vuelve a start limpiando solo slots.renovacion', async (_label, stage, interactiveBtnId) => {
     await turn({ stage, interactiveBtnId, renovacion: { monto: 8000, plazoSemanas: 8 } });
     expect(statePatches()).toStrictEqual([EXIT_PATCH]);
-    expect(m.sendText.mock.calls).toStrictEqual([[WAID, SALIDA, SEND_OPTS]]);
+    expect(m.sendText.mock.calls).toStrictEqual([[{ to: WAID, text: SALIDA, ...SEND_OPTS }]]);
     expect(m.renovacionCitaFindOneAndUpdate).not.toHaveBeenCalled();
   });
 
   it('oferta + otra cosa → repite la oferta con sus botones, sin cambiar de paso', async () => {
     await turn({ stage: 'RENOVACION:oferta', text: 'cuánto me prestan?' });
     expect(statePatches()).toStrictEqual([]);
-    const [[, body, buttons]] = m.sendButtons.mock.calls;
+    const [[{ bodyText: body, buttons }]] = m.sendButtons.mock.calls;
     expect(buttons).toStrictEqual(OFERTA_BUTTONS);
     expect(body).toContain('*$10,000*');
   });
@@ -187,7 +187,7 @@ describe('handleRenewalFlow · monto', () => {
   it.each(['8000', '$8,000', '8,000'])('"%s" → pasa a plazo con la lista de SUS plazos y la cuota de cada uno', async (text) => {
     await turn({ stage: 'RENOVACION:monto', text });
     expect(statePatches()).toStrictEqual([stepPatch({ stage: 'RENOVACION:plazo', renovacion: { monto: 8000 } })]);
-    expect(m.sendList.mock.calls).toStrictEqual([[WAID, PLAZOS_8000, SEND_OPTS]]);
+    expect(m.sendList.mock.calls).toStrictEqual([[{ to: WAID, list: PLAZOS_8000, ...SEND_OPTS }]]);
     // La lista se guarda en el historial con su texto y opciones, y el messageId que devolvió Meta.
     expect(savedMessages()).toStrictEqual([
       expect.objectContaining({
@@ -207,7 +207,7 @@ describe('handleRenewalFlow · monto', () => {
   it('un peso arriba del límite → le recuerda su límite y no avanza', async () => {
     await turn({ stage: 'RENOVACION:monto', text: '10001' });
     expect(statePatches()).toStrictEqual([]);
-    expect(m.sendText.mock.calls).toStrictEqual([[WAID, EXCEDE_LIMITE, SEND_OPTS]]);
+    expect(m.sendText.mock.calls).toStrictEqual([[{ to: WAID, text: EXCEDE_LIMITE, ...SEND_OPTS }]]);
   });
 
   it('"0" en el paso de monto es palabra de salida → menú principal (no se toma como monto)', async () => {
@@ -218,7 +218,7 @@ describe('handleRenewalFlow · monto', () => {
   it.each(['ocho mil', '00', '-500', ''])('"%s" no es un monto → "escríbeme solo el número" y no avanza', async (text) => {
     await turn({ stage: 'RENOVACION:monto', text });
     expect(statePatches()).toStrictEqual([]);
-    expect(m.sendText.mock.calls).toStrictEqual([[WAID, NO_ES_NUMERO, SEND_OPTS]]);
+    expect(m.sendText.mock.calls).toStrictEqual([[{ to: WAID, text: NO_ES_NUMERO, ...SEND_OPTS }]]);
   });
 });
 
@@ -226,7 +226,7 @@ describe('handleRenewalFlow · plazo y programar', () => {
   it('toca 8 semanas → muestra el cálculo ($8,000 a 8 semanas = ~$1,200/semana) y pregunta si programa', async () => {
     await turn({ stage: 'RENOVACION:plazo', interactiveBtnId: 'RENOV_PLAZO_8', renovacion: { monto: 8000 } });
     expect(statePatches()).toStrictEqual([stepPatch({ stage: 'RENOVACION:programar', renovacion: { monto: 8000, plazoSemanas: 8 } })]);
-    const [[to, body, buttons, opts]] = m.sendButtons.mock.calls;
+    const [[{ to, bodyText: body, buttons, ...opts }]] = m.sendButtons.mock.calls;
     expect([to, buttons, opts]).toStrictEqual([WAID, PROGRAMAR_BUTTONS, SEND_OPTS]);
     expect(body).toContain(RESUMEN_8000_A_8);
     expect(body).toContain('¿Quieres programar tu renovación?');
@@ -239,19 +239,19 @@ describe('handleRenewalFlow · plazo y programar', () => {
       slots: { ...OTHER_SLOTS, renovacion: { monto: 8000 } }, ...SEND_OPTS
     });
     expect(statePatches()).toStrictEqual([]);
-    expect(m.sendList.mock.calls).toStrictEqual([[WAID, { ...PLAZOS_8000, rows: PLAZOS_8000.rows.slice(0, 3) }, SEND_OPTS]]);
+    expect(m.sendList.mock.calls).toStrictEqual([[{ to: WAID, list: { ...PLAZOS_8000, rows: PLAZOS_8000.rows.slice(0, 3) }, ...SEND_OPTS }]]);
   });
 
   it('en plazo sin monto guardado → vuelve a pedir el monto', async () => {
     await turn({ stage: 'RENOVACION:plazo', interactiveBtnId: 'RENOV_PLAZO_8' });
     expect(statePatches()).toStrictEqual([stepPatch({ stage: 'RENOVACION:monto', renovacion: {} })]);
-    expect(m.sendText.mock.calls).toStrictEqual([[WAID, PEDIR_MONTO, SEND_OPTS]]);
+    expect(m.sendText.mock.calls).toStrictEqual([[{ to: WAID, text: PEDIR_MONTO, ...SEND_OPTS }]]);
   });
 
   it('programar + "Sí, programar ✅" → pregunta por la cita de mañana', async () => {
     await turn({ stage: 'RENOVACION:programar', interactiveBtnId: 'RENOV_PROGRAMAR', renovacion: { monto: 8000, plazoSemanas: 8 } });
     expect(statePatches()).toStrictEqual([stepPatch({ stage: 'RENOVACION:cita', renovacion: { monto: 8000, plazoSemanas: 8 } })]);
-    expect(m.sendButtons.mock.calls).toStrictEqual([[WAID, CITA_PREGUNTA, CITA_BUTTONS, SEND_OPTS]]);
+    expect(m.sendButtons.mock.calls).toStrictEqual([[{ to: WAID, bodyText: CITA_PREGUNTA, buttons: CITA_BUTTONS, ...SEND_OPTS }]]);
     // Los botones se guardan con su texto y opciones, y el messageId que devolvió Meta.
     expect(savedMessages()).toStrictEqual([
       expect.objectContaining({
@@ -266,7 +266,7 @@ describe('handleRenewalFlow · plazo y programar', () => {
   it('programar + otra cosa → repite el cálculo y la pregunta, sin avanzar', async () => {
     await turn({ stage: 'RENOVACION:programar', text: 'mmm', renovacion: { monto: 8000, plazoSemanas: 8 } });
     expect(statePatches()).toStrictEqual([]);
-    const [[, body, buttons]] = m.sendButtons.mock.calls;
+    const [[{ bodyText: body, buttons }]] = m.sendButtons.mock.calls;
     expect(buttons).toStrictEqual(PROGRAMAR_BUTTONS);
     expect(body).toContain(RESUMEN_8000_A_8);
   });
@@ -287,7 +287,7 @@ describe('handleRenewalFlow · cita', () => {
       [{ waId: WAID, status: 'pendiente_confirmacion', fechaCita: '2026-12-08' }, { $set: cita }, { upsert: true, setDefaultsOnInsert: true }]
     ]);
     expect(statePatches()).toStrictEqual([EXIT_PATCH]);
-    const [[to, confirmacion, opts]] = m.sendText.mock.calls;
+    const [[{ to, text: confirmacion, ...opts }]] = m.sendText.mock.calls;
     expect([to, opts]).toStrictEqual([WAID, SEND_OPTS]);
     expect(confirmacion).toContain(RESUMEN_8000_A_8);
   });
@@ -299,14 +299,14 @@ describe('handleRenewalFlow · cita', () => {
       [{ waId: WAID, status: 'pendiente_fecha', fechaCita: null }, { $set: cita }, { upsert: true, setDefaultsOnInsert: true }]
     ]);
     expect(statePatches()).toStrictEqual([EXIT_PATCH]);
-    expect(m.sendText.mock.calls).toStrictEqual([[WAID, OTRO_DIA, SEND_OPTS]]);
+    expect(m.sendText.mock.calls).toStrictEqual([[{ to: WAID, text: OTRO_DIA, ...SEND_OPTS }]]);
   });
 
   it('cita + otra cosa → repite la pregunta, sin guardar nada', async () => {
     await turn({ stage: 'RENOVACION:cita', text: 'el viernes', renovacion: { monto: 8000, plazoSemanas: 8 } });
     expect(m.renovacionCitaFindOneAndUpdate).not.toHaveBeenCalled();
     expect(statePatches()).toStrictEqual([]);
-    expect(m.sendButtons.mock.calls).toStrictEqual([[WAID, CITA_PREGUNTA, CITA_BUTTONS, SEND_OPTS]]);
+    expect(m.sendButtons.mock.calls).toStrictEqual([[{ to: WAID, bodyText: CITA_PREGUNTA, buttons: CITA_BUTTONS, ...SEND_OPTS }]]);
   });
 });
 
@@ -345,7 +345,7 @@ describe('handleRenewalFlow · guardrail y perfil que cambió a medio flujo', ()
     });
     expect(result).toStrictEqual({ handled: true });
     expect(statePatches()).toStrictEqual([EXIT_PATCH]);
-    expect(m.sendText.mock.calls).toStrictEqual([[WAID, NO_RENOVACION, SEND_OPTS]]);
+    expect(m.sendText.mock.calls).toStrictEqual([[{ to: WAID, text: NO_RENOVACION, ...SEND_OPTS }]]);
     expect(m.renovacionCitaFindOneAndUpdate).not.toHaveBeenCalled();
   });
 });

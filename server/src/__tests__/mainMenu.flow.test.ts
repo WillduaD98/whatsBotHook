@@ -33,7 +33,7 @@ describe('sendMainMenu', () => {
 
   it('manda el menú con "Tengo dudas", "Soy cliente" y "Quiero un crédito" y lo guarda en el historial', async () => {
     await sendMainMenu({ waId: WAID, phoneNumberId: PHONE_NUMBER_ID });
-    expect(m.sendButtons).toHaveBeenCalledWith(WAID, MAIN_MENU_BODY, [FAQ_BUTTON, CLIENTE_BUTTON, APPLY_BUTTON], SEND_OPTS);
+    expect(m.sendButtons).toHaveBeenCalledWith({ to: WAID, bodyText: MAIN_MENU_BODY, buttons: [FAQ_BUTTON, CLIENTE_BUTTON, APPLY_BUTTON], ...SEND_OPTS });
     expect(savedMessages()).toEqual([expect.objectContaining({
       waId: WAID,
       text: `${MAIN_MENU_BODY}\n\nOpciones: Tengo dudas 📌 | 👤 Soy cliente | Quiero un crédito`,
@@ -48,7 +48,7 @@ describe('sendButtonsAndLog', () => {
     await sendButtonsAndLog({
       waId: WAID, body: '¿Qué quieres hacer?', buttons: [FAQ_BUTTON, { id: 'NAV_MENU', title: 'Menú' }], opts: SEND_OPTS
     });
-    expect(m.sendButtons).toHaveBeenCalledWith(WAID, '¿Qué quieres hacer?', [FAQ_BUTTON, { id: 'NAV_MENU', title: 'Menú' }], SEND_OPTS);
+    expect(m.sendButtons).toHaveBeenCalledWith({ to: WAID, bodyText: '¿Qué quieres hacer?', buttons: [FAQ_BUTTON, { id: 'NAV_MENU', title: 'Menú' }], ...SEND_OPTS });
     expect(savedMessages()).toEqual([expect.objectContaining({
       text: '¿Qué quieres hacer?\n\nOpciones: Tengo dudas 📌 | Menú',
       messageId: OUT_IDS.buttons,
@@ -57,7 +57,7 @@ describe('sendButtonsAndLog', () => {
   });
 
   it('Meta no devuelve id → el historial genera uno propio ("out-…")', async () => {
-    m.sendButtons.mockResolvedValue({ messages: [] });
+    m.sendButtons.mockResolvedValue(undefined);
     await sendButtonsAndLog({ waId: WAID, body: 'Cuerpo', buttons: [FAQ_BUTTON], opts: SEND_OPTS });
     expect(savedMessages()[0]?.messageId?.startsWith('out-')).toBe(true);
   });
@@ -67,12 +67,12 @@ describe('sendButtonsAndLog', () => {
 describe('sendTextAndLog', () => {
   it('manda el texto y lo guarda con el messageId de Meta', async () => {
     await sendTextAndLog({ waId: WAID, text: 'Hola', opts: SEND_OPTS });
-    expect(m.sendText).toHaveBeenCalledWith(WAID, 'Hola', SEND_OPTS);
+    expect(m.sendText).toHaveBeenCalledWith({ to: WAID, text: 'Hola', ...SEND_OPTS });
     expect(savedMessages()).toEqual([expect.objectContaining({ waId: WAID, text: 'Hola', messageId: OUT_IDS.text })]);
   });
 
   it('Meta no devuelve id → el historial genera uno propio ("out-…"), como antes', async () => {
-    m.sendText.mockResolvedValue({ messages: [] });
+    m.sendText.mockResolvedValue(undefined);
     await sendTextAndLog({ waId: WAID, text: 'Hola', opts: SEND_OPTS });
     expect(savedMessages()[0]?.messageId?.startsWith('out-')).toBe(true);
   });

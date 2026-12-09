@@ -69,7 +69,7 @@ async function sendClienteMenu(input: ClienteReplyInput): Promise<void> {
 
 /** Entra al menú de cliente (botón "Soy cliente", texto "cliente" o un stage `CLIENTE:*` que ya no existe). */
 export async function enterClienteMenu(input: ClienteReplyInput): Promise<void> {
-  await updateConversationState(input.waId, { stage: CLIENTE_STAGES.MENU, lastIntent: CLIENTE_INTENT });
+  await updateConversationState({ waId: input.waId, patch: { stage: CLIENTE_STAGES.MENU, lastIntent: CLIENTE_INTENT } });
   await sendClienteMenu(input);
 }
 
@@ -122,9 +122,9 @@ function attemptsSlots(input: ClienteAttemptsSlotsInput): ClienteSlots {
 async function enterWaitingCreditNumber(input: ClientePurposeEntryInput): Promise<void> {
   const { context, purpose } = input;
   const cliente = attemptsSlots({ attempts: 0, purpose });
-  await updateConversationState(context.waId, {
-    stage: CLIENTE_STAGES.WAITING_CREDIT_NUMBER,
-    slots: mergeClienteSlots({ baseSlots: context.baseSlots, cliente })
+  await updateConversationState({
+    waId: context.waId,
+    patch: { stage: CLIENTE_STAGES.WAITING_CREDIT_NUMBER, slots: mergeClienteSlots({ baseSlots: context.baseSlots, cliente }) }
   });
   await askCreditNumber(context);
 }
@@ -135,10 +135,13 @@ async function enterWaitingCreditNumber(input: ClientePurposeEntryInput): Promis
  */
 export async function enterReceiptWithCredit(input: ClienteReceiptEntryInput): Promise<void> {
   const cliente: ClienteSlots = { attempts: 0, numeroCredito: input.creditNumber, purpose: CLIENTE_PURPOSES.RECEIPT };
-  await updateConversationState(input.waId, {
-    stage: CLIENTE_STAGES.WAITING_RECEIPT,
-    lastIntent: CLIENTE_INTENT,
-    slots: mergeClienteSlots({ baseSlots: input.baseSlots ?? {}, cliente })
+  await updateConversationState({
+    waId: input.waId,
+    patch: {
+      stage: CLIENTE_STAGES.WAITING_RECEIPT,
+      lastIntent: CLIENTE_INTENT,
+      slots: mergeClienteSlots({ baseSlots: input.baseSlots ?? {}, cliente })
+    }
   });
   await askReceipt(input);
 }
@@ -157,10 +160,9 @@ async function registerFailedAttempt(input: ClienteFailedAttemptInput): Promise<
   }
 
   const cliente = attemptsSlots({ attempts, purpose: context.cliente.purpose });
-  await updateConversationState(context.waId, {
-    ...(reason === "MISMATCH" && { stage: CLIENTE_STAGES.WAITING_CREDIT_NUMBER }),
-    slots: mergeClienteSlots({ baseSlots: context.baseSlots, cliente })
-  });
+  const stagePatch = reason === "MISMATCH" ? { stage: CLIENTE_STAGES.WAITING_CREDIT_NUMBER } : {};
+  const slots = mergeClienteSlots({ baseSlots: context.baseSlots, cliente });
+  await updateConversationState({ waId: context.waId, patch: { ...stagePatch, slots } });
   const message =
     reason === "NOT_FOUND" ? buildNotFoundMessage({ attempts, contactTel }) : buildMismatchMessage({ attempts, contactTel });
   await sendTextAndLog({ waId: context.waId, text: message, opts: context.opts });
@@ -209,9 +211,9 @@ async function handleWaitingCreditNumber(context: ClienteContext): Promise<FlowS
     numeroCredito: credit.numeroCredito,
     nombre: credit.nombre
   };
-  await updateConversationState(context.waId, {
-    stage: CLIENTE_STAGES.CONFIRM_NAME,
-    slots: mergeClienteSlots({ baseSlots: context.baseSlots, cliente })
+  await updateConversationState({
+    waId: context.waId,
+    patch: { stage: CLIENTE_STAGES.CONFIRM_NAME, slots: mergeClienteSlots({ baseSlots: context.baseSlots, cliente }) }
   });
   await askConfirmName({ waId: context.waId, opts: context.opts, fullName: credit.nombre });
   return HANDLED_IN_FLOW;
@@ -220,9 +222,9 @@ async function handleWaitingCreditNumber(context: ClienteContext): Promise<FlowS
 /** El crédito ya no está activo al confirmar: se vuelve a pedir el número con los intentos en 0 (sin teléfono). */
 async function restartVerification(context: ClienteContext): Promise<FlowStepResult> {
   const cliente = attemptsSlots({ attempts: 0, purpose: context.cliente.purpose });
-  await updateConversationState(context.waId, {
-    stage: CLIENTE_STAGES.WAITING_CREDIT_NUMBER,
-    slots: mergeClienteSlots({ baseSlots: context.baseSlots, cliente })
+  await updateConversationState({
+    waId: context.waId,
+    patch: { stage: CLIENTE_STAGES.WAITING_CREDIT_NUMBER, slots: mergeClienteSlots({ baseSlots: context.baseSlots, cliente }) }
   });
   const text = buildNotFoundMessage({ attempts: 0, contactTel: env.CONTACTO_TEL });
   await sendTextAndLog({ waId: context.waId, text, opts: context.opts });
@@ -239,17 +241,20 @@ async function confirmIdentity(context: ClienteContext): Promise<FlowStepResult>
   const credit = numeroCredito ? await findCreditByNumber({ numeroCredito }) : null;
   if (!credit) return restartVerification(context);
 
-  await updateConversationState(context.waId, { clienteVerificado: true });
+  await updateConversationState({ waId: context.waId, patch: { clienteVerificado: true } });
   if (context.cliente.purpose === CLIENTE_PURPOSES.RECEIPT) {
-    await updateConversationState(context.waId, { stage: CLIENTE_STAGES.WAITING_RECEIPT });
+    await updateConversationState({ waId: context.waId, patch: { stage: CLIENTE_STAGES.WAITING_RECEIPT } });
     await askReceipt(context);
     return HANDLED_IN_FLOW;
   }
 
-  await updateConversationState(context.waId, {
-    stage: CONVERSATION_START_STAGE,
-    lastIntent: CONVERSATION_START_INTENT,
-    slots: withoutSlot({ slots: context.baseSlots, key: CLIENTE_SLOT_KEY })
+  await updateConversationState({
+    waId: context.waId,
+    patch: {
+      stage: CONVERSATION_START_STAGE,
+      lastIntent: CONVERSATION_START_INTENT,
+      slots: withoutSlot({ slots: context.baseSlots, key: CLIENTE_SLOT_KEY })
+    }
   });
   await sendPaymentData({ waId: context.waId, opts: context.opts, credit });
   return HANDLED_IN_FLOW;
@@ -262,9 +267,12 @@ async function repeatNameQuestion(context: ClienteContext): Promise<FlowStepResu
     await askConfirmName({ waId: context.waId, opts: context.opts, fullName });
     return HANDLED_IN_FLOW;
   }
-  await updateConversationState(context.waId, {
-    stage: CLIENTE_STAGES.WAITING_CREDIT_NUMBER,
-    slots: mergeClienteSlots({ baseSlots: context.baseSlots, cliente: attemptsSlots(context.cliente) })
+  await updateConversationState({
+    waId: context.waId,
+    patch: {
+      stage: CLIENTE_STAGES.WAITING_CREDIT_NUMBER,
+      slots: mergeClienteSlots({ baseSlots: context.baseSlots, cliente: attemptsSlots(context.cliente) })
+    }
   });
   await askCreditNumber(context);
   return HANDLED_IN_FLOW;
@@ -300,10 +308,8 @@ async function handleWaitingReceipt(context: ClienteContext): Promise<FlowStepRe
     replacesPending
   });
   const cliente = clearReplacesPending(context.cliente);
-  await updateConversationState(context.waId, {
-    stage: CLIENTE_STAGES.RECEIPT_PENDING,
-    ...(replacesPending && { slots: mergeClienteSlots({ baseSlots: context.baseSlots, cliente }) })
-  });
+  const pendingSlots = replacesPending ? { slots: mergeClienteSlots({ baseSlots: context.baseSlots, cliente }) } : {};
+  await updateConversationState({ waId: context.waId, patch: { stage: CLIENTE_STAGES.RECEIPT_PENDING, ...pendingSlots } });
   await sendButtonsAndLog({
     waId: context.waId,
     body: RECEIPT_RECEIVED_TEXT,
@@ -325,9 +331,9 @@ async function handleReceiptPending(context: ClienteContext): Promise<FlowStepRe
   }
 
   const cliente: ClienteSlots = { ...context.cliente, replacesPending: true };
-  await updateConversationState(context.waId, {
-    stage: CLIENTE_STAGES.WAITING_RECEIPT,
-    slots: mergeClienteSlots({ baseSlots: context.baseSlots, cliente })
+  await updateConversationState({
+    waId: context.waId,
+    patch: { stage: CLIENTE_STAGES.WAITING_RECEIPT, slots: mergeClienteSlots({ baseSlots: context.baseSlots, cliente }) }
   });
   await askReceipt(context);
   return HANDLED_IN_FLOW;

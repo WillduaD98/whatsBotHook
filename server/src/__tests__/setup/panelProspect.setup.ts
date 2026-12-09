@@ -13,7 +13,7 @@ vi.mock('../../models/CampaignKeyword.js', () => fakes.fakeCampaignKeywordModule
 vi.mock('../../models/CoverageState.js', () => fakes.fakeCoverageStateModule);
 vi.mock('../../models/CoverageCity.js', () => fakes.fakeCoverageCityModule);
 // Solo se reemplaza lo que manda C2; el resto de cada módulo queda real (lo importan otras rutas de /api).
-vi.mock('../../services/whatsapp.service.js', async (importOriginal) => ({
+vi.mock('../../services/whatsappMessage.service.js', async (importOriginal) => ({
   ...(await importOriginal<WhatsappServiceModule>()),
   sendText: fakes.panelProspectDb.sendText
 }));

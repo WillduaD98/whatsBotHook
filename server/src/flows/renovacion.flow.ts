@@ -55,20 +55,18 @@ import { enterAttention } from "./attention.flow.js";
 /** Cambia de paso guardando monto/plazo en `slots.renovacion` sin pisar los demás slots de la conversación. */
 async function goToStep(input: RenewalStepChangeInput): Promise<void> {
   const { context, stage, slots } = input;
-  await updateConversationState(context.waId, {
-    stage,
-    lastIntent: "RENOVACION",
-    slots: { ...context.baseSlots, [RENEWAL_SLOT_KEY]: toRenewalSlotsLean({ slots }) }
+  await updateConversationState({
+    waId: context.waId,
+    patch: { stage, lastIntent: "RENOVACION", slots: { ...context.baseSlots, [RENEWAL_SLOT_KEY]: toRenewalSlotsLean({ slots }) } }
   });
 }
 
 /** Sale del flujo limpiando `slots.renovacion`; el siguiente mensaje del cliente lo atiende el bot normal. */
 async function exitFlow(input: RenewalExitInput): Promise<void> {
   const restSlots = withoutSlot({ slots: input.baseSlots, key: RENEWAL_SLOT_KEY });
-  await updateConversationState(input.waId, {
-    stage: CONVERSATION_START_STAGE,
-    lastIntent: CONVERSATION_START_INTENT,
-    slots: restSlots
+  await updateConversationState({
+    waId: input.waId,
+    patch: { stage: CONVERSATION_START_STAGE, lastIntent: CONVERSATION_START_INTENT, slots: restSlots }
   });
 }
 

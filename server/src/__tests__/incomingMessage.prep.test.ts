@@ -49,7 +49,7 @@ describe('P0 · ubicación', () => {
 
     // spec-11: primero se ofrece al flujo de prospectos (paso de ubicación, T7); devolvió false.
     expect(m.handleProspectLocation).toHaveBeenCalledWith({ waId: WAID, opts: SEND_OPTS, location: { lat: 19.4326, lng: -99.1332 } });
-    expect(m.upsertConversation).toHaveBeenCalledWith(WAID);
+    expect(m.upsertConversation).toHaveBeenCalledWith({ waId: WAID });
     // spec-28 (cambio declarado, aclaración del Arquitecto 2026-12-09 sobre lo aprobado por WD): toda ubicación se guarda
     // como "📍 Ubicación compartida" (antes text: '') con sus coordenadas en `location`, sin mediaUrl.
     expect(m.saveIncomingMessage).toHaveBeenCalledWith({
@@ -65,7 +65,7 @@ describe('P0 · ubicación', () => {
     m.handleProspectLocation.mockResolvedValue(true);
     await run({ from: WAID, id: MESSAGE_ID, type: 'location', location: { latitude: '21.125', longitude: '-101.686' } });
     expect(m.handleProspectLocation).toHaveBeenCalledWith({ waId: WAID, opts: SEND_OPTS, location: { lat: 21.125, lng: -101.686 } });
-    expect(m.upsertConversation).toHaveBeenCalledWith(WAID);
+    expect(m.upsertConversation).toHaveBeenCalledWith({ waId: WAID });
     expect(m.saveIncomingMessage).toHaveBeenCalledWith({
       waId: WAID, text: '📍 Ubicación compartida', type: 'location', messageId: MESSAGE_ID, location: { lat: 21.125, lng: -101.686 }
     });
@@ -93,7 +93,7 @@ describe('P0 · ubicación', () => {
     const { run, m } = subject;
     await run({ from: WAID, id: MESSAGE_ID, type: 'location' });
     expect(m.handleProspectLocation).not.toHaveBeenCalled();
-    expect(m.upsertConversation).toHaveBeenCalledWith(WAID);
+    expect(m.upsertConversation).toHaveBeenCalledWith({ waId: WAID });
   });
 });
 
@@ -102,7 +102,7 @@ describe('P1/P6/P7 · texto, conversación y guardado del entrante', () => {
   it('texto con espacios → se guarda recortado, con type "text" y su messageId', async () => {
     const { run, m } = subject;
     await run(textMsg('   hola   '));
-    expect(m.upsertConversation).toHaveBeenCalledWith(WAID);
+    expect(m.upsertConversation).toHaveBeenCalledWith({ waId: WAID });
     expect(m.saveIncomingMessage).toHaveBeenCalledWith({ waId: WAID, text: 'hola', type: 'text', messageId: MESSAGE_ID });
   });
 

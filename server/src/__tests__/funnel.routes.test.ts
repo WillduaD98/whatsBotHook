@@ -37,11 +37,13 @@ function columnsOf(input: ColumnsOfInput): BoardColumnSummary[] {
   return body.columns.map((column) => [column.key, column.count, column.items.length]);
 }
 
-describe('las 3 rutas son privadas (requireAuth, §23)', () => {
+// spec-34: el aviso de la limpieza de prospectos (GET /api/funnel-purge/preview) también nace privado.
+describe('las rutas del embudo son privadas (requireAuth, §23)', () => {
   it.each([
     { method: 'GET' as const, path: '/funnel?tab=prospectos' },
     { method: 'GET' as const, path: `/funnel/${LEAD_ID}` },
-    { method: 'POST' as const, path: `/funnel/${LEAD_ID}/move`, json: { from: 'NUEVO', to: 'CALIFICANDO' } }
+    { method: 'POST' as const, path: `/funnel/${LEAD_ID}/move`, json: { from: 'NUEVO', to: 'CALIFICANDO' } },
+    { method: 'GET' as const, path: '/funnel-purge/preview' }
   ])('$method $path sin token → 401 sin tocar la BD', async (request) => {
     const result = await funnelRequest({ ...request, authorization: null });
     expect(result.status).toBe(401);

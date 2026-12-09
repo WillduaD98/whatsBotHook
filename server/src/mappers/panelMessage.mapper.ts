@@ -17,7 +17,7 @@ import { normalizeTo } from "../utils/normalize.js";
 export function toPanelTextRequest(input: PanelTextBodyInput): PanelTextRequestOutcome {
   const parsed = panelTextBodySchema.safeParse(input.body);
   if (!parsed.success) return { ok: false, message: "waId and text are required" };
-  return { ok: true, request: { waId: normalizeTo(parsed.data.waId), text: parsed.data.text } };
+  return { ok: true, request: { waId: normalizeTo({ waId: parsed.data.waId }), text: parsed.data.text } };
 }
 
 /** Video de ejemplo del comprobante: `waId` de la ruta (sin espacios) y el video obligatorios. */

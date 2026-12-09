@@ -178,7 +178,7 @@ describe('PATCH /api/payment-proofs/:id · revisión y aviso', () => {
       { waId: WAID, stage: 'CLIENTE:comprobante_pendiente' },
       { $set: { stage: 'start', lastIntent: 'SALUDO' }, $unset: { 'slots.cliente': '' } }
     );
-    expect(clienteMocks.sendText.mock.calls).toEqual([[WAID, VALIDATED_TEXT, undefined]]);
+    expect(clienteMocks.sendText.mock.calls).toEqual([[{ to: WAID, text: VALIDATED_TEXT }]]);
     expect(clienteMocks.conversationUpdateOne.mock.invocationCallOrder[0]).toBeLessThan(clienteMocks.sendText.mock.invocationCallOrder[0]);
     expect(savedMessages()).toMatchObject([{ waId: WAID, text: VALIDATED_TEXT, messageId: OUT_IDS.text }]);
     expect(res.status).toBe(200);

@@ -32,7 +32,7 @@ const QUEUE_WRITE_OPTIONS = { timestamps: false } as const;
 export async function releaseExpiredAttention(input: AttentionLookupInput): Promise<boolean> {
   const now = new Date();
   const result = await Conversation.updateOne(
-    { waId: normalizeTo(input.waId), ...buildAsesorExpiredFilter({ now, onlyRequests: true }) },
+    { waId: normalizeTo({ waId: input.waId }), ...buildAsesorExpiredFilter({ now, onlyRequests: true }) },
     buildAsesorReleaseUpdate({ now }),
     QUEUE_WRITE_OPTIONS
   );

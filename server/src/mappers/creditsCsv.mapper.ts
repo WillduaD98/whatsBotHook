@@ -30,7 +30,7 @@ import { isPlazoSemanas } from "./clienteCredito.mapper.js";
  * "521…", espacios o guiones. `null` si no da un teléfono mexicano.
  */
 export function parseWaId(input: CsvCellInput): WaId | null {
-  const normalized = normalizeTo(normalizeCreditNumber({ text: input.cell ?? "" }));
+  const normalized = normalizeTo({ waId: normalizeCreditNumber({ text: input.cell ?? "" }) });
   return isMexicanWaId({ text: normalized }) ? normalized : null;
 }
 

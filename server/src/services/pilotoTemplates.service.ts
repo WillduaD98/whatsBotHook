@@ -21,7 +21,9 @@ import { toSchemaIssueFields } from "../utils/schemaIssues.js";
 import { findClienteWithCredit } from "./clienteCredito.service.js";
 import { saveOutgoingMessage } from "./context.service.js";
 import { findHookImage } from "./ganchoImagen.service.js";
-import { sendTemplate, uploadImageMedia } from "./whatsapp.service.js";
+import { markTeamMessage } from "./teamActivity.service.js";
+import { uploadImageMedia } from "./whatsappMediaUpload.service.js";
+import { sendTemplate } from "./whatsappTemplates.service.js";
 
 const log = createLogger("piloto");
 
@@ -71,7 +73,7 @@ function readMetaRejection(input: UnknownValueInput): PilotoMetaRejection | null
  */
 async function sendToMeta(input: MetaTemplateSendInput) {
   try {
-    return await sendTemplate(input.waId, input.template);
+    return await sendTemplate({ to: input.waId, template: input.template });
   } catch (err) {
     const metaRejection = readMetaRejection({ value: err });
     if (!metaRejection) throw err;
@@ -96,7 +98,7 @@ export async function sendPilotoTemplateToClient(input: SendPilotoTemplateInput)
 /**
  * Manda una plantilla del piloto con los datos del cliente ya resueltos (la usan el panel del piloto y el
  * "Recordatorio" de la Cartera, spec-27) y la guarda en su chat. Valida y arma antes de subir la imagen o enviar,
- * para no gastar envíos con datos incompletos.
+ * para no gastar envíos con datos incompletos. Deja la hora del último mensaje del equipo (spec-34).
  */
 export async function sendPilotoTemplateWithClient(input: PilotoTemplateWithClientInput) {
   const { waId, client, template } = input;
@@ -104,7 +106,7 @@ export async function sendPilotoTemplateWithClient(input: PilotoTemplateWithClie
   const image = template.name === "prox_credito_gancho" ? await requireHookImage() : null;
   const headerImageId = image ? await uploadHookImage(image) : undefined;
 
-  const sendResponse = await sendToMeta({
+  const messageId = await sendToMeta({
     waId,
     template: {
       name: template.name,
@@ -113,14 +115,17 @@ export async function sendPilotoTemplateWithClient(input: PilotoTemplateWithClie
       ...(headerText && { headerText })
     }
   });
-  const messageId = sendResponse.messages?.[0]?.id;
 
-  return saveOutgoingMessage({
-    waId,
-    text: preview,
-    type: "template",
-    ...(messageId && { messageId }),
-    ...(image && { mediaUrl: image.url, mimeType: image.mimeType }),
-    metadata: { template: template.name, variables: bodyParams }
-  });
+  const [saved] = await Promise.all([
+    saveOutgoingMessage({
+      waId,
+      text: preview,
+      type: "template",
+      ...(messageId && { messageId }),
+      ...(image && { mediaUrl: image.url, mimeType: image.mimeType }),
+      metadata: { template: template.name, variables: bodyParams }
+    }),
+    markTeamMessage({ waId, now: new Date() })
+  ]);
+  return saved;
 }

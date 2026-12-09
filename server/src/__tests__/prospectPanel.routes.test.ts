@@ -203,7 +203,7 @@ describe('POST /api/prospects/:id/confirm · confirma y manda C2', () => {
       { $set: { stage: 'start', lastIntent: 'SALUDO' } }
     );
     expect(panelProspectDb.sendText).toHaveBeenCalledTimes(1);
-    expect(panelProspectDb.sendText.mock.calls[0]?.slice(0, 2)).toStrictEqual([PROSPECT_WAID, C2_THURSDAY_10_DEC]);
+    expect(panelProspectDb.sendText.mock.calls[0]?.[0]).toMatchObject({ to: PROSPECT_WAID, text: C2_THURSDAY_10_DEC });
     expect(panelProspectDb.saveOutgoingMessage).toHaveBeenCalledWith({ waId: PROSPECT_WAID, text: C2_THURSDAY_10_DEC, messageId: 'wamid.OUT-C2' });
   });
 

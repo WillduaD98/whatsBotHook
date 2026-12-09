@@ -37,7 +37,7 @@ describe('POST /api/chats/:waId/payment-proof-example · plantilla con el video 
       filename: expect.stringMatching(/^\d+-[0-9a-f]+-como-pagar\.mp4$/),
       mimeType: 'video/mp4'
     });
-    expect(m.sendTemplateEjemploComprobantePago).toHaveBeenCalledWith(PANEL_WAID, 'media-gancho-1');
+    expect(m.sendTemplateEjemploComprobantePago).toHaveBeenCalledWith({ to: PANEL_WAID, mediaId: 'media-gancho-1' });
 
     const [saved] = savedMessages();
     expect(saved).toEqual(expect.objectContaining({
@@ -69,7 +69,7 @@ describe('POST /api/chats/:waId/payment-proof-example · plantilla con el video 
   });
 
   it('Meta no devuelve id del mensaje → el historial genera uno propio ("out-…")', async () => {
-    m.sendTemplateEjemploComprobantePago.mockResolvedValue({ messages: [] });
+    m.sendTemplateEjemploComprobantePago.mockResolvedValue(undefined);
     await panelRequest({ method: 'POST', path: `/chats/${PANEL_WAID}/payment-proof-example`, form: videoForm({ filename: VIDEO_NAME }) });
     expect(savedMessages()[0]?.messageId).toMatch(/^out-\d+-[a-z0-9]+$/);
   });

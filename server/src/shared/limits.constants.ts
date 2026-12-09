@@ -63,10 +63,19 @@ export const MAX_COVERAGE_CHANGES_PANEL = 200;
 // --- Envíos a WhatsApp ---
 
 /**
- * Tiempo máximo de espera de un envío a la Graph API de Meta, en milisegundos (services/whatsappMessage.service.ts,
- * spec-11). Mismo valor que usan los envíos de whatsapp.service.ts, que se mueven aquí en su tarea propia (deuda).
+ * Tiempo máximo de espera de un envío a la Graph API de Meta, en milisegundos: textos, botones, listas, "pedir
+ * ubicación" y plantillas (services/whatsappMessage.service.ts).
  */
 export const WHATSAPP_SEND_TIMEOUT_MS = 10_000;
+
+/** Tiempo máximo de espera al subir un archivo (imagen o video) a Meta, en milisegundos. */
+export const WHATSAPP_UPLOAD_TIMEOUT_MS = 20_000;
+
+/** Botones mínimos de un mensaje con botones de WhatsApp. */
+export const WHATSAPP_MIN_BUTTONS = 1;
+
+/** Botones máximos de un mensaje con botones de WhatsApp (límite de Meta; para más, una lista). */
+export const WHATSAPP_MAX_BUTTONS = 3;
 
 // --- Pausas del piloto (flows/pilotoPago.flow.ts y flows/pilotoRacha.flow.ts) ---
 
@@ -293,6 +302,36 @@ export const STREAK_MAX_LATE_BUSINESS_DAYS = 1;
  * llegó el 1.º. Cubrirlo con 2 días hábiles tarde o más (antes o después del reinicio) deja la racha en 1.
  */
 export const STREAK_AUTO_RESET_LATE_BUSINESS_DAYS = 3;
+
+/** Un día en milisegundos, para escribir los plazos de la limpieza de prospectos (spec-34) en días. */
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+/**
+ * Sin actividad desde hace este tiempo, un prospecto que nunca fue cliente se borra (spec-34, WD: "30 días"): 30×24 h
+ * exactas desde su última actividad, no días de calendario.
+ */
+export const PROSPECT_PURGE_INACTIVE_MS = 30 * DAY_MS;
+
+/** Ventana del aviso del Embudo: cuántos se borrarán en los próximos 7 días (spec-34). */
+export const PROSPECT_PURGE_NOTICE_MS = 7 * DAY_MS;
+
+/** Caracteres (code points) de la descripción del negocio que se guardan en el registro de análisis (spec-34, D6). */
+export const PROSPECT_ARCHIVE_DESCRIPTION_MAX_LENGTH = 500;
+
+/** Conversaciones que revisa cada tanda de la limpieza de prospectos (y del conteo del aviso). */
+export const PROSPECT_PURGE_BATCH_SIZE = 100;
+
+/** Tandas por corrida de la limpieza; lo que no alcanza queda para la siguiente corrida. */
+export const PROSPECT_PURGE_MAX_BATCHES_PER_RUN = 100;
+
+/**
+ * Lo que dura el reclamo de una conversación en la limpieza (spec-34): mientras no vence, otra instancia no la toma; si
+ * la que la reclamó se cae a medias, al vencer la retoma la siguiente corrida.
+ */
+export const PROSPECT_PURGE_CLAIM_LEASE_MS = 10 * 60 * 1000;
+
+/** Segundos que vive un evento del webhook antes de que Mongo lo borre solo (índice TTL, spec-34, WD: "30 días"). */
+export const WEBHOOK_EVENT_TTL_SECONDS = 30 * 24 * 60 * 60;
 
 /** Cada cuántos minutos corre el barrido de la racha: reinicios automáticos y efectos que quedaron sin aplicar (spec-33). */
 export const STREAK_SWEEP_EVERY_MINUTES = 30;

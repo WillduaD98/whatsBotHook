@@ -45,7 +45,8 @@ function paymentAt(input: PaymentAtInput): CreditPaymentFixture {
 
 /** Nada salió por Meta (ni plantilla del piloto ni genérico). */
 function expectNothingSent(): void {
-  for (const send of [m.sendTemplate, m.sendTemplateRecordatorioPago, m.sendTemplateRecordatorioPagoHoy]) expect(send).not.toHaveBeenCalled();
+  // spec-34: los recordatorios genéricos también salen por `sendTemplate`, así que basta con él.
+  expect(m.sendTemplate).not.toHaveBeenCalled();
   expect(savedMessages()).toStrictEqual([]);
 }
 
@@ -75,7 +76,7 @@ describe('spec-27 · de −2 al día de pago → la plantilla del piloto', () =>
     const result = await portfolioRequest({ method: 'POST', path: PATH, json: { dueDay: '2026-12-10', benefit } });
     expect(result.status).toBe(204);
     const bodyParams = ['ANA', '1,500', '4', benefit];
-    expect(m.sendTemplate.mock.calls).toStrictEqual([[WAID, { name: 'faltan_dos_dias_pago_racha', bodyParams }]]);
+    expect(m.sendTemplate.mock.calls).toStrictEqual([[{ to: WAID, template: { name: 'faltan_dos_dias_pago_racha', bodyParams } }]]);
     expect(savedMessages()).toMatchObject([{ waId: WAID, type: 'template', metadata: { template: 'faltan_dos_dias_pago_racha', variables: bodyParams } }]);
   });
 
@@ -86,15 +87,14 @@ describe('spec-27 · de −2 al día de pago → la plantilla del piloto', () =>
     db.foundLean.mockResolvedValue(paymentAt({ dueDay }));
     const result = await portfolioRequest({ method: 'POST', path: PATH, json: { dueDay, benefit: PLAZOS } });
     expect(result.status).toBe(204);
-    expect(m.sendTemplate.mock.calls).toStrictEqual([[WAID, sent]]);
+    expect(m.sendTemplate.mock.calls).toStrictEqual([[{ to: WAID, template: sent }]]);
     expect(savedMessages()).toMatchObject([{ waId: WAID, type: 'template', metadata: { template: sent.name, variables: sent.bodyParams } }]);
-    expect(m.sendTemplateRecordatorioPago).not.toHaveBeenCalled();
   });
 
   it('el monto es el que toca (`amountDueOf`: el actualizado si lo hay), no lo pendiente', async () => {
     db.foundLean.mockResolvedValue(paymentAt({ dueDay: '2026-12-08', overrides: { currentAmount: 2000, appliedTotal: 500 } }));
     await portfolioRequest({ method: 'POST', path: PATH, json: { dueDay: '2026-12-08' } });
-    expect(m.sendTemplate.mock.calls[0]?.[1]?.bodyParams?.[1]).toBe('$2,000');
+    expect(m.sendTemplate.mock.calls[0]?.[0]?.template?.bodyParams?.[1]).toBe('$2,000');
   });
 });
 

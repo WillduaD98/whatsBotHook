@@ -35,5 +35,5 @@ export function expectAttentionStarted(input: AttentionStartedInput): void {
     }
   ]);
   const question = input.status === 'ASKING_NAME' ? ATTENTION_NAME_QUESTION : ATTENTION_REASON_QUESTION;
-  expect(clienteMocks.sendText.mock.calls.map(([, text]) => text)).toContain(question);
+  expect(clienteMocks.sendText.mock.calls.map(([sent]) => sent.text)).toContain(question);
 }

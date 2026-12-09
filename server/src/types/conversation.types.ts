@@ -4,7 +4,27 @@
 import type { InferSchemaType, Types } from "mongoose";
 import type { Conversation } from "../models/Conversation.js";
 import type { CreditContact } from "./credit.types.js";
+import type { ConversationSlots } from "./slots.types.js";
 import type { WaId } from "./whatsapp.types.js";
+
+/**
+ * Lo que los flujos y el panel cambian de la conversación con `updateConversationState`: en qué parte del bot va, sus
+ * slots, la verificación, la oferta de suscripción y la marca de cliente verificado. Solo lo que viene se cambia.
+ */
+export type ConversationStatePatch = Partial<{
+  stage: ConversationStage;
+  lastIntent: ConversationIntent;
+  slots: ConversationSlots;
+  verificationStatus: ConversationVerificationStatus;
+  subscriptionOfferPending: boolean;
+  clienteVerificado: boolean;
+}>;
+
+/** Entrada de `updateConversationState`: el teléfono (en cualquier formato) y lo que cambia. */
+export type ConversationStateUpdateInput = {
+  waId: WaId;
+  patch: ConversationStatePatch;
+};
 
 /**
  * Etapa de la conversación (`Conversation.stage`: `"start"`, `"ASESOR"`, las de cliente, renovación…). Valor libre:

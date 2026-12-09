@@ -19,7 +19,7 @@ const log = createLogger("webhook");
 export async function applyStatusUpdates(input: WebhookStatusUpdatesInput): Promise<void> {
   for (const update of input.updates) {
     try {
-      await updateMessageStatusByWamid(update.wamid, update.status);
+      await updateMessageStatusByWamid(update);
     } catch (error) {
       log.error("No se pudo actualizar el estatus de un mensaje saliente", { status: update.status, error: toSafeErrorFields(error) });
     }

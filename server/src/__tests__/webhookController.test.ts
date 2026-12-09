@@ -136,8 +136,8 @@ describe('estatus de entrega (statuses)', () => {
 
     expect(result).toEqual({ status: 200, text: 'OK' });
     expect(boundary.updateMessageStatusByWamid.mock.calls).toEqual([
-      ['wamid.OUT-1', 'delivered'],
-      ['wamid.OUT-2', 'read']
+      [{ wamid: 'wamid.OUT-1', status: 'delivered' }],
+      [{ wamid: 'wamid.OUT-2', status: 'read' }]
     ]);
     expect(boundary.createEvent).not.toHaveBeenCalled();
   });
@@ -148,7 +148,7 @@ describe('estatus de entrega (statuses)', () => {
     const result = await postWebhook({ body: { entry: [{ changes: [{ value: { statuses } }] }] } });
     expect(result.status).toBe(200);
     expect(boundary.updateMessageStatusByWamid).toHaveBeenCalledTimes(2);
-    expect(boundary.updateMessageStatusByWamid).toHaveBeenLastCalledWith('wamid.OUT-2', 'failed');
+    expect(boundary.updateMessageStatusByWamid).toHaveBeenLastCalledWith({ wamid: 'wamid.OUT-2', status: 'failed' });
   });
 
   it('el estatus que falla queda en el log de errores con su estatus, sin wamid ni teléfono (§18, §22)', async () => {
@@ -163,7 +163,7 @@ describe('estatus de entrega (statuses)', () => {
 
   it('estatus sin id ni status → se actualiza con textos vacíos ("", "")', async () => {
     await postWebhook({ body: { entry: [{ changes: [{ value: { statuses: [{}] } }] }] } });
-    expect(boundary.updateMessageStatusByWamid).toHaveBeenCalledWith('', '');
+    expect(boundary.updateMessageStatusByWamid).toHaveBeenCalledWith({ wamid: '', status: '' });
   });
 
   it('estatus de TODAS las entradas y cambios, en orden', async () => {
@@ -175,9 +175,9 @@ describe('estatus de entrega (statuses)', () => {
     };
     await postWebhook({ body });
     expect(boundary.updateMessageStatusByWamid.mock.calls).toEqual([
-      ['wamid.A', 'sent'],
-      ['wamid.B', 'delivered'],
-      ['wamid.C', 'read']
+      [{ wamid: 'wamid.A', status: 'sent' }],
+      [{ wamid: 'wamid.B', status: 'delivered' }],
+      [{ wamid: 'wamid.C', status: 'read' }]
     ]);
   });
 
@@ -185,7 +185,7 @@ describe('estatus de entrega (statuses)', () => {
     const body = { entry: [{ changes: [{ value: { metadata: METADATA, statuses: [{ id: 'wamid.OUT-1', status: 'read' }], messages: [TEXT_MSG] } }] }] };
     const result = await postWebhook({ body });
     expect(result.status).toBe(200);
-    expect(boundary.updateMessageStatusByWamid).toHaveBeenCalledWith('wamid.OUT-1', 'read');
+    expect(boundary.updateMessageStatusByWamid).toHaveBeenCalledWith({ wamid: 'wamid.OUT-1', status: 'read' });
     expect(boundary.createEvent).toHaveBeenCalledTimes(1);
     expect(boundary.updateMessageStatusByWamid.mock.invocationCallOrder[0]).toBeLessThan(boundary.createEvent.mock.invocationCallOrder[0]);
   });
@@ -198,8 +198,8 @@ describe('estatus de entrega (statuses)', () => {
   it('statuses como texto "ab" → recorre cada letra como un estatus vacío ("", "") (rareza: no se valida que sea lista)', async () => {
     await postWebhook({ body: { entry: [{ changes: [{ value: { statuses: 'ab' } }] }] } });
     expect(boundary.updateMessageStatusByWamid.mock.calls).toEqual([
-      ['', ''],
-      ['', '']
+      [{ wamid: '', status: '' }],
+      [{ wamid: '', status: '' }]
     ]);
   });
 });
@@ -286,7 +286,7 @@ describe('payloads raros o incompletos', () => {
     const result = await postWebhook({ body });
     expect(result.status).toBe(200);
     expect(boundary.createEvent.mock.calls.map(([event]) => event.messageId)).toEqual(['wamid.IN-1', 'wamid.IN-2']);
-    expect(boundary.updateMessageStatusByWamid).toHaveBeenCalledWith('wamid.OUT-1', 'sent');
+    expect(boundary.updateMessageStatusByWamid).toHaveBeenCalledWith({ wamid: 'wamid.OUT-1', status: 'sent' });
   });
 });
 

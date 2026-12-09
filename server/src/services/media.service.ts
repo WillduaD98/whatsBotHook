@@ -1,17 +1,19 @@
-// Descarga de media entrante de WhatsApp (Graph API de Meta) y guardado en el directorio privado del server.
+// Descarga de media entrante de WhatsApp (Graph API de Meta) y guardado en el directorio privado del server; y el
+// borrado de los archivos de una persona que se borra por inactividad (spec-34).
 import axios from "axios";
 import fs from "fs";
 import path from "path";
 import type { Readable } from "stream";
 import { pipeline } from "stream/promises";
 import { env } from "../config/env.js";
-import { privateMediaPath } from "../config/paths.js";
+import { privateMediaPath, uploadsPath } from "../config/paths.js";
 import { MediaError } from "../errors/MediaErrores.js";
 import { metaMediaUrlResponseSchema } from "../schemas/metaMediaUrl.schema.js";
 import { MAX_MEDIA_REDIRECTS } from "../shared/limits.constants.js";
 import type {
   DownloadFailureLogInput,
   MediaDownloadInput,
+  MediaFilesDeleteInput,
   MediaUrlRequestInput,
   RedirectGuard,
   RedirectGuardInput,
@@ -19,7 +21,7 @@ import type {
 } from "../types/media.types.js";
 import { createLogger } from "../utils/logger.js";
 import { isAllowedMediaUrl, META_MEDIA_ORIGINS, readUrlHost } from "../utils/mediaHost.js";
-import { buildUploadsMediaUrl } from "../utils/mediaPath.js";
+import { buildUploadsMediaUrl, resolveMediaFilePath } from "../utils/mediaPath.js";
 import { toSafeErrorFields } from "../utils/safeError.js";
 
 const log = createLogger("media");
@@ -122,4 +124,16 @@ async function writeStreamToFile(input: StreamToFileInput): Promise<void> {
     await fs.promises.rm(filePath, { force: true });
     throw error;
   }
+}
+
+/**
+ * Borra los archivos de esos `mediaUrl` (spec-34), en el directorio privado y en la raíz legada de uploads. Solo toca
+ * nombres seguros dentro de esos directorios (`resolveMediaFilePath`); un archivo que ya no existe no es error.
+ */
+export async function deleteMediaFiles(input: MediaFilesDeleteInput): Promise<void> {
+  const filePaths = input.mediaUrls.flatMap((mediaUrl) => {
+    const filename = path.basename(mediaUrl);
+    return [privateMediaPath, uploadsPath].flatMap((dir) => resolveMediaFilePath(dir, filename) ?? []);
+  });
+  await Promise.all(filePaths.map((filePath) => fs.promises.rm(filePath, { force: true })));
 }

@@ -95,7 +95,7 @@ describe('R1 · explainStreak', () => {
     withCatalog({ clientes });
     await explainStreak({ waId: WAID, opts: SEND_OPTS });
     const mensajes = [RACHA_QUE_ES, RACHA_DESBLOQUEAS, cierre];
-    expect(clienteMocks.sendText.mock.calls).toEqual(mensajes.map((mensaje) => [WAID, mensaje, SEND_OPTS]));
+    expect(clienteMocks.sendText.mock.calls).toEqual(mensajes.map((mensaje) => [{ to: WAID, text: mensaje, ...SEND_OPTS }]));
     expect(savedMessages().map((message) => [message.text, message.messageId])).toEqual(mensajes.map((mensaje) => [mensaje, OUT_IDS.text]));
     expect(clienteMocks.sleep.mock.calls).toEqual([[2500], [2500]]);
     const [firstSend, secondSend] = clienteMocks.sendText.mock.invocationCallOrder;
@@ -137,7 +137,7 @@ describe('T5–T9 · sendPilotoTemplateToClient: envío y registro', () => {
 
     const saved = await sendPilotoTemplateToClient({ waId: WAID, template: STREAK_TEMPLATE });
 
-    expect(clienteMocks.sendTemplate).toHaveBeenCalledWith(WAID, { name: 'streak_alert', bodyParams: STREAK_BODY_PARAMS, headerText: 'ANA' });
+    expect(clienteMocks.sendTemplate).toHaveBeenCalledWith({ to: WAID, template: { name: 'streak_alert', bodyParams: STREAK_BODY_PARAMS, headerText: 'ANA' } });
     expect(savedMessages()).toMatchObject([
       { waId: WAID, text: STREAK_PREVIEW, type: 'template', messageId: OUT_IDS.template, metadata: { template: 'streak_alert', variables: STREAK_BODY_PARAMS } }
     ]);
@@ -156,7 +156,7 @@ describe('T5–T9 · sendPilotoTemplateToClient: envío y registro', () => {
   ] as const)('$sent.name · se manda con su nombre de Meta y sus variables, sin encabezado', async ({ template, sent }) => {
     withCatalog({ clientes: [PILOTO], credits: [CREDIT] });
     await sendPilotoTemplateToClient({ waId: WAID, template });
-    expect(clienteMocks.sendTemplate).toHaveBeenCalledWith(WAID, sent);
+    expect(clienteMocks.sendTemplate).toHaveBeenCalledWith({ to: WAID, template: sent });
   });
 
   it('T5 · gancho con imagen → la sube en cada envío (bytes del archivo) y guarda la imagen en el historial', async () => {
@@ -167,11 +167,11 @@ describe('T5–T9 · sendPilotoTemplateToClient: envío y registro', () => {
     await sendPilotoTemplateToClient({ waId: WAID, template: GANCHO });
 
     expect(clienteMocks.uploadImageMedia).toHaveBeenCalledWith({ buffer: GANCHO_BYTES, filename: imagen.filename, mimeType: 'image/jpeg' });
-    expect(clienteMocks.sendTemplate).toHaveBeenCalledWith(WAID, {
+    expect(clienteMocks.sendTemplate).toHaveBeenCalledWith({ to: WAID, template: {
       name: 'prox_credito_gancho',
       bodyParams: GANCHO_BODY_PARAMS,
       headerImageId: 'media-gancho-1'
-    });
+    } });
     expect(savedMessages()).toMatchObject([
       { text: GANCHO_PREVIEW, type: 'template', mediaUrl: imagen.url, mimeType: 'image/jpeg', metadata: { template: 'prox_credito_gancho', variables: GANCHO_BODY_PARAMS } }
     ]);
@@ -261,7 +261,7 @@ describe('T5–T9 · sendPilotoTemplateToClient: envío y registro', () => {
   it('rareza #21 (corrige el inventario): se envía con el waId tal cual llega, pero el historial lo guarda normalizado', async () => {
     withCatalog({ clientes: [PILOTO], credits: [CREDIT] });
     await sendPilotoTemplateToClient({ waId: WAID_521, template: STREAK_TEMPLATE });
-    expect(clienteMocks.sendTemplate.mock.calls[0][0]).toBe(WAID_521);
+    expect(clienteMocks.sendTemplate.mock.calls[0][0].to).toBe(WAID_521);
     expect(savedMessages()[0].waId).toBe(WAID);
   });
 });

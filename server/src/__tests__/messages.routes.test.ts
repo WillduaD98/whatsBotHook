@@ -23,7 +23,6 @@ import { describe, expect, it } from 'vitest';
 import { clienteMocks as m, OUT_IDS, persistMessagesAs, savedMessages } from './helpers/clienteModuleMocks.js';
 import { PANEL_WAID, SAVED_AT, SAVED_ID, SAVED_WAID } from './helpers/messagesRoutesFixtures.js';
 import { parseJson } from './helpers/json.js';
-import { loggedLinesAt } from './helpers/loggedLines.js';
 import { panelRequest } from './helpers/panelRoutesHarness.js';
 
 /** Marca dentro de lo que manda el usuario: ninguna respuesta 400 debe repetirla (WD, bordes Zod). */
@@ -118,7 +117,7 @@ describe('POST /api/messages/send · el asesor escribe desde el panel', () => {
     persistMessagesAs({ id: SAVED_ID, createdAt: SAVED_AT });
     const result = await panelRequest({ method: 'POST', path: '/messages/send', json: { waId: PANEL_WAID, text: 'Ya quedó tu pago' } });
     expect(result.status).toBe(200);
-    expect(m.sendText).toHaveBeenCalledWith(SAVED_WAID, 'Ya quedó tu pago');
+    expect(m.sendText).toHaveBeenCalledWith({ to: SAVED_WAID, text: 'Ya quedó tu pago' });
     expect(savedMessages()).toEqual([
       expect.objectContaining({ waId: SAVED_WAID, direction: 'outgoing', status: 'sent', messageId: OUT_IDS.text, type: 'text', text: 'Ya quedó tu pago' })
     ]);
@@ -132,39 +131,33 @@ describe('POST /api/messages/send · el asesor escribe desde el panel', () => {
   // spec-14 A4a punto 4 (salida a las 24 h, marca `lastPanelReplyAt`): además de la hora del último mensaje
   // (saveOutgoingMessage), marca que el panel contestó, solo si la conversación tiene una solicitud de atención. No toca
   // el stage. Antes de la ronda 3 (línea base) solo escribía lastMessageAt.
-  it('en la conversación escribe lastMessageAt y la respuesta del panel (si tiene solicitud de atención); nada más', async () => {
+  // spec-34 (A): el envío del panel también deja `lastTeamMessageAt` (actividad del equipo para la limpieza de prospectos).
+  it('en la conversación escribe lastMessageAt, la respuesta del panel (si tiene solicitud de atención) y el mensaje del equipo; nada más', async () => {
     await panelRequest({ method: 'POST', path: '/messages/send', json: { waId: PANEL_WAID, text: 'Ya quedó tu pago' } });
-    expect(m.conversationUpdateOne.mock.calls).toHaveLength(2);
+    expect(m.conversationUpdateOne.mock.calls).toHaveLength(3);
     expect(m.conversationUpdateOne.mock.calls).toEqual(expect.arrayContaining([
       [{ waId: SAVED_WAID }, { $set: { lastMessageAt: expect.any(Date) } }],
-      [{ waId: SAVED_WAID, attention: { $type: 'object' } }, { $set: { 'attention.lastPanelReplyAt': expect.any(Date) } }]
+      [{ waId: SAVED_WAID, attention: { $type: 'object' } }, { $set: { 'attention.lastPanelReplyAt': expect.any(Date) } }],
+      [{ waId: SAVED_WAID }, { $set: { lastTeamMessageAt: expect.any(Date) } }]
     ]));
     expect(m.conversationFindOneAndUpdate).not.toHaveBeenCalled();
   });
 
   it('waId y text numéricos → se mandan y guardan como texto (bordes Zod, WD)', async () => {
     await panelRequest({ method: 'POST', path: '/messages/send', json: { waId: 5215512345678, text: 123 } });
-    expect(m.sendText).toHaveBeenCalledWith(SAVED_WAID, '123');
+    expect(m.sendText).toHaveBeenCalledWith({ to: SAVED_WAID, text: '123' });
     expect(savedMessages()).toEqual([expect.objectContaining({ waId: SAVED_WAID, text: '123' })]);
   });
 
-  // spec-08 (Revisor + decisión A de WD): la respuesta de Meta se lee con Zod; si no trae el id, el envío sigue, se guarda
-  // con id propio y queda un aviso en el log con solo código y ruta de cada problema (sin valores, §17/§22).
-  it.each([
-    ['sin messages', {}, [{ code: 'invalid_type', path: 'messages' }]],
-    ['messages vacío', { messages: [] }, [{ code: 'too_small', path: 'messages' }]],
-    ['id que no es texto', { messages: [{ id: 5215512345678 }] }, [{ code: 'invalid_type', path: 'messages.0.id' }]]
-  ])('Meta responde %s → se guarda con id "out-…" y el log avisa sin datos', async (_label, metaReply, issues) => {
-    m.sendText.mockResolvedValue(metaReply);
+  // spec-08 (Revisor + decisión A de WD): si Meta no da el id, el envío sigue y se guarda con id propio. Desde spec-34
+  // la respuesta de Meta se lee dentro del envío (whatsappMessage.service): aquí llega `undefined`; el aviso del log con
+  // código y ruta de cada problema se fija en whatsappSend.service.test.ts.
+  it('el envío no trae el id de Meta → 200 y se guarda con id "out-…"', async () => {
+    m.sendText.mockResolvedValue(undefined);
     persistMessagesAs({ id: SAVED_ID, createdAt: SAVED_AT });
     const result = await panelRequest({ method: 'POST', path: '/messages/send', json: { waId: PANEL_WAID, text: USER_MARKER } });
     expect(result.status).toBe(200);
     expect(savedMessages()[0]?.messageId).toMatch(/^out-\d+-[a-z0-9]+$/);
-    const warnings = loggedLinesAt({ level: 'warn' });
-    expect(warnings.map((line) => [line.module, line.issues])).toStrictEqual([['whatsapp-send', issues]]);
-    const logged = JSON.stringify(warnings);
-    expect(logged).not.toContain(USER_MARKER);
-    expect(logged).not.toContain('5512345678');
   });
 
   it('Meta falla → 500 con mensaje genérico y no se guarda nada', async () => {

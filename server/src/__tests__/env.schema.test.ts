@@ -2,7 +2,8 @@
 // obligatorias no pueden faltar ni venir vacías y el error nombra solo la variable; las opcionales pueden faltar; una
 // variable que el schema no conoce se ignora. spec-17 C1 punto 1: META_CAPI_TOKEN, META_DATASET_ID y META_WABA_ID son
 // opcionales; con las 3 (no vacías) los eventos a Meta se encienden (`env.metaEvents`); si falta alguna, `null` y el
-// arranque no falla. spec-23: ANTHROPIC_API_KEY opcional (`env.aiRouter`, `null` sin ella). Llaves de prueba, nunca las reales. Valores de prueba, nunca los del `.env` real: dotenv se
+// arranque no falla. spec-23: ANTHROPIC_API_KEY opcional (`env.aiRouter`, `null` sin ella). spec-34 (WD "se sube apagado"):
+// PROSPECT_PURGE_ENABLED opcional; sin ella la limpieza de prospectos queda apagada (`env.prospectPurgeEnabled` false). Llaves de prueba, nunca las reales. Valores de prueba, nunca los del `.env` real: dotenv se
 // neutraliza y cada caso fija su entorno con vi.stubEnv.
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { envSchema } from '../schemas/env.schema.js';
@@ -25,7 +26,8 @@ const META = { META_CAPI_TOKEN: 'test-capi', META_DATASET_ID: '123', META_WABA_I
 const UNKNOWN = { OTRA_VARIABLE: 'x' };
 /** Las opcionales de hoy, vacías (así ninguna variable de la máquina entra al caso). */
 const OPTIONAL_EMPTY = [
-  'PORT', 'CONTACTO_TEL', 'AUTH_USERNAME', 'AUTH_USERS', 'AUTH_PASSWORD_HASH', 'AUTH_PASSWORD_PLAIN', 'AUTH_PASSWORD_PEPPER', 'ANTHROPIC_API_KEY'
+  'PORT', 'CONTACTO_TEL', 'AUTH_USERNAME', 'AUTH_USERS', 'AUTH_PASSWORD_HASH', 'AUTH_PASSWORD_PLAIN', 'AUTH_PASSWORD_PEPPER', 'ANTHROPIC_API_KEY',
+  'PROSPECT_PURGE_ENABLED'
 ];
 
 afterEach(() => {
@@ -68,7 +70,8 @@ describe('config/env · el objeto env al arrancar', () => {
     stubEnv({ vars: { ...META, ...UNKNOWN } });
     const { env } = await import('../config/env.js');
     expect(env).toStrictEqual({
-      ...REQUIRED, PORT: 3000, CONTACTO_TEL: '', metaEvents: { token: 'test-capi', datasetId: '123', wabaId: '456' }, aiRouter: null
+      ...REQUIRED, PORT: 3000, CONTACTO_TEL: '', metaEvents: { token: 'test-capi', datasetId: '123', wabaId: '456' }, aiRouter: null,
+      prospectPurgeEnabled: false
     });
   });
 
@@ -82,7 +85,7 @@ describe('config/env · el objeto env al arrancar', () => {
     for (const name of Object.keys(META)) vi.stubEnv(name, '');
     stubEnv({ vars: {} });
     const { env } = await import('../config/env.js');
-    expect(env).toStrictEqual({ ...REQUIRED, PORT: 3000, CONTACTO_TEL: '', metaEvents: null, aiRouter: null });
+    expect(env).toStrictEqual({ ...REQUIRED, PORT: 3000, CONTACTO_TEL: '', metaEvents: null, aiRouter: null, prospectPurgeEnabled: false });
   });
 
   // spec-23 "Aprobado por WD para construir": ANTHROPIC_API_KEY es opcional; sin ella (o vacía) la IA queda apagada.
@@ -93,6 +96,18 @@ describe('config/env · el objeto env al arrancar', () => {
     stubEnv({ vars: { ANTHROPIC_API_KEY: key } });
     const { env } = await import('../config/env.js');
     expect(env.aiRouter).toStrictEqual(aiRouter);
+  });
+
+  // spec-34 (WD "se sube apagado"; Arquitecto: solo "true" exacto la enciende, cualquier otro valor la deja apagada).
+  it.each([
+    ['"true"', 'true', true],
+    ['"TRUE"', 'TRUE', false],
+    ['"1"', '1', false],
+    ['vacía', '', false]
+  ])('PROSPECT_PURGE_ENABLED %s → env.prospectPurgeEnabled %s; arranca igual', async (_label, flag, enabled) => {
+    stubEnv({ vars: { PROSPECT_PURGE_ENABLED: flag } });
+    const { env } = await import('../config/env.js');
+    expect(env.prospectPurgeEnabled).toBe(enabled);
   });
 
   it('falta una obligatoria → el arranque falla nombrando solo la variable, sin valores', async () => {

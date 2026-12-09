@@ -92,7 +92,7 @@ function toInboundEnvelope(input: InboundMessageReadInput): TimedInboundEnvelope
   const timestamp = readMessageTimestamp({ value: msg });
   if (!msg || from === undefined || !messageId || timestamp === undefined) return null;
   return {
-    envelope: { waId: normalizeTo(from), messageId, msg, phoneNumberId: readPhoneNumberId({ value: input.changeValue }) },
+    envelope: { waId: normalizeTo({ waId: from }), messageId, msg, phoneNumberId: readPhoneNumberId({ value: input.changeValue }) },
     timestamp
   };
 }

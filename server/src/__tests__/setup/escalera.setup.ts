@@ -1,5 +1,5 @@
 // Preparación compartida de los tests de la escalera de processIncomingMessage (spec-03c; proyecto vitest
-// "escalera"): entorno mínimo para config/env.ts y los colaboradores aislados (WD 2026-11-11): whatsapp.service,
+// "escalera"): entorno mínimo para config/env.ts y los colaboradores aislados (WD 2026-11-11): whatsappMessage.service (spec-34),
 // media.service, context.service, flows/*, campaignTouch.service y campaignKeyword.service (spec-06: el catálogo de
 // palabras activas sale de BD), conservando sus exports puros. Antes este bloque estaba copiado en cada
 // incomingMessage.*.test.ts; vitest aplica los `vi.mock` de setupFiles a cada archivo del proyecto. Los tests leen los colaboradores falsos importando `incomingMocks` de helpers/incomingMessageMocks.ts.
@@ -20,7 +20,7 @@ vi.mock('dotenv', () => ({ default: { config: () => ({ parsed: {} }) } }));
 
 // Una sola instancia de los colaboradores falsos para todo el archivo (estable entre vi.resetModules).
 const { withMocks } = await vi.hoisted(async () => import('../helpers/incomingMessageMocks.js'));
-vi.mock('../../services/whatsapp.service.js', async (orig) => withMocks({ group: 'whatsapp', original: await orig<OriginalModule>() }));
+vi.mock('../../services/whatsappMessage.service.js', async (orig) => withMocks({ group: 'whatsapp', original: await orig<OriginalModule>() }));
 vi.mock('../../services/media.service.js', async (orig) => withMocks({ group: 'media', original: await orig<OriginalModule>() }));
 vi.mock('../../services/context.service.js', async (orig) => withMocks({ group: 'context', original: await orig<OriginalModule>() }));
 vi.mock('../../flows/pilotoPago.flow.js', async (orig) => withMocks({ group: 'pilotoPago', original: await orig<OriginalModule>() }));

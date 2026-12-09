@@ -58,7 +58,7 @@ export async function startQueuedAttention(input: QueuedAttentionStartInput): Pr
 async function writeAttentionRequest(input: AttentionRequestWriteInput): Promise<void> {
   const { stage, status, name, reason, now } = input;
   await Conversation.updateOne(
-    { waId: normalizeTo(input.waId) },
+    { waId: normalizeTo({ waId: input.waId }) },
     {
       $set: {
         stage,
@@ -87,7 +87,7 @@ async function moveAttention(input: AttentionMoveInput): Promise<boolean> {
   const { waId, from, to, stage, set } = input;
   if (!isAllowedAttentionTransition({ from, to })) throw new Error(`Transición de atención no permitida: ${from} → ${to}`);
   const result = await Conversation.updateOne(
-    { waId: normalizeTo(waId), stage, "attention.status": from },
+    { waId: normalizeTo({ waId }), stage, "attention.status": from },
     { $set: { ...set, "attention.status": to } }
   );
   return result.modifiedCount > 0;
@@ -128,7 +128,7 @@ export async function appendAttentionReason(input: AttentionReasonInput): Promis
   const joined = { $concat: [{ $ifNull: ["$attention.reason", ""] }, ATTENTION_REASON_SEPARATOR, { $literal: input.text }] };
   await Conversation.updateOne(
     {
-      waId: normalizeTo(input.waId),
+      waId: normalizeTo({ waId: input.waId }),
       stage: ASESOR_STAGE,
       "attention.status": "WRITING",
       "attention.reasonMessages": { $lt: MAX_ATTENTION_REASON_MESSAGES }
@@ -155,7 +155,7 @@ export async function queueAttention(input: AttentionLookupInput): Promise<boole
  */
 export async function markPanelReply(input: PanelReplyInput): Promise<void> {
   await Conversation.updateOne(
-    { waId: normalizeTo(input.waId), attention: { $type: "object" } },
+    { waId: normalizeTo({ waId: input.waId }), attention: { $type: "object" } },
     { $set: { "attention.lastPanelReplyAt": input.now } }
   );
 }
@@ -163,7 +163,7 @@ export async function markPanelReply(input: PanelReplyInput): Promise<void> {
 /** Suma un "no entendí" seguido (atómico) y devuelve cuántos lleva. */
 export async function registerUnknownMessage(input: AttentionLookupInput): Promise<number> {
   const updated = await Conversation.findOneAndUpdate(
-    { waId: normalizeTo(input.waId) },
+    { waId: normalizeTo({ waId: input.waId }) },
     { $inc: { consecutiveUnknown: 1 } },
     { new: true, projection: { consecutiveUnknown: 1 } }
   ).lean<UnknownCountLean>();
@@ -172,5 +172,5 @@ export async function registerUnknownMessage(input: AttentionLookupInput): Promi
 
 /** Vuelve a 0 el contador de "no entendí" seguidos (solo escribe si no estaba en 0). */
 export async function resetUnknownCount(input: AttentionLookupInput): Promise<void> {
-  await Conversation.updateOne({ waId: normalizeTo(input.waId), consecutiveUnknown: { $gt: 0 } }, { $set: { consecutiveUnknown: 0 } });
+  await Conversation.updateOne({ waId: normalizeTo({ waId: input.waId }), consecutiveUnknown: { $gt: 0 } }, { $set: { consecutiveUnknown: 0 } });
 }

@@ -124,7 +124,7 @@ async function sendReviewMessage(input: PaymentProofNotifyInput): Promise<void> 
  * texto libre); no se revierte nada y la respuesta al panel no falla.
  */
 async function notifyReviewResult(input: PaymentProofNotifyInput): Promise<void> {
-  const waId = normalizeTo(input.waId);
+  const waId = normalizeTo({ waId: input.waId });
   const { result } = input;
   try {
     const released = await releasePendingReceipt({ waId });
@@ -197,7 +197,7 @@ export async function findRejectedPaymentDay(input: RejectedProofOwnerInput): Pr
   if (!isValidObjectId(input.proofId)) return null;
   const filter: FilterQuery<PaymentProofLean> = {
     _id: input.proofId,
-    waId: normalizeTo(input.waId),
+    waId: normalizeTo({ waId: input.waId }),
     status: PAYMENT_PROOF_STATUS.RECHAZADO
   };
   const proof = await PaymentProof.findOne(filter, { status: 1, rejectedPaymentDay: 1 }).lean<RejectedProofLean>();

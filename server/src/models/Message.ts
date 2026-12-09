@@ -3,6 +3,7 @@
 // `MessageLean` (types/panelMessage.types.ts).
 import mongoose from 'mongoose';
 import { GeoPointSchema } from './geoPoint.schema.js';
+import { MESSAGE_DELIVERY_STATUSES } from '../shared/message.constants.js';
 
 /**
  * Schema del mensaje. `messageId` es el id de Meta (o uno generado para los salientes sin id); `mediaUrl` el archivo
@@ -44,7 +45,7 @@ const MessageSchema = new mongoose.Schema({
     },
     status: {
         type: String,
-        enum: ['sent', 'delivered', 'read', 'failed']
+        enum: MESSAGE_DELIVERY_STATUSES
     },
     metadata: {
         type: Object,

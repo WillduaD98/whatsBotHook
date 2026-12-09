@@ -115,7 +115,7 @@ export async function processIncomingMessage(params: ProcessIncomingMessageInput
   const content = readIncomingContent(message);
   const location = message.location ? toGeoPoint(message.location) : undefined;
   const mediaUrl = await downloadIncomingMedia({ waId, download: mediaDownloadFor({ message, type: content.type }) });
-  const conversation = await upsertConversation(waId);
+  const conversation = await upsertConversation({ waId });
   await registerFunnelEntrySafely({ waId, clienteVerificado: conversation?.clienteVerificado === true, messageId });
   await saveIncomingSafely({ record: buildIncomingMessageRecord({ waId, messageId, content, mediaUrl, location }), messageId });
   const campaignCatalog = await getActiveCampaignKeywords();

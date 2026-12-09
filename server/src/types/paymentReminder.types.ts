@@ -1,5 +1,5 @@
-// Types del recordatorio de pago que el equipo manda desde el panel: tipos, datos, la lectura del body y la tabla de
-// plantillas de Meta. Solo types (§2).
+// Types del recordatorio de pago que el equipo manda desde el panel: tipos, datos, la lectura del body y el texto
+// de cada tipo para el historial. Solo types (§2).
 import type { z } from "zod";
 import type { paymentReminderBodySchema } from "../schemas/paymentReminder.schema.js";
 import type { PAYMENT_REMINDER_KINDS } from "../shared/paymentReminder.constants.js";
@@ -49,19 +49,8 @@ export type PaymentReminderPreviewInput = {
   fields: PaymentReminderFields;
 };
 
-/** Entrada de la función `send` de una plantilla: a quién y con qué datos. */
-export type PaymentReminderSendInput = {
-  waId: WaId;
-  fields: PaymentReminderFields;
-};
-
 /**
- * Una plantilla de recordatorio: su nombre en Meta, cómo se manda y el texto que se guarda en el historial del panel
- * (Meta no devuelve el texto final de la plantilla). `send` devuelve la respuesta cruda de Graph (frontera, §17): el
- * id del mensaje se lee con `sentMessageIdOrWarn`.
+ * El texto de un tipo de recordatorio que se guarda en el historial del panel (Meta no devuelve el texto final de la
+ * plantilla).
  */
-export type PaymentReminderTemplate = {
-  template: string;
-  send: (input: PaymentReminderSendInput) => Promise<unknown>;
-  preview: (input: PaymentReminderPreviewInput) => string;
-};
+export type PaymentReminderPreview = (input: PaymentReminderPreviewInput) => string;

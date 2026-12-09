@@ -1,31 +1,25 @@
-// Línea base de spec-25 (quitar los console.* que filtran datos): lo que hacen HOY las funciones de plantillas y de
-// subir media de services/whatsapp.service.ts, que no debe cambiar al borrar sus logs ("Reglas": el diff solo borra; no
-// cambia respuestas ni lo que se manda). Fijado como está hoy: la URL de Graph (el número que recibió o PHONE_NUMBER_ID),
-// el cuerpo exacto (nombre de la plantilla, es_MX y sus componentes), los encabezados con el token y el tiempo de
-// espera, lo que devuelven (la respuesta de Graph, o el mediaId al subir) y que un error de Graph sube tal cual.
+// Plantillas y subida de media por WhatsApp (línea base de spec-25; desde spec-34 en services/whatsappTemplates.service.ts
+// y services/whatsappMediaUpload.service.ts, y los recordatorios de cobranza por `sendTemplate` con el nombre de su
+// plantilla). Fijado (no cambió al partir services/whatsapp.service.ts): la URL de Graph (el número que recibió o
+// PHONE_NUMBER_ID), el cuerpo exacto (nombre de la plantilla, es_MX y sus componentes), los encabezados con el token, el
+// tiempo de espera, y que un error de Graph sube tal cual. spec-34 ("Partición, riesgos de payload"): las variables de
+// cobranza salen recortadas y en su orden de `reminderBodyParams` (pura), y con ellas `sendTemplate` manda a Meta lo
+// mismo que mandaban las 5 funciones de antes. Cambios declarados de spec-34: los envíos devuelven el id del mensaje (no
+// la respuesta cruda); si Meta responde la subida sin id, `uploadImageMedia` falla (§17). Se borraron por código muerto
+// aprobado los casos de consejo_semanal_v1 y uploadWhatsAppMediaImage.
 // Frontera aislada: axios y config/env (valores de prueba; nunca el .env real).
-// spec-25, "Tests fija": después del cambio, estas funciones no llaman a console.* (el describe del final, que se
-// activa con el IMPL LISTO).
+// spec-25, "Tests fija": estas funciones no llaman a console.* (el describe del final).
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-const boundary = vi.hoisted(() => ({ axiosPost: vi.fn(), axiosGet: vi.fn() }));
-vi.mock('axios', () => ({ default: { post: boundary.axiosPost, get: boundary.axiosGet } }));
+const boundary = vi.hoisted(() => ({ axiosPost: vi.fn() }));
+vi.mock('axios', () => ({ default: { post: boundary.axiosPost } }));
 vi.mock('../config/env.js', () => ({
   env: { WHATSAPP_TOKEN: 'test-whatsapp-token', PHONE_NUMBER_ID: 'test-phone-number-id', GRAPH_VERSION: 'v0.0' }
 }));
 
-import {
-  sendTemplate,
-  sendTemplateConsejoSemanal,
-  sendTemplateEjemploComprobantePago,
-  sendTemplatePagoAtrasado,
-  sendTemplatePagoAtrasadoCobranza,
-  sendTemplateRecordatorioPago,
-  sendTemplateRecordatorioPagoHoy,
-  sendTemplateRegularizaTuPago,
-  uploadImageMedia,
-  uploadWhatsAppMediaImage
-} from '../services/whatsapp.service.js';
+import { reminderBodyParams } from '../mappers/paymentReminder.mapper.js';
+import { uploadImageMedia } from '../services/whatsappMediaUpload.service.js';
+import { sendTemplate, sendTemplateEjemploComprobantePago } from '../services/whatsappTemplates.service.js';
 import type { BodyComponentInput, TemplateBodyInput } from './helpers/appTest.types.js';
 
 const WAID = '5215512345678';
@@ -48,7 +42,6 @@ function bodyComponent(input: BodyComponentInput) {
 beforeEach(() => {
   boundary.axiosPost.mockReset();
   boundary.axiosPost.mockResolvedValue({ data: GRAPH_RESPONSE });
-  boundary.axiosGet.mockReset();
   vi.spyOn(console, 'log').mockImplementation(() => undefined);
   vi.spyOn(console, 'warn').mockImplementation(() => undefined);
   vi.spyOn(console, 'error').mockImplementation(() => undefined);
@@ -59,76 +52,65 @@ afterEach(() => {
 });
 
 describe('sendTemplate · plantilla genérica', () => {
-  it('número por defecto, destino normalizado, componentes del mapper; devuelve la respuesta de Graph', async () => {
-    const result = await sendTemplate(` ${WAID} `, { name: 'mi_plantilla', bodyParams: ['Ana', '750'], headerText: 'Hola' });
+  it('número por defecto, destino normalizado, componentes del mapper; devuelve el id del mensaje', async () => {
+    const result = await sendTemplate({ to: ` ${WAID} `, template: { name: 'mi_plantilla', bodyParams: ['Ana', '750'], headerText: 'Hola' } });
     expect(boundary.axiosPost.mock.calls).toStrictEqual([[
       DEFAULT_URL,
       templateBody({ to: NORMALIZED_TO, name: 'mi_plantilla', components: [{ type: 'header', parameters: [{ type: 'text', text: 'Hola' }] }, bodyComponent({ texts: ['Ana', '750'] })] }),
       JSON_CONFIG
     ]]);
-    expect(result).toStrictEqual(GRAPH_RESPONSE);
+    expect(result).toBe('wamid.T');
   });
 
   it('con el número del negocio que recibió → su URL', async () => {
-    await sendTemplate(WAID, { name: 'x', bodyParams: [] }, { senderPhoneNumberId: 'sender-123' });
+    await sendTemplate({ to: WAID, template: { name: 'x', bodyParams: [] }, senderPhoneNumberId: 'sender-123' });
     expect(boundary.axiosPost.mock.calls[0]?.[0]).toBe(SENDER_URL);
   });
 });
 
-describe('plantillas con encabezado de media', () => {
-  it('consejo_semanal_v1: imagen del header; el destino va SIN normalizar (solo recortado)', async () => {
-    const result = await sendTemplateConsejoSemanal(` ${WAID} `, ' media-1 ');
-    expect(boundary.axiosPost.mock.calls).toStrictEqual([[
-      DEFAULT_URL,
-      templateBody({ to: WAID, name: 'consejo_semanal_v1', components: [{ type: 'header', parameters: [{ type: 'image', image: { id: 'media-1' } }] }] }),
-      JSON_CONFIG
-    ]]);
-    expect(result).toStrictEqual(GRAPH_RESPONSE);
-  });
-
+describe('plantilla con encabezado de video', () => {
   it('ejemplo_comprobante_pago: video del header, sin body; destino normalizado; número que recibió', async () => {
-    const result = await sendTemplateEjemploComprobantePago(WAID, ' video-9 ', { senderPhoneNumberId: 'sender-123' });
+    const result = await sendTemplateEjemploComprobantePago({ to: WAID, mediaId: ' video-9 ', senderPhoneNumberId: 'sender-123' });
     expect(boundary.axiosPost.mock.calls).toStrictEqual([[
       SENDER_URL,
       templateBody({ to: NORMALIZED_TO, name: 'ejemplo_comprobante_pago', components: [{ type: 'header', parameters: [{ type: 'video', video: { id: 'video-9' } }] }] }),
       JSON_CONFIG
     ]]);
-    expect(result).toStrictEqual(GRAPH_RESPONSE);
+    expect(result).toBe('wamid.T');
   });
 });
 
-describe('plantillas de recordatorio de pago · cuerpo con sus variables recortadas', () => {
-  const DATA = { nombre: ' Ana Ruiz ', fecha: ' lunes 7 de diciembre ', monto: ' 750 ', clabe: ' 012345678901234567 ', referencia: ' REF-1 ' };
+describe('plantillas de recordatorio de pago · variables recortadas y en orden (reminderBodyParams + sendTemplate)', () => {
+  const FIELDS = { nombre: ' Ana Ruiz ', fecha: ' lunes 7 de diciembre ', monto: ' 750 ', clabe: ' 012345678901234567 ', referencia: ' REF-1 ' };
 
   it.each([
-    ['recordatorio_de_pago1', () => sendTemplateRecordatorioPago(WAID, DATA), ['Ana Ruiz', 'lunes 7 de diciembre', '750', '012345678901234567', 'REF-1']],
-    ['recordatorio_hoy_es_tu_pago', () => sendTemplateRecordatorioPagoHoy(WAID, DATA), ['750', '012345678901234567', 'REF-1']],
-    ['pago_atrasado', () => sendTemplatePagoAtrasado(WAID, DATA), ['012345678901234567', 'REF-1']],
-    ['regulariza_tu_pago', () => sendTemplateRegularizaTuPago(WAID, DATA), ['Ana Ruiz', '012345678901234567', 'REF-1']],
-    ['pago_atrasado_cobranza', () => sendTemplatePagoAtrasadoCobranza(WAID, DATA), ['Ana Ruiz', '012345678901234567', 'REF-1']]
-  ])('%s → número por defecto, destino normalizado, sus variables en orden; devuelve la respuesta de Graph', async (name, send, texts) => {
-    const result = await send();
+    ['antes', 'recordatorio_de_pago1', ['Ana Ruiz', 'lunes 7 de diciembre', '750', '012345678901234567', 'REF-1']],
+    ['hoy', 'recordatorio_hoy_es_tu_pago', ['750', '012345678901234567', 'REF-1']],
+    ['atraso', 'pago_atrasado', ['012345678901234567', 'REF-1']],
+    ['atraso2', 'regulariza_tu_pago', ['Ana Ruiz', '012345678901234567', 'REF-1']],
+    ['atrasolargo', 'pago_atrasado_cobranza', ['Ana Ruiz', '012345678901234567', 'REF-1']]
+  ] as const)('%s → %s: número por defecto, destino normalizado, sus variables recortadas en orden; devuelve el id', async (kind, name, texts) => {
+    const bodyParams = reminderBodyParams({ kind, fields: FIELDS });
+    expect(bodyParams).toStrictEqual(texts);
+    const result = await sendTemplate({ to: WAID, template: { name, bodyParams } });
     expect(boundary.axiosPost.mock.calls).toStrictEqual([[DEFAULT_URL, templateBody({ to: NORMALIZED_TO, name, components: [bodyComponent({ texts })] }), JSON_CONFIG]]);
-    expect(result).toStrictEqual(GRAPH_RESPONSE);
+    expect(result).toBe('wamid.T');
   });
 
-  it.each([
-    ['recordatorio_de_pago1', () => sendTemplateRecordatorioPago(WAID, DATA, { senderPhoneNumberId: 'sender-123' })],
-    ['pago_atrasado_cobranza', () => sendTemplatePagoAtrasadoCobranza(WAID, DATA, { senderPhoneNumberId: 'sender-123' })]
-  ])('%s con el número que recibió → su URL', async (_name, send) => {
-    await send();
+  it('con el número que recibió → su URL', async () => {
+    await sendTemplate({ to: WAID, template: { name: 'recordatorio_de_pago1', bodyParams: [] }, senderPhoneNumberId: 'sender-123' });
     expect(boundary.axiosPost.mock.calls[0]?.[0]).toBe(SENDER_URL);
   });
 
-  it('Graph responde sin messages → se devuelve tal cual (sin wamid)', async () => {
+  it('Graph responde sin messages → devuelve undefined (sin wamid)', async () => {
     boundary.axiosPost.mockResolvedValue({ data: { messaging_product: 'whatsapp' } });
-    expect(await sendTemplatePagoAtrasado(WAID, DATA)).toStrictEqual({ messaging_product: 'whatsapp' });
+    vi.spyOn(process.stderr, 'write').mockImplementation(() => true);
+    expect(await sendTemplate({ to: WAID, template: { name: 'pago_atrasado', bodyParams: ['0123', 'R'] } })).toBeUndefined();
   });
 
   it.each([
-    ['sendTemplate', () => sendTemplate(WAID, { name: 'x', bodyParams: [] })],
-    ['recordatorio_de_pago1', () => sendTemplateRecordatorioPago(WAID, DATA)],
-    ['pago_atrasado_cobranza', () => sendTemplatePagoAtrasadoCobranza(WAID, DATA)]
+    ['sendTemplate', () => sendTemplate({ to: WAID, template: { name: 'x', bodyParams: [] } })],
+    ['ejemplo_comprobante_pago', () => sendTemplateEjemploComprobantePago({ to: WAID, mediaId: 'v' })]
   ])('%s: Graph falla → el error sube tal cual', async (_name, send) => {
     boundary.axiosPost.mockRejectedValue(new Error('Graph 400'));
     await expect(send()).rejects.toThrow('Graph 400');
@@ -147,37 +129,17 @@ describe('subir media', () => {
     expect(result).toStrictEqual({ id: 'media-77' });
   });
 
-  it('uploadWhatsAppMediaImage con buffer → sube y devuelve solo el mediaId', async () => {
-    boundary.axiosPost.mockResolvedValue({ data: { id: 'media-78' } });
-    expect(await uploadWhatsAppMediaImage({ buffer: Buffer.from('img'), filename: 'a.png', mimeType: 'image/png' })).toBe('media-78');
-  });
-
-  it('uploadWhatsAppMediaImage con url → la baja (20 s) y la sube; devuelve el mediaId', async () => {
-    boundary.axiosGet.mockResolvedValue({ data: Buffer.from('img'), headers: { 'content-type': 'image/png' } });
-    boundary.axiosPost.mockResolvedValue({ data: { id: 'media-79' } });
-    expect(await uploadWhatsAppMediaImage({ url: 'https://ejemplo.test/foto.png?x=1' })).toBe('media-79');
-    expect(boundary.axiosGet).toHaveBeenCalledWith('https://ejemplo.test/foto.png?x=1', { responseType: 'arraybuffer', timeout: 20000 });
-  });
-
-  it('uploadWhatsAppMediaImage sin buffer ni url → error', async () => {
-    await expect(uploadWhatsAppMediaImage({ url: '  ' })).rejects.toThrow('uploadWhatsAppMediaImage requires buffer or url');
+  it('Meta responde sin id → falla (spec-34, §17: antes seguía con id undefined)', async () => {
+    boundary.axiosPost.mockResolvedValue({ data: {} });
+    await expect(uploadImageMedia({ buffer: Buffer.from('img'), filename: 'foto.jpg', mimeType: 'image/jpeg' })).rejects.toThrow();
   });
 });
 
-// spec-25 "Reglas" / "Tests fija": después del cambio, ninguna de estas funciones llama a console.*. Hoy sí lo hacen
-// (las 16 líneas que el spec borra), así que este bloque queda en pausa hasta el IMPL LISTO: entonces se quita `.skip`.
+// spec-25 "Reglas" / "Tests fija": ninguna de estas funciones llama a console.*.
 describe('spec-25 · sin console.*', () => {
-  const DATA = { nombre: 'Ana', fecha: 'lunes', monto: '750', clabe: '0123', referencia: 'R' };
-
   it.each([
-    ['sendTemplate', () => sendTemplate(WAID, { name: 'x', bodyParams: [] })],
-    ['consejo_semanal_v1', () => sendTemplateConsejoSemanal(WAID, 'm')],
-    ['ejemplo_comprobante_pago', () => sendTemplateEjemploComprobantePago(WAID, 'v')],
-    ['recordatorio_de_pago1', () => sendTemplateRecordatorioPago(WAID, DATA)],
-    ['recordatorio_hoy_es_tu_pago', () => sendTemplateRecordatorioPagoHoy(WAID, DATA)],
-    ['pago_atrasado', () => sendTemplatePagoAtrasado(WAID, DATA)],
-    ['regulariza_tu_pago', () => sendTemplateRegularizaTuPago(WAID, DATA)],
-    ['pago_atrasado_cobranza', () => sendTemplatePagoAtrasadoCobranza(WAID, DATA)],
+    ['sendTemplate', () => sendTemplate({ to: WAID, template: { name: 'x', bodyParams: [] } })],
+    ['ejemplo_comprobante_pago', () => sendTemplateEjemploComprobantePago({ to: WAID, mediaId: 'v' })],
     ['uploadImageMedia', () => uploadImageMedia({ buffer: Buffer.from('i'), filename: 'f.jpg', mimeType: 'image/jpeg' })]
   ])('%s → no llama a console.log, console.warn ni console.error', async (_name, send) => {
     boundary.axiosPost.mockResolvedValue({ data: { id: 'media-1', messages: [{ id: 'wamid.T' }] } });

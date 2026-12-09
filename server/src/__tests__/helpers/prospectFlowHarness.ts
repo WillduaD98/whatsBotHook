@@ -105,16 +105,16 @@ export async function shareLocation(input: ShareLocationInput): Promise<boolean>
 function sentThroughMeta(): OrderedSend[] {
   const { sendText, sendButtons, sendList } = prospectMocks;
   const texts = sendText.mock.calls.map((call, index) => {
-    expect(call).toStrictEqual([PROSPECT_WAID, expect.any(String), PROSPECT_OPTS]);
-    return { order: sendText.mock.invocationCallOrder[index], message: { kind: 'text', text: call[1] } as const };
+    expect(call).toStrictEqual([{ to: PROSPECT_WAID, text: expect.any(String), ...PROSPECT_OPTS }]);
+    return { order: sendText.mock.invocationCallOrder[index], message: { kind: 'text', text: call[0].text } as const };
   });
   const buttons = sendButtons.mock.calls.map((call, index) => {
-    expect(call).toStrictEqual([PROSPECT_WAID, expect.any(String), expect.any(Array), PROSPECT_OPTS]);
-    return { order: sendButtons.mock.invocationCallOrder[index], message: { kind: 'buttons', body: call[1], buttons: call[2] } as const };
+    expect(call).toStrictEqual([{ to: PROSPECT_WAID, bodyText: expect.any(String), buttons: expect.any(Array), ...PROSPECT_OPTS }]);
+    return { order: sendButtons.mock.invocationCallOrder[index], message: { kind: 'buttons', body: call[0].bodyText, buttons: call[0].buttons } as const };
   });
   const lists = sendList.mock.calls.map((call, index) => {
-    expect(call).toStrictEqual([PROSPECT_WAID, expect.any(Object), PROSPECT_OPTS]);
-    return { order: sendList.mock.invocationCallOrder[index], message: { kind: 'list', list: call[1] } as const };
+    expect(call).toStrictEqual([{ to: PROSPECT_WAID, list: expect.any(Object), ...PROSPECT_OPTS }]);
+    return { order: sendList.mock.invocationCallOrder[index], message: { kind: 'list', list: call[0].list } as const };
   });
   return [...texts, ...buttons, ...lists];
 }
@@ -142,7 +142,7 @@ export function expectAdvanced(input: ExpectedAdvanceInput): void {
 /** Terminó desde `from` con su desenlace y la fecha de cierre, y la conversación regresó al bot normal. */
 export function expectFinished(input: ExpectedFinishInput): void {
   expectAdvanced({ from: input.from, to: 'DONE', set: { ...input.set, outcome: input.outcome, finishedAt: expect.any(Date) }, flags: input.flags });
-  expect(prospectMocks.updateConversationState).toHaveBeenCalledWith(PROSPECT_WAID, { stage: 'start', lastIntent: 'SALUDO' });
+  expect(prospectMocks.updateConversationState).toHaveBeenCalledWith({ waId: PROSPECT_WAID, patch: { stage: 'start', lastIntent: 'SALUDO' } });
 }
 
 /** No se escribió nada en el prospecto. */
@@ -155,5 +155,5 @@ export function expectNoWrite(): void {
  * otro flujo (`slots` vacíos: un solo flujo activo, WD spec-11).
  */
 export function expectMarkedInFlow(): void {
-  expect(prospectMocks.updateConversationState).toHaveBeenCalledWith(PROSPECT_WAID, { stage: 'PROSPECTO', lastIntent: 'PROSPECTO', slots: {} });
+  expect(prospectMocks.updateConversationState).toHaveBeenCalledWith({ waId: PROSPECT_WAID, patch: { stage: 'PROSPECTO', lastIntent: 'PROSPECTO', slots: {} } });
 }

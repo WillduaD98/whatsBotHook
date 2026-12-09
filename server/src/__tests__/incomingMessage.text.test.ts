@@ -71,7 +71,7 @@ describe('E15–E18 · atajos de texto fuera del flujo de prospectos', () => {
     const { run, m } = subject;
     await run(textMsg('Retomar'));
     expectTextReply(m, '🙌 ¡Claro! Vamos a retomarlo.\n\nElige una opción:');
-    expect(m.sendButtons).toHaveBeenCalledWith(WAID, 'Selecciona:', [NAV_MENU_BUTTON], SEND_OPTS);
+    expect(m.sendButtons).toHaveBeenCalledWith({ to: WAID, bodyText: 'Selecciona:', buttons: [NAV_MENU_BUTTON], ...SEND_OPTS });
     expect(m.saveOutgoingMessage).toHaveBeenCalledWith({
       waId: WAID, text: formatInteractive('Selecciona:', [NAV_MENU_BUTTON]), messageId: 'wamid-out-buttons', type: 'interactive'
     });
@@ -97,7 +97,7 @@ describe('spec-08 · los textos de suscripción y baja siguen la escalera como c
     'mi esposo trabaja'
   ])('%j → "no te entendí" + menú, sin escribir subscriptionStatus', async (text) => {
     await subject.run(textMsg(text));
-    expect(subject.m.updateConversationState).not.toHaveBeenCalledWith(WAID, expect.objectContaining({ subscriptionStatus: expect.any(String) }));
+    expect(subject.m.updateConversationState).not.toHaveBeenCalledWith({ waId: WAID, patch: expect.objectContaining({ subscriptionStatus: expect.any(String) }) });
     expectTextReply(subject.m, UNKNOWN_REPLY);
     expectMainMenu(subject.m);
   });
@@ -245,8 +245,8 @@ describe('E32–E35 · intención general', () => {
     const buttons = [NEXT_STEP_FAQ, NAV_MENU_BUTTON];
     expectTextReply(m, buildReply({ intent: 'REQUISITOS' }));
     expect(m.updateConversationState).toHaveBeenCalledTimes(1);
-    expect(m.updateConversationState).toHaveBeenCalledWith(WAID, { lastIntent: 'REQUISITOS' });
-    expect(m.sendButtons).toHaveBeenCalledWith(WAID, NEXT_STEP_BODY, buttons, SEND_OPTS);
+    expect(m.updateConversationState).toHaveBeenCalledWith({ waId: WAID, patch: { lastIntent: 'REQUISITOS' } });
+    expect(m.sendButtons).toHaveBeenCalledWith({ to: WAID, bodyText: NEXT_STEP_BODY, buttons, ...SEND_OPTS });
     expect(m.saveOutgoingMessage).toHaveBeenCalledWith({
       waId: WAID, text: formatInteractive(NEXT_STEP_BODY, buttons), messageId: 'wamid-out-buttons', type: 'interactive'
     });
@@ -271,14 +271,14 @@ describe('Fase 1c · "no soy cliente" (E15)', () => {
 describe('Fase 1c · volver al menú solo con una orden de regresar (E17)', () => {
   it('"me regresaron el pago" → NO va al menú principal', async () => {
     await subject.run(textMsg('me regresaron el pago'));
-    expect(subject.m.sendButtons).not.toHaveBeenCalledWith(WAID, expect.stringContaining('Soy el asistente de *TandaYa*'), expect.anything(), SEND_OPTS);
-    expect(subject.m.updateConversationState).not.toHaveBeenCalledWith(WAID, expect.objectContaining({ stage: 'start' }));
+    expect(subject.m.sendButtons).not.toHaveBeenCalledWith({ to: WAID, bodyText: expect.stringContaining('Soy el asistente de *TandaYa*'), buttons: expect.anything(), ...SEND_OPTS });
+    expect(subject.m.updateConversationState).not.toHaveBeenCalledWith({ waId: WAID, patch: expect.objectContaining({ stage: 'start' }) });
   });
 
   // Fase 2b: el menú debe salir por la orden de regresar (E17), no por la rama de "no entendí" (E35).
   it.each(['regresar', 'regresar al menú', 'Regresa al inicio', '0', 'regresa al menú', 'regresar a menú'])('%j → menú principal (sin "no te entendí")', async (text) => {
     await subject.run(textMsg(text));
     expectMainMenu(subject.m);
-    expect(subject.m.sendText).not.toHaveBeenCalledWith(WAID, UNKNOWN_REPLY, SEND_OPTS);
+    expect(subject.m.sendText).not.toHaveBeenCalledWith({ to: WAID, text: UNKNOWN_REPLY, ...SEND_OPTS });
   });
 });

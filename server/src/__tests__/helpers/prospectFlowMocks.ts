@@ -42,7 +42,7 @@ export const prospectMocks = {
 
 /** Módulo falso de models/Prospect.ts. */
 export const fakeProspectModule = { Prospect: prospectMocks.prospect };
-/** Módulo falso de services/whatsapp.service.ts (solo los envíos que usa el flujo). */
+/** Módulo falso de services/whatsappMessage.service.ts (solo los envíos que usa el flujo). */
 export const fakeWhatsappModule = {
   sendText: prospectMocks.sendText,
   sendButtons: prospectMocks.sendButtons,
@@ -69,7 +69,7 @@ export function resetProspectMocks(): void {
   prospectMocks.readProspectMedia.mockResolvedValue(null);
   for (const send of [prospectMocks.sendText, prospectMocks.sendButtons, prospectMocks.sendList]) {
     send.mockReset();
-    send.mockResolvedValue({ messages: [{ id: OUT_MESSAGE_ID }] });
+    send.mockResolvedValue(OUT_MESSAGE_ID);
   }
   for (const other of [prospectMocks.sendLocationRequestAndLog, prospectMocks.updateConversationState, prospectMocks.saveOutgoingMessage]) {
     other.mockReset();

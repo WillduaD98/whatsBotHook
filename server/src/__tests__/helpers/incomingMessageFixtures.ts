@@ -68,8 +68,8 @@ export async function loadSubject(m: IncomingMocks, conversation: ConversationFi
   const { processIncomingMessage } = await import('../../services/incomingMessage.service.js');
   for (const fake of Object.values(m)) fake.mockReset();
 
-  m.sendText.mockResolvedValue({ messages: [{ id: 'wamid-out-text' }] });
-  m.sendButtons.mockResolvedValue({ messages: [{ id: 'wamid-out-buttons' }] });
+  m.sendText.mockResolvedValue('wamid-out-text');
+  m.sendButtons.mockResolvedValue('wamid-out-buttons');
   m.getMediaUrl.mockResolvedValue(MEDIA_URL);
   m.downloadMedia.mockImplementation(async (input: MediaDownloadInput) => `/uploads/${input.filename}`);
   m.upsertConversation.mockResolvedValue(conversation);
@@ -104,10 +104,10 @@ export const UNKNOWN_REPLY = 'Ups, no te entendí del todo. Para ayudarte mejor,
 
 /** Se mandó el menú principal: reinicia el estado, manda los botones y lo guarda en el historial. */
 export function expectMainMenu(m: IncomingMocks, buttons: TestButton[] = [FAQ_BUTTON, CLIENTE_BUTTON, APPLY_BUTTON]): void {
-  expect(m.updateConversationState).toHaveBeenCalledWith(WAID, {
-    stage: 'start', lastIntent: 'SALUDO', slots: {}, subscriptionOfferPending: false
+  expect(m.updateConversationState).toHaveBeenCalledWith({
+    waId: WAID, patch: { stage: 'start', lastIntent: 'SALUDO', slots: {}, subscriptionOfferPending: false }
   });
-  expect(m.sendButtons).toHaveBeenCalledWith(WAID, MAIN_MENU_BODY, buttons, SEND_OPTS);
+  expect(m.sendButtons).toHaveBeenCalledWith({ to: WAID, bodyText: MAIN_MENU_BODY, buttons, ...SEND_OPTS });
   expect(m.saveOutgoingMessage).toHaveBeenCalledWith({
     waId: WAID, text: formatInteractive(MAIN_MENU_BODY, buttons), messageId: 'wamid-out-buttons', type: 'interactive'
   });
@@ -133,6 +133,6 @@ export function expectOnlyFlow(m: IncomingMocks, flow: keyof IncomingMocks): voi
  * por WD (2026-12-07: "si a las 3", spec-12:272): antes se guardaba sin messageId (el historial generaba "out-…").
  */
 export function expectTextReply(m: IncomingMocks, text: string): void {
-  expect(m.sendText).toHaveBeenCalledWith(WAID, text, SEND_OPTS);
+  expect(m.sendText).toHaveBeenCalledWith({ to: WAID, text, ...SEND_OPTS });
   expect(m.saveOutgoingMessage).toHaveBeenCalledWith({ waId: WAID, text, messageId: 'wamid-out-text' });
 }

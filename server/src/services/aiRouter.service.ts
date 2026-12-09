@@ -28,7 +28,7 @@ export function logAiRouterStatus(): void {
  */
 async function takeAiRouterCall(input: AiRouterCallInput): Promise<boolean> {
   const update = buildAiRouterCallUpdate({ now: new Date(), windowMs: AI_ROUTER_RATE_WINDOW_MS, maxCalls: AI_ROUTER_MAX_CALLS_PER_HOUR });
-  const updated = await Conversation.findOneAndUpdate({ waId: normalizeTo(input.waId) }, update, {
+  const updated = await Conversation.findOneAndUpdate({ waId: normalizeTo({ waId: input.waId }) }, update, {
     new: true,
     projection: { aiRouterCalls: 1 },
     // Contador técnico: no mueve `updatedAt` (mismo criterio que la cola de atención, A5a).

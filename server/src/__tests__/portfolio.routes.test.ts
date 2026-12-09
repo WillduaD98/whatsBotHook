@@ -197,20 +197,19 @@ describe('acciones · el pago cambió o no hay cartera', () => {
 });
 
 describe('POST /api/portfolio/:numeroCredito/reminder · la plantilla la elige el servidor', () => {
-  const VARS = { clabe: CREDIT.clabe, referencia: CREDIT.referencia };
-
+  // spec-34: la plantilla de cobranza sale por `sendTemplate` con su nombre y sus variables en orden.
   it.each([
-    ['1 día', '2026-12-07', () => m.sendTemplatePagoAtrasado, VARS],
-    ['2 días', '2026-12-06', () => m.sendTemplateRegularizaTuPago, { nombre: 'Ana Ruiz', ...VARS }],
-    ['3 días', '2026-12-05', () => m.sendTemplatePagoAtrasadoCobranza, { nombre: 'Ana Ruiz', ...VARS }],
-    ['10 días', '2026-11-28', () => m.sendTemplatePagoAtrasadoCobranza, { nombre: 'Ana Ruiz', ...VARS }]
-  ])('%s → 204 y esa plantilla a su teléfono del CSV', async (_label, dueDay, template, variables) => {
+    ['1 día', '2026-12-07', { name: 'pago_atrasado', bodyParams: ['012345678901234567', 'REF-0042'] }],
+    ['2 días', '2026-12-06', { name: 'regulariza_tu_pago', bodyParams: ['Ana Ruiz', '012345678901234567', 'REF-0042'] }],
+    ['3 días', '2026-12-05', { name: 'pago_atrasado_cobranza', bodyParams: ['Ana Ruiz', '012345678901234567', 'REF-0042'] }],
+    ['10 días', '2026-11-28', { name: 'pago_atrasado_cobranza', bodyParams: ['Ana Ruiz', '012345678901234567', 'REF-0042'] }]
+  ])('%s → 204 y esa plantilla a su teléfono del CSV', async (_label, dueDay, template) => {
     db.foundLean.mockResolvedValue(paymentAt({ dueDay }));
     m.creditFindOne.mockResolvedValue(CREDIT);
     const result = await portfolioRequest({ method: 'POST', path: `/portfolio/${NUMERO}/reminder`, json: { dueDay } });
     expect(result.status).toBe(204);
     expect(m.creditFindOne).toHaveBeenCalledWith({ numeroCredito: NUMERO, activo: true });
-    expect(template()).toHaveBeenCalledWith(WAID, variables);
+    expect(m.sendTemplate.mock.calls).toStrictEqual([[{ to: WAID, template }]]);
   });
 
   // spec-27: el día de pago y "al corriente" ya no usan los genéricos (portfolioReminderDays.routes.test.ts).
@@ -224,6 +223,6 @@ describe('POST /api/portfolio/:numeroCredito/reminder · la plantilla la elige e
     m.creditFindOne.mockResolvedValue(credit);
     const result = await portfolioRequest({ method: 'POST', path: `/portfolio/${NUMERO}/reminder`, json: { dueDay } });
     expect([result.status, JSON.parse(result.text)]).toStrictEqual([status, error]);
-    expect(m.sendTemplatePagoAtrasado).not.toHaveBeenCalled();
+    expect(m.sendTemplate).not.toHaveBeenCalled();
   });
 });

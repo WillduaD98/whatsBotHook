@@ -63,7 +63,7 @@ function run(input: ClienteFlowTestInput) {
 
 /** Textos enviados con `sendText`, en orden. */
 function sentTexts(): unknown[] {
-  return clienteMocks.sendText.mock.calls.map((call) => call[1]);
+  return clienteMocks.sendText.mock.calls.map(([sent]) => sent.text);
 }
 
 beforeEach(() => {
@@ -108,7 +108,7 @@ describe('C13–C14 · CLIENTE:espera_comprobante', () => {
     expect(result).toEqual({ handled: true });
     expect(clienteMocks.paymentProofCreate).toHaveBeenCalledWith({ waId: WAID, numeroCredito: '000123', mediaUrl: MEDIA_URL, mimeType: 'image/jpeg' });
     expect(statePatches()).toEqual([{ stage: PENDIENTE }]);
-    expect(clienteMocks.sendButtons.mock.calls).toEqual([[WAID, RECIBIDO, [REENVIAR_BUTTON], SEND_OPTS]]);
+    expect(clienteMocks.sendButtons.mock.calls).toEqual([[{ to: WAID, bodyText: RECIBIDO, buttons: [REENVIAR_BUTTON], ...SEND_OPTS }]]);
     expect(savedMessages()).toMatchObject([{ type: 'interactive', messageId: OUT_IDS.buttons, text: `${RECIBIDO}\n\nOpciones: Reenviar comprobante` }]);
   });
 
@@ -151,7 +151,7 @@ describe('C15–C16 · CLIENTE:comprobante_pendiente', () => {
     );
     expect(clienteMocks.paymentProofCreate.mock.invocationCallOrder[0]).toBeLessThan(clienteMocks.paymentProofFindOneAndUpdate.mock.invocationCallOrder[0]);
     expect(statePatches()).toEqual([{ stage: PENDIENTE, slots: { otro: 1, cliente: VERIFIED_CLIENTE } }]);
-    expect(clienteMocks.sendButtons.mock.calls).toEqual([[WAID, RECIBIDO, [REENVIAR_BUTTON], SEND_OPTS]]);
+    expect(clienteMocks.sendButtons.mock.calls).toEqual([[{ to: WAID, bodyText: RECIBIDO, buttons: [REENVIAR_BUTTON], ...SEND_OPTS }]]);
   });
 
   it('#11 · reenviar y falla guardar el nuevo → el error sube y el anterior sigue pendiente', async () => {
@@ -166,7 +166,7 @@ describe('C15–C16 · CLIENTE:comprobante_pendiente', () => {
   it('C16 · rareza #12: una foto nueva no se guarda; solo "sigue en revisión" con el botón', async () => {
     await run({ stage: PENDIENTE, type: 'image', text: '', mediaUrl: MEDIA_URL, slots: {} });
     expect(clienteMocks.paymentProofCreate).not.toHaveBeenCalled();
-    expect(clienteMocks.sendButtons.mock.calls).toEqual([[WAID, EN_REVISION, [REENVIAR_BUTTON], SEND_OPTS]]);
+    expect(clienteMocks.sendButtons.mock.calls).toEqual([[{ to: WAID, bodyText: EN_REVISION, buttons: [REENVIAR_BUTTON], ...SEND_OPTS }]]);
   });
 });
 
@@ -204,7 +204,7 @@ describe('C18–C22 · funciones exportadas de cliente.flow', () => {
 
   it('C22 · sendPaymentData manda CLABE, referencia e instrucción, cada uno guardado con su messageId (rareza #18)', async () => {
     await sendPaymentData({ waId: WAID, opts: SEND_OPTS, credit: { clabe: CREDIT.clabe, referencia: CREDIT.referencia } });
-    expect(clienteMocks.sendText.mock.calls).toEqual(DATOS_PAGO_TEXTS.map((text) => [WAID, text, SEND_OPTS]));
+    expect(clienteMocks.sendText.mock.calls).toEqual(DATOS_PAGO_TEXTS.map((text) => [{ to: WAID, text, ...SEND_OPTS }]));
     expect(savedMessages().map((message) => [message.text, message.messageId])).toEqual(DATOS_PAGO_TEXTS.map((text) => [text, OUT_IDS.text]));
   });
 });
@@ -243,7 +243,7 @@ describe('P1–P4 · handlePilotoPaymentButton', () => {
     expect(sentTexts()).toEqual(DATOS_PAGO_TEXTS);
     expect(clienteMocks.sleep).toHaveBeenCalledWith(4000);
     const body = '¿Ya hiciste tu pago? 🙌\nToca el botón y mándanos la foto o el PDF de tu comprobante 🧾';
-    expect(clienteMocks.sendButtons.mock.calls).toEqual([[WAID, body, [{ id: 'PILOTO_MANDAR_COMPROBANTE', title: '🧾 Mandar comprobante' }], SEND_OPTS]]);
+    expect(clienteMocks.sendButtons.mock.calls).toEqual([[{ to: WAID, bodyText: body, buttons: [{ id: 'PILOTO_MANDAR_COMPROBANTE', title: '🧾 Mandar comprobante' }], ...SEND_OPTS }]]);
     expect(Math.max(...clienteMocks.sendText.mock.invocationCallOrder)).toBeLessThan(clienteMocks.sleep.mock.invocationCallOrder[0]);
     expect(statePatches()).toEqual([]);
   });
@@ -261,7 +261,7 @@ describe('P1–P4 · handlePilotoPaymentButton', () => {
   it('rareza #14 (arreglada en E2): "Ya pagué" con un comprobante en revisión → "sigue en revisión" + botón reenviar, sin abrir otro', async () => {
     withCatalog({ clientes: [PILOTO], credits: [CREDIT] });
     await handlePilotoPaymentButton({ waId: WAID, button: 'YA_PAGUE', stage: PENDIENTE, slots: {}, senderPhoneNumberId: PHONE_NUMBER_ID });
-    expect(clienteMocks.sendButtons.mock.calls).toEqual([[WAID, EN_REVISION, [REENVIAR_BUTTON], SEND_OPTS]]);
+    expect(clienteMocks.sendButtons.mock.calls).toEqual([[{ to: WAID, bodyText: EN_REVISION, buttons: [REENVIAR_BUTTON], ...SEND_OPTS }]]);
     expect(savedMessages()).toMatchObject([{ type: 'interactive', text: `${EN_REVISION}\n\nOpciones: Reenviar comprobante` }]);
     expect(clienteMocks.clienteCreditoFindOne).not.toHaveBeenCalled();
     expect(statePatches()).toEqual([]);
@@ -281,7 +281,7 @@ describe('P5–P6 · receiveLinkedReceipt (comprobante automático)', () => {
     withCatalog({ clientes: [PILOTO], credits: [CREDIT] });
     expect(await receiveLinkedReceipt(photo)).toBe(true);
     expect(clienteMocks.paymentProofCreate).toHaveBeenCalledWith({ waId: WAID, numeroCredito: '000123', mediaUrl: MEDIA_URL, mimeType: 'image/jpeg' });
-    expect(clienteMocks.sendButtons.mock.calls).toEqual([[WAID, RECIBIDO, [REENVIAR_BUTTON], SEND_OPTS]]);
+    expect(clienteMocks.sendButtons.mock.calls).toEqual([[{ to: WAID, bodyText: RECIBIDO, buttons: [REENVIAR_BUTTON], ...SEND_OPTS }]]);
   });
 
   it('rareza #15 (arreglada en E2): con un asesor (stage ASESOR) → false, sin consultar el piloto ni crear comprobante', async () => {

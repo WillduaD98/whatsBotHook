@@ -4,6 +4,7 @@ import fs from "fs/promises";
 import path from "path";
 import { resolveUploadsPath } from "../config/paths.js";
 import { Message } from "../models/Message.js";
+import { PAYMENT_PROOF_EXAMPLE_TEMPLATE } from "../shared/whatsappTemplates.constants.js";
 import type {
   ChatMessagesInput,
   PanelTextInput,
@@ -13,8 +14,10 @@ import type {
 import { makeUploadFilename } from "../utils/upload.js";
 import { markPanelReply } from "./attention.service.js";
 import { saveOutgoingMessage } from "./context.service.js";
-import { sendTemplateEjemploComprobantePago, sendText, uploadImageMedia } from "./whatsapp.service.js";
-import { sentMessageIdOrWarn } from "./whatsappSendResult.service.js";
+import { markTeamMessage } from "./teamActivity.service.js";
+import { uploadImageMedia } from "./whatsappMediaUpload.service.js";
+import { sendText } from "./whatsappMessage.service.js";
+import { sendTemplateEjemploComprobantePago } from "./whatsappTemplates.service.js";
 
 /** Historial del chat, del mensaje más viejo al más nuevo. */
 export async function listChatMessages(input: ChatMessagesInput) {
@@ -23,14 +26,17 @@ export async function listChatMessages(input: ChatMessagesInput) {
 
 /**
  * Manda el texto por WhatsApp, lo guarda en el historial con el id que dio Meta y, si la conversación tiene solicitud
- * de atención, deja la hora de la respuesta del panel (spec-14 A4a: vuelve a correr su espera de 24 h).
+ * de atención, deja la hora de la respuesta del panel (spec-14 A4a: vuelve a correr su espera de 24 h). También deja
+ * la hora del último mensaje del equipo (spec-34: cuenta como actividad para la limpieza de prospectos).
  */
 export async function sendPanelText(input: PanelTextInput) {
   const { waId, text } = input;
-  const messageId = sentMessageIdOrWarn({ value: await sendText(waId, text) });
+  const messageId = await sendText({ to: waId, text });
+  const now = new Date();
   const [saved] = await Promise.all([
     saveOutgoingMessage({ waId, text, ...(messageId ? { messageId } : {}) }),
-    markPanelReply({ waId, now: new Date() })
+    markPanelReply({ waId, now }),
+    markTeamMessage({ waId, now })
   ]);
   return saved;
 }
@@ -57,19 +63,22 @@ export async function sendPaymentProofExample(input: PaymentProofExampleInput) {
   const filename = makeUploadFilename({ originalName: file.originalname, mimeType: file.mimetype, fallbackBase: "comprobante-pago-video" });
   const uploaded = await uploadImageMedia({ buffer: file.buffer, filename, mimeType: file.mimetype });
 
-  const [apiRes, mediaUrl] = await Promise.all([
-    sendTemplateEjemploComprobantePago(waId, uploaded.id),
+  const [messageId, mediaUrl] = await Promise.all([
+    sendTemplateEjemploComprobantePago({ to: waId, mediaId: uploaded.id }),
     saveTemplateHeaderCopy({ file })
   ]);
 
-  const messageId = sentMessageIdOrWarn({ value: apiRes });
-  return saveOutgoingMessage({
-    waId,
-    text: "📹 Video: cómo hacer válido tu comprobante de pago",
-    ...(messageId ? { messageId } : {}),
-    type: "template",
-    mediaUrl,
-    mimeType: file.mimetype,
-    metadata: { template: "ejemplo_comprobante_pago" }
-  });
+  const [saved] = await Promise.all([
+    saveOutgoingMessage({
+      waId,
+      text: "📹 Video: cómo hacer válido tu comprobante de pago",
+      ...(messageId ? { messageId } : {}),
+      type: "template",
+      mediaUrl,
+      mimeType: file.mimetype,
+      metadata: { template: PAYMENT_PROOF_EXAMPLE_TEMPLATE }
+    }),
+    markTeamMessage({ waId, now: new Date() })
+  ]);
+  return saved;
 }

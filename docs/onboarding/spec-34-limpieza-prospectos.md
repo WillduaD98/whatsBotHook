@@ -150,3 +150,68 @@ WD: "me parece bien. 1.- si, 2.- lo que recomiendes, 3.- si".
 La última actividad es el valor más reciente de las tres señales: el último mensaje de la persona, `lastTeamMessageAt` y el último saliente con plantilla.
 
 **Limitación:** los textos libres del equipo de antes del deploy no se pueden reconstruir. Se mitiga porque la bandera sale apagada y WD ve el conteo antes de encender el borrado.
+
+**Bordes de Tests (Arquitecto, 2026-12-09):**
+- **El corte a 500:** se reusa `truncateText`. Un texto más largo queda en los primeros 500 caracteres más "…", 501 en total. Es el mismo criterio que `META_ERROR_DETAIL_MAX_LENGTH` (spec-29).
+- **`PROSPECT_PURGE_ENABLED`:** solo el valor exacto `"true"` enciende el borrado. Cualquier otro valor (`"TRUE"`, `"1"`, vacío) lo deja apagado, que es el lado seguro.
+
+**B2, alcance (Arquitecto, 2026-12-09):** opción **A**. `normalizeTo({ waId })` recibe `*Input` (regla dura §2, sin excepción) y se actualizan sus 48 llamadas, en 18 archivos de producción y 2 de tests. Es un cambio mecánico sin cambio de conducta. Además, `waIdVariants` se mueve a `utils/normalize.ts` y comparte constantes con `normalizeTo`.
+
+**B2, archivos heredados (WD, 2026-12-09): "B, corregirlos".** `services/context.service.ts`, `services/waid.service.ts` y `services/whatsapp.service.ts` se corrigen **completos** dentro de spec-34.
+- **Reglas que se aplican:**
+  - `*Input` en todas sus funciones;
+  - sin `any` ni `as`; types en `types/`;
+  - complejidad ≤ 10;
+  - `whatsapp.service.ts` queda en ≤ 300 líneas, partido por responsabilidad (por ejemplo, el envío base y las plantillas de cobranza en archivos separados), sin duplicar.
+- Los llamadores de las funciones cuya firma cambia se actualizan, y esas funciones también se evalúan completas.
+- **Sin cambio de conducta:** el mismo payload a Meta, los mismos mensajes y el mismo guardado. El Implementador revisa cada envío antes y después.
+- **Riesgo:** es la capa que manda mensajes a los clientes. Tests caracteriza los payloads **antes** del refactor (esperados que no cambian), y el Revisor compara los payloads contra la foto.
+- **Si aparece una cadena de llamadores fuera de estos 3 archivos** que obligue a reescribir otra capa grande, el Implementador se detiene y avisa antes.
+
+**Inventario de los 3 heredados (Arquitecto, 2026-12-09):**
+- **Código muerto que se borra:** no tiene llamadores, lo verificó el Arquitecto con grep.
+  - funciones: `getRecentMessages`, `waIdFromBody` (y con ella `waid.service.ts` si queda vacío), `sendImage` y `sendTemplateWeeklyTip`;
+  - se recupera con git si algún día hace falta.
+- **`whatsapp.service.ts` se parte por responsabilidad**, cada archivo en ≤ 300 líneas, sin duplicar:
+  - texto e interactivos;
+  - plantillas;
+  - media/multipart;
+  - plantillas de cobranza.
+- **Llamadores:** se actualizan por el cambio de firma (unos 15 archivos con lint 0). Unos 29 tests que revisan argumentos posicionales los ajusta Tests después.
+- **Caracterización previa:** se fija lo que recibe axios (el payload a Meta) y lo que se guarda en `Message`/`Conversation`, no la forma de llamar.
+- **Código muerto, adicional (Arquitecto, 2026-12-09):** `sendTemplateConsejoSemanal` también se borra. Su único llamador es `sendTemplateWeeklyTip` (grep). Se van con ella sus 2 casos en `whatsappTemplates.service.test.ts`.
+- **Código muerto, adicional (Arquitecto, 2026-12-09):** `uploadWhatsAppMediaImage` se borra. No tiene llamadores en producción (grep) y además baja cualquier URL sin allowlist (riesgo SSRF, §24). Se van con ella sus 3 casos en `whatsappTemplates.service.test.ts` (:150, :155, :162). La subida que sí se usa (`uploadImageMedia`) no cambia.
+
+**Partición de `whatsapp.service.ts` (Arquitecto, 2026-12-09, propuesta del Implementador):**
+- **Se reusa `whatsappMessage.service.ts`** (spec-11) como el lugar común: `postWhatsAppMessage`, con el mismo timeout de 10 s.
+  - Ahí van `sendText`, `sendButtons` y `sendList`.
+  - `whatsappTemplates.service.ts` lleva `sendTemplate` y la plantilla del ejemplo de comprobante.
+  - `whatsappMediaUpload.service.ts` lleva `uploadImageMedia` (su regex va a `utils/` y la respuesta se lee con Zod).
+- **Las 5 plantillas de cobranza** dejan de ser copias: `paymentReminder` llama a `sendTemplate` con el nombre de la plantilla.
+- **`whatsapp.service.ts` se borra**, con lo que se paga la deuda de spec-11. `CLIENTE_SOY_BUTTON` pasa a `shared/navigation.constants.ts`.
+- **Condición:** lo que recibe axios (URL, headers, body y timeout) y lo que se guarda quedan **idénticos** a la caracterización.
+  - Un error de Graph sube igual que hoy, sin envolverlo.
+  - Si `postWhatsAppMessage` cambia algo de esto, se ajusta para conservar la conducta de hoy, o se avisa antes.
+- **Cambio declarado:** los envíos devuelven el id del mensaje ya leído con Zod, no la respuesta cruda. Solo cambian los esperados de retorno de la caracterización, y Tests los declara al Revisor.
+
+**Partición, riesgos de payload (Arquitecto, 2026-12-09, a pregunta de Tests):**
+1. **El `trim` de las variables de cobranza se conserva.** Va en una función **pura** del lado de los recordatorios: la que arma los `bodyParams` de cada plantilla, en su orden y recortados. Vive en el mapper de recordatorios que ya existe o en uno nuevo; se hace grep antes.
+   - `toTemplateComponents` **no** cambia, porque la usan otras plantillas (piloto) y cambiarla alteraría sus payloads.
+2. **Dónde se fijan los 5 payloads:**
+   - la pura, con sus esperados literales (nombre de la plantilla y variables recortadas, en orden);
+   - `sendTemplate` con esa salida, revisando lo que recibe axios (URL, headers, `es_MX`, body y 10 s), plantilla por plantilla, igual que hoy.
+3. **El ejemplo de comprobante** conserva `mediaId.trim()` y la normalización del destino en `whatsappTemplates.service`.
+- **Cambio declarado, ronda 2 (Arquitecto, 2026-12-09):** si Meta no devuelve el id, `uploadImageMedia` ahora falla con el schema (§17), en vez de seguir con id `undefined`. Se acepta: antes el envío posterior fallaba en Meta de todas formas, sin una causa clara.
+
+## ✅ PASA FINAL (Revisor, 2026-12-09)
+
+- **Rondas:**
+  - 1: NO PASA (B1 a B3 y N1);
+  - 2: NO PASA (B4, B5);
+  - 3: PASA.
+- **Pruebas y toolchain:** 4027 tests (antes 3932). Servidor y panel en 0.
+- **Deploy:**
+  - servidor y panel juntos;
+  - el borrado está apagado hasta que WD agregue `PROSPECT_PURGE_ENABLED=true` en Render;
+  - el TTL borra de golpe los WebhookEvent de más de 30 días;
+  - `whatsapp.service.ts` y `waid.service.ts` se borraron con `rm` (salen en git status).

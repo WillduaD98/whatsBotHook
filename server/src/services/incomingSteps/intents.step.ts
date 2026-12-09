@@ -28,7 +28,7 @@ async function replyWithIntent(input: IntentReplyInput): Promise<StepOutcome> {
   const { context, intent } = input;
   const opts = sendOpts(context);
   await sendTextAndLog({ waId: context.waId, text: buildReply({ intent }), opts });
-  await updateConversationState(context.waId, { lastIntent: intent });
+  await updateConversationState({ waId: context.waId, patch: { lastIntent: intent } });
   if (!isInBotFlow({ stage: context.conversation.stage })) {
     await sendButtonsAndLog({ waId: context.waId, body: NEXT_STEP_QUESTION_TEXT, buttons: INTENT_NEXT_STEP_BUTTONS, opts });
   }

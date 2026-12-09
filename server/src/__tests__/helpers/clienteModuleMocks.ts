@@ -39,13 +39,9 @@ export const clienteMocks = {
   sendList: vi.fn(),
   sendTemplate: vi.fn(),
   uploadImageMedia: vi.fn(),
-  // Plantillas que manda el panel (spec-08, controllers/messages.controller.ts).
+  // Plantilla del ejemplo de comprobante que manda el panel (spec-08); los recordatorios de pago van por `sendTemplate`
+  // con el nombre de su plantilla (spec-34).
   sendTemplateEjemploComprobantePago: vi.fn(),
-  sendTemplateRecordatorioPago: vi.fn(),
-  sendTemplateRecordatorioPagoHoy: vi.fn(),
-  sendTemplatePagoAtrasado: vi.fn(),
-  sendTemplateRegularizaTuPago: vi.fn(),
-  sendTemplatePagoAtrasadoCobranza: vi.fn(),
   // Lista de chats del panel (spec-08): `Conversation.aggregate(pipeline)`.
   conversationAggregate: vi.fn(),
   conversationFindOne: vi.fn((_filter: FakeFilter) => Promise.resolve(null)),
@@ -117,7 +113,10 @@ function paymentProofQuery(): FakePaymentProofQuery {
   return query;
 }
 
-/** Exports de WhatsApp que se sustituyen (envíos del bot y plantillas que manda el panel). */
+/**
+ * Exports de WhatsApp que se sustituyen (envíos del bot y plantillas que manda el panel). Desde spec-34 viven en tres
+ * módulos (whatsappMessage, whatsappTemplates y whatsappMediaUpload); el setup aplica estos mismos a los tres.
+ */
 function whatsappOverrides(): Record<string, unknown> {
   const m = clienteMocks;
   return {
@@ -126,12 +125,7 @@ function whatsappOverrides(): Record<string, unknown> {
     sendList: m.sendList,
     sendTemplate: m.sendTemplate,
     uploadImageMedia: m.uploadImageMedia,
-    sendTemplateEjemploComprobantePago: m.sendTemplateEjemploComprobantePago,
-    sendTemplateRecordatorioPago: m.sendTemplateRecordatorioPago,
-    sendTemplateRecordatorioPagoHoy: m.sendTemplateRecordatorioPagoHoy,
-    sendTemplatePagoAtrasado: m.sendTemplatePagoAtrasado,
-    sendTemplateRegularizaTuPago: m.sendTemplateRegularizaTuPago,
-    sendTemplatePagoAtrasadoCobranza: m.sendTemplatePagoAtrasadoCobranza
+    sendTemplateEjemploComprobantePago: m.sendTemplateEjemploComprobantePago
   };
 }
 
@@ -239,26 +233,20 @@ export function mockedModule(input: ClienteMockedModuleInput): Record<string, un
   return { ...input.original, ...MODULE_OVERRIDES[input.module]() };
 }
 
-/** Deja la frontera en su estado base: BD vacía, Meta responde con su messageId, sin teléfono de contacto. */
+/**
+ * Deja la frontera en su estado base: BD vacía, cada envío devuelve el messageId que dio Meta (spec-34: los envíos
+ * devuelven el id ya leído, no la respuesta cruda), sin teléfono de contacto.
+ */
 export function resetClienteMocks(): void {
   Object.values(clienteMocks).forEach((mock) => mock.mockReset());
   const m = clienteMocks;
   testEnv.CONTACTO_TEL = '';
-  m.sendText.mockResolvedValue({ messages: [{ id: OUT_IDS.text }] });
-  m.sendButtons.mockResolvedValue({ messages: [{ id: OUT_IDS.buttons }] });
-  m.sendList.mockResolvedValue({ messages: [{ id: OUT_IDS.list }] });
-  m.sendTemplate.mockResolvedValue({ messages: [{ id: OUT_IDS.template }] });
+  m.sendText.mockResolvedValue(OUT_IDS.text);
+  m.sendButtons.mockResolvedValue(OUT_IDS.buttons);
+  m.sendList.mockResolvedValue(OUT_IDS.list);
+  m.sendTemplate.mockResolvedValue(OUT_IDS.template);
+  m.sendTemplateEjemploComprobantePago.mockResolvedValue(OUT_IDS.template);
   m.uploadImageMedia.mockResolvedValue({ id: 'media-gancho-1' });
-  for (const sendPanelTemplate of [
-    m.sendTemplateEjemploComprobantePago,
-    m.sendTemplateRecordatorioPago,
-    m.sendTemplateRecordatorioPagoHoy,
-    m.sendTemplatePagoAtrasado,
-    m.sendTemplateRegularizaTuPago,
-    m.sendTemplatePagoAtrasadoCobranza
-  ]) {
-    sendPanelTemplate.mockResolvedValue({ messages: [{ id: OUT_IDS.template }] });
-  }
   m.conversationAggregate.mockResolvedValue([]);
   m.messageSort.mockResolvedValue([]);
   m.creditLean.mockResolvedValue([]);

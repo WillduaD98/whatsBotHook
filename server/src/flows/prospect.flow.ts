@@ -58,7 +58,7 @@ const STEP_HANDLERS: Readonly<Record<ProspectStep, ProspectStepHandler>> = {
  * otro flujo que fuera a la mitad (`slots`): un solo flujo activo por conversación (WD, 2026-12-04).
  */
 async function markInProspectFlow(input: ProspectLookupInput): Promise<void> {
-  await updateConversationState(input.waId, { stage: PROSPECT_STAGE, lastIntent: PROSPECT_INTENT, slots: {} });
+  await updateConversationState({ waId: input.waId, patch: { stage: PROSPECT_STAGE, lastIntent: PROSPECT_INTENT, slots: {} } });
 }
 
 /**

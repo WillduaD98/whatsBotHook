@@ -6,6 +6,11 @@ import type { Message } from "../models/Message.js";
 import type { PaymentProof } from "../models/PaymentProof.js";
 import type { WhatsAppMediaId } from "./whatsapp.types.js";
 
+/** Entrada de `deleteMediaFiles`: los `mediaUrl` guardados en BD de los archivos que se borran (spec-34). */
+export type MediaFilesDeleteInput = {
+  mediaUrls: readonly string[];
+};
+
 /**
  * Proyección `.lean()` del registro (mensaje o comprobante) que apunta a un archivo de media.
  * Derivada de ambos modelos: solo se lee el `mimeType` con el que se va a servir.

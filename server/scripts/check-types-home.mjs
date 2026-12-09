@@ -18,16 +18,15 @@ const TESTS_DIR = path.join(SRC, "__tests__");
 const TEST_HELPERS_DIR = path.join(TESTS_DIR, "helpers");
 
 /**
- * Deuda aprobada: los 5 types de los 4 archivos legados que WD mandó a su propia tarea de limpieza (spec-15, opción b,
+ * Deuda aprobada: los types de los archivos legados que WD mandó a su propia tarea de limpieza (spec-15, opción b,
  * 2026-12-08: "me parece bien"). Congelada: agregar un caso es cambiar este script (lo ve el Revisor en el diff), y
- * cuando un caso se limpia hay que borrarlo de aquí o la guardia falla.
+ * cuando un caso se limpia hay que borrarlo de aquí o la guardia falla (spec-34 limpió el de whatsapp.service.ts).
  */
 const APPROVED_DEBT = Object.freeze([
   "type-outside-types-file src/controllers/stats.controller.ts ProspectStatsItem",
   "type-outside-types-file src/controllers/stats.controller.ts ProspectStatsResponse",
   "type-outside-types-file src/middleware/rateLimit.ts Bucket",
-  "type-outside-types-file src/services/webhookWorker.service.ts ClaimedEvent",
-  "type-outside-types-file src/services/whatsapp.service.ts WhatsAppSendResponse"
+  "type-outside-types-file src/services/webhookWorker.service.ts ClaimedEvent"
 ]);
 
 /** Todos los `.ts` de una carpeta, recursivo y en orden alfabético (salida estable en cualquier sistema), sin `.d.ts`. */

@@ -24,7 +24,7 @@ export async function downloadIncomingMedia(input: DownloadIncomingMediaInput): 
       log.warn("No se pudo obtener URL del media entrante", { kind, mediaId });
       return undefined;
     }
-    const filename = buildMediaFilename({ waId: normalizeTo(waId), mediaId, extension, timestamp: Date.now() });
+    const filename = buildMediaFilename({ waId: normalizeTo({ waId }), mediaId, extension, timestamp: Date.now() });
     const localPath = await downloadMedia({ mediaUrl: url, filename });
     return localPath || undefined;
   } catch (error) {

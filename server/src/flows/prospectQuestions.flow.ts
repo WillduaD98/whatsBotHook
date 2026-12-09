@@ -128,7 +128,10 @@ export async function endProspect(input: EndProspectInput): Promise<FlowStepResu
   if (!finished) return PROSPECT_HANDLED;
   const lostReason = botLostReasonForOutcome({ outcome });
   if (lostReason) await moveFunnelStageByBotSafely({ waId: flow.waId, to: FUNNEL_LOST_STAGE, lostReason, actor: FUNNEL_BOT_ACTOR });
-  await updateConversationState(flow.waId, { stage: CONVERSATION_START_STAGE, lastIntent: CONVERSATION_START_INTENT });
+  await updateConversationState({
+    waId: flow.waId,
+    patch: { stage: CONVERSATION_START_STAGE, lastIntent: CONVERSATION_START_INTENT }
+  });
   if (text) await sendTextAndLog({ waId: flow.waId, text, opts: flow.opts });
   return PROSPECT_HANDLED;
 }

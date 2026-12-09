@@ -50,5 +50,7 @@ export const env: Env = {
   ...(parsedEnv.AUTH_PASSWORD_PLAIN ? { AUTH_PASSWORD_PLAIN: parsedEnv.AUTH_PASSWORD_PLAIN } : {}),
   ...(parsedEnv.AUTH_PASSWORD_PEPPER ? { AUTH_PASSWORD_PEPPER: parsedEnv.AUTH_PASSWORD_PEPPER } : {}),
   metaEvents: readMetaEventsConfig(parsedEnv),
-  aiRouter: readAiRouterConfig(parsedEnv)
+  aiRouter: readAiRouterConfig(parsedEnv),
+  // Spec-34: sale apagada; solo el texto exacto "true" enciende el borrado.
+  prospectPurgeEnabled: parsedEnv.PROSPECT_PURGE_ENABLED === "true"
 };

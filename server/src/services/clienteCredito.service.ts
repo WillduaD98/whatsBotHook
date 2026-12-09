@@ -20,7 +20,7 @@ import { findCreditByNumber } from "./credit.service.js";
 
 /** Filtro base por cliente: normaliza el waId para que "521…" y "52…" encuentren el mismo documento. */
 function clienteWaIdFilter(input: ClienteCreditoLookupInput): ClienteCreditoWaIdFilter {
-  return { waId: normalizeTo(input.waId.trim()) };
+  return { waId: normalizeTo({ waId: input.waId.trim() }) };
 }
 
 /** Perfil activo del cliente (por su waId normalizado). */

@@ -53,7 +53,7 @@ function run(input: ClienteFlowTestInput) {
 
 /** Textos enviados con `sendText`, en orden. */
 function sentTexts(): unknown[] {
-  return clienteMocks.sendText.mock.calls.map((call) => call[1]);
+  return clienteMocks.sendText.mock.calls.map(([sent]) => sent.text);
 }
 
 beforeEach(() => {
@@ -79,7 +79,7 @@ describe('C0 · volver al menú principal (cualquier stage CLIENTE:*)', () => {
 
   it('un botón interactivo con título "Menú" NO es escape: en el menú de cliente se re-envía el menú', async () => {
     expect(await run({ stage: MENU, type: 'interactive', text: 'Menú', interactiveBtnId: 'OTRO', slots: {} })).toEqual({ handled: true });
-    expect(clienteMocks.sendButtons).toHaveBeenCalledWith(WAID, CLIENTE_MENU_BODY, CLIENTE_MENU_BUTTONS, SEND_OPTS);
+    expect(clienteMocks.sendButtons).toHaveBeenCalledWith({ to: WAID, bodyText: CLIENTE_MENU_BODY, buttons: CLIENTE_MENU_BUTTONS, ...SEND_OPTS });
   });
 
   it.each([
@@ -107,14 +107,14 @@ describe('C1–C4 · CLIENTE:menu', () => {
     const result = await run({ stage: MENU, type: 'interactive', text: 'x', interactiveBtnId, slots: { otro: 1, cliente: { attempts: 4 } } });
     expect(result).toEqual({ handled: true });
     expect(statePatches()).toEqual([{ stage: ESPERA_NUM, slots: { otro: 1, cliente: { attempts: 0, purpose } } }]);
-    expect(clienteMocks.sendText.mock.calls).toEqual([[WAID, ASK_NUMERO, SEND_OPTS]]);
+    expect(clienteMocks.sendText.mock.calls).toEqual([[{ to: WAID, text: ASK_NUMERO, ...SEND_OPTS }]]);
     // rareza #18 (arreglada en E3): se guarda con el messageId que devolvió Meta.
     expect(savedMessages()).toMatchObject([{ waId: WAID, text: ASK_NUMERO, type: 'text', messageId: OUT_IDS.text }]);
   });
 
   it('C4 · cualquier otra cosa re-envía el menú de cliente y lo guarda como interactive con su messageId', async () => {
     expect(await run({ stage: MENU, type: 'text', text: 'hola', slots: {} })).toEqual({ handled: true });
-    expect(clienteMocks.sendButtons.mock.calls).toEqual([[WAID, CLIENTE_MENU_BODY, CLIENTE_MENU_BUTTONS, SEND_OPTS]]);
+    expect(clienteMocks.sendButtons.mock.calls).toEqual([[{ to: WAID, bodyText: CLIENTE_MENU_BODY, buttons: CLIENTE_MENU_BUTTONS, ...SEND_OPTS }]]);
     expect(savedMessages()).toMatchObject([
       { waId: WAID, type: 'interactive', messageId: OUT_IDS.buttons, text: `${CLIENTE_MENU_BODY}\n\nOpciones: 💳 Datos para pagar | 🧾 Ya pagué | ↩️ Menú principal` }
     ]);
@@ -135,7 +135,7 @@ describe('C5–C7 · CLIENTE:espera_num_credito', () => {
     await run({ stage: ESPERA_NUM, type: 'text', text: '999999', slots });
     expect(clienteMocks.creditFindOne).toHaveBeenCalledWith({ numeroCredito: '999999', activo: true });
     expect(statePatches()).toEqual([{ slots: { otro: 1, cliente: { attempts: 1, purpose: 'comprobante' } } }]);
-    expect(clienteMocks.sendText.mock.calls).toEqual([[WAID, NOT_FOUND, SEND_OPTS], [WAID, ASK_NUMERO, SEND_OPTS]]);
+    expect(clienteMocks.sendText.mock.calls).toEqual([[{ to: WAID, text: NOT_FOUND, ...SEND_OPTS }], [{ to: WAID, text: ASK_NUMERO, ...SEND_OPTS }]]);
   });
 
   // spec-21: de 4 a 10 dígitos se busca; si no existe, cuenta como intento fallido (C6).
@@ -198,7 +198,7 @@ describe('C5–C7 · CLIENTE:espera_num_credito', () => {
         slots: { otro: 1, cliente: { attempts: 1, numeroCredito: '000123', nombre: 'Ana María Ruiz', purpose: 'comprobante' } }
       }
     ]);
-    expect(clienteMocks.sendButtons.mock.calls).toEqual([[WAID, '¿Tu nombre es Ana M.?', NOMBRE_BUTTONS, SEND_OPTS]]);
+    expect(clienteMocks.sendButtons.mock.calls).toEqual([[{ to: WAID, bodyText: '¿Tu nombre es Ana M.?', buttons: NOMBRE_BUTTONS, ...SEND_OPTS }]]);
     expect(savedMessages()).toMatchObject([
       { type: 'interactive', messageId: OUT_IDS.buttons, text: '¿Tu nombre es Ana M.?\n\nOpciones: Sí | No' }
     ]);
@@ -285,7 +285,7 @@ describe('C8–C12 · CLIENTE:confirma_nombre', () => {
 
   it('C12 · otra respuesta escrita → se repite la pregunta con el nombre guardado', async () => {
     await run({ stage: CONFIRMA, type: 'text', text: 'hola', slots: confirmSlots });
-    expect(clienteMocks.sendButtons.mock.calls).toEqual([[WAID, '¿Tu nombre es Ana M.?', NOMBRE_BUTTONS, SEND_OPTS]]);
+    expect(clienteMocks.sendButtons.mock.calls).toEqual([[{ to: WAID, bodyText: '¿Tu nombre es Ana M.?', buttons: NOMBRE_BUTTONS, ...SEND_OPTS }]]);
     expect(statePatches()).toEqual([]);
     expect(clienteMocks.creditFindOne).not.toHaveBeenCalled();
   });

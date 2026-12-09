@@ -4,9 +4,8 @@ import { enterClienteMenu } from "../../flows/cliente.flow.js";
 import { sendFaqMenu } from "../../flows/faq.flow.js";
 import { enterRenewal } from "../../flows/renovacion.flow.js";
 import { renewalEntryFromMessage } from "../../mappers/pilotoBoton.mapper.js";
-import { NAV_FAQ_BUTTON_ID, NAV_MENU_BUTTON_ID } from "../../shared/navigation.constants.js";
+import { CLIENTE_SOY_BUTTON, NAV_FAQ_BUTTON_ID, NAV_MENU_BUTTON_ID } from "../../shared/navigation.constants.js";
 import type { IncomingMessageContext, IncomingRule, StepOutcome } from "../../types/incomingMessage.types.js";
-import { CLIENTE_SOY_BUTTON } from "../whatsapp.service.js";
 import { HANDLED, NEXT, mainMenuHandled, runRules, sendOpts, tappedButtonText } from "./stepHelpers.js";
 
 /** E8: botón "Menú" (NAV_MENU) → menú principal. */

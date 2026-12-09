@@ -8,6 +8,15 @@
  */
 export const FUNNEL_US_LAST_MESSAGE_NOTICE_AFTER_MS = 24 * 60 * 60 * 1000;
 
+/**
+ * Días sin actividad para que se borre a un prospecto que nunca fue cliente (spec-34), para el texto del aviso del
+ * Embudo. Igual que `PROSPECT_PURGE_INACTIVE_MS` del servidor.
+ */
+export const PROSPECT_PURGE_INACTIVE_DAYS = 30;
+
+/** Con cuántos días de anticipación avisa el Embudo (spec-34). Igual que `PROSPECT_PURGE_NOTICE_MS` del servidor. */
+export const PROSPECT_PURGE_NOTICE_DAYS = 7;
+
 /** Radio mínimo de una zona de cobertura, en metros. */
 export const COVERAGE_MIN_RADIUS_METERS = 100;
 

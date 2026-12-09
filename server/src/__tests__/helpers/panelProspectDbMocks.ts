@@ -103,7 +103,7 @@ export function resetPanelProspectDb(): void {
   conversation.updateOne.mockResolvedValue({ acknowledged: true, matchedCount: 1, modifiedCount: 1 });
   for (const model of [campaignTouch, campaignKeyword, state, city]) model.foundLean.mockResolvedValue([]);
   panelProspectDb.sendText.mockReset();
-  panelProspectDb.sendText.mockResolvedValue({ messages: [{ id: OUT_C2_MESSAGE_ID }] });
+  panelProspectDb.sendText.mockResolvedValue(OUT_C2_MESSAGE_ID);
   panelProspectDb.saveOutgoingMessage.mockReset();
   panelProspectDb.saveOutgoingMessage.mockResolvedValue(undefined);
 }

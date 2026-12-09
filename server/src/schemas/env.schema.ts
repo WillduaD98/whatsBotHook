@@ -30,5 +30,7 @@ export const envSchema = z.object({
   META_DATASET_ID: optionalEnvText,
   META_WABA_ID: optionalEnvText,
   // IA de "no te entendí" (spec-23): opcional; sin ella la IA queda apagada.
-  ANTHROPIC_API_KEY: optionalEnvText
+  ANTHROPIC_API_KEY: optionalEnvText,
+  // Limpieza de prospectos inactivos (spec-34): solo "true" la enciende; sin ella no se borra nada.
+  PROSPECT_PURGE_ENABLED: optionalEnvText
 });

@@ -1,15 +1,58 @@
-// Types de los mensajes que el equipo ve y manda desde el panel (historial de un chat, texto libre y el video de
-// ejemplo del comprobante). Solo types (§2).
+// Types de los mensajes del chat: cómo se guardan (lean, el saliente y su estatus de entrega) y los que el equipo ve
+// y manda desde el panel (historial de un chat, texto libre y el video de ejemplo del comprobante). Solo types (§2).
 import type { InferSchemaType, Types } from "mongoose";
 import type { z } from "zod";
 import type { Message } from "../models/Message.js";
 import type { panelTextBodySchema } from "../schemas/panelMessage.schema.js";
 import type { GeoPoint } from "./coverage.types.js";
-import type { WaId } from "./whatsapp.types.js";
+import type { MESSAGE_DELIVERY_STATUSES } from "../shared/message.constants.js";
+import type { WaId, WhatsAppMessageId } from "./whatsapp.types.js";
 
 /** Mensaje tal como está guardado en Mongo (derivado del modelo). */
 export type MessageLean = InferSchemaType<typeof Message.schema> & {
   _id: Types.ObjectId;
+};
+
+/** Datos de plantilla de un mensaje saliente (`Message.metadata`): nombre, variables, tipo de recordatorio… */
+export type OutgoingMessageMetadata = Record<string, unknown>;
+
+/**
+ * Entrada de `saveOutgoingMessage`: a quién, el texto y, si los hay, el id que dio Meta (si no, se genera uno), el
+ * tipo, el adjunto y los datos de plantilla.
+ */
+export type OutgoingMessageRecordInput = {
+  waId: WaId;
+  text: string;
+  messageId?: WhatsAppMessageId | undefined;
+  type?: MessageLean["type"];
+  mediaUrl?: string;
+  mimeType?: string;
+  caption?: string;
+  metadata?: OutgoingMessageMetadata;
+};
+
+/** Estatus de entrega de un mensaje saliente: uno de `MESSAGE_DELIVERY_STATUSES`. */
+export type MessageDeliveryStatus = (typeof MESSAGE_DELIVERY_STATUSES)[number];
+
+/** Entrada de la regla de reemplazo del estatus: el que tiene el mensaje (si tiene) y el que llegó. */
+export type DeliveryStatusChangeInput = {
+  current: MessageLean["status"];
+  next: MessageDeliveryStatus;
+};
+
+/** Entrada de `isDeliveryStatus`: el estatus tal como llegó en el webhook. */
+export type DeliveryStatusTextInput = {
+  status: string;
+};
+
+/** Un estatus de entrega ya revisado: uno de `MESSAGE_DELIVERY_STATUSES`. */
+export type DeliveryStatusInput = {
+  status: MessageDeliveryStatus;
+};
+
+/** Entrada del lugar de un estatus en el avance normal: el guardado (puede faltar) o el que llegó. */
+export type DeliveryStatusRankInput = {
+  status: MessageLean["status"];
 };
 
 /** Entrada de `toMessageDto`: el mensaje que se le manda al panel. */

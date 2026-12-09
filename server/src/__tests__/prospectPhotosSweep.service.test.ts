@@ -18,13 +18,13 @@ const fakes = vi.hoisted(() => {
     claimedLean,
     find: vi.fn((_filter: object, _projection: object) => ({ lean: candidatesLean })),
     findOneAndUpdate: vi.fn((_filter: object, _update: object, _options: object) => ({ lean: claimedLean })),
-    sendText: vi.fn((_waId: string, _text: string, _opts?: object) => Promise.resolve({ messages: [{ id: 'wamid.notice' }] })),
+    sendText: vi.fn((_input: object) => Promise.resolve('wamid.notice')),
     saveOutgoingMessage: vi.fn((_message: object) => Promise.resolve()),
     schedule: vi.fn((_expression: string, _task: () => Promise<void>) => ({}))
   };
 });
 vi.mock('../models/Prospect.js', () => ({ Prospect: { find: fakes.find, findOneAndUpdate: fakes.findOneAndUpdate } }));
-vi.mock('../services/whatsapp.service.js', () => ({ sendText: fakes.sendText, sendButtons: vi.fn(), sendList: vi.fn() }));
+vi.mock('../services/whatsappMessage.service.js', () => ({ sendText: fakes.sendText, sendButtons: vi.fn(), sendList: vi.fn() }));
 vi.mock('../services/context.service.js', () => ({ saveOutgoingMessage: fakes.saveOutgoingMessage }));
 vi.mock('node-cron', () => ({ default: { schedule: fakes.schedule } }));
 
@@ -53,7 +53,7 @@ beforeEach(() => {
   fakes.candidatesLean.mockResolvedValue([]);
   fakes.claimedLean.mockReset();
   fakes.claimedLean.mockResolvedValue(null);
-  fakes.sendText.mockResolvedValue({ messages: [{ id: 'wamid.notice' }] });
+  fakes.sendText.mockResolvedValue('wamid.notice');
   vi.useFakeTimers({ toFake: ['Date'] });
   vi.setSystemTime(NOW);
   vi.spyOn(process.stdout, 'write').mockImplementation(() => true);
@@ -110,7 +110,7 @@ describe('una pasada · a quién y qué se le avisa', () => {
       [{ $set: { photosNoticeCount: { $size: '$businessPhotos' } } }],
       { new: true, projection: { waId: 1, businessPhotos: 1 } }
     ]]);
-    expect(fakes.sendText.mock.calls).toStrictEqual([[WAID, text, undefined]]);
+    expect(fakes.sendText.mock.calls).toStrictEqual([[{ to: WAID, text, senderPhoneNumberId: undefined }]]);
     expect(fakes.saveOutgoingMessage.mock.calls).toStrictEqual([[{ waId: WAID, text, messageId: 'wamid.notice' }]]);
     expect(loggedLinesAt({ level: 'warn' })).toStrictEqual([]);
   });

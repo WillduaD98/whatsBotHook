@@ -2,6 +2,7 @@
 // services y flows las usen sin duplicarlas ni importar de un service (CLAUDE.md §4–§6). Toda regex de
 // normalización de texto es una constante con nombre de este archivo (CLAUDE.md §4).
 import type { TextInput, TruncateTextInput } from "../types/text.types.js";
+import type { WaId, WaIdInput, WaIdListInput } from "../types/whatsapp.types.js";
 
 /** Marcas diacríticas (acentos) que quedan sueltas tras `normalize("NFD")`: rango U+0300–U+036F. */
 const DIACRITIC_MARKS = /[\u{0300}-\u{036f}]/gu;
@@ -47,6 +48,14 @@ const TRUNCATION_MARK = "…";
 
 /** Separadores de una lista escrita en una celda ("4|8|12", "4;8", "4, 8", "4 8"): uno o más seguidos. */
 const LIST_CELL_SEPARATORS = /[|;,\s]+/;
+
+/** Comillas dobles: romperían el `filename="…"` de una cabecera multipart. */
+const DOUBLE_QUOTES = /"/g;
+
+/** El texto sin comillas dobles (para meterlo entre comillas en una cabecera, p. ej. el nombre de un archivo). */
+export function stripDoubleQuotes(input: TextInput): string {
+  return input.text.replace(DOUBLE_QUOTES, "");
+}
 
 /**
  * Forma canónica de un número de crédito (llave de búsqueda e índice de `Credit`): solo sus dígitos
@@ -155,16 +164,36 @@ export function normalizeText(input: string): string {
 }
 
 
+/** Prefijo de México en el formato interno del waId (`52` + 10 dígitos). */
+const MX_PREFIX = "52";
+
+/** Prefijo de México con el `1` de móvil, como a veces llega de Meta o se carga (`521` + 10 dígitos). */
+const MX_MOBILE_PREFIX = "521";
+
+/** Dígitos del número nacional mexicano, después del prefijo. */
+const MX_NATIONAL_LENGTH = 10;
+
 /**
- * waId en el formato interno: el prefijo mexicano `521` + 10 dígitos (13 en total) pasa a `52…`
- * (el `1` es indicativo de móvil); cualquier otro valor se devuelve igual.
+ * waId en el formato interno: el prefijo mexicano `521` + 10 dígitos pasa a `52…` (el `1` es indicativo de móvil);
+ * cualquier otro valor se devuelve igual.
  */
-export function normalizeTo(waId: string): string {
-  // Caso México: a veces llega con prefijo 521 (13 dígitos) donde el '1' es indicativo
-  if (waId.startsWith("521") && waId.length === 13) {
-    // Retorna con prefijo 52 (quita el '1' para mantener consistencia interna)
-    return "52" + waId.slice(3);
-  }
-  // Si no requiere normalización, devuelve el valor original
-  return waId;
+export function normalizeTo(input: WaIdInput): WaId {
+  const { waId } = input;
+  const isMobileFormat = waId.startsWith(MX_MOBILE_PREFIX) && waId.length === MX_MOBILE_PREFIX.length + MX_NATIONAL_LENGTH;
+  return isMobileFormat ? MX_PREFIX + waId.slice(MX_MOBILE_PREFIX.length) : waId;
+}
+
+/**
+ * El número en el formato interno y, si es de México, también con el `1` de móvil (`52…` y `521…`), para buscar a la
+ * persona aunque esté guardada en el otro formato (spec-34: ante la duda, no se borra).
+ */
+export function waIdVariants(input: WaIdInput): WaId[] {
+  const canonical = normalizeTo(input);
+  const isMexican = canonical.startsWith(MX_PREFIX) && canonical.length === MX_PREFIX.length + MX_NATIONAL_LENGTH;
+  return isMexican ? [canonical, MX_MOBILE_PREFIX + canonical.slice(MX_PREFIX.length)] : [canonical];
+}
+
+/** Las variantes de varios números, sin repetir (para buscar con `$in`). */
+export function waIdListVariants(input: WaIdListInput): WaId[] {
+  return [...new Set(input.waIds.flatMap((waId) => waIdVariants({ waId })))];
 }

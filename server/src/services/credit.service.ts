@@ -68,7 +68,7 @@ export async function listCredits(input: CreditListInput): Promise<CreditListRes
  * teléfonos se normalizan antes ("521…" → "52…"); sin teléfonos no se consulta. Para buscar uno: `creditContactOf`.
  */
 export async function readCreditNamesByWaId(input: CreditContactsInput): Promise<ReadonlyMap<WaId, CreditContact>> {
-  const waIds = [...new Set(input.waIds.map((waId) => normalizeTo(waId)))];
+  const waIds = [...new Set(input.waIds.map((waId) => normalizeTo({ waId })))];
   if (waIds.length === 0) return new Map();
   const rows = await Credit.aggregate<CreditContactRow>(buildCreditNamePipeline({ waIds }));
   return toCreditContactsByWaId({ rows });

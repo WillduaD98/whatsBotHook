@@ -40,7 +40,7 @@ describe('enterAttentionForRejectedProof · entra directo a la cola', () => {
     const [[filter, update]] = attentionWrites();
     expect(filter).toStrictEqual({ waId: WAID });
     expect(update).toStrictEqual({ $set: queuedWith({ reason: 'Comprobante rechazado del pago del lun 7 dic' }) });
-    expect(m.sendText.mock.calls.map(([, text]) => text)).toStrictEqual([QUEUED]);
+    expect(m.sendText.mock.calls.map(([sent]) => sent.text)).toStrictEqual([QUEUED]);
     expect(m.sendButtons).not.toHaveBeenCalled();
   });
 

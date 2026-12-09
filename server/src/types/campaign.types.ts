@@ -53,6 +53,9 @@ export type CampaignTouchAttemptInput = {
  */
 export type CampaignTouchLastKeywordLean = Pick<InferSchemaType<typeof CampaignTouchSchema>, "waId" | "lastKeyword">;
 
+/** La primera y la última palabra de campaña de una persona, como las lee el registro de análisis (spec-34). */
+export type CampaignTouchKeywordsLean = Pick<InferSchemaType<typeof CampaignTouchSchema>, "firstKeyword" | "lastKeyword">;
+
 /** Entrada de `findCampaignDisplayByWaId`: los teléfonos cuya última campaña se busca. */
 export type CampaignDisplayLookupInput = {
   waIds: readonly WaId[];

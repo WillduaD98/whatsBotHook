@@ -29,7 +29,7 @@ export async function listConversationsForPanel(): Promise<ConversationDtoInput[
  * su crédito; `null` si no existe.
  */
 export async function updateConversationFromPanel(input: UpdateConversationFromPanelInput): Promise<ConversationDtoInput | null> {
-  const conversation = await updateConversationState(input.waId, input.patch);
+  const conversation = await updateConversationState({ waId: input.waId, patch: input.patch });
   if (!conversation) return null;
   const [withCredit] = await withCreditContacts({ conversations: [conversation] });
   return withCredit ?? null;

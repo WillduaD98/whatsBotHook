@@ -79,7 +79,7 @@ export async function receiveLinkedReceipt(input: LinkedReceiptInput): Promise<b
     ...(replacesPending && { replacesPending })
   };
   const slots = mergeClienteSlots({ baseSlots: input.slots ?? {}, cliente: clientSlots });
-  await updateConversationState(input.waId, { slots });
+  await updateConversationState({ waId: input.waId, patch: { slots } });
   const result = await handleClienteFlow({
     waId: input.waId,
     stage: CLIENTE_STAGES.WAITING_RECEIPT,

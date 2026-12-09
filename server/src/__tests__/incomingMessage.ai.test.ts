@@ -73,8 +73,8 @@ describe('cada destino → su acción de siempre', () => {
     m.routeUnknownText.mockResolvedValue(route);
     await run(textMsg(UNCLEAR));
     expectTextReply(m, buildReply({ intent }));
-    expect(m.updateConversationState).toHaveBeenCalledWith(WAID, { lastIntent: intent });
-    expect(m.sendButtons).toHaveBeenCalledWith(WAID, NEXT_STEP_BODY, [NEXT_STEP_FAQ, NAV_MENU_BUTTON], SEND_OPTS);
+    expect(m.updateConversationState).toHaveBeenCalledWith({ waId: WAID, patch: { lastIntent: intent } });
+    expect(m.sendButtons).toHaveBeenCalledWith({ to: WAID, bodyText: NEXT_STEP_BODY, buttons: [NEXT_STEP_FAQ, NAV_MENU_BUTTON], ...SEND_OPTS });
     expect(m.registerUnknownMessage).not.toHaveBeenCalled();
     expect(m.resetUnknownCount).toHaveBeenCalledWith({ waId: WAID });
   });
@@ -128,6 +128,6 @@ describe('cada destino → su acción de siempre', () => {
     await run(textMsg(UNCLEAR));
     expect(m.registerUnknownMessage).toHaveBeenCalledWith({ waId: WAID });
     if (count === 3) expect(m.sendUnknownEscalation).toHaveBeenCalledWith({ waId: WAID, opts: SEND_OPTS });
-    else expect(m.sendText.mock.calls).toStrictEqual([[WAID, UNKNOWN_REPLY, SEND_OPTS]]);
+    else expect(m.sendText.mock.calls).toStrictEqual([[{ to: WAID, text: UNKNOWN_REPLY, ...SEND_OPTS }]]);
   });
 });
