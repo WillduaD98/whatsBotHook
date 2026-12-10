@@ -61,7 +61,8 @@ export const OUTSIDE_CHOSEN_CITY_FLAG = "UBICACION_FUERA_DE_CIUDAD" satisfies (t
 
 /**
  * Cómo va o cómo terminó el prospecto. `POR_CONFIRMAR`: mandó su solicitud completa y espera que el equipo confirme
- * la visita desde el panel; `CITA_CONFIRMADA`: el panel ya confirmó el día (spec-12).
+ * la visita desde el panel; `CITA_CONFIRMADA`: el panel ya confirmó el día (spec-12); `BLOQUEADO`: se cerró porque se
+ * bloqueó el contacto (spec-35).
  */
 export const PROSPECT_OUTCOMES = [
   "EN_CURSO",
@@ -73,8 +74,12 @@ export const PROSPECT_OUTCOMES = [
   "ABRE_POCOS_DIAS",
   "PASO_A_PERSONA",
   "POR_CONFIRMAR",
-  "CITA_CONFIRMADA"
+  "CITA_CONFIRMADA",
+  "BLOQUEADO"
 ] as const;
+
+/** Desenlace de la solicitud que se cerró porque se bloqueó el contacto (spec-35): sale de "Por confirmar". */
+export const PROSPECT_BLOCKED = "BLOQUEADO" satisfies (typeof PROSPECT_OUTCOMES)[number];
 
 /** Desenlace mientras la solicitud completa espera que el panel confirme la visita (spec-12, C1). */
 export const PROSPECT_AWAITING_CONFIRMATION = "POR_CONFIRMAR";

@@ -16,6 +16,8 @@
 // - C1b punto 2: se guardan `leadId`, `lastFbtraceId` (si vino) y `sentAt`; punto 5: al pasar a SENT, `lastErrorCode`
 //   queda null. Punto 4 y "decisiones C1b" (2): la ficha lee los eventos de un lead en una consulta, del más viejo al
 //   más nuevo, sin ctwaClid ni fbtraceId.
+// - spec-35 punto 4: a un contacto bloqueado no se le encola nada; al bloquear, sus PENDING (52 y 521) pasan a CANCELLED
+//   en una escritura, con un info que solo lleva cuántos; CANCELLED no está entre los que se reactivan.
 import { Types } from 'mongoose';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { MetaEventsEnvFixture } from './helpers/metaEventsTest.types.js';
@@ -36,16 +38,28 @@ const fakes = vi.hoisted(() => {
     eventCreate: vi.fn((_doc: object) => Promise.resolve({})),
     claimedLean,
     eventFindOneAndUpdate: vi.fn((_filter: object, _update: object, _options: object) => ({ lean: claimedLean })),
-    eventUpdateOne: vi.fn((_filter: object, _update: object) => Promise.resolve({}))
+    eventUpdateOne: vi.fn((_filter: object, _update: object) => Promise.resolve({})),
+    eventUpdateMany: vi.fn((_filter: object, _update: object) => Promise.resolve({ acknowledged: true, matchedCount: 0, modifiedCount: 0 }))
   };
 });
 vi.mock('../config/env.js', () => ({ env: fakes.env }));
 vi.mock('../models/AdReferral.js', () => ({ AdReferral: { findOne: fakes.referralFindOne } }));
+// spec-35: el bloqueo de contactos (BD falsa de helpers/contactBlockStore.ts; contactBlock.service corre real).
+const blocks = await vi.hoisted(async () => import('./helpers/contactBlockStore.js'));
+vi.mock('../models/ContactBlock.js', () => blocks.fakeContactBlockModule);
 vi.mock('../models/MetaConversionEvent.js', () => ({
-  MetaConversionEvent: { create: fakes.eventCreate, findOneAndUpdate: fakes.eventFindOneAndUpdate, updateOne: fakes.eventUpdateOne, find: fakes.eventFind }
+  MetaConversionEvent: {
+    create: fakes.eventCreate, findOneAndUpdate: fakes.eventFindOneAndUpdate, updateOne: fakes.eventUpdateOne, find: fakes.eventFind, updateMany: fakes.eventUpdateMany
+  }
 }));
 
-import { claimNextMetaEvent, enqueueLeadSubmittedSafely, readLeadMetaEvents, saveMetaEventOutcome } from '../services/metaEventsOutbox.service.js';
+import {
+  cancelPendingMetaEvents,
+  claimNextMetaEvent,
+  enqueueLeadSubmittedSafely,
+  readLeadMetaEvents,
+  saveMetaEventOutcome
+} from '../services/metaEventsOutbox.service.js';
 import { loggedInfoLines, loggedLinesAt } from './helpers/loggedLines.js';
 
 const LEAD_ID = '64b7f0c2a1b2c3d4e5f60101';
@@ -58,11 +72,12 @@ const DUPLICATE = Object.assign(new Error('E11000 duplicate key'), { code: 11000
 
 beforeEach(() => {
   fakes.env.metaEvents = { token: 'test-capi', datasetId: '123', wabaId: '456' };
+  blocks.resetContactBlockDb();
   fakes.referralLean.mockReset();
   fakes.referralLean.mockResolvedValue({ lastCtwaClid: 'ARAkLmN0-last' });
   fakes.claimedLean.mockReset();
   fakes.claimedLean.mockResolvedValue(null);
-  for (const fake of [fakes.referralFindOne, fakes.eventCreate, fakes.eventFindOneAndUpdate, fakes.eventUpdateOne]) fake.mockClear();
+  for (const fake of [fakes.referralFindOne, fakes.eventCreate, fakes.eventFindOneAndUpdate, fakes.eventUpdateOne, fakes.eventUpdateMany]) fake.mockClear();
   fakes.eventCreate.mockResolvedValue({});
   // Cada caso arranca sin el desenlace que haya fijado otro (reactivado, sin cambios o caído).
   fakes.eventUpdateOne.mockResolvedValue({ acknowledged: true, matchedCount: 0, modifiedCount: 0 });
@@ -181,6 +196,8 @@ describe('saveMetaEventOutcome · el desenlace', () => {
       { status: 'SENT', lastFbtraceId: 'T1', sentAt: NOW, lastErrorCode: null, lastErrorSubcode: null, lastErrorDetail: null }],
     ['SENT (sin rastreo)', { status: 'SENT' as const, fbtraceId: null }, { status: 'SENT', sentAt: NOW, lastErrorCode: null, lastErrorSubcode: null, lastErrorDetail: null }],
     ['EXPIRED', { status: 'EXPIRED' as const }, { status: 'EXPIRED' }],
+    // spec-35: el worker lo cancela porque el contacto está bloqueado.
+    ['CANCELLED', { status: 'CANCELLED' as const }, { status: 'CANCELLED' }],
     ['FAILED', { status: 'FAILED' as const, errorCode: '100', fbtraceId: 'T2', errorSubcode: 2804003, errorDetail: 'Parámetro inválido' },
       { status: 'FAILED', lastFbtraceId: 'T2', lastErrorCode: '100', lastErrorSubcode: 2804003, lastErrorDetail: 'Parámetro inválido' }],
     ['PENDING (reintento por red)', { status: 'PENDING' as const, errorCode: 'NETWORK', fbtraceId: null, errorSubcode: null, errorDetail: null, nextAttemptAt: NEXT },
@@ -202,5 +219,25 @@ describe('readLeadMetaEvents · los eventos de un lead para su ficha', () => {
       { eventName: 1, status: 1, attempts: 1, lastErrorCode: 1, lastErrorSubcode: 1, lastErrorDetail: 1, sentAt: 1, updatedAt: 1, _id: 0 }
     ]]);
     expect(fakes.eventSort).toHaveBeenCalledWith({ createdAt: 1 });
+  });
+});
+
+describe('spec-35 · contacto bloqueado', () => {
+  it('bloqueado (aunque llegó por anuncio) → no se encola nada, ni se lee su clic', async () => {
+    blocks.givenContactBlock({ waId: WAID });
+    await enqueueLeadSubmittedSafely(ENQUEUE);
+    expect([fakes.referralFindOne.mock.calls, fakes.eventCreate.mock.calls, fakes.eventUpdateOne.mock.calls]).toStrictEqual([[], [], []]);
+  });
+
+  it('cancelPendingMetaEvents: sus PENDING en los dos formatos pasan a CANCELLED; info solo con cuántos', async () => {
+    fakes.eventUpdateMany.mockResolvedValue({ acknowledged: true, matchedCount: 2, modifiedCount: 2 });
+    await cancelPendingMetaEvents({ waId: '5215512345678' });
+    expect(fakes.eventUpdateMany.mock.calls).toStrictEqual([[{ waId: { $in: [WAID, '5215512345678'] }, status: 'PENDING' }, { $set: { status: 'CANCELLED' } }]]);
+    expect(loggedInfoLines()).toStrictEqual([{ level: 'info', time: expect.any(String), module: 'meta-events', message: 'Eventos a Meta cancelados por bloqueo', cancelled: 2 }]);
+  });
+
+  it('cancelPendingMetaEvents sin pendientes → sin log', async () => {
+    await cancelPendingMetaEvents({ waId: WAID });
+    expect(loggedInfoLines()).toStrictEqual([]);
   });
 });

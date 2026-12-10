@@ -61,6 +61,10 @@ export const clienteMocks = {
   creditLean: vi.fn((): Promise<unknown[]> => Promise.resolve([])),
   // spec-16: el crédito (nombre y número) de varios teléfonos a la vez, `Credit.aggregate(pipeline)`.
   creditAggregate: vi.fn((_pipeline: object[]): Promise<unknown[]> => Promise.resolve([])),
+  // spec-37: los teléfonos de un crédito (`Credit.find(filtro, proyección).lean()`) y cuáles créditos están activos
+  // (`Credit.distinct('numeroCredito', filtro)`).
+  creditPhonesLean: vi.fn((_filter: FakeFilter): Promise<unknown[]> => Promise.resolve([])),
+  creditDistinct: vi.fn((_field: string, _filter: FakeFilter): Promise<string[]> => Promise.resolve([])),
   // Citas de renovación del panel (spec-08): `RenovacionCita.find(filter).sort(sort).limit(n).lean()`.
   renovacionCitaFind: vi.fn((_filter: FakeFilter) => undefined),
   renovacionCitaSort: vi.fn((_sort: FakeFilter) => undefined),
@@ -204,9 +208,11 @@ const MODULE_OVERRIDES: Record<ClienteMockedModule, () => Record<string, unknown
           select: (fields: string) => {
             clienteMocks.creditSelect(fields);
             return { lean: clienteMocks.creditLean };
-          }
+          },
+          lean: () => clienteMocks.creditPhonesLean(filter)
         };
-      }
+      },
+      distinct: (field: string, filter: FakeFilter) => clienteMocks.creditDistinct(field, filter)
     }
   }),
   renovacionCita: renovacionCitaOverrides,
@@ -264,6 +270,8 @@ export function resetClienteMocks(): void {
   m.clienteCreditoBulkWrite.mockResolvedValue({ upsertedCount: 0, modifiedCount: 0 });
   m.paymentProofCreate.mockImplementation((doc: FakeFilter) => Promise.resolve(doc));
   m.paymentProofFindOneAndUpdate.mockResolvedValue(null);
+  m.creditPhonesLean.mockResolvedValue([]);
+  m.creditDistinct.mockResolvedValue([]);
   m.paymentProofLean.mockResolvedValue([]);
   m.paymentProofCountDocuments.mockResolvedValue(0);
   m.paymentProofFindByIdAndUpdate.mockResolvedValue(null);

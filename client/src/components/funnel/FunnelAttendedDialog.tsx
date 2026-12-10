@@ -4,7 +4,7 @@
 import React from 'react';
 import { attentionReasonText, cardTitle, FUNNEL_ATTENDED_BUTTON, FUNNEL_ATTENDED_TITLE } from '../../lib/funnelLabels';
 import { withClosingPeriod } from '../../lib/text';
-import type { FunnelAttendedDialogProps } from '../../types/funnel.types';
+import type { FunnelAttendedDialogProps } from '../../types/funnelBoardProps.types';
 import { Dialog } from '../ui/Dialog';
 import { DialogActions } from '../ui/DialogActions';
 

@@ -109,7 +109,7 @@ describe('coverageNames.mapper · nombres de estado y ciudad', () => {
 
 describe('funnelDto.mapper · conversación de la ficha y de las tarjetas', () => {
   it('toConversationIdsByWaId: el id (en texto) de cada conversación, por teléfono', () => {
-    const rows = [{ _id: new Types.ObjectId(CONVERSATION_ID), waId: LEAD_WAID }];
+    const rows = [{ _id: new Types.ObjectId(CONVERSATION_ID), waId: LEAD_WAID, lastUserInteractionAt: new Date('2026-12-07T15:59:00.000Z') }];
     expect([...toConversationIdsByWaId({ rows })]).toStrictEqual([[LEAD_WAID, CONVERSATION_ID]]);
   });
 
@@ -122,13 +122,13 @@ describe('funnelDto.mapper · conversación de la ficha y de las tarjetas', () =
   });
 
   it('toFunnelLeadDetailDto: con prospecto y conversación → answers y conversation armados', () => {
-    const card = { lead: null, waId: LEAD_WAID, prospect: null, campaignKeyword: null, conversationId: CONVERSATION_ID, conversation: null, cityName: null, pending: null, creditContact: null, lastMessage: null, coverage: null };
+    const card = { lead: null, waId: LEAD_WAID, prospect: null, campaignKeyword: null, conversationId: CONVERSATION_ID, conversation: null, cityName: null, pending: null, creditContact: null, lastMessage: null, coverage: null, block: null, blockAttention: null, lastUserInteractionAt: null };
     const prospect = { ...ANSWERED_PROSPECT, businessAge: 'DE_1_A_3_ANOS' as const, openDays: 'LUNES_A_SABADO' as const, coverageKind: 'CON_COBERTURA' as const };
     const metaEvents = [{
       eventName: 'LeadSubmitted', status: 'PENDING' as const, attempts: 0, lastErrorCode: null, lastErrorSubcode: null, lastErrorDetail: null, sentAt: null,
       updatedAt: new Date('2026-12-07T16:00:00.000Z')
     }];
-    const detail = { card, history: [], answers: { prospect, names: NAMES }, conversation: CONTACT_CONVERSATION, metaEvents, application: null };
+    const detail = { card, history: [], answers: { prospect, names: NAMES }, conversation: CONTACT_CONVERSATION, metaEvents, application: null, blockHistory: [] };
     const dto = toFunnelLeadDetailDto({ detail, now: new Date('2026-12-07T17:00:00.000Z') });
     expect([dto.answers, dto.conversation, dto.history]).toStrictEqual([ANSWERS_DTO, CONTACT_CONVERSATION_DTO, []]);
     // spec-17 C1b: cada evento leído → su renglón (los detalles del renglón, en metaEvents.mapper.test.ts).
@@ -138,8 +138,8 @@ describe('funnelDto.mapper · conversación de la ficha y de las tarjetas', () =
   });
 
   it('toFunnelLeadDetailDto: nunca fue prospecto ni escribió → answers y conversation en null', () => {
-    const card = { lead: null, waId: LEAD_WAID, prospect: null, campaignKeyword: null, conversationId: null, conversation: null, cityName: null, pending: null, creditContact: null, lastMessage: null, coverage: null };
-    const dto = toFunnelLeadDetailDto({ detail: { card, history: [], answers: null, conversation: null, metaEvents: [], application: null }, now: new Date() });
+    const card = { lead: null, waId: LEAD_WAID, prospect: null, campaignKeyword: null, conversationId: null, conversation: null, cityName: null, pending: null, creditContact: null, lastMessage: null, coverage: null, block: null, blockAttention: null, lastUserInteractionAt: null };
+    const dto = toFunnelLeadDetailDto({ detail: { card, history: [], answers: null, conversation: null, metaEvents: [], application: null, blockHistory: [] }, now: new Date() });
     expect([dto.answers, dto.conversation, dto.metaEvents, dto.application]).toStrictEqual([null, null, [], null]);
   });
 });

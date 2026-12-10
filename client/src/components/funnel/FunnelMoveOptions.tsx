@@ -2,7 +2,8 @@
 // puede ir a Perdido, una opción por cada motivo ("Perdido: Desistió"…). Una sola se elige.
 import React from 'react';
 import { FUNNEL_COLUMN_LABELS, FUNNEL_LOST_REASON_OPTIONS, FUNNEL_LOST_STAGE as LOST_STAGE } from '../../lib/funnelLabels';
-import type { FunnelMoveChoice, FunnelMoveOptionsProps } from '../../types/funnel.types';
+import type { FunnelMoveChoice } from '../../types/funnel.types';
+import type { FunnelMoveOptionsProps } from '../../types/funnelBoardProps.types';
 import { FunnelMoveOption } from './FunnelMoveOption';
 
 /** Grupo de opciones como radios. */

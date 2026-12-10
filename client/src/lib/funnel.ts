@@ -1,7 +1,7 @@
 // Embudo en el panel (spec-14): llamadas al servidor (tablero de una pestaña, ficha, "Mover a…" y "Atendido") con la
 // respuesta revisada por su schema, cómo se abre la ficha de una tarjeta, el body de mover, qué abre soltar una
-// tarjeta arrastrada (en "Cita agendada", "Confirmar cita", spec-31) y el buscador, que filtra en el panel lo que ya
-// se cargó.
+// tarjeta arrastrada (en "Cita agendada", "Confirmar cita", spec-31) y el buscador con el filtro "N por confirmar"
+// (spec-36), que filtran en el panel lo que ya se cargó.
 import { funnelBoardSchema, funnelLeadDetailSchema } from '../schemas/funnel.schema';
 import type { ApiOutcome } from '../types/api.types';
 import type { DialogSubmitOutcome } from '../types/dialog.types';
@@ -25,6 +25,8 @@ import type {
   FunnelMoveOutcome,
   FunnelMoveRequestInput,
   FunnelOpenMoveInput,
+  FunnelCardFiltersInput,
+  FunnelDraggedCardInput,
   FunnelSearchInput
 } from '../types/funnel.types';
 import { apiFetch } from './api';
@@ -117,8 +119,11 @@ export function toMoveBody(input: FunnelMoveBodyInput): FunnelMoveBody {
   return choice.lostReason ? { from, to: choice.to, lostReason: choice.lostReason } : { from, to: choice.to };
 }
 
-/** La tarjeta que se arrastró (por su `leadId`), si está entre las columnas a la vista. */
-function droppedCard(input: FunnelDropInput): FunnelCardDto | undefined {
+/**
+ * La tarjeta que se arrastra (por su `leadId`), si está entre las columnas a la vista: la que se suelta y la copia que
+ * sigue al puntero mientras se arrastra.
+ */
+export function draggedCard(input: FunnelDraggedCardInput): FunnelCardDto | undefined {
   return input.columns.flatMap((column) => column.items).find((item) => item.leadId === input.activeId);
 }
 
@@ -129,7 +134,7 @@ function droppedCard(input: FunnelDropInput): FunnelCardDto | undefined {
  */
 export function toDropMove(input: FunnelDropInput): FunnelOpenMoveInput | null {
   if (input.overId === null) return null;
-  const card = droppedCard(input);
+  const card = draggedCard(input);
   const to = card?.allowedMoves.find((stage) => stage === input.overId);
   return card && to ? { card, to } : null;
 }
@@ -140,7 +145,7 @@ export function toDropMove(input: FunnelDropInput): FunnelOpenMoveInput | null {
  */
 export function toDropConfirmVisit(input: FunnelDropInput): FunnelCardInput | null {
   if (input.overId !== FUNNEL_VISIT_SCHEDULED_STAGE) return null;
-  const card = droppedCard(input);
+  const card = draggedCard(input);
   return card?.stage ? { card } : null;
 }
 
@@ -169,12 +174,24 @@ function matchesQuery(input: FunnelCardQueryInput): boolean {
   return name.includes(foldedQuery) || card.waId.includes(foldedQuery);
 }
 
+/** La tarjeta pasa los dos filtros: lo buscado (si hay texto) y, con el filtro puesto, la marca "Por confirmar". */
+function matchesFilters(input: FunnelCardFiltersInput): boolean {
+  const { card, foldedQuery, pendingOnly } = input;
+  if (pendingOnly && !card.pendingConfirmation) return false;
+  return !foldedQuery || matchesQuery({ card, foldedQuery });
+}
+
 /**
- * Las columnas con solo las tarjetas que coinciden con el buscador (en lo ya cargado, sin pedir al servidor). Sin
- * texto, las columnas tal cual. El contador de cada columna sigue siendo el total del servidor.
+ * Las columnas con solo las tarjetas que coinciden con el buscador y, si el filtro "N por confirmar" está puesto
+ * (spec-36), solo las que llevan la marca (en lo ya cargado, sin pedir al servidor). Sin texto ni filtro, las columnas
+ * tal cual. El contador de cada columna sigue siendo el total del servidor.
  */
 export function filterColumns(input: FunnelSearchInput): readonly FunnelColumnDto[] {
+  const { columns, pendingOnly } = input;
   const foldedQuery = foldForSearch({ text: input.query.trim() });
-  if (!foldedQuery) return input.columns;
-  return input.columns.map((column) => ({ ...column, items: column.items.filter((card) => matchesQuery({ card, foldedQuery })) }));
+  if (!foldedQuery && !pendingOnly) return columns;
+  return columns.map((column) => ({
+    ...column,
+    items: column.items.filter((card) => matchesFilters({ card, foldedQuery, pendingOnly }))
+  }));
 }

@@ -7,7 +7,7 @@ import { FUNNEL_CONFIRM_VISIT_BUTTON, FUNNEL_OUTLINE_BUTTON_CLASS, FUNNEL_SECTIO
 import { FUNNEL_APPLICATION_FLAGS_LABEL, FUNNEL_APPLICATION_NO_NAME } from '../../lib/funnelLabels';
 import { flagsLabel } from '../../lib/prospect';
 import type { FunnelApplicationSectionProps } from '../../types/funnelDetail.types';
-import { ProspectFiles } from '../prospects/ProspectFiles';
+import { ProspectFiles } from './ProspectFiles';
 import { FunnelInfoSection } from './FunnelInfoSection';
 
 /** Nombre completo, marcas, archivos y, si se puede, "Confirmar cita". */

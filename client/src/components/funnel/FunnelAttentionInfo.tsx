@@ -3,7 +3,7 @@
 import React from 'react';
 import { Hourglass } from 'lucide-react';
 import { FUNNEL_ATTENTION_STATUS_LABELS, FUNNEL_TAG_CLASS, waitingLabel } from '../../lib/funnelLabels';
-import type { FunnelAttentionInfoProps } from '../../types/funnel.types';
+import type { FunnelAttentionInfoProps } from '../../types/funnelBoardProps.types';
 import { FunnelAttendedButton } from './FunnelAttendedButton';
 import { FunnelAttentionSummary } from './FunnelAttentionSummary';
 import { FunnelPendingInfo } from './FunnelPendingInfo';

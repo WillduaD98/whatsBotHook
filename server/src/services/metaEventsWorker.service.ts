@@ -1,14 +1,17 @@
 // Worker de los eventos del Embudo a Meta (spec-17): cada minuto reclama hasta `META_EVENTS_BATCH_SIZE` pendientes y
-// los manda uno por petición (uno viejo no tumba a los demás). Un evento de más de 7 días vence sin mandarse. El
+// los manda uno por petición (uno viejo no tumba a los demás). Un evento de más de 7 días vence sin mandarse, y el de
+// un contacto bloqueado se cancela sin mandarse (spec-35). El
 // reintento es solo diferido, con backoff en un tic posterior (§19). Si faltan las variables, no arranca. Un log por
 // desenlace con qué evento de quién y por qué (spec-17 C1b), sin PII (§22).
 import cron from "node-cron";
 import { env } from "../config/env.js";
 import { buildMetaEventBody, classifyMetaSend, isExpiredMetaEvent, metaErrorMeaning } from "../mappers/metaEvents.mapper.js";
 import { META_EVENTS_BATCH_SIZE, META_EVENTS_MAX_ATTEMPTS } from "../shared/limits.constants.js";
+import { META_EVENT_CANCELLED_STATUS } from "../shared/metaEvents.constants.js";
 import type { MetaEventLogInput, MetaEventSendInput, MetaEventsTickInput, MetaSendOutcome } from "../types/metaEvents.types.js";
 import { createLogger } from "../utils/logger.js";
 import { toSafeErrorFields } from "../utils/safeError.js";
+import { isContactBlocked } from "./contactBlock.service.js";
 import { postMetaEvent } from "./metaEventsClient.service.js";
 import { claimNextMetaEvent, saveMetaEventOutcome } from "./metaEventsOutbox.service.js";
 
@@ -20,9 +23,13 @@ const META_EVENTS_CRON_EXPRESSION = "* * * * *";
 /** Un tic sigue corriendo en esta instancia: el siguiente se salta para que no se encimen. */
 let tickRunning = false;
 
-/** Manda un evento ya reclamado (o lo vence si es viejo) y decide su desenlace. */
+/**
+ * Manda un evento ya reclamado (o lo vence si es viejo) y decide su desenlace. Si el contacto se bloqueó mientras
+ * esperaba, no sale: queda cancelado (spec-35).
+ */
 async function sendClaimedEvent(input: MetaEventSendInput): Promise<MetaSendOutcome> {
   const { event, config, now } = input;
+  if (await isContactBlocked({ waId: event.waId })) return { status: META_EVENT_CANCELLED_STATUS };
   if (isExpiredMetaEvent({ eventTime: event.eventTime, now })) return { status: "EXPIRED" };
   const body = buildMetaEventBody({ event, wabaId: config.wabaId });
   const result = await postMetaEvent({ body, config, graphVersion: env.GRAPH_VERSION });
@@ -38,6 +45,10 @@ async function sendClaimedEvent(input: MetaEventSendInput): Promise<MetaSendOutc
 function logMetaEventOutcome(input: MetaEventLogInput): void {
   const { event, outcome } = input;
   const who = { eventName: event.eventName, leadId: event.leadId?.toString() ?? null, dedupeKey: event.dedupeKey };
+  if (outcome.status === META_EVENT_CANCELLED_STATUS) {
+    log.info("Evento a Meta cancelado: el contacto está bloqueado", who);
+    return;
+  }
   if (outcome.status === "EXPIRED") {
     log.warn("Evento a Meta vencido (más de 7 días)", who);
     return;

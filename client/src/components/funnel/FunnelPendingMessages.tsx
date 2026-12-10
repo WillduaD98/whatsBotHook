@@ -5,7 +5,7 @@ import React from 'react';
 import { messageTime } from '../../lib/chatDates';
 import { pendingMessageText } from '../../lib/funnelLabels';
 import { MAX_PENDING_MESSAGES_SHOWN } from '../../lib/limits';
-import type { FunnelPendingMessagesProps } from '../../types/funnel.types';
+import type { FunnelPendingMessagesProps } from '../../types/funnelBoardProps.types';
 
 /** Una fila por mensaje: la hora a la izquierda y el texto. */
 export const FunnelPendingMessages: React.FC<FunnelPendingMessagesProps> = ({ messages }) => (

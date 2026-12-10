@@ -296,6 +296,20 @@ export type ProofOwnerLookupInput = {
   proofId: string;
 };
 
+/** Entrada de `proofOwnerFilter`: los ids (en texto) de los comprobantes cuyo dueño se busca. */
+export type ProofOwnerFilterInput = {
+  proofIds: readonly string[];
+};
+
+/**
+ * Entrada de `proofCandidateNumbers`: el crédito que ya tiene aplicado el comprobante (`null` si ninguno) y sus
+ * créditos ligados en orden.
+ */
+export type ProofCandidateNumbersInput = {
+  owner: string | null;
+  linkedNumbers: readonly string[];
+};
+
 /** Entrada del cambio al primer crédito ligado con cartera: los números en orden y el cambio. */
 export type LinkedProofMutationInput = {
   numbers: readonly string[];

@@ -1,9 +1,10 @@
 // Columna "Ficha" de "Detalles del contacto" (spec-14 A5b): encabezado, el recuadro de atención primero (si está en
 // atención), su solicitud con "Confirmar cita" y "Datos del prospecto" (si fue prospecto, spec-31), sus eventos a
-// Meta (si llegó por anuncio), su campaña y el historial. En el celular, "Atendido" va como botón grande al final.
+// Meta (si llegó por anuncio), su campaña, el historial y sus bloqueos (si tuvo, spec-35). En el celular, "Atendido" va como botón grande al final.
 // Mientras carga, siluetas; si falla, el error.
 import React from 'react';
 import type { FunnelContactBodyProps, FunnelContactFichaProps } from '../../types/funnelDetail.types';
+import { ContactBlockHistory } from './ContactBlockHistory';
 import { FunnelApplicationSection } from './FunnelApplicationSection';
 import { FunnelAttendedButton } from './FunnelAttendedButton';
 import { FunnelAttentionBox } from './FunnelAttentionBox';
@@ -29,6 +30,7 @@ const FunnelContactBody: React.FC<FunnelContactBodyProps> = ({ detail, onOpenAtt
       <FunnelMetaEvents events={detail.metaEvents} />
       {card.campaignKeyword && <FunnelCampaignChip keyword={card.campaignKeyword} />}
       <FunnelHistory history={detail.history} />
+      <ContactBlockHistory changes={detail.blockHistory} />
       {attention && (
         <div className="tw:flex tw:flex-col tw:md:hidden">
           <FunnelAttendedButton card={{ ...card, attention }} onOpenAttended={onOpenAttended} />

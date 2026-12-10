@@ -1,10 +1,19 @@
 // Valores fijos de los eventos del Embudo a Meta (spec-17): los estados de la bandeja de salida (y cuáles nunca
 // contaron en Meta, spec-29), el evento de C1 y los valores del canal de WhatsApp que pide la API de conversiones.
-/** Estados de un evento en la bandeja de salida: por mandar, mandado, falló sin reintento, o vencido (más de 7 días). */
-export const META_EVENT_STATUSES = ["PENDING", "SENT", "FAILED", "EXPIRED"] as const;
+/**
+ * Estados de un evento en la bandeja de salida: por mandar, mandado, falló sin reintento, vencido (más de 7 días) o
+ * cancelado porque se bloqueó el contacto (spec-35).
+ */
+export const META_EVENT_STATUSES = ["PENDING", "SENT", "FAILED", "EXPIRED", "CANCELLED"] as const;
 
 /** Estado de un evento por mandar: con el que se encola y el único que el worker reclama. */
 export const META_EVENT_PENDING_STATUS = "PENDING" satisfies (typeof META_EVENT_STATUSES)[number];
+
+/**
+ * Estado de un evento que no se mandó porque el contacto está bloqueado (spec-35). No está entre los que nunca
+ * contaron: un cancelado no se reactiva.
+ */
+export const META_EVENT_CANCELLED_STATUS = "CANCELLED" satisfies (typeof META_EVENT_STATUSES)[number];
 
 /**
  * Estados de un evento que nunca llegó a contar en Meta (spec-29): rechazado o vencido. Solo estos se reactivan cuando

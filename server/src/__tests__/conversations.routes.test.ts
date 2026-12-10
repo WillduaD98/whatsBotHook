@@ -19,6 +19,7 @@
 import { Types } from 'mongoose';
 import { describe, expect, it } from 'vitest';
 import { clienteMocks as m, statePatches } from './helpers/clienteModuleMocks.js';
+import { givenContactBlock } from './helpers/contactBlockStore.js';
 import { parseJson } from './helpers/json.js';
 import { panelRequest } from './helpers/panelRoutesHarness.js';
 
@@ -87,7 +88,9 @@ const CONVERSATION_DTO = {
   updatedAt: '2026-12-02T10:00:01.000Z',
   // spec-16: el nombre y el número del CSV de créditos de ese teléfono; sin crédito, null.
   creditName: null,
-  creditNumber: null
+  creditNumber: null,
+  // spec-35 (cambio declarado): el sello del chat; sin bloqueo → null.
+  block: null
 };
 
 describe('las rutas de conversaciones son privadas (requireAuth, §23)', () => {
@@ -122,7 +125,7 @@ describe('GET /api/conversations · lista de chats', () => {
       {
         id: '64b7f0c2a1b2c3d4e5f60a02', waId: '525598765432', stage: 'start', verificationStatus: 'NONE',
         lastMessageText: '', lastMessageType: 'text', lastMessageDirection: '', updatedAt: '2026-10-01T08:05:00.000Z',
-        creditName: null, creditNumber: null
+        creditName: null, creditNumber: null, block: null
       }
     ]);
   });
@@ -153,6 +156,18 @@ describe('GET /api/conversations · lista de chats', () => {
     m.creditAggregate.mockResolvedValue([{ _id: SAVED_WAID, creditName: 'Ana Ruiz', creditNumber: '000123' }]);
     const [chat] = JSON.parse((await panelRequest({ method: 'GET', path: '/conversations' })).text);
     expect(chat).not.toHaveProperty(field);
+  });
+
+  // spec-35: el sello del chat ("🚫 Bloqueado · <motivo>"); el bloqueo, en el formato interno (como lo guarda la app).
+  it('chat de un contacto bloqueado → su sello (motivo, de dónde vino y desde cuándo); los demás, null', async () => {
+    const other = { ...CONVERSATION_DOC, _id: new Types.ObjectId('64b7f0c2a1b2c3d4e5f60a03'), waId: '525598765432', _sortAt: CONVERSATION_DOC.lastMessageAt };
+    m.conversationAggregate.mockResolvedValue([{ ...CONVERSATION_DOC, _sortAt: CONVERSATION_DOC.lastMessageAt }, other]);
+    givenContactBlock({ waId: SAVED_WAID, reason: 'SOSPECHA_FRAUDE', source: 'PANEL', blockedAt: new Date('2026-12-08T15:00:00.000Z') });
+    const result = await panelRequest({ method: 'GET', path: '/conversations' });
+    expect(JSON.parse(result.text).map((chat: { waId: string; block: object | null }) => [chat.waId, chat.block])).toStrictEqual([
+      [SAVED_WAID, { reason: 'SOSPECHA_FRAUDE', source: 'PANEL', blockedAt: '2026-12-08T15:00:00.000Z' }],
+      ['525598765432', null]
+    ]);
   });
 
   it('falla la BD → 500 con mensaje genérico', async () => {

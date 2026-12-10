@@ -1,6 +1,7 @@
 // Bandeja de salida de los eventos a Meta (spec-17): encola `LeadSubmitted` al entrar a "Solicitud completa" (o
-// reactiva el mismo registro si nunca contó en Meta, spec-29), reclama pendientes de forma atómica para el worker
-// (§12), guarda el desenlace de cada envío y lee los de una persona para su ficha (spec-17 C1b). Logs sin PII (§22):
+// reactiva el mismo registro si nunca contó en Meta, spec-29; nunca a un contacto bloqueado, spec-35), cancela los
+// pendientes al bloquear, reclama pendientes de forma atómica para el worker (§12), guarda el desenlace de cada envío
+// y lee los de una persona para su ficha (spec-17 C1b). Logs sin PII (§22):
 // nunca el `waId`, el `ctwa_clid`, el cuerpo ni el texto de Meta.
 import { env } from "../config/env.js";
 import { toDedupeKey } from "../mappers/metaEvents.mapper.js";
@@ -8,6 +9,7 @@ import { AdReferral } from "../models/AdReferral.js";
 import { MetaConversionEvent } from "../models/MetaConversionEvent.js";
 import { META_EVENTS_CLAIM_LEASE_MS } from "../shared/limits.constants.js";
 import {
+  META_EVENT_CANCELLED_STATUS,
   META_EVENT_NEVER_COUNTED_STATUSES,
   META_EVENT_PENDING_STATUS,
   META_LEAD_SUBMITTED_EVENT
@@ -21,11 +23,14 @@ import type {
   MetaEventFreshFields,
   MetaEventOutcomeInput,
   MetaEventReactivateInput,
+  MetaEventsCancelInput,
   MetaEventSummaryLean
 } from "../types/metaEvents.types.js";
 import { createLogger } from "../utils/logger.js";
 import { isDuplicateKeyError } from "../utils/mongoErrors.js";
+import { waIdVariants } from "../utils/normalize.js";
 import { toSafeErrorFields } from "../utils/safeError.js";
+import { isContactBlocked } from "./contactBlock.service.js";
 
 const log = createLogger("meta-events");
 
@@ -49,9 +54,11 @@ async function reactivateNeverCountedEvent(input: MetaEventReactivateInput): Pro
 
 /**
  * Encola el evento si la persona llegó por un anuncio (tiene `AdReferral`); sin clic, no hay evento (spec-17). Si ya
- * tiene uno (llave duplicada), se intenta reactivar: solo pasa si nunca contó en Meta (spec-29).
+ * tiene uno (llave duplicada), se intenta reactivar: solo pasa si nunca contó en Meta (spec-29). A un contacto
+ * bloqueado no se le encola ni se le reactiva nada (spec-35).
  */
 async function enqueueLeadSubmitted(input: LeadSubmittedEnqueueInput): Promise<void> {
+  if (await isContactBlocked({ waId: input.waId })) return;
   const referral = await AdReferral.findOne({ waId: input.waId }, { lastCtwaClid: 1, _id: 0 }).lean<AdReferralClidLean>();
   if (!referral) return;
   const fresh: MetaEventFreshFields = { eventTime: input.at, ctwaClid: referral.lastCtwaClid, nextAttemptAt: new Date() };
@@ -98,7 +105,7 @@ export async function claimNextMetaEvent(input: MetaEventClaimInput): Promise<Me
  */
 export async function saveMetaEventOutcome(input: MetaEventOutcomeInput): Promise<void> {
   const { outcome } = input;
-  const trace = outcome.status !== "EXPIRED" && outcome.fbtraceId ? { lastFbtraceId: outcome.fbtraceId } : {};
+  const trace = "fbtraceId" in outcome && outcome.fbtraceId ? { lastFbtraceId: outcome.fbtraceId } : {};
   const error =
     outcome.status === "FAILED" || outcome.status === META_EVENT_PENDING_STATUS
       ? { lastErrorCode: outcome.errorCode, lastErrorSubcode: outcome.errorSubcode, lastErrorDetail: outcome.errorDetail }
@@ -106,6 +113,19 @@ export async function saveMetaEventOutcome(input: MetaEventOutcomeInput): Promis
   const retry = outcome.status === META_EVENT_PENDING_STATUS ? { nextAttemptAt: outcome.nextAttemptAt } : {};
   const sent = outcome.status === "SENT" ? { sentAt: input.at, ...CLEARED_META_ERROR } : {};
   await MetaConversionEvent.updateOne({ _id: input.id }, { $set: { status: outcome.status, ...trace, ...error, ...retry, ...sent } });
+}
+
+/**
+ * Cancela los eventos pendientes de un contacto que se bloqueó (spec-35), en una sola escritura: pasan a `CANCELLED` y
+ * nunca se reactivan. Uno ya enviado no se toca (Meta no tiene forma documentada de borrarlo). Se loguea cuántos, sin
+ * el teléfono.
+ */
+export async function cancelPendingMetaEvents(input: MetaEventsCancelInput): Promise<void> {
+  const result = await MetaConversionEvent.updateMany(
+    { waId: { $in: waIdVariants({ waId: input.waId }) }, status: META_EVENT_PENDING_STATUS },
+    { $set: { status: META_EVENT_CANCELLED_STATUS } }
+  );
+  if (result.modifiedCount > 0) log.info("Eventos a Meta cancelados por bloqueo", { cancelled: result.modifiedCount });
 }
 
 /** Los eventos a Meta de la persona del embudo para su ficha (spec-17 C1b), del más viejo al más nuevo; una consulta. */

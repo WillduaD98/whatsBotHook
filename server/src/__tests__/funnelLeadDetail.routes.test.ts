@@ -82,7 +82,10 @@ describe('GET /api/funnel/:id · ficha completa', () => {
           coverageCityName: null, coverageZoneName: null, businessLocation: null  // spec-32 (a): sin ubicación
         },
         attention: null,
-        lastMessage: null  // spec-30: la ficha no lo lleva (Aclaración)
+        lastMessage: null, // spec-30: la ficha no lo lleva (Aclaración)
+        block: null, // spec-35 (cambio declarado): sin bloqueo → null
+        blockAttention: null, // spec-35 ronda 3 (cambio declarado): sin marca de atención → null
+        pendingConfirmation: null // spec-36 (cambio declarado): sin solicitud por confirmar → sin marca
       },
       history: [],
       answers: {
@@ -105,7 +108,9 @@ describe('GET /api/funnel/:id · ficha completa', () => {
       application: {
         id: APPLICATION_ID, fullName: 'María López Hernández', flags: [], businessPhotos: [{ mediaUrl: '/uploads/fachada.jpg', kind: 'jpeg' }],
         addressProof: { mediaUrl: '/uploads/comprobante.pdf', kind: 'pdf' }, lastUserInteractionAt: '2026-12-07T15:59:00.000Z', canConfirm: true
-      }
+      },
+      // spec-35 (cambio declarado): nunca se bloqueó → historial del bloqueo vacío.
+      blockHistory: []
     });
   });
 

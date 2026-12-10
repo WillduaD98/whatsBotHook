@@ -1,111 +1,150 @@
-// Types del panel de comprobantes de pago: lo que responde el servidor, el estado de la lista y de la revisión, y las
-// props de las piezas del panel. Solo types (§25); los valores viven en lib/paymentProof.ts.
-import type { PAYMENT_PROOF_STATUSES } from '../lib/paymentProof';
-import type { AdminPanelProps, ApiAccessInput, ListPage } from './api.types';
+// Types de los comprobantes de pago en el panel (spec-37: se ven y se revisan en la Cartera, por cliente o en "Sin
+// crédito ligado"): lo que responde el servidor (de sus schemas de Zod), las llamadas, el estado de la lista y de la
+// revisión, y las props de las piezas. Solo types (§25); los valores viven en lib/paymentProof.ts.
+import type { z } from 'zod';
+import type { paymentProofListSchema, paymentProofSchema, paymentProofStatusSchema } from '../schemas/paymentProof.schema';
+import type { ApiAccessInput } from './api.types';
 
 /** Uno de los estados de un comprobante. */
-export type PaymentProofStatus = (typeof PAYMENT_PROOF_STATUSES)[number];
+export type PaymentProofStatus = z.output<typeof paymentProofStatusSchema>;
 
-/** Filtro del listado: un estado o `''` (todos). */
-export type PaymentProofStatusFilter = PaymentProofStatus | '';
-
-/** Opción del selector de estado. */
-export type PaymentProofStatusOption = {
-  value: PaymentProofStatusFilter;
-  label: string;
-};
-
-/** Comprobante tal como lo manda el servidor: lo que muestra la tabla más su `id`. */
-export type PaymentProofDto = {
-  id: string;
-  waId: string;
-  numeroCredito: string | null;
-  mediaUrl: string;
-  mimeType: string | null;
-  status: PaymentProofStatus;
-  /** Fecha de recepción en ISO (se usa en el nombre de descarga). */
-  createdAt: string;
-  /** Nombre del titular según el CSV de créditos (spec-16); `null` si su teléfono no está ligado a un crédito. */
-  creditName: string | null;
-  /** Número del crédito ligado a su teléfono; se muestra si el cliente no mandó `numeroCredito`. */
-  creditNumber: string | null;
-  /** El pago que toca del crédito ligado (spec-18), para la línea de contexto al validar; `null` si no hay. */
-  duePayment: DuePaymentDto | null;
-};
-
-/** El pago que toca de un crédito: el día (`YYYY-MM-DD`), cuánto toca y cuánto falta. */
-export type DuePaymentDto = {
-  dueDay: string;
-  amountDue: number;
-  pending: number;
-};
-
-/** Entrada de la pregunta del monto al validar: el comprobante (por su pago que toca). */
-export type ValidatedMontoPromptInput = {
-  proof: PaymentProofDto | undefined;
-};
+/** Comprobante tal como lo manda el servidor. */
+export type PaymentProofDto = z.output<typeof paymentProofSchema>;
 
 /** Respuesta de `GET /api/payment-proofs`. */
-export type PaymentProofListDto = ListPage<PaymentProofDto>;
+export type PaymentProofListDto = z.output<typeof paymentProofListSchema>;
 
-/** Entrada de `fetchPaymentProofs`: el filtro de estado y el token de la sesión. */
-export type PaymentProofListRequestInput = Pick<AdminPanelProps, 'authToken'> & {
-  status: PaymentProofStatusFilter;
+/** Qué comprobantes se piden: los de un crédito de la Cartera, o los de "Sin crédito ligado". */
+export type PaymentProofScope = { kind: 'credit'; numeroCredito: string } | { kind: 'unlinked' };
+
+/** Entrada de `fetchPaymentProofs`: la sesión, qué comprobantes y qué página. */
+export type PaymentProofListRequestInput = Pick<ApiAccessInput, 'authToken'> & {
+  scope: PaymentProofScope;
+  page: number;
 };
 
-/** Cambio de estado que pide el asesor desde un botón "Marcar …". */
+/** Entrada de `duePaymentContext`: el comprobante (por su pago que toca). */
+export type DuePaymentContextInput = {
+  proof: PaymentProofDto;
+};
+
+/** Cambio de estado que pide el asesor para un comprobante. */
 export type PaymentProofStatusChangeInput = {
-  id: string;
+  proof: PaymentProofDto;
   status: PaymentProofStatus;
 };
 
-/** Entrada de `reviewPaymentProof`: el cambio, el monto (solo al validar) y el token de la sesión. */
-export type PaymentProofReviewRequestInput = PaymentProofStatusChangeInput &
-  Pick<AdminPanelProps, 'authToken'> & {
-    monto: number | undefined;
-  };
+/** Lo que se manda al revisar uno: el cambio y el monto (solo al validar; `undefined` en los demás). */
+export type PaymentProofSendInput = PaymentProofStatusChangeInput & {
+  monto: number | undefined;
+};
 
-/** Estado y acciones de la lista de comprobantes. */
+/** Entrada de `reviewPaymentProof`: la sesión, qué comprobante, su nuevo estado y el monto (solo al validar). */
+export type PaymentProofReviewRequestInput = Pick<ApiAccessInput, 'authToken'> & {
+  id: string;
+  status: PaymentProofStatus;
+  monto: number | undefined;
+};
+
+/** Entrada de `usePaymentProofList`: la sesión y qué comprobantes se piden (`null` mientras la ventana está cerrada). */
+export type PaymentProofListHookInput = ApiAccessInput & {
+  scope: PaymentProofScope | null;
+};
+
+/** Entrada de la carga de una página de la lista (1 = empezar de nuevo). */
+export type PaymentProofPageLoadInput = {
+  page: number;
+};
+
+/** Estado de la lista: los comprobantes cargados, cuántos hay, si carga, su error, cargar más y volver a pedirla. */
 export type PaymentProofList = {
-  statusFilter: PaymentProofStatusFilter;
-  setStatusFilter: (status: PaymentProofStatusFilter) => void;
-  loading: boolean;
-  error: string | null;
-  setError: (error: string | null) => void;
   items: PaymentProofDto[];
   total: number;
+  loading: boolean;
+  error: string | null;
+  loadMore: () => Promise<void>;
   reload: () => Promise<void>;
 };
 
-/** Estado y acción de la revisión: qué comprobante se está actualizando y cómo cambiar su estado. */
+/** Entrada de `usePaymentProofReview`: la sesión y qué hacer tras guardar una revisión (recargar lista y Cartera). */
+export type PaymentProofReviewHookInput = ApiAccessInput & {
+  onReviewed: () => void;
+};
+
+/** Entrada de la confirmación de "Validar": el monto escrito. */
+export type PaymentProofMontoInput = {
+  monto: number;
+};
+
+/**
+ * Estado de la revisión: qué comprobante se está guardando, cuál espera su monto para validarse (`null` si ninguno),
+ * el texto del error del servidor, cambiar el estado (al validar, primero pide el monto) y confirmar o cancelar el
+ * monto.
+ */
 export type PaymentProofReview = {
   updatingId: string | null;
+  validating: PaymentProofDto | null;
+  saving: boolean;
+  error: string | null;
   changeStatus: (input: PaymentProofStatusChangeInput) => Promise<void>;
+  confirmValidation: (input: PaymentProofMontoInput) => Promise<void>;
+  cancelValidation: () => void;
 };
 
-/** Entrada de `usePaymentProofReview`: la sesión y la lista, para mostrar errores y recargar tras el cambio. */
-export type UsePaymentProofReviewInput = ApiAccessInput & {
-  list: Pick<PaymentProofList, 'setError' | 'reload' | 'items'>;
+/** Qué ventana de comprobantes está abierta: qué comprobantes pide y su título. */
+export type PaymentProofsDialogTarget = {
+  scope: PaymentProofScope;
+  title: string;
 };
 
-/** Props del selector de estado. */
-export type PaymentProofStatusSelectProps = {
+/** Entrada de la apertura de la ventana: qué comprobantes y su título. */
+export type PaymentProofsDialogOpenInput = PaymentProofsDialogTarget;
+
+/** Estado de la ventana de comprobantes de la Cartera: la abierta (`null` si ninguna), abrirla y cerrarla. */
+export type PaymentProofsDialogState = {
+  target: PaymentProofsDialogTarget | null;
+  open: (input: PaymentProofsDialogOpenInput) => void;
+  close: () => void;
+};
+
+/** Props de la ventana de comprobantes: su estado, la sesión y qué hacer tras revisar uno (recargar la Cartera). */
+export type PaymentProofsDialogProps = ApiAccessInput & {
+  proofs: PaymentProofsDialogState;
+  onReviewed: () => void;
+};
+
+/** Props del contenido de la ventana ya abierta: qué comprobantes, la sesión y qué hacer tras revisar uno. */
+export type PaymentProofsBodyProps = ApiAccessInput & {
+  target: PaymentProofsDialogTarget;
+  onReviewed: () => void;
+};
+
+/** Props de la lista de comprobantes ya cargada: la lista, la revisión, la sesión y si se muestra de quién es. */
+export type PaymentProofListProps = ApiAccessInput & {
   list: PaymentProofList;
-};
-
-/** Props de la tabla de comprobantes. */
-export type PaymentProofsTableProps = ApiAccessInput & {
-  items: PaymentProofDto[];
   review: PaymentProofReview;
+  showOwner: boolean;
 };
 
-/** Props de una fila de la tabla. */
-export type PaymentProofRowProps = ApiAccessInput & {
+/** Props de un comprobante de la lista: el comprobante, la sesión, la revisión y si se muestra de quién es. */
+export type PaymentProofItemProps = ApiAccessInput & {
   proof: PaymentProofDto;
   review: PaymentProofReview;
+  showOwner: boolean;
+};
+
+/** Props de quién mandó un comprobante (en "Sin crédito ligado"). */
+export type PaymentProofOwnerProps = {
+  proof: PaymentProofDto;
 };
 
 /** Props de la miniatura o enlace del comprobante. */
 export type PaymentProofMediaProps = ApiAccessInput & {
   proof: PaymentProofDto;
+};
+
+/** Props del formulario del monto al validar: el comprobante y la revisión. */
+export type PaymentProofAmountFormProps = {
+  proof: PaymentProofDto;
+  review: PaymentProofReview;
 };

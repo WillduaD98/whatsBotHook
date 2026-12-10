@@ -105,7 +105,8 @@ describe('GET /api/portfolio · la pestaña', () => {
     });
   });
 
-  it.each(['/portfolio', '/portfolio?tab=otra', `/portfolio?tab=late&q=${'a'.repeat(101)}`])('%s → 400 sin consultar', async (path) => {
+  // spec-37: "solo con comprobantes por revisar" es `withProofs=true`; otro valor → 400.
+  it.each(['/portfolio', '/portfolio?tab=otra', `/portfolio?tab=late&q=${'a'.repeat(101)}`, '/portfolio?tab=late&withProofs=yes'])('%s → 400 sin consultar', async (path) => {
     const result = await portfolioRequest({ method: 'GET', path });
     expect([result.status, JSON.parse(result.text)]).toStrictEqual([400, INVALID_DATA]);
     expect(db.aggregate).not.toHaveBeenCalled();
@@ -224,5 +225,42 @@ describe('POST /api/portfolio/:numeroCredito/reminder · la plantilla la elige e
     const result = await portfolioRequest({ method: 'POST', path: `/portfolio/${NUMERO}/reminder`, json: { dueDay } });
     expect([result.status, JSON.parse(result.text)]).toStrictEqual([status, error]);
     expect(m.sendTemplate).not.toHaveBeenCalled();
+  });
+});
+
+// spec-37 ("Decisiones" 2 y 3, "Bordes" (a) y (b)): la página trae cuántos comprobantes por revisar le cuenta la regla
+// de la liga a cada renglón, el total de la Cartera y el de "Sin crédito ligado", con una sola lectura de los
+// pendientes; los totales no dependen de la búsqueda; `withProofs=true` deja solo los créditos que tienen alguno.
+describe('GET /api/portfolio · los comprobantes por revisar', () => {
+  /** Dos pendientes: uno del crédito activo de la página y uno de un teléfono sin crédito. */
+  function givenPendingProofs(): void {
+    const proof = { mediaUrl: '/x.jpg', status: 'pendiente', createdAt: NOW, updatedAt: NOW };
+    m.paymentProofLean.mockResolvedValue([
+      { ...proof, _id: new Types.ObjectId(), waId: WAID, numeroCredito: NUMERO },
+      { ...proof, _id: new Types.ObjectId(), waId: '525599990000' }
+    ]);
+    db.distinct.mockResolvedValue([NUMERO]);
+    m.creditDistinct.mockResolvedValue([NUMERO]);
+    db.aggregate.mockResolvedValue([{ items: [rowAt({ dueDay: '2026-12-07' })], total: [{ count: 1 }], tabCounts: [{ _id: 'late', count: 1 }], latePending: [] }]);
+  }
+
+  it('cada renglón con los suyos; el total de la Cartera y "Sin crédito ligado"; solo se leen los pendientes, una vez', async () => {
+    givenPendingProofs();
+    const body = JSON.parse((await portfolioRequest({ method: 'GET', path: '/portfolio?tab=late&q=zzz' })).text);
+    expect([body.items[0].pendingProofs, body.pendingProofsTotal, body.unlinkedPendingProofs]).toStrictEqual([1, 1, 1]);
+    expect(m.paymentProofFind.mock.calls).toStrictEqual([[{ status: 'pendiente' }]]);
+  });
+
+  it('withProofs=true → la página y su total solo con los créditos que tienen alguno por revisar', async () => {
+    givenPendingProofs();
+    await portfolioRequest({ method: 'GET', path: '/portfolio?tab=late&withProofs=true' });
+    const [[pipeline]] = db.aggregate.mock.calls;
+    expect(pipeline?.at(-1)).toMatchObject({ $facet: { total: [{ $match: { tab: 'late', numeroCredito: { $in: [NUMERO] } } }, { $count: 'count' }] } });
+  });
+
+  it('sin comprobantes por revisar → 0 en todo', async () => {
+    db.aggregate.mockResolvedValue([{ items: [rowAt({ dueDay: '2026-12-07' })], total: [{ count: 1 }], tabCounts: [], latePending: [] }]);
+    const body = JSON.parse((await portfolioRequest({ method: 'GET', path: '/portfolio?tab=late' })).text);
+    expect([body.items[0].pendingProofs, body.pendingProofsTotal, body.unlinkedPendingProofs]).toStrictEqual([0, 0, 0]);
   });
 });

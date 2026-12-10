@@ -138,3 +138,28 @@ export type PaidPhysicallyInput = {
 export type SweepTickInput = {
   now: string;
 };
+
+/** Entrada de `proofApplication` (proofLink.mapper.test.ts): el comprobante aplicado. */
+export type ProofApplicationInput = {
+  proofId: string;
+};
+
+/** Entrada de `proofAt` (proofLink.mapper.test.ts): el estado del comprobante y cuándo llegó (ISO). */
+export type ProofAtInput = {
+  status: 'pendiente' | 'validado' | 'rechazado' | 'regresado_por_cliente';
+  createdAt: string;
+};
+
+/** Entrada de `proofLean` (paymentProofList.routes.test.ts): el comprobante guardado (lo que falte, fijo). */
+export type ProofLeanInput = {
+  waId: string;
+  numeroCredito?: string;
+  status: string;
+  createdAt: string;
+  monto?: number;
+};
+
+/** Entrada de `listed` (paymentProofList.routes.test.ts): la respuesta de la lista. */
+export type ListedProofsInput = {
+  text: string;
+};

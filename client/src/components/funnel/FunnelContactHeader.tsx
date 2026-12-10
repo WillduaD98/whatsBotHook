@@ -1,9 +1,11 @@
 // Encabezado de la ficha en "Detalles del contacto" (spec-14 A5b/A5c): avatar con iniciales, el nombre (o número),
 // en qué pregunta va y el día de la visita (cada uno solo si hay dato; mismos textos que la tarjeta, §6), y la
-// pastilla de etapa con cuánto lleva en ella y su número (FunnelStagePill, §6).
+// pastilla de etapa con cuánto lleva en ella y su número (FunnelStagePill, §6) y, si está bloqueado o tiene la marca
+// de atención, su sello (spec-35).
 import React from 'react';
 import { cardTitle, stepLine, visitLine } from '../../lib/funnelLabels';
 import type { FunnelContactHeaderProps } from '../../types/funnelDetail.types';
+import { ContactBlockSeal } from './ContactBlockSeal';
 import { FunnelAvatar } from './FunnelAvatar';
 import { FunnelStagePill } from './FunnelStagePill';
 
@@ -24,6 +26,7 @@ export const FunnelContactHeader: React.FC<FunnelContactHeaderProps> = ({ card }
           ) : null
         )}
         <FunnelStagePill card={card} />
+        <ContactBlockSeal card={card} />
       </div>
     </header>
   );

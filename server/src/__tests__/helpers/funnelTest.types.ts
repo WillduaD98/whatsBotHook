@@ -94,8 +94,24 @@ export type GivenLoadedClientsInput = {
   total: number;
 };
 
-/** Una etapa del aggregate tal como la recibe el fake (solo se mira si es la `$facet` de la columna). */
+/** Una etapa del aggregate tal como la recibe el fake (solo se mira su forma: `$facet`, `$count` o a qué colección cruza). */
 export type AggregateStageFixture = Record<string, unknown>;
+
+/** Entrada de `isCountPipeline` y `readsProspects`: el pipeline que recibió el fake. */
+export type PipelineShapeInput = {
+  pipeline: readonly AggregateStageFixture[];
+};
+
+/** Fila de un conteo (`$count: 'count'`), como la devuelve Mongo. */
+export type FunnelCountRowFixture = { count: number };
+
+/** Lo que el fake de `FunnelLead.find` lee del filtro: la etapa, si la trae (spec-36: los de Perdido de la pestaña de atención). */
+export type FunnelLeadFindFilterFixture = { stage?: string };
+
+/** Entrada de `leadsAtStage`: el filtro del `find`. */
+export type LeadsAtStageInput = {
+  filter: FunnelLeadFindFilterFixture;
+};
 
 /** Lo que el test mira de una query de Mongoose sin BD: correrla (corre sus hooks) y el update que quedó. */
 export type StampedQueryFixture = {
@@ -172,3 +188,15 @@ export type BoardCoverageSummary = [string, BoardCoverageFixture];
 
 /** La línea de cobertura de una tarjeta tal como la lee el test de la respuesta JSON (spec-32). */
 export type BoardCoverageFixture = Pick<FunnelProspectDetailDto, 'coverageCityName' | 'coverageZoneName' | 'businessLocation'>;
+
+/** Entrada de `prospectOf` (funnelPendingConfirmation.routes.test.ts): el teléfono y el estado de su solicitud. */
+export type ProspectOfInput = {
+  waId: string;
+  outcome: string;
+};
+
+/** Entrada de `marksOf` (funnelPendingConfirmation.routes.test.ts): la respuesta del tablero y la columna a leer. */
+export type MarksOfInput = {
+  text: string;
+  key: string;
+};

@@ -2,6 +2,7 @@
 // revisada por su schema (spec-08), el buscador por número y el resumen del último mensaje de la lista de chats.
 import { conversationDtoSchema, conversationListSchema } from '../schemas/conversation.schema';
 import { apiFetch } from './api';
+import { contactBlockSealText } from './contactBlock';
 import type { ApiOutcome } from '../types/api.types';
 import type { ChatHeaderSubtitleInput } from '../types/chat.types';
 import type {
@@ -77,14 +78,15 @@ export function conversationPreview(input: ConversationPreviewInput): string {
 
 /**
  * Debajo del nombre en el encabezado del chat (spec-16): su número si arriba va su nombre, "crédito NNNNNN" si tiene
- * crédito ligado, y si está con un asesor o con el bot; separados por " · ".
+ * crédito ligado, si está con un asesor o con el bot y, si está bloqueado, su sello (spec-35); separados por " · ".
  */
 export function chatHeaderSubtitle(input: ChatHeaderSubtitleInput): string {
   const { conversation, stage } = input;
   const parts = [
     contactPhoneHint(conversation),
     conversation.creditNumber ? creditNumberLabel({ creditNumber: conversation.creditNumber }) : null,
-    stage === 'ASESOR' ? 'Modo asesor' : 'Bot activo'
+    stage === 'ASESOR' ? 'Modo asesor' : 'Bot activo',
+    conversation.block ? contactBlockSealText({ block: conversation.block }) : null
   ];
   return parts.filter((part) => part !== null).join(' · ');
 }

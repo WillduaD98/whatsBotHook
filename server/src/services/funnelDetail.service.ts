@@ -1,8 +1,9 @@
 // Ficha "Detalles del contacto" del embudo (spec-14 A5a): se abre por la persona del embudo (`GET /api/funnel/:id`) o
 // por su conversación (`GET /api/funnel/conversation/:conversationId`, para quien no está en el embudo). Las dos
 // formas usan un solo armador: la tarjeta (con su solicitud si está en atención), el historial, "Datos del prospecto",
-// su solicitud de crédito para confirmar la cita (spec-31), la conversación para el chat y sus eventos a Meta (spec-17
-// C1b). Solo lee, en paralelo; sin datos de la persona en logs.
+// su solicitud de crédito para confirmar la cita (spec-31), la conversación para el chat, sus eventos a Meta (spec-17
+// C1b) y sus bloqueos (spec-35). También resuelve el contacto de la ficha para bloquearlo o desbloquearlo. Solo lee,
+// en paralelo; sin datos de la persona en logs.
 import { toFunnelCard } from "../mappers/funnelDto.mapper.js";
 import { FunnelError } from "../errors/FunnelErrores.js";
 import { Conversation } from "../models/Conversation.js";
@@ -11,6 +12,7 @@ import { FunnelStageChange } from "../models/FunnelStageChange.js";
 import { Prospect } from "../models/Prospect.js";
 import { MAX_FUNNEL_HISTORY_LISTED } from "../shared/limits.constants.js";
 import type { ConversationIdInput } from "../types/attention.types.js";
+import type { ContactTargetInput } from "../types/contactBlock.types.js";
 import type { ConversationLean } from "../types/conversation.types.js";
 import type { FunnelLeadIdInput, FunnelLeadLean, FunnelStageChangeLean, FunnelWaIdInput } from "../types/funnel.types.js";
 import type { AsesorConversationLean, AttentionCardParts, FunnelLeadDetail } from "../types/funnelBoard.types.js";
@@ -21,8 +23,10 @@ import type {
   FunnelProspectParts,
   FunnelProspectReadLean
 } from "../types/funnelDetail.types.js";
+import type { WaId } from "../types/whatsapp.types.js";
 import { ATTENTION_CONVERSATION_PROJECTION, ATTENTION_TAB_FILTER } from "./asesorQueuePipeline.js";
 import { readPendingByWaId } from "./attentionPending.service.js";
+import { readContactBlockHistory } from "./contactBlock.service.js";
 import { findCoverageNames } from "./coverageNames.service.js";
 import { readCardSupport } from "./funnelCardSupport.service.js";
 import { readLeadMetaEvents } from "./metaEventsOutbox.service.js";
@@ -89,13 +93,14 @@ async function readAttentionCardParts(input: FunnelWaIdInput): Promise<Attention
 /** El armador de la ficha: todo lo de esa persona, leído en paralelo. */
 async function readContactDetail(input: FunnelContactLookupInput): Promise<FunnelLeadDetail> {
   const { waId, lead } = input;
-  const [history, support, prospect, conversation, attention, metaEvents] = await Promise.all([
+  const [history, support, prospect, conversation, attention, metaEvents, blockHistory] = await Promise.all([
     readHistory({ lead }),
     readCardSupport({ waIds: [waId] }),
     readProspectParts({ waId }),
     Conversation.findOne({ waId }).lean<ConversationLean>(),
     readAttentionCardParts({ waId }),
-    lead ? readLeadMetaEvents({ leadId: lead._id }) : []
+    lead ? readLeadMetaEvents({ leadId: lead._id }) : [],
+    readContactBlockHistory({ waId })
   ]);
   return {
     card: { ...toFunnelCard({ lead, waId, support }), ...attention },
@@ -103,8 +108,16 @@ async function readContactDetail(input: FunnelContactLookupInput): Promise<Funne
     answers: prospect?.answers ?? null,
     application: prospect?.application ?? null,
     conversation,
-    metaEvents
+    metaEvents,
+    blockHistory
   };
+}
+
+/** El teléfono de una conversación por su id (404 si la conversación no existe). */
+async function findConversationWaIdOrThrow(input: ConversationIdInput): Promise<WaId> {
+  const conversation = await Conversation.findById(input.conversationId, { waId: 1 }).lean<ConversationWaIdLean>();
+  if (!conversation) throw new FunnelError({ funnelCode: "CONVERSACION_NO_ENCONTRADA" });
+  return conversation.waId;
 }
 
 /** La ficha de una persona del embudo, por su id (404 si no existe). */
@@ -115,8 +128,24 @@ export async function getFunnelLeadDetail(input: FunnelLeadIdInput): Promise<Fun
 
 /** La ficha por el id de su conversación, esté o no en el embudo (404 si la conversación no existe). */
 export async function getFunnelConversationDetail(input: ConversationIdInput): Promise<FunnelLeadDetail> {
-  const conversation = await Conversation.findById(input.conversationId, { waId: 1 }).lean<ConversationWaIdLean>();
-  if (!conversation) throw new FunnelError({ funnelCode: "CONVERSACION_NO_ENCONTRADA" });
-  const lead = await FunnelLead.findOne({ waId: conversation.waId }).lean<FunnelLeadLean>();
-  return readContactDetail({ waId: conversation.waId, lead });
+  const waId = await findConversationWaIdOrThrow(input);
+  const lead = await FunnelLead.findOne({ waId }).lean<FunnelLeadLean>();
+  return readContactDetail({ waId, lead });
+}
+
+/**
+ * El teléfono del contacto que abrió la ficha (spec-35): de la persona del embudo o de la conversación; 404 si no
+ * existe. Sale del documento guardado, nunca de lo que mande el panel.
+ */
+export async function findContactTargetWaId(input: ContactTargetInput): Promise<WaId> {
+  const { target } = input;
+  if (target.kind === "LEAD") return (await findFunnelLeadOrThrow({ id: target.id })).waId;
+  return findConversationWaIdOrThrow({ conversationId: target.conversationId });
+}
+
+/** La ficha del contacto, por la misma forma en que se abrió (persona del embudo o conversación). */
+export async function getContactTargetDetail(input: ContactTargetInput): Promise<FunnelLeadDetail> {
+  const { target } = input;
+  if (target.kind === "LEAD") return getFunnelLeadDetail({ id: target.id });
+  return getFunnelConversationDetail({ conversationId: target.conversationId });
 }

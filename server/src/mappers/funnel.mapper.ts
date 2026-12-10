@@ -1,8 +1,11 @@
 // Reglas puras del embudo de crédito (spec-14 tarea A, §16 regla 9): qué movimientos de etapa se permiten a mano (y
-// la lista que se le ofrece al panel; avanzar a "Cita agendada" solo confirmando, spec-31), quién mueve cada columna, cuáles hace el bot, cómo queda la persona al moverla, qué motivo de perdido sale de cada desenlace del prospecto,
+// la lista que se le ofrece al panel; avanzar a "Cita agendada" solo confirmando, spec-31; los motivos del bloqueo
+// nunca, spec-35), quién mueve cada columna, cuáles hace el bot, cómo queda la persona al moverla o al bloquearla, qué
+// motivo de perdido sale de cada desenlace del prospecto,
 // dónde entra al embudo quien todavía no está (nuevo o prospecto viejo, también en el acomodo inicial), quién es
 // cliente y cuándo una tarjeta está atorada. Sin BD.
 import {
+  FUNNEL_BLOCK_LOST_REASONS,
   FUNNEL_BOT_LOST_REASONS,
   FUNNEL_FIRST_PANEL_ONLY_STAGE,
   FUNNEL_LOST_REASONS,
@@ -20,6 +23,7 @@ import type {
   FunnelAllowedMovesInput,
   FunnelBackfillSummary,
   FunnelBackfillTallyInput,
+  FunnelBlockLossUpdateInput,
   FunnelBotLostReason,
   FunnelBotMoveCheckInput,
   FunnelClienteCheckInput,
@@ -51,18 +55,22 @@ const BOT_LOST_REASON_BY_OUTCOME: Readonly<Record<ProspectOutcome, FunnelBotLost
   ABRE_POCOS_DIAS: "ABRE_POCOS_DIAS",
   PASO_A_PERSONA: null,
   POR_CONFIRMAR: null,
-  CITA_CONFIRMADA: null
+  CITA_CONFIRMADA: null,
+  BLOQUEADO: null
 };
 
 /**
  * Dónde queda en el acomodo inicial un prospecto que ya existía, según cómo va o cómo terminó. Los perdidos estaban
- * calificando cuando salieron. Con asesor (`PASO_A_PERSONA`) la etapa no cambia: estaba calificando (WD, P2).
+ * calificando cuando salieron. Con asesor (`PASO_A_PERSONA`) la etapa no cambia: estaba calificando (WD, P2). Una
+ * solicitud cerrada por un bloqueo (spec-35) tampoco dice en qué etapa iba: calificando. Casi nunca se usa, porque el
+ * bloqueo mueve él mismo a la persona del embudo; el sello rojo sale del bloqueo, no de la etapa.
  */
 const PLACEMENT_BY_OUTCOME: Readonly<Record<ProspectOutcome, FunnelPlacement>> = {
   EN_CURSO: { stage: FUNNEL_QUALIFYING_STAGE },
   PASO_A_PERSONA: { stage: FUNNEL_QUALIFYING_STAGE },
   POR_CONFIRMAR: { stage: FUNNEL_SUBMITTED_STAGE },
   CITA_CONFIRMADA: { stage: FUNNEL_VISIT_SCHEDULED_STAGE },
+  BLOQUEADO: { stage: FUNNEL_QUALIFYING_STAGE },
   SALIO_VOY_A_EMPEZAR: { stage: FUNNEL_LOST_STAGE, lostReason: "SIN_NEGOCIO", stageBeforeLost: FUNNEL_QUALIFYING_STAGE },
   SIN_COBERTURA_ESTADO: { stage: FUNNEL_LOST_STAGE, lostReason: "SIN_COBERTURA", stageBeforeLost: FUNNEL_QUALIFYING_STAGE },
   SIN_COBERTURA_CIUDAD: { stage: FUNNEL_LOST_STAGE, lostReason: "SIN_COBERTURA", stageBeforeLost: FUNNEL_QUALIFYING_STAGE },
@@ -86,6 +94,16 @@ export function isBotLostReason(input: FunnelLostReasonInput): boolean {
   return FUNNEL_BOT_LOST_REASONS.some((reason) => reason === input.lostReason);
 }
 
+/** El motivo de perdido es de los que solo pone el bloqueo (cliente moroso o sospecha de fraude, spec-35). */
+export function isBlockLostReason(input: FunnelLostReasonInput): boolean {
+  return FUNNEL_BLOCK_LOST_REASONS.some((reason) => reason === input.lostReason);
+}
+
+/** Hay motivo y se puede poner a mano con "Mover a…": cualquiera menos los del bloqueo (spec-35). */
+function isManualLostReason(input: FunnelLostReasonInput): boolean {
+  return input.lostReason != null && !isBlockLostReason(input);
+}
+
 /**
  * Avanzar a "Cita agendada" desde una etapa anterior (Nuevo, Calificando o Solicitud completa): solo se alcanza
  * confirmando la cita, que elige el día y le avisa al cliente (spec-31, WD alcance A). Regresar ahí desde `PERDIDO`
@@ -98,15 +116,15 @@ export function isConfirmationOnlyMove(input: FunnelConfirmationMoveInput): bool
 }
 
 /**
- * Movimiento a mano desde el panel (WD 2026-12-07): a `PERDIDO` desde cualquier etapa con uno de los 6 motivos; de
- * `PERDIDO` solo a la etapa en que estaba; entre etapas, adelante a cualquiera y atrás solo una, salvo avanzar a
- * "Cita agendada", que solo se hace confirmando la cita (spec-31). Mover a la misma etapa no es un movimiento. El
- * motivo solo va cuando es a `PERDIDO`.
+ * Movimiento a mano desde el panel (WD 2026-12-07): a `PERDIDO` desde cualquier etapa con un motivo del bot o del
+ * panel (los del bloqueo solo entran con "Bloquear", spec-35); de `PERDIDO` solo a la etapa en que estaba; entre
+ * etapas, adelante a cualquiera y atrás solo una, salvo avanzar a "Cita agendada", que solo se hace confirmando la cita
+ * (spec-31). Mover a la misma etapa no es un movimiento. El motivo solo va cuando es a `PERDIDO`.
  */
 export function isAllowedManualMove(input: FunnelManualMoveCheckInput): boolean {
   const { lead, to, lostReason } = input;
   if (isConfirmationOnlyMove({ from: lead.stage, to })) return false;
-  if (to === FUNNEL_LOST_STAGE) return lead.stage !== FUNNEL_LOST_STAGE && lostReason !== undefined;
+  if (to === FUNNEL_LOST_STAGE) return lead.stage !== FUNNEL_LOST_STAGE && isManualLostReason({ lostReason });
   if (lostReason !== undefined) return false;
   if (lead.stage === FUNNEL_LOST_STAGE) return to === lead.stageBeforeLost;
   const fromIndex = prospectStageIndex({ stage: lead.stage });
@@ -161,6 +179,16 @@ export function toFunnelStageUpdate(input: FunnelStageUpdateInput): FunnelLeadSt
   const stageBeforeLost = toProspectStage({ stage: lead.stage });
   if (!stageBeforeLost || !lostReason) throw new Error("Movimiento a PERDIDO sin motivo o desde PERDIDO");
   return { $set: { stage: to, stageEnteredAt: now, lostReason, stageBeforeLost } };
+}
+
+/**
+ * Cómo queda la persona al bloquearla (spec-35): a `PERDIDO` con el motivo del bloqueo. Si ya estaba en `PERDIDO` con
+ * otro motivo, solo cambia el motivo (desde `now`) y conserva la etapa en que estaba.
+ */
+export function toFunnelBlockLossUpdate(input: FunnelBlockLossUpdateInput): FunnelLeadStageUpdate {
+  const { lead, reason, now } = input;
+  if (lead.stage !== FUNNEL_LOST_STAGE) return toFunnelStageUpdate({ lead, to: FUNNEL_LOST_STAGE, lostReason: reason, now });
+  return { $set: { stage: FUNNEL_LOST_STAGE, stageEnteredAt: now, lostReason: reason } };
 }
 
 /** Motivo de perdido según cómo terminó el prospecto; `null` si no es una salida que lo pierde. */

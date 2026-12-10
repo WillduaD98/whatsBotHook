@@ -1,15 +1,19 @@
-// Schemas Zod de la frontera de la Cartera (spec-18 B1, §17): la consulta de `GET /api/portfolio`, el número de crédito
-// de la ruta y los cuerpos de "Pago físico", "Actualizar monto" y "Recordatorio". Solo pasan los campos listados
-// (whitelist, §23); el actor nunca viene del cuerpo.
+// Schemas Zod de la frontera de la Cartera (spec-18 B1, §17): la consulta de `GET /api/portfolio` (con el filtro de
+// comprobantes por revisar, spec-37), el número de crédito de la ruta y los cuerpos de "Pago físico", "Actualizar
+// monto" y "Recordatorio". Solo pasan los campos listados (whitelist, §23); el actor nunca viene del cuerpo.
 import { z } from "zod";
 import { PORTFOLIO_TABS } from "../shared/creditPayment.constants.js";
 import { PORTFOLIO_AMOUNT_MAX, PORTFOLIO_SEARCH_MAX_LENGTH } from "../shared/limits.constants.js";
 import { PILOTO_REMINDER_BENEFITS } from "../shared/portfolio.constants.js";
 
-/** Consulta de la Cartera: la pestaña, la búsqueda (recortada, con tope) y la página cruda (la lee `readPageWindow`). */
+/**
+ * Consulta de la Cartera: la pestaña, la búsqueda (recortada, con tope), si se ven solo los clientes con comprobantes
+ * por revisar (spec-37: `withProofs=true`; otro valor → 400) y la página cruda (la lee `readPageWindow`).
+ */
 export const portfolioQuerySchema = z.object({
   tab: z.enum(PORTFOLIO_TABS),
   q: z.string().trim().max(PORTFOLIO_SEARCH_MAX_LENGTH).optional().default(""),
+  withProofs: z.literal("true").optional(),
   page: z.unknown().optional(),
   pageSize: z.unknown().optional()
 });

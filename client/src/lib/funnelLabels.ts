@@ -2,11 +2,14 @@
 // quién mueve, más las líneas cortas de la tarjeta y la ficha, los de "Atención personalizada" (estado, tiempo
 // esperando, mensajes sin responder y el diálogo de "Atendido") y el aviso de quién mandó el último mensaje (spec-30),
 // con el estilo de etiqueta que comparten. Solo texto: qué se puede mover lo decide el servidor.
-import { funnelLostReasonSchema } from '../schemas/funnel.schema';
+import { funnelManualLostReasonSchema } from '../schemas/funnel.schema';
+import { localDateTime } from './chatDates';
+import { CONTACT_BLOCK_REASON_LABELS } from './contactBlock';
 import { contactName } from './contactName';
 import { LAST_MESSAGE_LABELS } from './conversation';
 import { FUNNEL_US_LAST_MESSAGE_NOTICE_AFTER_MS } from './limits';
 import type {
+  ChangeByLineInput,
   FunnelActorInput,
   FunnelActorKind,
   FunnelAttentionCardStatus,
@@ -54,8 +57,10 @@ export const FUNNEL_COLUMN_LABELS: Readonly<Record<FunnelColumnKey, string>> = {
   NO_ACEPTO_AVISO: 'No aceptó el aviso',
   ABRE_POCOS_DIAS: 'Abre pocos días',
   RECHAZADO_BURO: 'Rechazado en Buró',
+  NO_CUMPLE_CONDICIONES: 'No cumplió condiciones',
   DESISTIO: 'Desistió',
   NO_CONTESTA: 'No contesta',
+  ...CONTACT_BLOCK_REASON_LABELS,
   CLIENTES_CARGADOS: 'Clientes cargados',
   ASESOR: 'Atención personalizada'
 };
@@ -96,8 +101,11 @@ export const FUNNEL_APPLICATION_FLAGS_LABEL = 'Marcas:';
 /** La etapa "Cita agendada": avanzar a ella solo se hace confirmando la cita (spec-31). */
 export const FUNNEL_VISIT_SCHEDULED_STAGE: FunnelStage = 'CITA_AGENDADA';
 
-/** Los 6 motivos de Perdido en el orden del diálogo (los del schema, sin repetir la lista). */
-export const FUNNEL_LOST_REASON_OPTIONS: readonly FunnelLostReason[] = funnelLostReasonSchema.options;
+/**
+ * Los 7 motivos de Perdido de "Mover a…", en el orden del diálogo (los del schema, sin repetir la lista). Los del
+ * bloqueo no van: solo los pone "Bloquear" (spec-35).
+ */
+export const FUNNEL_LOST_REASON_OPTIONS: readonly FunnelLostReason[] = funnelManualLostReasonSchema.options;
 
 /** Quién mueve normalmente una columna, como se lee en su encabezado. */
 export const FUNNEL_MOVER_LABELS: Readonly<Record<FunnelMover, string>> = { BOT: 'Bot', PANEL: 'Tú' };
@@ -243,6 +251,11 @@ export function attentionReasonText(input: FunnelAttentionInput): string {
 /** Quién hizo el cambio: su usuario si fue el equipo. */
 export function actorLabel(input: FunnelActorInput): string {
   return input.actor.username ?? ACTOR_LABELS[input.actor.kind];
+}
+
+/** La línea chica de un renglón de historial (embudo y bloqueos): "quién · fecha y hora". */
+export function changeByLine(input: ChangeByLineInput): string {
+  return `${actorLabel(input)} · ${localDateTime({ date: input.at })}`;
 }
 
 /**

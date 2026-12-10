@@ -81,12 +81,16 @@ const NO_DETAIL = {
 };
 const NO_SUPPORT = {
   prospectsByWaId: new Map(), cityNameByWaId: new Map(), campaignByWaId: new Map(), conversationIdByWaId: new Map(), creditContactByWaId: new Map(),
-  coverageByWaId: new Map()
+  coverageByWaId: new Map(),
+  // spec-35: los bloqueos activos de cada tarjeta.
+  blockByWaId: new Map(),
+  // spec-36: cuándo escribió por última vez cada teléfono (la ventana de 24 h de la marca "Por confirmar").
+  lastUserInteractionByWaId: new Map()
 };
 /** Id de la conversación de la persona (spec-14 Anexo A5 b: va en todas las tarjetas, `null` si nunca escribió). */
 const CONVERSATION_ID = '64b7f0c2a1b2c3d4e5f66001';
 const PROSPECT = {
-  waId: LEAD_WAID, fullName: 'María', amount: 5000, termWeeks: 8, coverageKind: 'CON_COBERTURA' as const, step: 'AWAITING_VISIT' as const, visitDate: '2026-12-10',
+  waId: LEAD_WAID, fullName: 'María', amount: 5000, termWeeks: 8, coverageKind: 'CON_COBERTURA' as const, step: 'AWAITING_VISIT' as const, outcome: 'POR_CONFIRMAR' as const, visitDate: '2026-12-10',
   businessDescription: 'Tienda de abarrotes'
 };
 /** spec-14 A6c: la línea de la tarjeta de prospecto, "monto · plazo · ciudad · a qué se dedica". */
@@ -95,7 +99,7 @@ const CITY_ID = '64b7f0c2a1b2c3d4e5f61101';
 describe('tarjetas y columnas para el panel', () => {
   it('tarjeta con persona: id y fechas en texto, su etapa, no atorada antes de 24 h, sus movimientos, campaña y detalle', () => {
     const lead = leadAt({ stage: 'CALIFICANDO', stageEnteredAt: ENTERED });
-    const card = { lead, waId: LEAD_WAID, prospect: PROSPECT, cityName: 'León', campaignKeyword: 'SURTIR', conversationId: CONVERSATION_ID, conversation: null, pending: null, creditContact: null, lastMessage: null, coverage: null };
+    const card = { lead, waId: LEAD_WAID, prospect: PROSPECT, cityName: 'León', campaignKeyword: 'SURTIR', conversationId: CONVERSATION_ID, conversation: null, pending: null, creditContact: null, lastMessage: null, coverage: null, block: null, blockAttention: null, lastUserInteractionAt: null };
     expect(toFunnelCardDto({ card, now: new Date('2026-12-07T14:00:00.000Z'), withPendingMessages: false })).toStrictEqual({
       leadId: LEAD_ID,
       stage: 'CALIFICANDO',
@@ -117,22 +121,28 @@ describe('tarjetas y columnas para el panel', () => {
       },
       attention: null,
       // spec-30: fuera del tablero de prospectos (o sin dato) la tarjeta no lleva quién mandó el último mensaje.
-      lastMessage: null
+      lastMessage: null,
+      // spec-35 (cambio declarado): sin bloqueo → null.
+      block: null,
+      blockAttention: null,
+      // spec-36 (cambio declarado): su solicitud está POR_CONFIRMAR y no está en Perdido → la marca; sin fecha de su
+      // último mensaje → null.
+      pendingConfirmation: { lastUserInteractionAt: null }
     });
   });
 
   it('tarjeta en PERDIDO con más de 24 h en la etapa → su motivo, atorada y solo puede volver a la etapa en que estaba', () => {
     const lead = leadAt({ stage: 'PERDIDO', lostReason: 'NO_CONTESTA', stageBeforeLost: 'CITA_AGENDADA', stageEnteredAt: ENTERED });
-    const card = { lead, waId: LEAD_WAID, prospect: null, cityName: null, campaignKeyword: null, conversationId: null, conversation: null, pending: null, creditContact: null, lastMessage: null, coverage: null };
+    const card = { lead, waId: LEAD_WAID, prospect: null, cityName: null, campaignKeyword: null, conversationId: null, conversation: null, pending: null, creditContact: null, lastMessage: null, coverage: null, block: null, blockAttention: null, lastUserInteractionAt: null };
     const dto = toFunnelCardDto({ card, now: new Date('2026-12-07T16:00:00.000Z'), withPendingMessages: false });
     expect(dto).toMatchObject({ stage: 'PERDIDO', lostReason: 'NO_CONTESTA', stale: true, allowedMoves: ['CITA_AGENDADA'] });
   });
 
   it('tarjeta sin persona en el embudo (cliente cargado) → sin etapa, sin fecha, nunca atorada, sin movimientos ni detalle', () => {
-    const card = { lead: null, waId: LEAD_WAID, prospect: null, cityName: null, campaignKeyword: null, conversationId: null, conversation: null, pending: null, creditContact: { creditName: 'Ana Ruiz', creditNumber: '000123' }, lastMessage: null, coverage: null };
+    const card = { lead: null, waId: LEAD_WAID, prospect: null, cityName: null, campaignKeyword: null, conversationId: null, conversation: null, pending: null, creditContact: { creditName: 'Ana Ruiz', creditNumber: '000123' }, lastMessage: null, coverage: null, block: null, blockAttention: null, lastUserInteractionAt: null };
     expect(toFunnelCardDto({ card, now: ENTERED, withPendingMessages: false })).toStrictEqual({
       leadId: null, stage: null, lostReason: null, stageEnteredAt: null, stale: false, allowedMoves: [], conversationId: null,
-      waId: LEAD_WAID, displayName: null, campaignKeyword: null, prospect: NO_DETAIL, attention: null, lastMessage: null,
+      waId: LEAD_WAID, displayName: null, campaignKeyword: null, prospect: NO_DETAIL, attention: null, lastMessage: null, block: null, blockAttention: null, pendingConfirmation: null,
       // spec-16: el nombre del CSV de créditos (resuelve "los clientes cargados salen sin nombre"); el número no va en la tarjeta.
       creditName: 'Ana Ruiz'
     });
@@ -140,7 +150,7 @@ describe('tarjetas y columnas para el panel', () => {
 
   it('detalle del prospecto: sin prospecto todo null; lo que no ha contestado, null; la pregunta en que va, tal cual', () => {
     expect(toFunnelProspectDetailDto({ prospect: null, cityName: null, coverage: null })).toStrictEqual(NO_DETAIL);
-    expect(toFunnelProspectDetailDto({ prospect: { waId: LEAD_WAID, step: 'TERM', amount: 5000 }, cityName: null, coverage: null })).toStrictEqual({
+    expect(toFunnelProspectDetailDto({ prospect: { waId: LEAD_WAID, step: 'TERM', outcome: 'EN_CURSO', amount: 5000 }, cityName: null, coverage: null })).toStrictEqual({
       amount: 5000, termWeeks: null, coverageKind: null, step: 'TERM', visitDate: null, cityName: null, businessDescription: null,
       coverageCityName: null, coverageZoneName: null, businessLocation: null
     });
@@ -171,17 +181,21 @@ describe('tarjetas y columnas para el panel', () => {
       conversationIdByWaId: new Map([[LEAD_WAID, CONVERSATION_ID]]),
       creditContactByWaId: new Map([[LEAD_WAID, { creditName: 'Ana Ruiz', creditNumber: '000123' }]]),
       // spec-32: la ciudad y zona de cobertura de cada tarjeta.
-      coverageByWaId: new Map([[LEAD_WAID, { cityName: 'León', zoneName: 'Col. Centro' }]])
+      coverageByWaId: new Map([[LEAD_WAID, { cityName: 'León', zoneName: 'Col. Centro' }]]),
+      // spec-35: sin bloqueo → la tarjeta lleva `block: null`.
+      blockByWaId: new Map(),
+      // spec-36: cuándo escribió por última vez cada teléfono (la ventana de 24 h de la marca "Por confirmar").
+      lastUserInteractionByWaId: new Map()
     };
     // spec-30: el último mensaje de cada tarjeta viene en su propio mapa (lo arma readCardLastMessages).
     const lastMessageByWaId = new Map([[LEAD_WAID, { direction: 'incoming' as const, at: ENTERED }]]);
     const columns = toFunnelColumns({ rows, keys: ['NUEVO', 'CALIFICANDO'], support, lastMessageByWaId });
     expect(columns).toStrictEqual([
       { key: 'NUEVO', count: 0, cards: [] },
-      { key: 'CALIFICANDO', count: 7, cards: [{ lead, waId: LEAD_WAID, prospect: PROSPECT, cityName: 'León', campaignKeyword: 'SURTIR', conversationId: CONVERSATION_ID, conversation: null, pending: null, creditContact: { creditName: 'Ana Ruiz', creditNumber: '000123' }, lastMessage: { direction: 'incoming', at: ENTERED }, coverage: { cityName: 'León', zoneName: 'Col. Centro' } }] }
+      { key: 'CALIFICANDO', count: 7, cards: [{ lead, waId: LEAD_WAID, prospect: PROSPECT, cityName: 'León', campaignKeyword: 'SURTIR', conversationId: CONVERSATION_ID, conversation: null, pending: null, creditContact: { creditName: 'Ana Ruiz', creditNumber: '000123' }, lastMessage: { direction: 'incoming', at: ENTERED }, coverage: { cityName: 'León', zoneName: 'Col. Centro' }, block: null, blockAttention: null, lastUserInteractionAt: null }] }
     ]);
     const tabCounts = { prospectos: 7, perdidos: 0, clientes: 0, asesor: 0 };
-    const dto = toFunnelBoardDto({ tab: 'prospectos', board: { columns, tabCounts }, now: ENTERED });
+    const dto = toFunnelBoardDto({ tab: 'prospectos', board: { columns, tabCounts, pendingConfirmationCount: 0 }, now: ENTERED });
     expect(dto.tabCounts).toStrictEqual(tabCounts);
     expect(dto.columns.map((column) => [column.key, column.count, column.movedBy, column.items.length]))
       .toStrictEqual([['NUEVO', 0, 'BOT', 0], ['CALIFICANDO', 7, 'BOT', 1]]);
@@ -190,7 +204,7 @@ describe('tarjetas y columnas para el panel', () => {
   it('una tarjeta sin prospecto, campaña ni conversación en los datos de apoyo → null en los tres', () => {
     const lead = leadAt({ stage: 'NUEVO' });
     const [column] = toFunnelColumns({ rows: [{ _id: 'NUEVO', count: 1, leads: [lead] }], keys: ['NUEVO'], support: NO_SUPPORT, lastMessageByWaId: new Map() });
-    expect(column?.cards).toStrictEqual([{ lead, waId: LEAD_WAID, prospect: null, cityName: null, campaignKeyword: null, conversationId: null, conversation: null, pending: null, creditContact: null, lastMessage: null, coverage: null }]);
+    expect(column?.cards).toStrictEqual([{ lead, waId: LEAD_WAID, prospect: null, cityName: null, campaignKeyword: null, conversationId: null, conversation: null, pending: null, creditContact: null, lastMessage: null, coverage: null, block: null, blockAttention: null, lastUserInteractionAt: null }]);
   });
 
   it('historial: from null en la entrada a NUEVO; el usuario solo cuando lo movió el panel; fecha ISO', () => {

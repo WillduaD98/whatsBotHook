@@ -3,11 +3,19 @@
 // la frontera (modelos de Mongo, envío de WhatsApp, config, uploads en un tmp dir, disco del gancho y pausas); services y
 // flows corren reales encima. Antes este bloque estaba copiado en cada archivo del grupo; vitest aplica los
 // `vi.mock` de setupFiles a cada archivo del proyecto. Los tests leen la frontera falsa importando
-// helpers/clienteModuleMocks.ts.
-import { vi } from 'vitest';
+// helpers/clienteModuleMocks.ts. spec-35: el bloqueo de contactos (sello del chat) usa la BD falsa de
+// helpers/contactBlockStore.ts; cada caso arranca sin bloqueos.
+import { beforeEach, vi } from 'vitest';
 import type { OriginalModule } from '../helpers/moduleMocks.types.js';
 
 const harness = await vi.hoisted(async () => import('../helpers/clienteModuleMocks.js'));
+const blocks = await vi.hoisted(async () => import('../helpers/contactBlockStore.js'));
+vi.mock('../../models/ContactBlock.js', () => blocks.fakeContactBlockModule);
+vi.mock('../../models/ContactBlockChange.js', () => blocks.fakeContactBlockChangeModule);
+
+beforeEach(() => {
+  blocks.resetContactBlockDb();
+});
 vi.mock('../../config/env.js', () => harness.mockedModule({ module: 'env', original: {} }));
 // spec-34: el envío por WhatsApp vive en tres módulos; los tres llevan los mismos envíos falsos.
 vi.mock('../../services/whatsappMessage.service.js', async (orig) => harness.mockedModule({ module: 'whatsapp', original: await orig<OriginalModule>() }));

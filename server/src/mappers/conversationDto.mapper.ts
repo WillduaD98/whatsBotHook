@@ -1,6 +1,8 @@
 // Conversación guardada → lo que recibe el panel (spec-08 D10, §3, §23): `id` en texto, fechas ISO y solo los campos
-// aprobados, más el nombre y el número del crédito ligado a su teléfono (spec-16). Puro, sin BD.
+// aprobados, más el nombre y el número del crédito ligado a su teléfono (spec-16) y su bloqueo activo para el sello del
+// chat (spec-35). Puro, sin BD.
 import type { ConversationDto, ConversationDtoInput } from "../types/conversation.types.js";
+import { toContactBlockDto } from "./contactBlock.mapper.js";
 
 /** Los opcionales de la conversación que sí vienen en el documento (los `undefined`/`null` no salen). */
 function toOptionalConversationFields(input: ConversationDtoInput): Partial<ConversationDto> {
@@ -33,6 +35,7 @@ export function toConversationDto(input: ConversationDtoInput): ConversationDto 
     ...toLastMessageFields(input),
     updatedAt: conversation.updatedAt.toISOString(),
     creditName: input.creditContact?.creditName ?? null,
-    creditNumber: input.creditContact?.creditNumber ?? null
+    creditNumber: input.creditContact?.creditNumber ?? null,
+    block: input.block ? toContactBlockDto({ block: input.block }) : null
   };
 }

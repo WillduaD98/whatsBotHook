@@ -3,7 +3,7 @@
 // servidor manda `null` en las demás). Usa la misma etiqueta que el estado de atención. Todo es texto de React (§24).
 import React from 'react';
 import { FUNNEL_TAG_CLASS, lastMessageNotice } from '../../lib/funnelLabels';
-import type { FunnelLastMessageNoticeProps } from '../../types/funnel.types';
+import type { FunnelLastMessageNoticeProps } from '../../types/funnelBoardProps.types';
 
 /** La etiqueta del aviso; nada si no hay aviso. */
 export const FunnelLastMessageNotice: React.FC<FunnelLastMessageNoticeProps> = ({ lastMessage }) => {

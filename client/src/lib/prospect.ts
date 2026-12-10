@@ -1,19 +1,15 @@
-// Solicitudes por confirmar en el panel (spec-12): llamadas al servidor (lista y "Cita confirmada") con la respuesta
-// revisada por su schema, el día de hoy en México (mínimo del selector, sin librería), cuánto queda de las 24 horas y
-// los textos para mostrar la solicitud.
-import { confirmedProspectSchema, pendingProspectListSchema, prospectNotifyFailedSchema } from '../schemas/prospect.schema';
-import type { ApiErrorMessageInput, ApiOutcome } from '../types/api.types';
+// Solicitudes por confirmar en el panel (spec-12; desde spec-36 viven en el embudo): "Cita confirmada" con la
+// respuesta revisada por su schema, el día de hoy en México (mínimo del selector, sin librería), cuánto queda de las
+// 24 horas y los textos de la solicitud en la ficha del embudo.
+import { confirmedProspectSchema, prospectNotifyFailedSchema } from '../schemas/prospect.schema';
+import type { ApiErrorMessageInput } from '../types/api.types';
 import type {
   ConfirmVisitOutcome,
   ConfirmVisitRequestInput,
   FlagsLabelInput,
-  ListTruncatedInput,
   NowDateInput,
   OpenDays,
   OpenDaysInput,
-  PendingProspectInput,
-  PendingProspectListDto,
-  PendingProspectsRequestInput,
   ProspectFlag,
   RemainingMsInput,
   RemainingWindowInput
@@ -21,9 +17,6 @@ import type {
 import { apiFetch } from './api';
 import { readApiErrorMessage, readSchemaResponse } from './apiResponse';
 import { PROSPECT_CONFIRM_WINDOW_MS } from './limits';
-
-/** Mensaje si la lista no carga o llega con una forma inesperada. */
-export const PENDING_PROSPECTS_ERROR_MESSAGE = 'Error al cargar las solicitudes';
 
 /** Mensaje si la confirmación llega con una forma inesperada. */
 export const CONFIRM_VISIT_ERROR_MESSAGE = 'Error al confirmar la cita';
@@ -84,12 +77,6 @@ async function isNotifyFailed(input: ApiErrorMessageInput): Promise<boolean> {
   return prospectNotifyFailedSchema.safeParse(json).success;
 }
 
-/** Pide las solicitudes por confirmar (las más viejas primero, hasta el tope) y cuántas hay en total. */
-export async function fetchPendingProspects(input: PendingProspectsRequestInput): Promise<ApiOutcome<PendingProspectListDto>> {
-  const response = await apiFetch({ path: '/api/prospects/pending', token: input.authToken });
-  return readSchemaResponse({ response, schema: pendingProspectListSchema, invalidMessage: PENDING_PROSPECTS_ERROR_MESSAGE });
-}
-
 /**
  * "Cita confirmada" con el día. Si el servidor la rechaza (400/404/409), devuelve su mensaje para mostrarlo; si C2 no
  * salió y la solicitud volvió a pendiente, el aviso para reintentar. Otro error → se lanza con el mensaje genérico.
@@ -126,33 +113,13 @@ export function formatRemaining(input: RemainingMsInput): string {
   return `Quedan ${hours} h ${minutes} min para escribirle`;
 }
 
-/** Texto de los días que abre (el mismo de la lista de WhatsApp); lo usan esta pantalla y la ficha del embudo. */
+/** Texto de los días que abre (el mismo de la lista de WhatsApp), para la ficha del embudo. */
 export function openDaysText(input: OpenDaysInput): string {
   return OPEN_DAYS_LABELS[input.openDays];
 }
 
-/** Días que abre, o "—" si no contestó. */
-export function openDaysLabel(input: PendingProspectInput): string {
-  const { openDays } = input.prospect;
-  return openDays ? openDaysText({ openDays }) : '—';
-}
-
-/** Marcas del expediente separadas por coma, o "Sin marcas" (aquí y en la ficha del embudo, spec-31). */
+/** Marcas del expediente separadas por coma, o "Sin marcas" (en la ficha del embudo, spec-31). */
 export function flagsLabel(input: FlagsLabelInput): string {
   const labels = input.prospect.flags.map((flag) => FLAG_LABELS[flag]);
   return labels.length > 0 ? labels.join(', ') : 'Sin marcas';
-}
-
-/**
- * Aviso de que la lista no las trae todas ("Mostrando 200 de 230 solicitudes, las más antiguas primero."), o `null`
- * si se muestran todas.
- */
-export function listTruncatedText(input: ListTruncatedInput): string | null {
-  if (input.total <= input.shown) return null;
-  return `Mostrando ${input.shown} de ${input.total} solicitudes, las más antiguas primero.`;
-}
-
-/** Estado y ciudad ("Puebla, Puebla"), con "—" en lo que falte. */
-export function placeLabel(input: PendingProspectInput): string {
-  return `${input.prospect.stateName ?? '—'}, ${input.prospect.cityName ?? '—'}`;
 }

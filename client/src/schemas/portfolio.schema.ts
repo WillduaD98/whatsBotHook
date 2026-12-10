@@ -1,7 +1,7 @@
 // Schemas de Zod de lo que manda el servidor a la pantalla "Cartera" (spec-18 B1): la pestaña con su página, los
-// conteos de las 3 pestañas y lo pendiente de los atrasados, y el renglón de un crédito tras "Pago físico" o
-// "Actualizar monto". Sus types salen con `z.output` en types/portfolio.types.ts. Sin topes `.max()`: lo que manda el
-// servidor no se limita (CLAUDE.md §4).
+// conteos de las 3 pestañas, lo pendiente de los atrasados y los comprobantes por revisar (spec-37), y el renglón de
+// un crédito tras "Pago físico" o "Actualizar monto". Sus types salen con `z.output` en types/portfolio.types.ts. Sin
+// topes `.max()`: lo que manda el servidor no se limita (CLAUDE.md §4).
 import { z } from 'zod';
 import { PAYMENT_REMINDER_REQUIRED_FIELDS } from '../lib/paymentReminder';
 import { PILOTO_REMINDER_TEMPLATES } from '../lib/portfolioReminder';
@@ -47,13 +47,17 @@ export const portfolioRowSchema = z.object({
   proofCount: z.number(),
   proofTotal: z.number(),
   physicalTotal: z.number(),
+  pendingProofs: z.number().int().nonnegative(),
   lastAmountChange: z.object({ by: z.string(), at: z.string(), from: z.number(), to: z.number() }).nullable(),
   shortfall: z.object({ dueDay: z.string(), amount: z.number() }).nullable(),
   nextDueDay: z.string(),
   reminder: portfolioReminderSchema
 });
 
-/** Respuesta de `GET /api/portfolio`. */
+/**
+ * Respuesta de `GET /api/portfolio`, con los comprobantes por revisar (spec-37): los de la Cartera y los de "Sin
+ * crédito ligado" (no dependen de la búsqueda).
+ */
 export const portfolioPageSchema = z.object({
   tab: portfolioTabSchema,
   items: z.array(portfolioRowSchema),
@@ -61,5 +65,7 @@ export const portfolioPageSchema = z.object({
   page: z.number().int().positive(),
   pageSize: z.number().int().positive(),
   tabCounts: z.object({ today: z.number(), late: z.number(), current: z.number() }),
-  latePending: z.number()
+  latePending: z.number(),
+  pendingProofsTotal: z.number().int().nonnegative(),
+  unlinkedPendingProofs: z.number().int().nonnegative()
 });

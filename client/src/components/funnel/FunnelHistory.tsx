@@ -3,8 +3,8 @@
 import React from 'react';
 import { History } from 'lucide-react';
 import { FUNNEL_SECTION_TITLES } from '../../lib/funnelContact';
-import { actorLabel, FUNNEL_COLUMN_LABELS } from '../../lib/funnelLabels';
-import type { FunnelHistoryProps } from '../../types/funnel.types';
+import { changeByLine, FUNNEL_COLUMN_LABELS } from '../../lib/funnelLabels';
+import type { FunnelHistoryProps } from '../../types/funnelBoardProps.types';
 import { FunnelInfoSection } from './FunnelInfoSection';
 
 /** Una línea vertical con un punto por cambio. */
@@ -16,9 +16,7 @@ export const FunnelHistory: React.FC<FunnelHistoryProps> = ({ history }) => (
         <li key={`${change.at}-${change.to}`} className="tw:relative tw:flex tw:flex-col tw:gap-0.5 tw:text-sm">
           <span className="tw:absolute tw:-left-[1.6rem] tw:top-1.5 tw:size-2.5 tw:rounded-full tw:bg-accent" aria-hidden="true" />
           <span className="tw:text-ink">{FUNNEL_COLUMN_LABELS[change.lostReason ?? change.to]}</span>
-          <span className="tw:text-xs tw:text-muted">
-            {actorLabel({ actor: change.actor })} · {new Date(change.at).toLocaleString('es-MX')}
-          </span>
+          <span className="tw:text-xs tw:text-muted">{changeByLine(change)}</span>
         </li>
       ))}
     </ol>

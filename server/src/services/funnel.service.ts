@@ -1,6 +1,7 @@
 // Escrituras del embudo de crédito (spec-14 tarea A): la entrada de quien escribe sin estar en el embudo (a NUEVO, o a
-// su etapa si ya fue prospecto), los movimientos automáticos del bot, el "Mover a…" del panel y la puesta en el embudo
-// que comparten esa entrada y el acomodo inicial de los prospectos que ya existían.
+// su etapa si ya fue prospecto), los movimientos automáticos del bot, el "Mover a…" del panel (nunca a un bloqueado),
+// el paso a Perdido al bloquear (spec-35) y la puesta en el embudo que comparten esa entrada y el acomodo inicial de
+// los prospectos que ya existían.
 // Cada cambio de etapa es una escritura condicional a la etapa que se leyó (§12) y deja su entrada en el historial.
 // Lo automático nunca frena ni rompe la respuesta al cliente: si falla, se loguea sin teléfono ni texto.
 import { isValidObjectId } from "mongoose";
@@ -11,15 +12,18 @@ import {
   isAllowedManualMove,
   isConfirmationOnlyMove,
   isFunnelCliente,
+  toFunnelBlockLossUpdate,
   toFunnelStageUpdate
 } from "../mappers/funnel.mapper.js";
+import { panelActor } from "../mappers/changeActor.mapper.js";
 import { isLeadSubmittedEntry } from "../mappers/metaEvents.mapper.js";
 import { Conversation } from "../models/Conversation.js";
 import { FunnelLead } from "../models/FunnelLead.js";
 import { FunnelStageChange } from "../models/FunnelStageChange.js";
 import { Prospect } from "../models/Prospect.js";
-import { FUNNEL_BOT_ACTOR } from "../shared/funnel.constants.js";
+import { FUNNEL_BOT_ACTOR, FUNNEL_LOST_STAGE } from "../shared/funnel.constants.js";
 import type {
+  FunnelBlockLossInput,
   FunnelBotMoveInput,
   FunnelEntryInput,
   FunnelLeadIdInput,
@@ -32,9 +36,11 @@ import type {
 } from "../types/funnel.types.js";
 import { createLogger } from "../utils/logger.js";
 import { isDuplicateKeyError } from "../utils/mongoErrors.js";
+import { waIdVariants } from "../utils/normalize.js";
 import { toSafeErrorFields } from "../utils/safeError.js";
 import { enqueueLeadSubmittedSafely } from "./metaEventsOutbox.service.js";
 import { existsClienteCredito } from "./clienteCredito.service.js";
+import { isContactBlocked } from "./contactBlock.service.js";
 
 const log = createLogger("funnel");
 
@@ -127,20 +133,43 @@ export async function findFunnelLeadOrThrow(input: FunnelLeadIdInput): Promise<F
 }
 
 /**
- * "Mover a…" del panel: 404 si no existe, 409 si su etapa ya no es la que vio el panel, 409 si avanza a "Cita
- * agendada" (se agenda solo confirmando la cita, spec-31), 400 si el mapa no permite el movimiento. La escritura es
+ * Pasa a `PERDIDO` con el motivo del bloqueo (spec-35), o solo le cambia el motivo si ya estaba perdido (conserva la
+ * etapa en que estaba), y deja el cambio en el historial a nombre de quien bloqueó. Si no está en el embudo (un
+ * cliente) o ya tiene ese motivo, no hace nada. La escritura es condicional a lo leído (§12): si alguien la movió en
+ * ese instante, no se pisa y se loguea solo el id de la persona del embudo; el bloqueo sigue.
+ */
+export async function loseFunnelLeadForBlock(input: FunnelBlockLossInput): Promise<void> {
+  const { reason, actor, at } = input;
+  const lead = await FunnelLead.findOne({ waId: { $in: waIdVariants({ waId: input.waId }) } }).lean<FunnelLeadLean>();
+  if (!lead || lead.lostReason === reason) return;
+  const moved = await FunnelLead.updateOne(
+    { _id: lead._id, stage: lead.stage, lostReason: lead.lostReason ?? null },
+    toFunnelBlockLossUpdate({ lead, reason, now: at })
+  );
+  if (moved.modifiedCount !== 1) {
+    log.warn("No se pasó a Perdido por el bloqueo: la etapa cambió al mismo tiempo", { leadId: String(lead._id) });
+    return;
+  }
+  await recordFunnelStageChange({ leadId: lead._id, waId: lead.waId, from: lead.stage, to: FUNNEL_LOST_STAGE, lostReason: reason, actor, at });
+}
+
+/**
+ * "Mover a…" del panel: 404 si no existe, 409 si su etapa ya no es la que vio el panel, 409 si el contacto está
+ * bloqueado (spec-35: primero se desbloquea), 409 si avanza a "Cita agendada" (se agenda solo confirmando la cita,
+ * spec-31), 400 si el mapa no permite el movimiento. La escritura es
  * condicional a la etapa leída: si otro la movió antes, 409. Deja el cambio en el historial con el usuario del token.
  */
 export async function moveFunnelStageByPanel(input: FunnelPanelMoveInput): Promise<void> {
   const { from, to, lostReason, username } = input;
   const lead = await findFunnelLeadOrThrow(input);
   if (lead.stage !== from) throw new FunnelError({ funnelCode: "ETAPA_YA_CAMBIO" });
+  if (await isContactBlocked({ waId: lead.waId })) throw new FunnelError({ funnelCode: "CONTACTO_BLOQUEADO" });
   if (isConfirmationOnlyMove({ from, to })) throw new FunnelError({ funnelCode: "CITA_SOLO_CONFIRMANDO" });
   if (!isAllowedManualMove({ lead, to, lostReason })) throw new FunnelError({ funnelCode: "MOVIMIENTO_NO_PERMITIDO" });
   const now = new Date();
   const moved = await FunnelLead.updateOne({ _id: lead._id, stage: from }, toFunnelStageUpdate({ lead, to, lostReason, now }));
   if (moved.modifiedCount !== 1) throw new FunnelError({ funnelCode: "ETAPA_YA_CAMBIO" });
-  await recordFunnelStageChange({ leadId: lead._id, waId: lead.waId, from, to, lostReason, actor: { kind: "PANEL", username }, at: now });
+  await recordFunnelStageChange({ leadId: lead._id, waId: lead.waId, from, to, lostReason, actor: panelActor({ username }), at: now });
 }
 
 /** Ya está en el embudo (en cualquier etapa). */

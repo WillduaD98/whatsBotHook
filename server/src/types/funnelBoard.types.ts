@@ -1,9 +1,17 @@
 // Types del tablero del embudo (spec-14 tareas A y A2a): lo que se lee para armar las tarjetas (persona del embudo,
-// prospecto, campaña, quién mandó el último mensaje), las columnas y la ficha ya armadas, y lo que responde al panel
-// (DTO: ids en texto, fechas en ISO, §3). Las etapas, motivos y reglas viven en funnel.types. Solo types (§2).
+// prospecto, campaña, quién mandó el último mensaje, bloqueo de spec-35, marca "Por confirmar" de spec-36), las
+// columnas y la ficha ya armadas, y lo que responde al panel (DTO: ids en texto, fechas en ISO, §3). Las etapas,
+// motivos y reglas viven en funnel.types; los conteos y sus pipelines, en funnelCount.types. Solo types (§2).
 import type { FUNNEL_ATTENTION_CARD_STATUSES, FUNNEL_LAST_MESSAGE_SENDERS } from "../shared/funnel.constants.js";
 import type { AttentionPending, AttentionPendingDto } from "./attention.types.js";
 import type { CampaignKeywordDisplayText } from "./campaign.types.js";
+import type {
+  ContactBlockAttentionDto,
+  ContactBlockChangeDto,
+  ContactBlockChangeLean,
+  ContactBlockDto,
+  ContactBlockSummaryLean
+} from "./contactBlock.types.js";
 import type { CoverageCircleLean, GeoPoint } from "./coverage.types.js";
 import type { CoverageNames } from "./coverageNames.types.js";
 import type { CreditContact } from "./credit.types.js";
@@ -18,8 +26,9 @@ import type {
   FunnelProspectAnswers,
   FunnelProspectAnswersDto
 } from "./funnelDetail.types.js";
+import type { ChangeActorDto } from "./changeActor.types.js";
+import type { LoadedClienteLean } from "./funnelCount.types.js";
 import type {
-  FunnelActorKind,
   FunnelColumnKey,
   FunnelColumnRow,
   FunnelLeadLean,
@@ -34,11 +43,13 @@ import type { ProspectLean, ProspectStep } from "./prospect.types.js";
 /**
  * Lo que se lee de `Prospect` para la tarjeta y la ficha (WD 2026-12-07, A2a): nombre, monto y plazo, zona, en qué
  * pregunta va y día de la visita; desde spec-14 A6c, su ciudad (del catálogo o la de "Otro") y a qué se dedica; desde
- * spec-32, la zona de cobertura donde cayó y el punto de su negocio (para "Ver en mapa"). Ni fotos, ni comprobante.
+ * spec-32, la zona de cobertura donde cayó y el punto de su negocio (para "Ver en mapa"); desde spec-36, su desenlace
+ * (para la marca "Por confirmar"). Ni fotos, ni comprobante.
  */
 export type FunnelProspectSummaryLean = Pick<
   ProspectLean,
   | "waId"
+  | "outcome"
   | "fullName"
   | "amount"
   | "termWeeks"
@@ -129,28 +140,6 @@ export type FunnelBoardReadInput = {
   attentionTab: AttentionTab;
 };
 
-/** Teléfono de un cliente ya cargado del reporte del Piloto. */
-export type LoadedClienteLean = { waId: WaId };
-
-/**
- * Entrada de los pipelines de clientes cargados: el nombre de la colección de `FunnelLead`, para quitar a los que ya
- * están en Crédito colocado.
- */
-export type FunnelLoadedClientsPipelineInput = {
-  funnelLeadsCollection: string;
-};
-
-/** Fila de `$count`: cuántos documentos quedaron. */
-export type FunnelCountRow = {
-  count: number;
-};
-
-/** Fila única del aggregate de la columna de clientes cargados: su total y los primeros. */
-export type LoadedClientsColumnRow = {
-  total: FunnelCountRow[];
-  clientes: LoadedClienteLean[];
-};
-
 /**
  * Entrada de las búsquedas por varios teléfonos (`readCardSupport`, `readCardLastMessages` y
  * `buildFunnelLastMessagePipeline`, spec-30).
@@ -193,10 +182,13 @@ export type FunnelProspectSummariesInput = {
   rows: readonly FunnelProspectSummaryLean[];
 };
 
-/** Id y teléfono de una conversación (para abrir la ficha por conversación, spec-14 A5a). */
-export type ConversationRefLean = Pick<ConversationLean, "_id" | "waId">;
+/**
+ * Id y teléfono de una conversación (para abrir la ficha por conversación, spec-14 A5a) y su último mensaje del
+ * cliente (abre la ventana de 24 h de la marca "Por confirmar", spec-36).
+ */
+export type ConversationRefLean = Pick<ConversationLean, "_id" | "waId" | "lastUserInteractionAt">;
 
-/** Entrada de `toConversationIdsByWaId`: las conversaciones leídas. */
+/** Entrada de `toConversationIdsByWaId` y `toLastUserInteractionsByWaId`: las conversaciones leídas. */
 export type ConversationRefsInput = {
   rows: readonly ConversationRefLean[];
 };
@@ -212,7 +204,14 @@ export type FunnelCardSupport = {
   coverageByWaId: ReadonlyMap<WaId, FunnelCoverageZone>;
   campaignByWaId: ReadonlyMap<WaId, CampaignKeywordDisplayText>;
   conversationIdByWaId: ReadonlyMap<WaId, string>;
+  /** El último mensaje del cliente de cada conversación (spec-36); quien no ha escrito o no tiene fecha no está. */
+  lastUserInteractionByWaId: ReadonlyMap<WaId, Date>;
   creditContactByWaId: ReadonlyMap<WaId, CreditContact>;
+  /**
+   * Bloqueo de cada teléfono (spec-35), con la llave en el formato interno: los activos y los desbloqueados con marca
+   * de atención.
+   */
+  blockByWaId: ReadonlyMap<WaId, ContactBlockSummaryLean>;
 };
 
 /** Entrada de `toFunnelCard`: la persona del embudo (si está), su teléfono y los datos de apoyo. */
@@ -296,6 +295,12 @@ export type FunnelCard = {
   conversation: AsesorConversationLean | null;
   pending: AttentionPending | null;
   creditContact: CreditContact | null;
+  /** Su bloqueo activo (spec-35); `null` si no está bloqueado. */
+  block: ContactBlockSummaryLean | null;
+  /** Desde cuándo tiene la marca de atención (moroso desbloqueado a mano, WD 2026-12-10); `null` si no la tiene. */
+  blockAttention: Date | null;
+  /** El último mensaje del cliente, si ya escribió (abre la ventana de 24 h de la marca "Por confirmar", spec-36). */
+  lastUserInteractionAt: Date | null;
   /** Solo en "Solicitud completa" y "Cita agendada" del tablero de prospectos (spec-30); `null` en lo demás. */
   lastMessage: FunnelLastMessageLean | null;
 };
@@ -307,6 +312,8 @@ export type FunnelTabCounts = Record<FunnelTab, number>;
 export type FunnelBoard = {
   columns: FunnelColumn[];
   tabCounts: FunnelTabCounts;
+  /** Cuántas tarjetas de la pestaña llevan la marca "Por confirmar" (spec-36), sin el tope por columna. */
+  pendingConfirmationCount: number;
 };
 
 /** Una columna del tablero ya armada: su clave, cuántas hay en total y sus primeras tarjetas. */
@@ -359,6 +366,8 @@ export type FunnelLeadDetail = {
   conversation: ConversationLean | null;
   /** Sus eventos a Meta (spec-17 C1b), del más viejo al más nuevo; `[]` sin persona del embudo o sin eventos. */
   metaEvents: MetaEventSummaryLean[];
+  /** Sus bloqueos y desbloqueos (spec-35), lo más reciente primero; `[]` si nunca se bloqueó. */
+  blockHistory: ContactBlockChangeLean[];
 };
 
 /** Entrada de `toFunnelStageChangeDto`: un cambio del historial. */
@@ -418,14 +427,34 @@ export type FunnelCardDto = {
   attention: FunnelAttentionCardDto | null;
   /** Quién mandó el último mensaje y cuándo (spec-30); `null` sin mensajes o fuera de las dos columnas que lo muestran. */
   lastMessage: FunnelLastMessageDto | null;
+  /** Su bloqueo activo para el sello rojo (spec-35); `null` si no está bloqueado (entonces tampoco tiene movimientos). */
+  block: ContactBlockDto | null;
+  /** Su marca de atención para el sello (moroso desbloqueado a mano, WD 2026-12-10); `null` si no la tiene. */
+  blockAttention: ContactBlockAttentionDto | null;
+  /**
+   * La marca "Por confirmar" (spec-36): solo si su solicitud está POR_CONFIRMAR y la tarjeta no está en Perdido; lleva
+   * su último mensaje (ISO, o `null` si no se sabe) para contar las 24 h. `null` si no la lleva.
+   */
+  pendingConfirmation: FunnelPendingConfirmationDto | null;
+};
+
+/** La marca "Por confirmar" de una tarjeta (spec-36): desde cuándo corre la ventana de 24 h (ISO, o `null`). */
+export type FunnelPendingConfirmationDto = {
+  lastUserInteractionAt: string | null;
+};
+
+/** Entrada de `toPendingConfirmationDto`: la tarjeta ya armada. */
+export type FunnelPendingConfirmationInput = {
+  card: FunnelCard;
 };
 
 /** Lo que aporta a la tarjeta su persona del embudo (todo vacío si no está en él). */
 export type FunnelCardLeadFieldsDto = Pick<FunnelCardDto, "leadId" | "stage" | "lostReason" | "stageEnteredAt" | "stale" | "allowedMoves">;
 
-/** Entrada de `toCardLeadFieldsDto`: la persona del embudo (si está) y el momento de la consulta. */
+/** Entrada de `toCardLeadFieldsDto`: la persona del embudo (si está), si está bloqueada y el momento de la consulta. */
 export type FunnelCardLeadFieldsInput = {
   lead: FunnelLeadLean | null;
+  blocked: boolean;
   now: Date;
 };
 
@@ -441,6 +470,8 @@ export type FunnelColumnDto = {
 export type FunnelBoardDto = {
   tab: FunnelTab;
   tabCounts: FunnelTabCounts;
+  /** "N por confirmar" (spec-36): las tarjetas de la pestaña con la marca, contadas en el servidor sin el tope. */
+  pendingConfirmationCount: number;
   columns: FunnelColumnDto[];
 };
 
@@ -449,7 +480,7 @@ export type FunnelStageChangeDto = {
   from: FunnelStage | null;
   to: FunnelStage;
   lostReason: FunnelLostReason | null;
-  actor: { kind: FunnelActorKind; username: string | null };
+  actor: ChangeActorDto;
   at: string;
 };
 
@@ -467,4 +498,6 @@ export type FunnelLeadDetailDto = {
   conversation: ConversationDto | null;
   /** Sus eventos a Meta (spec-17 C1b); siempre viene, `[]` si no hay. */
   metaEvents: MetaEventDto[];
+  /** Sus bloqueos y desbloqueos (spec-35); siempre viene, `[]` si nunca se bloqueó. */
+  blockHistory: ContactBlockChangeDto[];
 };

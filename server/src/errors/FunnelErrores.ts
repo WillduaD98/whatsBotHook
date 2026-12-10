@@ -16,13 +16,17 @@ const FUNNEL_ERROR_MESSAGES: Readonly<Record<FunnelErrorCode, string>> = {
   MOVIMIENTO_NO_PERMITIDO: "Ese cambio de etapa no está permitido.",
   ETAPA_YA_CAMBIO: "Alguien más ya cambió la etapa de esta persona. Recarga el tablero.",
   ATENCION_YA_CERRADA: "Esta conversación ya no está en atención personalizada. Recarga el tablero.",
-  CITA_SOLO_CONFIRMANDO: "Para agendar la cita usa 'Confirmar cita' y elige el día."
+  CITA_SOLO_CONFIRMANDO: "Para agendar la cita usa 'Confirmar cita' y elige el día.",
+  CONTACTO_BLOQUEADO: "Este contacto está bloqueado. Desbloquéalo antes de moverlo.",
+  CONTACTO_YA_BLOQUEADO: "Este contacto ya está bloqueado. Recarga la ficha.",
+  CONTACTO_NO_BLOQUEADO: "Este contacto ya no está bloqueado. Recarga la ficha."
 };
 
 /**
  * Código HTTP de cada error: forma o movimiento no permitido → 400, persona o conversación inexistente → 404, la etapa
- * ya no es la que vio el panel, la conversación ya no está en atención personalizada, o la cita se agenda solo
- * confirmándola (spec-31) → 409.
+ * ya no es la que vio el panel, la conversación ya no está en atención personalizada, la cita se agenda solo
+ * confirmándola (spec-31), o el contacto está bloqueado (o ya no lo está) al moverlo, bloquearlo o desbloquearlo
+ * (spec-35) → 409.
  */
 const FUNNEL_ERROR_STATUS: Readonly<Record<FunnelErrorCode, DomainErrorStatus>> = {
   [INVALID_DATA_CODE]: INVALID_DATA_STATUS,
@@ -31,7 +35,10 @@ const FUNNEL_ERROR_STATUS: Readonly<Record<FunnelErrorCode, DomainErrorStatus>> 
   MOVIMIENTO_NO_PERMITIDO: 400,
   ETAPA_YA_CAMBIO: 409,
   ATENCION_YA_CERRADA: 409,
-  CITA_SOLO_CONFIRMANDO: 409
+  CITA_SOLO_CONFIRMANDO: 409,
+  CONTACTO_BLOQUEADO: 409,
+  CONTACTO_YA_BLOQUEADO: 409,
+  CONTACTO_NO_BLOQUEADO: 409
 };
 
 /** Error del tablero del embudo: mensaje seguro y su código de dominio. */

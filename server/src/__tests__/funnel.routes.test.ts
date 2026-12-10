@@ -25,7 +25,10 @@ const ALREADY_CHANGED = { message: 'Alguien más ya cambió la etapa de esta per
 const INVALID_DATA = { message: 'Revisa los datos e intenta de nuevo.', code: 'DATOS_INVALIDOS' };
 const PROSPECT_COLUMNS = ['NUEVO', 'CALIFICANDO', 'SOLICITUD_COMPLETA', 'CITA_AGENDADA', 'EN_ANALISIS', 'APROBADO', 'CREDITO_COLOCADO'];
 // spec-20: suma el motivo del bot ABRE_POCOS_DIAS ("Abre pocos días"), junto a los otros del bot.
-const LOST_COLUMNS = ['SIN_COBERTURA', 'SIN_NEGOCIO', 'NO_ACEPTO_AVISO', 'ABRE_POCOS_DIAS', 'RECHAZADO_BURO', 'DESISTIO', 'NO_CONTESTA'];
+// spec-35 (cambio declarado): suma los dos motivos del bloqueo al final ("Cliente moroso" y "Sospecha de fraude").
+const LOST_COLUMNS = [
+  'SIN_COBERTURA', 'SIN_NEGOCIO', 'NO_ACEPTO_AVISO', 'ABRE_POCOS_DIAS', 'RECHAZADO_BURO', 'NO_CUMPLE_CONDICIONES', 'DESISTIO', 'NO_CONTESTA', 'CLIENTE_MOROSO', 'SOSPECHA_FRAUDE'
+];
 /** Filtro de la pestaña "Atención personalizada": la cola o las marcadas "Sin contestar" (spec-14 A4a punto 4 y 7). */
 const ATTENTION_TAB = { $or: [{ stage: 'ASESOR' }, { 'attention.unansweredAt': { $ne: null } }] };
 const CONVERSATION_ID = '64b7f0c2a1b2c3d4e5f66001';
@@ -94,17 +97,24 @@ describe('GET /api/funnel?tab=… · tablero', () => {
       },
       attention: null,
       // spec-30: CALIFICANDO no es "Solicitud completa" ni "Cita agendada" → sin último mensaje.
-      lastMessage: null
+      lastMessage: null,
+      // spec-35 (cambio declarado): la tarjeta lleva su bloqueo; sin bloqueo → null.
+      block: null,
+      // spec-35 ronda 3 (cambio declarado): sin marca de atención → null.
+      blockAttention: null,
+      // spec-36 (cambio declarado): sin solicitud por confirmar → sin marca.
+      pendingConfirmation: null
     });
     expect(funnelDb.leadAggregate.mock.calls[0]?.[0][0]).toStrictEqual({ $match: { stage: { $in: PROSPECT_COLUMNS } } });
     expect(funnelBoardDb.prospectFind).toHaveBeenCalledWith(
       { waId: { $in: [LEAD_WAID] } },
       // spec-32: la tarjeta lee también la zona donde cayó y su punto.
-      { waId: 1, fullName: 1, amount: 1, termWeeks: 1, coverageKind: 1, step: 1, visitDate: 1, cityId: 1, otherCityText: 1, businessDescription: 1, matchedCircleId: 1, location: 1, _id: 0 }
+      { waId: 1, fullName: 1, amount: 1, termWeeks: 1, coverageKind: 1, step: 1, visitDate: 1, cityId: 1, otherCityText: 1, businessDescription: 1, matchedCircleId: 1, location: 1, outcome: 1, _id: 0 } // spec-36 (cambio declarado): + outcome
     );
     expect(funnelBoardDb.cityFind).toHaveBeenCalledWith({ _id: { $in: [CITY_ID] } }, { name: 1 });
     // spec-14 A5a (Anexo A5 b): el id de la conversación de cada tarjeta, con una sola lectura por teléfono.
-    expect(funnelBoardDb.conversation.find).toHaveBeenCalledWith({ waId: { $in: [LEAD_WAID] } }, { _id: 1, waId: 1 });
+    // spec-36 (cambio declarado): en la misma lectura, cuándo escribió por última vez (la ventana de 24 h de la marca).
+    expect(funnelBoardDb.conversation.find).toHaveBeenCalledWith({ waId: { $in: [LEAD_WAID] } }, { _id: 1, waId: 1, lastUserInteractionAt: 1 });
   });
 
   it('cada columna dice quién la mueve: el bot antes de EN_ANALISIS, el equipo desde ahí (P1)', async () => {
@@ -132,7 +142,7 @@ describe('GET /api/funnel?tab=… · tablero', () => {
     expect(funnelBoardDb.conversation.countDocuments).not.toHaveBeenCalled();
   });
 
-  it('perdidos → una columna por cada uno de los 7 motivos, en orden', async () => {
+  it('perdidos → una columna por cada uno de los 10 motivos (spec-38, cambio declarado: + NO_CUMPLE_CONDICIONES después de RECHAZADO_BURO), en orden', async () => {
     const lost = leadAt({ stage: 'PERDIDO', lostReason: 'DESISTIO', stageBeforeLost: 'CITA_AGENDADA' });
     funnelDb.leadAggregate.mockResolvedValue([{ _id: 'DESISTIO', count: 1, leads: [lost] }]);
     const result = await funnelRequest({ method: 'GET', path: '/funnel?tab=perdidos' });

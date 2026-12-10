@@ -21,7 +21,7 @@ const DELETED_ZONE_ID = '64b7f0c2a1b2c3d4e5f62099';
 const NAMES = { stateNames: new Map(), cityNames: new Map([[LEON_ID, 'León'], [SILAO_ID, 'Silao']]) };
 const POINT = { lat: 20.944, lng: -101.428 };
 /** Un prospecto que ya mandó su ubicación y espera su visita (lo mínimo que lee la tarjeta). */
-const AWAITING: FunnelProspectSummaryLean = { waId: '525511111111', step: 'AWAITING_VISIT' };
+const AWAITING: FunnelProspectSummaryLean = { waId: '525511111111', step: 'AWAITING_VISIT', outcome: 'POR_CONFIRMAR' };
 /** Zonas leídas: Centro (Silao) y Norte, cuya ciudad ya no está en el catálogo. */
 const CIRCLES = [
   { _id: new Types.ObjectId(CENTRO_ID), name: 'Col. Centro', cityId: new Types.ObjectId(SILAO_ID) },

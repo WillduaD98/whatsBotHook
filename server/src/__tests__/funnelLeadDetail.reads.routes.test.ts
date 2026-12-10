@@ -33,7 +33,9 @@ describe('GET /api/funnel/:id · qué lee (minimización, §18 y §23)', () => {
       { waId: { $in: [LEAD_WAID] } },
       {
         waId: 1, fullName: 1, amount: 1, termWeeks: 1, coverageKind: 1, step: 1, visitDate: 1, cityId: 1, otherCityText: 1, businessDescription: 1,
-        matchedCircleId: 1, location: 1, _id: 0
+        matchedCircleId: 1, location: 1,
+        // spec-36 (cambio declarado): el estado de la solicitud, para la marca "Por confirmar".
+        outcome: 1, _id: 0
       }
     ]]);
     expect(funnelBoardDb.prospectFindOne.mock.calls).toStrictEqual([[
@@ -46,7 +48,8 @@ describe('GET /api/funnel/:id · qué lee (minimización, §18 y §23)', () => {
     ]]);
     expect(funnelBoardDb.stateFind).toHaveBeenCalledWith({ _id: { $in: [STATE_ID] } }, { name: 1 });
     expect(funnelBoardDb.cityFind).toHaveBeenCalledWith({ _id: { $in: [CITY_ID] } }, { name: 1 });
-    expect(funnelBoardDb.conversation.find).toHaveBeenCalledWith({ waId: { $in: [LEAD_WAID] } }, { _id: 1, waId: 1 });
+    // spec-36 (cambio declarado): la conversación da también cuándo escribió por última vez (la ventana de 24 h).
+    expect(funnelBoardDb.conversation.find.mock.calls).toStrictEqual([[{ waId: { $in: [LEAD_WAID] } }, { _id: 1, waId: 1, lastUserInteractionAt: 1 }]]);
     expect(funnelBoardDb.conversation.findOne).toHaveBeenCalledWith({ waId: LEAD_WAID });
   });
 

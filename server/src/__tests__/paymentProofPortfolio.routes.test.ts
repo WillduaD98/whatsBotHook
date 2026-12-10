@@ -36,13 +36,23 @@ beforeEach(() => {
 });
 
 describe('GET /api/payment-proofs · la línea de contexto', () => {
-  it('comprobante con crédito en cartera → duePayment { día, lo que toca, pendiente }; una lectura por página', async () => {
-    clienteMocks.paymentProofLean.mockResolvedValue([PROOF_LEAN, { ...PROOF_LEAN, numeroCredito: null, waId: '525598765432' }]);
-    clienteMocks.paymentProofCountDocuments.mockResolvedValue(2);
+  // spec-37 (cambio declarado): la lista ya no se pide sin parámetro; aquí, los de un crédito de la Cartera. El
+  // esperado de duePayment no cambia; el comprobante de otro teléfono sin crédito ya no es de este crédito.
+  it('comprobante con crédito en cartera → duePayment { día, lo que toca, pendiente }; una lectura del pago por página', async () => {
+    clienteMocks.creditPhonesLean.mockResolvedValue([{ waId: '525512345678' }]);
+    clienteMocks.paymentProofLean.mockResolvedValue([PROOF_LEAN]);
+    board.creditPaymentDb.distinct.mockResolvedValue(['000123']);
     board.creditPaymentDb.manyLean.mockResolvedValue([{ ...PAYMENT, currentAmount: 900, appliedTotal: 300 }]);
-    const body = parseJson(await getProofs({ query: '' }).then((res) => res.text));
-    expect(body).toMatchObject({ items: [{ duePayment: { dueDay: '2026-12-07', amountDue: 900, pending: 600 } }, { duePayment: null }] });
-    expect(board.creditPaymentDb.find.mock.calls).toStrictEqual([[{ numeroCredito: { $in: ['000123'] } }]]);
+    const body = parseJson(await getProofs({ query: 'numeroCredito=000123' }).then((res) => res.text));
+    expect(body).toMatchObject({ items: [{ duePayment: { dueDay: '2026-12-07', amountDue: 900, pending: 600 } }] });
+    const dueReads = board.creditPaymentDb.find.mock.calls.filter(([filter]) => !('$or' in filter));
+    expect(dueReads).toStrictEqual([[{ numeroCredito: { $in: ['000123'] } }]]);
+  });
+
+  it('comprobante sin crédito con cartera ("Sin crédito ligado") → duePayment null', async () => {
+    clienteMocks.paymentProofLean.mockResolvedValue([{ ...PROOF_LEAN, numeroCredito: null, waId: '525598765432' }]);
+    const body = parseJson(await getProofs({ query: 'unlinked=true' }).then((res) => res.text));
+    expect(body).toMatchObject({ items: [{ duePayment: null }] });
   });
 });
 

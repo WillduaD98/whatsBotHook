@@ -1,7 +1,8 @@
 // Sección "Citas de renovación" de la pantalla 🔥 Piloto: filtro por estado, tabla y total.
 import React from 'react';
 import { CITA_STATUS_OPTIONS } from '../../lib/citaStatus';
-import { citaStatusLabel, formatAgendada, formatFechaCita, formatPesos, toCitaStatusFilter } from '../../lib/pilotoPanel';
+import { localDateTime } from '../../lib/chatDates';
+import { citaStatusLabel, formatFechaCita, formatPesos, toCitaStatusFilter } from '../../lib/pilotoPanel';
 import type { CitaRowProps, CitasSectionProps } from '../../types/piloto.types';
 
 /** Columnas de la tabla, en su orden. */
@@ -20,7 +21,7 @@ const CitaRow: React.FC<CitaRowProps> = ({ cita }) => (
     <td>{cita.plazoSemanas} semanas</td>
     <td>{formatPesos({ monto: cita.cuotaSemanal })}/semana</td>
     <td>{citaStatusLabel({ status: cita.status })}</td>
-    <td>{formatAgendada({ date: cita.createdAt })}</td>
+    <td>{localDateTime({ date: cita.createdAt })}</td>
   </tr>
 );
 

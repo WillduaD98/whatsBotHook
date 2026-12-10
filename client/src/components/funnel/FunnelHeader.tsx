@@ -2,7 +2,7 @@
 import React from 'react';
 import { ArrowLeft, Search } from 'lucide-react';
 import { BUTTON_BASE_CLASS } from '../../lib/buttons';
-import type { FunnelHeaderProps } from '../../types/funnel.types';
+import type { FunnelHeaderProps } from '../../types/funnelBoardProps.types';
 
 /** Título y subtítulo a la izquierda; buscador y "Volver" a la derecha (abajo en el celular). */
 export const FunnelHeader: React.FC<FunnelHeaderProps> = ({ query, onChange, onBack }) => (

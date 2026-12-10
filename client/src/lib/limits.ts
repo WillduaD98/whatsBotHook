@@ -82,3 +82,15 @@ export const ACTIVITY_WRITE_THROTTLE_MS = 5_000;
 
 /** Mensajes sin responder que se listan en la ficha, los más nuevos (spec-14 A6c, "Después escribió"). */
 export const MAX_PENDING_MESSAGES_SHOWN = 5;
+
+/**
+ * Largo máximo de la nota interna al bloquear o desbloquear un contacto (spec-35). Espejo de
+ * `CONTACT_BLOCK_NOTE_MAX_LENGTH` de `server/src/shared/limits.constants.ts`: si cambia allá, se cambia aquí.
+ */
+export const CONTACT_BLOCK_NOTE_MAX_LENGTH = 500;
+
+/**
+ * Días hacia atrás del aviso de morosos detectados por el sistema (spec-35). Espejo de `AUTO_BLOCK_NOTICE_WINDOW_MS`
+ * de `server/src/shared/limits.constants.ts` (7 días): si cambia allá, se cambia aquí.
+ */
+export const AUTO_BLOCK_NOTICE_DAYS = 7;

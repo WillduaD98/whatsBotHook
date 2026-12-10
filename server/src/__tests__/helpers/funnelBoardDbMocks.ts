@@ -2,11 +2,31 @@
 // Prospect (el nombre y el detalle de cada tarjeta), ClienteCredito (clientes cargados), Conversation (pestaña Asesor)
 // y la última campaña de cada tarjeta (CampaignTouch y CampaignKeyword, spec-14 A2a). La ficha (spec-14 A5a) suma: el
 // id de la conversación de cada tarjeta, "Datos del prospecto" (`Prospect.findOne`), los nombres de estado y ciudad
-// (CoverageState y CoverageCity; spec-32 suma CoverageCircle) y la conversación de la persona (`Conversation.findOne` / `findById`). Los `vi.mock`
-// están en setup/funnelRoutes.setup.ts. Este archivo NO importa código de la app.
+// (CoverageState y CoverageCity; spec-32 suma CoverageCircle) y la conversación de la persona (`Conversation.findOne` / `findById`).
+// spec-35 suma las escrituras de "Bloquear" que no son del embudo: cerrar la solicitud (`Prospect.findOneAndUpdate`),
+// cancelar los eventos a Meta (`updateMany`), soltar la conversación (`Conversation.updateOne`) y el mensaje neutro
+// (envío de WhatsApp y su historial, `Message.create`). Los `vi.mock` están en setup/funnelRoutes.setup.ts. Este
+// archivo NO importa código de la app.
 import { Types } from 'mongoose';
 import { vi } from 'vitest';
-import type { AggregateStageFixture, AttentionPendingRowFixture, CreditContactRowFixture, GivenAttentionTabInput, GivenContactConversationInput, GivenLoadedClientsInput } from './funnelTest.types.js';
+import type {
+  AggregateStageFixture,
+  AttentionPendingRowFixture,
+  CreditContactRowFixture,
+  FunnelCountRowFixture,
+  GivenAttentionTabInput,
+  GivenContactConversationInput,
+  GivenLoadedClientsInput,
+  PipelineShapeInput
+} from './funnelTest.types.js';
+
+/** Nombre de la colección de prospectos que el tablero cruza en los conteos "Por confirmar" (spec-36). */
+const PROSPECTS_COLLECTION = 'prospects';
+
+/** El aggregate cruza con la colección de prospectos: es el conteo "Por confirmar" de los clientes cargados (spec-36). */
+function readsProspects(input: PipelineShapeInput): boolean {
+  return input.pipeline.some((stage) => JSON.stringify(stage.$lookup ?? {}).includes(`"from":"${PROSPECTS_COLLECTION}"`));
+}
 
 /**
  * Consulta encadenada `find().sort().limit().lean()` falsa, con su `countDocuments`. spec-14 A6b: la pestaña de atención
@@ -31,7 +51,9 @@ function createSortedListFake() {
     aggregate: vi.fn(),
     // spec-14 A4a ronda 3: "Atendido" (`Conversation.findOneAndUpdate(...).lean()`).
     updatedLean: vi.fn(),
-    findOneAndUpdate: vi.fn((_filter: object, _update: object, _options: object) => ({ lean: fake.updatedLean }))
+    findOneAndUpdate: vi.fn((_filter: object, _update: object, _options: object) => ({ lean: fake.updatedLean })),
+    // spec-35: soltar la conversación del flujo al bloquear y subir la última actividad al guardar el mensaje neutro.
+    updateOne: vi.fn((_filter: object, _update: object) => Promise.resolve({ acknowledged: true, matchedCount: 1, modifiedCount: 1 }))
   };
   return fake;
 }
@@ -62,11 +84,29 @@ export const funnelBoardDb = {
   // spec-17 C1b: los eventos a Meta del lead para su ficha (`find(filtro, proyección).sort().lean()`).
   metaEventsLean: vi.fn((): Promise<object[]> => Promise.resolve([])),
   metaEventSort: vi.fn((_order: object) => ({ lean: funnelBoardDb.metaEventsLean })),
-  metaEventFind: vi.fn((_filter: object, _projection: object) => ({ sort: funnelBoardDb.metaEventSort }))
+  metaEventFind: vi.fn((_filter: object, _projection: object) => ({ sort: funnelBoardDb.metaEventSort })),
+  // spec-35: lo que escribe "Bloquear" fuera del embudo y el mensaje neutro.
+  prospectClosedLean: vi.fn(),
+  prospectFindOneAndUpdate: vi.fn((_filter: object, _update: object, _options: object) => ({ lean: funnelBoardDb.prospectClosedLean })),
+  metaEventUpdateMany: vi.fn((_filter: object, _update: object) => Promise.resolve({ acknowledged: true, matchedCount: 0, modifiedCount: 0 })),
+  messageCreate: vi.fn((doc: object) => Promise.resolve(doc)),
+  sendText: vi.fn(),
+  // spec-36: "N por confirmar" de la pestaña de atención (`Prospect.countDocuments`) y de los clientes cargados
+  // (aggregate sobre ClienteCredito que cruza con los prospectos).
+  prospectCountDocuments: vi.fn((_filter: object) => Promise.resolve(0)),
+  loadedAwaitingCountAggregate: vi.fn((_pipeline: AggregateStageFixture[]) => Promise.resolve<FunnelCountRowFixture[]>([]))
 };
 
 /** Módulo falso de models/Prospect.ts: el resumen de cada tarjeta y "Datos del prospecto" de la ficha. */
-export const fakeProspectModule = { Prospect: { find: funnelBoardDb.prospectFind, findOne: funnelBoardDb.prospectFindOne } };
+export const fakeProspectModule = {
+  Prospect: {
+    find: funnelBoardDb.prospectFind,
+    findOne: funnelBoardDb.prospectFindOne,
+    findOneAndUpdate: funnelBoardDb.prospectFindOneAndUpdate,
+    countDocuments: funnelBoardDb.prospectCountDocuments,
+    collection: { name: PROSPECTS_COLLECTION }
+  }
+};
 /** Módulo falso de models/CoverageState.ts: los nombres de los estados. */
 export const fakeCoverageStateModule = { CoverageState: { find: funnelBoardDb.stateFind } };
 /** Módulo falso de models/CoverageCity.ts: los nombres de las ciudades. */
@@ -74,16 +114,26 @@ export const fakeCoverageCityModule = { CoverageCity: { find: funnelBoardDb.city
 /** Módulo falso de models/CoverageCircle.ts: el nombre y la ciudad de cada zona (spec-32). */
 export const fakeCoverageCircleModule = { CoverageCircle: { find: funnelBoardDb.circleFind } };
 /** Módulo falso de models/ClienteCredito.ts. */
-export const fakeClienteCreditoModule = { ClienteCredito: funnelBoardDb.clienteCredito };
+export const fakeClienteCreditoModule = {
+  ClienteCredito: {
+    ...funnelBoardDb.clienteCredito,
+    // spec-36: el conteo "Por confirmar" (cruza con los prospectos) va a su propio fake; la columna y el conteo de la
+    // pestaña, al `aggregate` de siempre.
+    aggregate: (pipeline: AggregateStageFixture[]) =>
+      readsProspects({ pipeline }) ? funnelBoardDb.loadedAwaitingCountAggregate(pipeline) : funnelBoardDb.clienteCredito.aggregate(pipeline)
+  }
+};
 /** Módulo falso de models/Conversation.ts. */
 export const fakeConversationModule = { Conversation: funnelBoardDb.conversation };
 
 /** Módulo falso de models/MetaConversionEvent.ts: los eventos a Meta de la ficha (spec-17 C1b). */
-export const fakeMetaConversionEventModule = { MetaConversionEvent: { find: funnelBoardDb.metaEventFind } };
+export const fakeMetaConversionEventModule = { MetaConversionEvent: { find: funnelBoardDb.metaEventFind, updateMany: funnelBoardDb.metaEventUpdateMany } };
 /** Módulo falso de models/Credit.ts: el crédito de cada teléfono (spec-16). */
 export const fakeCreditModule = { Credit: { aggregate: funnelBoardDb.creditAggregate } };
 /** Módulo falso de models/Message.ts: los pendientes de atención (spec-14 A6b). */
-export const fakeMessageModule = { Message: { aggregate: funnelBoardDb.messageAggregate } };
+export const fakeMessageModule = { Message: { aggregate: funnelBoardDb.messageAggregate, create: funnelBoardDb.messageCreate } };
+/** Módulo falso de services/whatsappMessage.service.ts (spec-35: el mensaje neutro al bloquear). */
+export const fakeWhatsappModule = { sendText: funnelBoardDb.sendText };
 /** Módulo falso de models/CampaignTouch.ts: la última palabra de cada teléfono. */
 export const fakeCampaignTouchModule = { CampaignTouch: { find: funnelBoardDb.touchFind } };
 /** Módulo falso de models/CampaignKeyword.ts: la frase que se muestra de cada llave. */
@@ -113,6 +163,15 @@ export function resetFunnelBoardDb(): void {
   funnelBoardDb.metaEventsLean.mockResolvedValue([]);
   funnelBoardDb.metaEventFind.mockClear();
   funnelBoardDb.metaEventSort.mockClear();
+  funnelBoardDb.prospectClosedLean.mockReset();
+  funnelBoardDb.prospectClosedLean.mockResolvedValue(null);
+  for (const write of [funnelBoardDb.prospectFindOneAndUpdate, funnelBoardDb.metaEventUpdateMany, funnelBoardDb.messageCreate]) write.mockClear();
+  funnelBoardDb.sendText.mockReset();
+  funnelBoardDb.sendText.mockResolvedValue('wamid.NEUTRO');
+  funnelBoardDb.prospectCountDocuments.mockReset();
+  funnelBoardDb.prospectCountDocuments.mockResolvedValue(0);
+  funnelBoardDb.loadedAwaitingCountAggregate.mockReset();
+  funnelBoardDb.loadedAwaitingCountAggregate.mockResolvedValue([]);
   for (const fake of [clienteCredito, conversation]) {
     fake.listLean.mockReset();
     fake.listLean.mockResolvedValue([]);
@@ -125,6 +184,7 @@ export function resetFunnelBoardDb(): void {
     fake.updatedLean.mockReset();
     fake.updatedLean.mockResolvedValue(null);
     fake.findOneAndUpdate.mockClear();
+    fake.updateOne.mockClear();
     fake.refsLean.mockReset();
     fake.refsLean.mockResolvedValue([]);
     for (const lean of [fake.oneLean, fake.byIdLean]) {

@@ -3,12 +3,13 @@
 // mensaje, `lastTeamMessageAt` y el último saliente con plantilla), no tiene atención con asesor y no verificó su
 // crédito en el chat. Se bloquea (ante la duda, no se borra) si tiene perfil del piloto o crédito, una solicitud por
 // confirmar o con cita, una etapa desde la cita (o Perdido después de llegar a ella), un comprobante de pago, una cita
-// de renovación o un evento a Meta pendiente. Los bloqueos se buscan con las dos formas del teléfono (52 y 521).
+// de renovación, un bloqueo activo (spec-35) o un evento a Meta pendiente. Los bloqueos se buscan con las dos formas del teléfono (52 y 521).
 // Limitación: los textos libres del equipo de antes del deploy no se pueden reconstruir; por eso el borrado sale
 // apagado (`PROSPECT_PURGE_ENABLED`) y WD ve primero el conteo.
 import type { FilterQuery } from "mongoose";
 import { purgeableCandidates } from "../mappers/prospectPurge.mapper.js";
 import { ClienteCredito } from "../models/ClienteCredito.js";
+import { ContactBlock } from "../models/ContactBlock.js";
 import { Conversation } from "../models/Conversation.js";
 import { Credit } from "../models/Credit.js";
 import { FunnelLead } from "../models/FunnelLead.js";
@@ -60,11 +61,15 @@ async function findPurgeCandidates(input: PurgeCandidatesQueryInput): Promise<Pu
     .lean<PurgeCandidateLean[]>();
 }
 
-/** Teléfonos con cliente, solicitud protegida, etapa protegida, comprobante o renovación (cualquier formato). */
+/**
+ * Teléfonos con cliente, solicitud protegida, etapa protegida, comprobante, renovación o bloqueo activo (spec-35: se
+ * conserva como evidencia), en cualquier formato.
+ */
 async function findRecordBlockers(input: PurgeBlockersInput): Promise<WaId[][]> {
   const waId = { $in: [...input.waIds] };
   const protectedStages = [...PURGE_PROTECTED_FUNNEL_STAGES];
   return Promise.all([
+    ContactBlock.distinct("waId", { waId, active: true }),
     ClienteCredito.distinct("waId", { waId }),
     Credit.distinct("waId", { waId }),
     Prospect.distinct("waId", { waId, outcome: { $in: [...PURGE_PROTECTED_PROSPECT_OUTCOMES] } }),

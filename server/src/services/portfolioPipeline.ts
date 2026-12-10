@@ -1,9 +1,17 @@
 // Lectura de la pantalla Cartera (spec-18 B1) como pipeline puro (§15): cada pago con su crédito activo (nombre y
 // teléfono) y su pestaña calculada contra el día de hoy en México ("YYYY-MM-DD" se compara como texto: antes de hoy =
-// atrasado, hoy = vence hoy, después = al corriente). Una sola consulta da la página de la pestaña (con búsqueda), su
-// total, los conteos de las 3 pestañas y lo pendiente de los atrasados. Sin BD: lo ejecuta portfolio.service.
+// atrasado, hoy = vence hoy, después = al corriente). Una sola consulta da la página de la pestaña (con búsqueda y, si
+// se pidió, solo los créditos con comprobantes por revisar, spec-37), su total, los conteos de las 3 pestañas y lo
+// pendiente de los atrasados. Sin BD: lo ejecuta portfolio.service.
 import type { PipelineStage } from "mongoose";
-import type { PortfolioReadInput, PortfolioRowLookupInput, PortfolioSearchInput, PortfolioTab } from "../types/portfolio.types.js";
+import { PORTFOLIO_CURRENT_TAB, PORTFOLIO_LATE_TAB, PORTFOLIO_TODAY_TAB } from "../shared/creditPayment.constants.js";
+import type {
+  PortfolioCreditsFilterInput,
+  PortfolioPipelineInput,
+  PortfolioRowLookupInput,
+  PortfolioSearchInput,
+  PortfolioTab
+} from "../types/portfolio.types.js";
 import { normalizeCreditNumber } from "../utils/normalize.js";
 import { escapeRegex } from "../utils/textPatterns.js";
 import { CREDIT_NUMBER_LENGTH_FIELD, creditNumberLengthStage, withoutCreditNumberLengthStage } from "./creditNumberSortPipeline.js";
@@ -23,10 +31,10 @@ function tabExpression(input: PortfolioRowLookupInput) {
   return {
     $switch: {
       branches: [
-        { case: { $lt: ["$dueDay", input.today] }, then: "late" },
-        { case: { $eq: ["$dueDay", input.today] }, then: "today" }
+        { case: { $lt: ["$dueDay", input.today] }, then: PORTFOLIO_LATE_TAB },
+        { case: { $eq: ["$dueDay", input.today] }, then: PORTFOLIO_TODAY_TAB }
       ],
-      default: "current"
+      default: PORTFOLIO_CURRENT_TAB
     }
   };
 }
@@ -55,9 +63,17 @@ function searchMatch(input: PortfolioSearchInput) {
   return { $or: [byName, byNumber] };
 }
 
-/** La página de la pestaña, su total con la búsqueda, los conteos de las 3 pestañas y lo pendiente de los atrasados. */
-export function buildPortfolioPipeline(input: PortfolioReadInput): PipelineStage[] {
-  const inTab = { $match: { tab: input.tab, ...searchMatch(input) } };
+/** Solo los créditos con comprobantes por revisar, si se pidió ese filtro (spec-37); sin filtro, nada. */
+function onlyCreditsMatch(input: PortfolioCreditsFilterInput) {
+  return input.onlyCredits ? { numeroCredito: { $in: [...input.onlyCredits] } } : {};
+}
+
+/**
+ * La página de la pestaña, su total con la búsqueda (y el filtro de comprobantes por revisar, spec-37), los conteos de
+ * las 3 pestañas y lo pendiente de los atrasados (estos dos, sin búsqueda ni filtro).
+ */
+export function buildPortfolioPipeline(input: PortfolioPipelineInput): PipelineStage[] {
+  const inTab = { $match: { tab: input.tab, ...searchMatch(input), ...onlyCreditsMatch(input) } };
   return [
     ...buildPortfolioRowStages(input),
     {
@@ -72,7 +88,7 @@ export function buildPortfolioPipeline(input: PortfolioReadInput): PipelineStage
         ],
         total: [inTab, { $count: "count" }],
         tabCounts: [{ $group: { _id: "$tab", count: { $sum: 1 } } }],
-        latePending: [{ $match: { tab: "late" } }, { $group: { _id: null, total: { $sum: PENDING_EXPRESSION } } }]
+        latePending: [{ $match: { tab: PORTFOLIO_LATE_TAB } }, { $group: { _id: null, total: { $sum: PENDING_EXPRESSION } } }]
       }
     }
   ];

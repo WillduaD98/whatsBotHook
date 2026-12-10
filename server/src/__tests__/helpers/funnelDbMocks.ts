@@ -5,6 +5,21 @@
 // instancia de cada `vi.fn`.
 import { Types } from 'mongoose';
 import { vi } from 'vitest';
+import type { FunnelLeadLean } from '../../types/funnel.types.js';
+import type { AggregateStageFixture, FunnelCountRowFixture, FunnelLeadFindFilterFixture, LeadsAtStageInput, PipelineShapeInput } from './funnelTest.types.js';
+
+/** El aggregate termina en `$count` (los conteos; las columnas terminan en `$project`). */
+function isCountPipeline(input: PipelineShapeInput): boolean {
+  const last = input.pipeline[input.pipeline.length - 1] ?? {};
+  return '$count' in last;
+}
+
+/** Las personas que responde `leadsLean`, solo las de la etapa del filtro si trae una (como el `find` de Mongo). */
+async function leadsAtStage(input: LeadsAtStageInput): Promise<FunnelLeadLean[]> {
+  const leads: FunnelLeadLean[] = await funnelDb.leadsLean();
+  const { stage } = input.filter;
+  return stage === undefined ? leads : leads.filter((lead) => lead.stage === stage);
+}
 
 /** Un `vi.fn` por lectura/escritura de Mongo; cada consulta encadenada termina en su propio `lean`. */
 export const funnelDb = {
@@ -14,6 +29,8 @@ export const funnelDb = {
   leadByIdLean: vi.fn(),
   leadsLean: vi.fn(),
   leadAggregate: vi.fn(),
+  // spec-36: el conteo de "N por confirmar" de las etapas (aggregate sobre FunnelLead que termina en `$count`).
+  leadAwaitingCountAggregate: vi.fn((_pipeline: AggregateStageFixture[]) => Promise.resolve<FunnelCountRowFixture[]>([])),
   leadCountDocuments: vi.fn(),
   historyCreate: vi.fn(),
   historyLean: vi.fn(),
@@ -22,7 +39,8 @@ export const funnelDb = {
   historyFind: vi.fn((_filter: object) => ({ sort: funnelDb.historySort })),
   leadFindOne: vi.fn((_filter: object) => ({ lean: funnelDb.leadFoundLean })),
   leadFindById: vi.fn((_id: string) => ({ lean: funnelDb.leadByIdLean })),
-  leadFind: vi.fn((_filter: object) => ({ lean: funnelDb.leadsLean })),
+  // spec-36: la pestaña de atención busca, además, quién de sus teléfonos está en Perdido (`stage` en el filtro).
+  leadFind: vi.fn((filter: FunnelLeadFindFilterFixture, _projection?: object) => ({ lean: () => leadsAtStage({ filter }) })),
   referralUpdateOne: vi.fn(),
   // spec-14 H1: el prospecto (si ya lo fue) de quien escribe sin estar en el embudo. Solo lo aísla la escalera.
   prospectSourceLean: vi.fn(),
@@ -37,7 +55,9 @@ export const fakeFunnelLeadModule = {
     findOne: funnelDb.leadFindOne,
     findById: funnelDb.leadFindById,
     find: funnelDb.leadFind,
-    aggregate: funnelDb.leadAggregate,
+    // spec-36: el conteo "Por confirmar" (termina en `$count`) va a su propio fake; las columnas, a `leadAggregate`.
+    aggregate: (pipeline: AggregateStageFixture[]) =>
+      isCountPipeline({ pipeline }) ? funnelDb.leadAwaitingCountAggregate(pipeline) : funnelDb.leadAggregate(pipeline),
     countDocuments: funnelDb.leadCountDocuments,
     // El tablero lee el nombre real de la colección para el $lookup de los clientes cargados (spec-14 A2a).
     collection: { name: 'funnelleads' }
@@ -64,7 +84,7 @@ export function resetFunnelDb(): void {
   funnelDb.historyFind.mockImplementation(() => ({ sort: funnelDb.historySort }));
   funnelDb.leadFindOne.mockImplementation(() => ({ lean: funnelDb.leadFoundLean }));
   funnelDb.leadFindById.mockImplementation(() => ({ lean: funnelDb.leadByIdLean }));
-  funnelDb.leadFind.mockImplementation(() => ({ lean: funnelDb.leadsLean }));
+  funnelDb.leadFind.mockImplementation((filter: FunnelLeadFindFilterFixture) => ({ lean: () => leadsAtStage({ filter }) }));
   funnelDb.prospectFindOne.mockImplementation(() => ({ lean: funnelDb.prospectSourceLean }));
   funnelDb.prospectSourceLean.mockResolvedValue(null);
   funnelDb.leadExists.mockResolvedValue(null);
@@ -74,6 +94,7 @@ export function resetFunnelDb(): void {
   funnelDb.leadByIdLean.mockResolvedValue(null);
   funnelDb.leadsLean.mockResolvedValue([]);
   funnelDb.leadAggregate.mockResolvedValue([]);
+  funnelDb.leadAwaitingCountAggregate.mockResolvedValue([]);
   funnelDb.leadCountDocuments.mockResolvedValue(0);
   funnelDb.historyCreate.mockResolvedValue({});
   funnelDb.historyLean.mockResolvedValue([]);

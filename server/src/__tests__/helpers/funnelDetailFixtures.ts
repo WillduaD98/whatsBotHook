@@ -44,7 +44,9 @@ export const CONTACT_CONVERSATION_DTO = {
   updatedAt: '2026-12-07T16:00:01.000Z',
   // spec-16: sin crédito en el CSV.
   creditName: null,
-  creditNumber: null
+  creditNumber: null,
+  // spec-35 (cambio declarado): sin bloqueo → null.
+  block: null
 };
 
 /** Id de la solicitud del prospecto de la ficha (spec-31: el panel lo usa para confirmar la cita). */

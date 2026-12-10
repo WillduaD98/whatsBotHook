@@ -1,4 +1,4 @@
-// Preparación compartida de los tests de las rutas del panel "Solicitudes por confirmar" (spec-12, proyecto vitest
+// Preparación compartida de los tests de la confirmación de la visita desde el panel (spec-12, proyecto vitest
 // "panelProspectos"): se aísla solo la frontera (los modelos que leen y escriben las rutas, el envío por WhatsApp y el
 // historial). Router de /api, requireAuth, Zod, service, mappers, confirmProspectVisitAndNotify y errorHandler corren reales.
 // El entorno de prueba (config/env, dotenv neutralizado) viene de setup/app.setup.ts, que este proyecto carga antes.

@@ -1,5 +1,6 @@
 // Textos de los renglones "Meta · …" de la ficha del embudo (spec-17 C1b): el nombre de cada evento en español y la
-// frase de su estado (enviado, rechazado con su explicación, pendiente, reintentando o vencido) y, debajo de un rechazo,
+// frase de su estado (enviado, rechazado con su explicación, pendiente, reintentando, vencido o cancelado por bloqueo,
+// spec-35) y, debajo de un rechazo,
 // el "Detalle de Meta" (spec-29). La explicación de cada código la manda el servidor; aquí no se repite la tabla (§6).
 import type { MetaEventLabels, MetaEventLineInput } from '../types/metaEvents.types';
 import { shortDateTime } from './chatDates';
@@ -22,6 +23,8 @@ function metaEventStatusText(input: MetaEventLineInput): string {
       return `❌ Rechazado: ${event.errorMeaning ?? 'sin explicación'} (código ${event.errorCode ?? '-'})`;
     case 'EXPIRED':
       return '⌛ No se envió: pasaron más de 7 días';
+    case 'CANCELLED':
+      return '🚫 No se envió: el contacto está bloqueado';
     case 'PENDING':
       return event.attempts === 0 ? '⏳ Pendiente de enviar' : `⏳ Reintentando (intento ${nextAttempt(input)} de ${event.maxAttempts})`;
   }

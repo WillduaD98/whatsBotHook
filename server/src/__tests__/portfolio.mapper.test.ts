@@ -77,13 +77,13 @@ describe('toPortfolioRowDto · el renglón con su estado contra hoy', () => {
     ['2026-12-06', { tab: 'late', lateDays: 2, needsAmountUpdate: true, reminder: { kind: 'GENERIC', reminderKind: 'atraso2', template: 'regulariza_tu_pago' } }],
     ['2026-12-05', { tab: 'late', lateDays: 3, needsAmountUpdate: true, reminder: { kind: 'GENERIC', reminderKind: 'atrasolargo', template: 'pago_atrasado_cobranza' } }]
   ])('fecha %j → %j', (dueDay, state) => {
-    expect(toPortfolioRowDto({ row: rowAt({ dueDay }), today: TODAY })).toMatchObject(state);
+    expect(toPortfolioRowDto({ row: rowAt({ dueDay }), today: TODAY, pendingProofs: 0 })).toMatchObject(state);
   });
 
   it('atrasado y ya actualizado hoy → sin aviso; lo que toca es el monto actualizado y su último cambio en ISO', () => {
     const change = { by: 'ana', at: AT, from: 750, to: 900 };
     const row = rowAt({ dueDay: '2026-12-07', overrides: { currentAmount: 900, amountUpdatedDay: TODAY, amountChanges: [change] } });
-    expect(toPortfolioRowDto({ row, today: TODAY })).toMatchObject({
+    expect(toPortfolioRowDto({ row, today: TODAY, pendingProofs: 0 })).toMatchObject({
       needsAmountUpdate: false, originalAmount: 750, currentAmount: 900, amountDue: 900, pending: 900,
       lastAmountChange: { by: 'ana', at: '2026-12-08T17:00:00.000Z', from: 750, to: 900 }
     });
@@ -91,7 +91,7 @@ describe('toPortfolioRowDto · el renglón con su estado contra hoy', () => {
 
   it('actualizado ayer y sigue atrasado → el aviso vuelve hoy', () => {
     const row = rowAt({ dueDay: '2026-12-06', overrides: { currentAmount: 900, amountUpdatedDay: '2026-12-07' } });
-    expect(toPortfolioRowDto({ row, today: TODAY }).needsAmountUpdate).toBe(true);
+    expect(toPortfolioRowDto({ row, today: TODAY, pendingProofs: 0 }).needsAmountUpdate).toBe(true);
   });
 
   it('el renglón completo: comprobantes y pagos físicos por separado, lo pendiente, el faltante y el siguiente pago', () => {
@@ -103,7 +103,9 @@ describe('toPortfolioRowDto · el renglón con su estado contra hoy', () => {
     ];
     const shortfall = { dueDay: '2026-12-01', amount: 120 };
     const row = rowAt({ dueDay: '2026-12-09', overrides: { appliedTotal: 350.5, applications, shortfall } });
-    expect(toPortfolioRowDto({ row, today: TODAY })).toStrictEqual({
+    // spec-37 (cambio declarado): el renglón lleva cuántos comprobantes por revisar le cuenta la regla de la liga.
+    expect(toPortfolioRowDto({ row, today: TODAY, pendingProofs: 2 })).toStrictEqual({
+      pendingProofs: 2,
       numeroCredito: '000123', creditName: 'Ana Ruiz', waId: '525512345678', tab: 'current', dueDay: '2026-12-09', lateDays: 0,
       originalAmount: 750, currentAmount: null, amountDue: 750, appliedTotal: 350.5, pending: 399.5, needsAmountUpdate: false,
       proofCount: 2, proofTotal: 300.5, physicalTotal: 50, lastAmountChange: null, shortfall, nextDueDay: '2026-12-16',
@@ -116,21 +118,34 @@ describe('toPortfolioRowDto · el renglón con su estado contra hoy', () => {
     ['la semana siguiente vuelve a su día (desde el lunes 16/11, no desde el martes 17)', '2026-11-16', '2026-11-23']
   ])('siguiente pago: %s', (_label, scheduledDay, nextDueDay) => {
     const row = rowAt({ dueDay: scheduledDay, overrides: { scheduledDay } });
-    expect(toPortfolioRowDto({ row, today: TODAY }).nextDueDay).toBe(nextDueDay);
+    expect(toPortfolioRowDto({ row, today: TODAY, pendingProofs: 0 }).nextDueDay).toBe(nextDueDay);
   });
 });
 
 describe('toPortfolioPage / toPortfolioPageDto', () => {
-  it('sin resultado del aggregate → página vacía', () => {
-    expect(toPortfolioPage({ facet: undefined })).toStrictEqual({ items: [], total: 0, tabCounts: [], latePending: 0 });
+  // spec-37 (cambio declarado): la página lleva los conteos de comprobantes por revisar, leídos aparte una sola vez.
+  it('sin resultado del aggregate → página vacía, con los conteos de comprobantes tal cual', () => {
+    const proofCounts = { byCredit: new Map(), portfolioTotal: 0, unlinkedTotal: 3 };
+    expect(toPortfolioPage({ facet: undefined, proofCounts })).toStrictEqual({ items: [], total: 0, tabCounts: [], latePending: 0, proofCounts });
   });
 
-  it('la página: conteos de las 3 pestañas (0 si no vinieron) y lo pendiente redondeado', () => {
-    const query = { tab: 'late' as const, q: '', page: 2, pageSize: 10, skip: 10 };
-    const page = { items: [rowAt({ dueDay: '2026-12-07' })], total: 11, tabCounts: [{ _id: 'late' as const, count: 11 }], latePending: 1000.004 };
-    expect(toPortfolioPageDto({ query, page, today: TODAY })).toMatchObject({
-      tab: 'late', total: 11, page: 2, pageSize: 10, tabCounts: { today: 0, late: 11, current: 0 }, latePending: 1000
+  it('la página: conteos de las 3 pestañas (0 si no vinieron), lo pendiente redondeado y los comprobantes por revisar', () => {
+    const query = { tab: 'late' as const, q: '', page: 2, pageSize: 10, skip: 10, withProofs: false };
+    const proofCounts = { byCredit: new Map([['000123', 2], ['000456', 1]]), portfolioTotal: 3, unlinkedTotal: 4 };
+    const page = { items: [rowAt({ dueDay: '2026-12-07' })], total: 11, tabCounts: [{ _id: 'late' as const, count: 11 }], latePending: 1000.004, proofCounts };
+    const dto = toPortfolioPageDto({ query, page, today: TODAY });
+    expect(dto).toMatchObject({
+      tab: 'late', total: 11, page: 2, pageSize: 10, tabCounts: { today: 0, late: 11, current: 0 }, latePending: 1000,
+      // (a) los totales son de toda la Cartera, no de la página: 000456 no está en la página y cuenta igual.
+      pendingProofsTotal: 3, unlinkedPendingProofs: 4
     });
+    expect(dto.items.map((item) => [item.numeroCredito, item.pendingProofs])).toStrictEqual([['000123', 2]]);
+  });
+
+  it('un renglón sin comprobantes por revisar → 0', () => {
+    const query = { tab: 'late' as const, q: '', page: 1, pageSize: 10, skip: 0, withProofs: false };
+    const page = { items: [rowAt({ dueDay: '2026-12-07' })], total: 1, tabCounts: [], latePending: 0, proofCounts: { byCredit: new Map(), portfolioTotal: 0, unlinkedTotal: 0 } };
+    expect(toPortfolioPageDto({ query, page, today: TODAY }).items.map((item) => item.pendingProofs)).toStrictEqual([0]);
   });
 });
 

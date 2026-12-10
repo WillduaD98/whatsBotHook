@@ -1,5 +1,5 @@
 // Valores fijos del embudo de crédito (spec-14 tarea A): las etapas del prospecto en orden, la etapa de perdido, los
-// motivos de perdido (los que pone el bot y los que pone el panel), quién hace un cambio, las pestañas del tablero,
+// motivos de perdido (los que pone el bot, los que pone el panel y los del bloqueo, spec-35), quién hace un cambio, las pestañas del tablero,
 // las columnas que no son una etapa y quién mandó el último mensaje en las tarjetas (spec-30). Los types derivados
 // viven en types/funnel.types.ts y types/funnelBoard.types.ts; el mapa de transiciones, en mappers/funnel.mapper.ts.
 
@@ -49,14 +49,35 @@ export const FUNNEL_FIRST_PANEL_ONLY_STAGE = "EN_ANALISIS" satisfies (typeof FUN
  */
 export const FUNNEL_BOT_LOST_REASONS = ["SIN_COBERTURA", "SIN_NEGOCIO", "NO_ACEPTO_AVISO", "ABRE_POCOS_DIAS"] as const;
 
-/** Motivos de perdido que pone el equipo desde el panel: rechazado en Buró, desistió o no contesta. */
-export const FUNNEL_PANEL_LOST_REASONS = ["RECHAZADO_BURO", "DESISTIO", "NO_CONTESTA"] as const;
+/**
+ * Motivos de perdido que pone el equipo desde el panel: rechazado en Buró, no cumplió condiciones (pasó la solicitud
+ * pero se rechazó sin revisar buró, para el producto diario; spec-38), desistió o no contesta.
+ */
+export const FUNNEL_PANEL_LOST_REASONS = ["RECHAZADO_BURO", "NO_CUMPLE_CONDICIONES", "DESISTIO", "NO_CONTESTA"] as const;
 
-/** Todos los motivos de perdido; a mano se puede usar cualquiera de los 6 (WD 2026-12-07, P3). */
-export const FUNNEL_LOST_REASONS = [...FUNNEL_BOT_LOST_REASONS, ...FUNNEL_PANEL_LOST_REASONS] as const;
+/**
+ * Motivos de perdido que solo pone el bloqueo (spec-35): cliente moroso o sospecha de fraude. Entran con el botón
+ * "Bloquear" (o la detección de morosos), nunca con "Mover a…", y el bot no saca a nadie de ellos.
+ */
+export const FUNNEL_BLOCK_LOST_REASONS = ["CLIENTE_MOROSO", "SOSPECHA_FRAUDE"] as const;
+
+/**
+ * Todos los motivos de perdido. A mano ("Mover a…") se puede usar cualquiera del bot o del panel (WD 2026-12-07, P3);
+ * los del bloqueo, no (spec-35).
+ */
+export const FUNNEL_LOST_REASONS = [...FUNNEL_BOT_LOST_REASONS, ...FUNNEL_PANEL_LOST_REASONS, ...FUNNEL_BLOCK_LOST_REASONS] as const;
+
+/**
+ * Quién puede hacer un cambio hoy: el bot o un usuario del panel. Es la lista del bloqueo de contactos (spec-35), que
+ * no tiene acomodo inicial.
+ */
+export const LIVE_ACTOR_KINDS = ["BOT", "PANEL"] as const;
 
 /** Quién hizo un cambio de etapa: el bot, un usuario del panel o el acomodo inicial (script de una sola vez). */
-export const FUNNEL_ACTOR_KINDS = ["BOT", "PANEL", "MIGRACION"] as const;
+export const FUNNEL_ACTOR_KINDS = [...LIVE_ACTOR_KINDS, "MIGRACION"] as const;
+
+/** Clase de quién mueve cuando es un usuario del panel (su nombre sale del token verificado). */
+export const PANEL_ACTOR_KIND = "PANEL" satisfies (typeof LIVE_ACTOR_KINDS)[number];
 
 /** Quién mueve cuando es el bot (los movimientos automáticos del flujo de prospectos). */
 export const FUNNEL_BOT_ACTOR = { kind: "BOT" } as const;

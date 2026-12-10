@@ -1,13 +1,20 @@
 // Pipelines del tablero del embudo (spec-14 tareas A y A2a, §15): constructores puros, sin BD. Agrupan a las personas
 // de `FunnelLead` en columnas (por etapa o por motivo de perdido), con su conteo total y las primeras tarjetas (las que
 // llevan más tiempo en su etapa primero), leen los clientes cargados que no están ya en Crédito colocado (para que
-// la pestaña Clientes no muestre ni cuente dos veces a la misma persona) y el último mensaje de las tarjetas que lo
-// muestran (spec-30), reusando el `$lookup` de la lista de chats.
+// la pestaña Clientes no muestre ni cuente dos veces a la misma persona), el último mensaje de las tarjetas que lo
+// muestran (spec-30), reusando el `$lookup` de la lista de chats, y cuántas tarjetas van "Por confirmar" (spec-36).
 import type { PipelineStage } from "mongoose";
 import { FUNNEL_PLACED_STAGE } from "../shared/funnel.constants.js";
 import { MAX_FUNNEL_ITEMS_PER_STAGE } from "../shared/limits.constants.js";
+import { PROSPECT_AWAITING_CONFIRMATION } from "../shared/prospect.constants.js";
 import type { FunnelColumnsPipelineInput } from "../types/funnel.types.js";
-import type { FunnelLoadedClientsPipelineInput, FunnelWaIdsInput } from "../types/funnelBoard.types.js";
+import type { FunnelWaIdsInput } from "../types/funnelBoard.types.js";
+import type {
+  FunnelAwaitingCountPipelineInput,
+  FunnelLeadsAwaitingCountPipelineInput,
+  FunnelLoadedAwaitingCountPipelineInput,
+  FunnelLoadedClientsPipelineInput
+} from "../types/funnelCount.types.js";
 import { buildLastMessageLookup, LAST_MESSAGE_LOOKUP_FIELD } from "./conversationListPipeline.js";
 
 /**
@@ -66,6 +73,38 @@ export function buildLoadedClientsColumnPipeline(input: FunnelLoadedClientsPipel
 /** Cuántos clientes cargados no están ya en Crédito colocado: `[{ count }]`, o vacío si no hay ninguno. */
 export function buildLoadedClientsCountPipeline(input: FunnelLoadedClientsPipelineInput): PipelineStage[] {
   return [...notPlacedInFunnelStages(input), { $count: "count" }];
+}
+
+/**
+ * Stages que dejan solo a quien tiene su solicitud POR_CONFIRMAR (spec-36), cruzando por el `waId` tal como está
+ * guardado (igual que la lectura de las tarjetas), y los cuentan: `[{ count }]`, o vacío si no hay ninguno.
+ */
+function awaitingConfirmationCountStages(input: FunnelAwaitingCountPipelineInput): PipelineStage[] {
+  return [
+    {
+      $lookup: {
+        from: input.prospectsCollection,
+        let: { waId: "$waId" },
+        pipeline: [
+          { $match: { $expr: { $and: [{ $eq: ["$waId", "$$waId"] }, { $eq: ["$outcome", PROSPECT_AWAITING_CONFIRMATION] }] } } },
+          { $project: { _id: 1 } }
+        ],
+        as: "awaitingProspect"
+      }
+    },
+    { $match: { awaitingProspect: { $ne: [] } } },
+    { $count: "count" }
+  ];
+}
+
+/** Sobre `FunnelLead`: cuántas personas de esas etapas tienen su solicitud POR_CONFIRMAR (sin el tope por columna). */
+export function buildLeadsAwaitingConfirmationCountPipeline(input: FunnelLeadsAwaitingCountPipelineInput): PipelineStage[] {
+  return [{ $match: { stage: { $in: [...input.stages] } } }, ...awaitingConfirmationCountStages(input)];
+}
+
+/** Sobre `ClienteCredito`: cuántos clientes cargados (sin los de Crédito colocado) tienen su solicitud POR_CONFIRMAR. */
+export function buildLoadedClientsAwaitingConfirmationCountPipeline(input: FunnelLoadedAwaitingCountPipelineInput): PipelineStage[] {
+  return [...notPlacedInFunnelStages(input), ...awaitingConfirmationCountStages(input)];
 }
 
 /**

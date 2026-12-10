@@ -3,7 +3,7 @@
 // gris si no tiene. Lo usan la tarjeta y el recuadro de atención de la ficha.
 import React from 'react';
 import { pendingLabel } from '../../lib/funnelLabels';
-import type { FunnelPendingInfoProps } from '../../types/funnel.types';
+import type { FunnelPendingInfoProps } from '../../types/funnelBoardProps.types';
 
 /** Tamaño del texto: más chico en la tarjeta que en la ficha. */
 const TEXT_SIZE: Readonly<Record<FunnelPendingInfoProps['size'], string>> = { card: 'tw:text-xs', box: 'tw:text-sm' };

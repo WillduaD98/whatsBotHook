@@ -25,7 +25,7 @@ const CENTRO = { _id: new Types.ObjectId(CENTRO_ID), name: 'Col. Centro', cityId
 /** Eligió León, mandó su ubicación y cayó en esa zona (lo que lee el resumen de la tarjeta). */
 function prospectInZone(input: ProspectInZoneInput): FunnelProspectSummaryLean {
   const { waId, matchedCircleId } = input;
-  return { waId, step: 'AWAITING_VISIT', cityId: new Types.ObjectId(LEON_ID), matchedCircleId: new Types.ObjectId(matchedCircleId), location: POINT };
+  return { waId, step: 'AWAITING_VISIT', outcome: 'POR_CONFIRMAR', cityId: new Types.ObjectId(LEON_ID), matchedCircleId: new Types.ObjectId(matchedCircleId), location: POINT };
 }
 
 /** Las tarjetas de la respuesta como [teléfono, su línea de cobertura], en el orden de las columnas. */

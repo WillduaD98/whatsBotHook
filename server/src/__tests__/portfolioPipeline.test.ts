@@ -15,8 +15,27 @@ describe('buildPortfolioPipeline · orden numérico del número de crédito en l
     ['today', { creditName: 1, numeroCreditoLength: 1, numeroCredito: 1 }],
     ['current', { dueDay: 1, numeroCreditoLength: 1, numeroCredito: 1 }]
   ] as const)('pestaña %s → largo antes del $sort %j, y el largo no sale', (tab, sort) => {
-    const pipeline: PipelineStage[] = buildPortfolioPipeline({ tab, page: 1, pageSize: 20, q: '', today: '2026-12-08' });
+    const pipeline: PipelineStage[] = buildPortfolioPipeline({ tab, page: 1, pageSize: 20, q: '', today: '2026-12-08', withProofs: false, onlyCredits: null });
     const facet = pipeline.at(-1);
     expect(facet).toMatchObject({ $facet: { items: [{ $match: { tab } }, LENGTH, { $sort: sort }, { $skip: 0 }, { $limit: 20 }, WITHOUT_LENGTH] } });
+  });
+});
+
+// spec-37 (decisión 2 y "Bordes" (a)): "solo con comprobantes por revisar" filtra la página y su total por número de
+// crédito; los conteos de las 3 pestañas y lo pendiente de los atrasados no dependen del filtro.
+describe('buildPortfolioPipeline · solo los créditos con comprobantes por revisar', () => {
+  it('filtra la página y el total, no los conteos de las pestañas ni lo pendiente', () => {
+    const pipeline: PipelineStage[] = buildPortfolioPipeline({ tab: 'late', page: 1, pageSize: 20, q: '', today: '2026-12-08', withProofs: true, onlyCredits: ['000123', '000456'] });
+    const inTab = { $match: { tab: 'late', numeroCredito: { $in: ['000123', '000456'] } } };
+    const facet = pipeline.at(-1);
+    expect(facet).toMatchObject({ $facet: { total: [inTab, { $count: 'count' }], tabCounts: [{ $group: { _id: '$tab', count: { $sum: 1 } } }] } });
+    expect(facet).toHaveProperty(['$facet', 'items', 0], inTab);
+    expect(facet).toHaveProperty(['$facet', 'latePending', 0], { $match: { tab: 'late' } });
+  });
+
+  it('sin filtro (null) → la pestaña sin número de crédito en el $match', () => {
+    const pipeline: PipelineStage[] = buildPortfolioPipeline({ tab: 'today', page: 1, pageSize: 20, q: '', today: '2026-12-08', withProofs: false, onlyCredits: null });
+    expect(pipeline.at(-1)).toMatchObject({ $facet: { total: [{ $match: { tab: 'today' } }, { $count: 'count' }] } });
+    expect(JSON.stringify(pipeline)).not.toContain('"$in":');
   });
 });

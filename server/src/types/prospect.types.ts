@@ -115,6 +115,15 @@ export type ProspectLookupInput = {
   waId: WaId;
 };
 
+/** Entrada de `closeProspectForBlock` (spec-35): de quién es y el momento del bloqueo (de ahí sale el "hoy" de la visita). */
+export type ProspectBlockCloseInput = {
+  waId: WaId;
+  at: Date;
+};
+
+/** Lo que se lee del prospecto que cerró el bloqueo: cómo iba antes de cerrarse. */
+export type ProspectOutcomeLean = Pick<ProspectLean, "outcome">;
+
 /** Entrada de `isAllowedProspectTransition`: de qué paso a qué paso. */
 export type ProspectTransitionInput = {
   from: ProspectStep;
@@ -321,6 +330,11 @@ export type OtherPlaceAnswerInput = {
 export type EnterProspectFlowInput = {
   waId: WaId;
   opts: SendOptions;
+};
+
+/** Entrada de `resentUpcomingVisit`: el prospecto (o `null` si nunca entró), el número que contesta y su solicitud. */
+export type ResendVisitInput = EnterProspectFlowInput & {
+  prospect: ProspectLean | null;
 };
 
 /** Entrada de `handleProspectFlow`: el prospecto, el número que contesta y lo que mandó. */

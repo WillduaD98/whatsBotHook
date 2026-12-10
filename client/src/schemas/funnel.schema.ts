@@ -1,14 +1,22 @@
 // Schemas de Zod de lo que manda el servidor a la pantalla "Embudo" (spec-14): el tablero de una pestaña (con la
 // solicitud de atención en sus tarjetas), la ficha de una persona (historial, "Datos del prospecto", su solicitud
-// de crédito y su conversación) y la respuesta de "Mover a…". Sus types salen con `z.output` en types/funnel.types.ts y
-// types/funnelDetail.types.ts.
+// de crédito, su conversación y sus bloqueos), la respuesta de "Mover a…" y el aviso de morosos detectados (spec-35).
+// Sus types salen con `z.output` en types/funnel.types.ts y types/funnelDetail.types.ts.
 // Las listas de etapas y motivos son las del servidor (shared/funnel.constants.ts): aquí solo sirven para revisar la
 // respuesta y ponerles texto; qué movimientos se permiten lo decide el servidor (`allowedMoves`). Sin topes `.max()`:
 // lo que manda el servidor no se limita (CLAUDE.md §4).
 import { z } from 'zod';
+import { changeActorSchema, liveActorKindSchema } from './changeActor.schema';
+import {
+  autoBlockNoticeActionSchema,
+  contactBlockAttentionSchema,
+  contactBlockChangeSchema,
+  contactBlockDtoSchema,
+  contactBlockReasonSchema
+} from './contactBlock.schema';
 import { conversationDtoSchema } from './conversation.schema';
 import { coverageKindSchema, geoPointSchema } from './coverage.schema';
-import { businessAgeSchema, openDaysSchema, pendingProspectSchema } from './prospect.schema';
+import { businessAgeSchema, openDaysSchema, prospectApplicationFieldsSchema } from './prospect.schema';
 
 /** Etapas del prospecto, en el orden del tablero. */
 export const funnelProspectStageSchema = z.enum([
@@ -24,16 +32,27 @@ export const funnelProspectStageSchema = z.enum([
 /** Todas las etapas: las del prospecto y Perdido. */
 export const funnelStageSchema = z.enum([...funnelProspectStageSchema.options, 'PERDIDO']);
 
-/** Motivos de Perdido: los 4 del bot y los 3 que pone el equipo, en el orden de la pestaña Perdidos. */
-export const funnelLostReasonSchema = z.enum([
+/**
+ * Motivos de Perdido que se pueden poner con "Mover a…", en el orden de sus columnas: los 4 del bot y los 4 que pone
+ * el equipo ("No cumplió condiciones", spec-38). Es la lista del servidor (`FUNNEL_BOT_LOST_REASONS` y
+ * `FUNNEL_PANEL_LOST_REASONS`); el panel la escribe solo aquí.
+ */
+export const funnelManualLostReasonSchema = z.enum([
   'SIN_COBERTURA',
   'SIN_NEGOCIO',
   'NO_ACEPTO_AVISO',
   'ABRE_POCOS_DIAS',
   'RECHAZADO_BURO',
+  'NO_CUMPLE_CONDICIONES',
   'DESISTIO',
   'NO_CONTESTA'
 ]);
+
+/**
+ * Todos los motivos de Perdido, en el orden de la pestaña Perdidos: los de "Mover a…" y los 2 del bloqueo (spec-35),
+ * que solo pone "Bloquear".
+ */
+export const funnelLostReasonSchema = z.enum([...funnelManualLostReasonSchema.options, ...contactBlockReasonSchema.options]);
 
 /** Pestañas del tablero. */
 export const funnelTabSchema = z.enum(['prospectos', 'perdidos', 'clientes', 'asesor']);
@@ -46,11 +65,8 @@ export const funnelColumnKeySchema = z.enum([
   'ASESOR'
 ]);
 
-/** Quién mueve normalmente una columna: el bot o el equipo desde el panel. */
-export const funnelMoverSchema = z.enum(['BOT', 'PANEL']);
-
-/** Quién hizo un cambio de etapa. */
-export const funnelActorKindSchema = z.enum(['BOT', 'PANEL', 'MIGRACION']);
+/** Quién mueve normalmente una columna: el bot o el equipo desde el panel (las clases de quién mueve hoy). */
+export const funnelMoverSchema = liveActorKindSchema;
 
 /** Pregunta del bot en la que va el prospecto (la clave; el texto lo pone el panel). */
 export const prospectStepSchema = z.enum([
@@ -140,9 +156,19 @@ export const funnelLastMessageSchema = z.object({
 });
 
 /**
+ * La marca "Por confirmar" de la tarjeta (spec-36): solo viene si su solicitud está POR_CONFIRMAR y no está en
+ * Perdido; trae su último mensaje (ISO, o `null` si no se sabe) para contar las 24 h.
+ */
+export const funnelPendingConfirmationSchema = z.object({
+  lastUserInteractionAt: z.string().nullable()
+});
+
+/**
  * Una tarjeta del tablero. Sin persona en el embudo (`leadId` null) no tiene etapa ni movimientos; `conversationId`
  * es el de su conversación (null si nunca ha escrito); `attention` solo viene si está en "Atención personalizada";
- * `lastMessage`, solo en "Solicitud completa" y "Cita agendada" (spec-30).
+ * `lastMessage`, solo en "Solicitud completa" y "Cita agendada" (spec-30); `block`, su bloqueo activo para el sello
+ * rojo (spec-35; null si no está bloqueado); `blockAttention`, su marca de atención (moroso desbloqueado a mano; null
+ * si no la tiene); `pendingConfirmation`, su marca "Por confirmar" (spec-36; null si no la lleva).
  */
 export const funnelCardSchema = z.object({
   leadId: z.string().nullable(),
@@ -158,7 +184,10 @@ export const funnelCardSchema = z.object({
   campaignKeyword: z.string().nullable(),
   prospect: funnelProspectDetailSchema,
   attention: funnelAttentionCardSchema.nullable(),
-  lastMessage: funnelLastMessageSchema.nullable()
+  lastMessage: funnelLastMessageSchema.nullable(),
+  block: contactBlockDtoSchema.nullable(),
+  blockAttention: contactBlockAttentionSchema.nullable(),
+  pendingConfirmation: funnelPendingConfirmationSchema.nullable()
 });
 
 /** Una columna: su clave, cuántas hay en total, quién la mueve y sus primeras tarjetas. */
@@ -169,7 +198,10 @@ export const funnelColumnSchema = z.object({
   items: z.array(funnelCardSchema)
 });
 
-/** Respuesta de `GET /api/funnel?tab=…`: la pestaña, el contador de cada pestaña y sus columnas. */
+/**
+ * Respuesta de `GET /api/funnel?tab=…`: la pestaña, el contador de cada pestaña, cuántas tarjetas de la pestaña van
+ * "Por confirmar" (spec-36, contadas en el servidor sin el tope por columna) y sus columnas.
+ */
 export const funnelBoardSchema = z.object({
   tab: funnelTabSchema,
   tabCounts: z.object({
@@ -178,6 +210,7 @@ export const funnelBoardSchema = z.object({
     clientes: z.number().int().nonnegative(),
     asesor: z.number().int().nonnegative()
   }),
+  pendingConfirmationCount: z.number().int().nonnegative(),
   columns: z.array(funnelColumnSchema)
 });
 
@@ -186,7 +219,7 @@ export const funnelStageChangeSchema = z.object({
   from: funnelStageSchema.nullable(),
   to: funnelStageSchema,
   lostReason: funnelLostReasonSchema.nullable(),
-  actor: z.object({ kind: funnelActorKindSchema, username: z.string().nullable() }),
+  actor: changeActorSchema,
   at: z.string()
 });
 
@@ -218,7 +251,7 @@ export const funnelProspectAnswersSchema = z.object({
  */
 export const metaEventDtoSchema = z.object({
   eventName: z.string(),
-  status: z.enum(['PENDING', 'SENT', 'FAILED', 'EXPIRED']),
+  status: z.enum(['PENDING', 'SENT', 'FAILED', 'EXPIRED', 'CANCELLED']),
   at: z.string(),
   attempts: z.number().int().nonnegative(),
   maxAttempts: z.number().int().positive(),
@@ -229,17 +262,16 @@ export const metaEventDtoSchema = z.object({
 });
 
 /**
- * La solicitud en la ficha (spec-31): los mismos campos de "Solicitudes por confirmar" (sale de su schema, sin
- * repetirlos) y si se puede confirmar la cita (solo cuando está por confirmar).
+ * La solicitud en la ficha (spec-31): sus campos (salen de su schema, sin repetirlos) y si se puede confirmar la
+ * cita (solo cuando está por confirmar).
  */
-export const funnelApplicationSchema = pendingProspectSchema
-  .pick({ id: true, fullName: true, flags: true, businessPhotos: true, addressProof: true, lastUserInteractionAt: true })
-  .extend({ canConfirm: z.boolean() });
+export const funnelApplicationSchema = prospectApplicationFieldsSchema.extend({ canConfirm: z.boolean() });
 
 /**
  * Respuesta de la ficha (`GET /api/funnel/:id`, `GET /api/funnel/conversation/:conversationId`) y de `POST
  * /api/funnel/:id/move`: la tarjeta, su historial, "Datos del prospecto" y su solicitud (los dos null si nunca fue
- * prospecto), su conversación para el chat (null si no ha escrito) y sus eventos a Meta (siempre viene; `[]` si no hay).
+ * prospecto), su conversación para el chat (null si no ha escrito), sus eventos a Meta y sus bloqueos y desbloqueos
+ * (spec-35; los dos siempre vienen, `[]` si no hay). También es la respuesta de "Bloquear" y "Desbloquear".
  */
 export const funnelLeadDetailSchema = z.object({
   card: funnelCardSchema,
@@ -247,5 +279,15 @@ export const funnelLeadDetailSchema = z.object({
   answers: funnelProspectAnswersSchema.nullable(),
   application: funnelApplicationSchema.nullable(),
   conversation: conversationDtoSchema.nullable(),
-  metaEvents: z.array(metaEventDtoSchema)
+  metaEvents: z.array(metaEventDtoSchema),
+  blockHistory: z.array(contactBlockChangeSchema)
+});
+
+/**
+ * Respuesta de `GET /api/funnel-blocks/auto-notice` (spec-35): cuántos morosos detectó el sistema y, de cada uno, lo
+ * que hizo (`ATTENTION` = "no bloqueado") y su tarjeta.
+ */
+export const autoBlockNoticeSchema = z.object({
+  total: z.number().int().nonnegative(),
+  items: z.array(z.object({ action: autoBlockNoticeActionSchema, card: funnelCardSchema }))
 });

@@ -11,6 +11,9 @@
 //   fbtraceId. "decisiones C1b" (3): todos llevan dedupeKey; un evento sin leadId (de antes de C1b) no rompe nada.
 //   Punto 4: con la config completa, "Eventos a Meta activados" una vez, sin valores. Nunca waId, token, ctwa_clid,
 //   URL, cuerpo ni el mensaje crudo de Meta.
+// - spec-35 punto 4 y "Decisiones del inventario": si el contacto se bloqueó mientras el evento esperaba, el worker no lo
+//   manda: queda CANCELLED, con un info sin teléfono. "Bordes de Tests": el bloqueo se revisa antes que el vencimiento
+//   de 7 días (un bloqueado viejo queda CANCELLED, no EXPIRED).
 import { Types } from 'mongoose';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { MetaEventsEnvFixture } from './helpers/metaEventsTest.types.js';
@@ -29,6 +32,9 @@ vi.mock('../config/env.js', () => ({ env: fakes.env }));
 vi.mock('../services/metaEventsOutbox.service.js', () => ({ claimNextMetaEvent: fakes.claim, saveMetaEventOutcome: fakes.save }));
 vi.mock('../services/metaEventsClient.service.js', () => ({ postMetaEvent: fakes.post }));
 vi.mock('node-cron', () => ({ default: { schedule: fakes.schedule } }));
+// spec-35: el bloqueo de contactos (BD falsa de helpers/contactBlockStore.ts; contactBlock.service corre real).
+const blocks = await vi.hoisted(async () => import('./helpers/contactBlockStore.js'));
+vi.mock('../models/ContactBlock.js', () => blocks.fakeContactBlockModule);
 
 import { runMetaEventsTick, startMetaEventsWorker } from '../services/metaEventsWorker.service.js';
 import { loggedInfoLines, loggedLinesAt } from './helpers/loggedLines.js';
@@ -46,6 +52,7 @@ const ACCEPTED = { kind: 'http', status: 200, body: { events_received: 1 } };
 
 beforeEach(() => {
   fakes.env.metaEvents = CONFIG;
+  blocks.resetContactBlockDb();
   for (const fake of [fakes.claim, fakes.save, fakes.post, fakes.schedule]) fake.mockReset();
   fakes.claim.mockResolvedValue(null);
   fakes.save.mockResolvedValue(undefined);
@@ -214,5 +221,36 @@ describe('runMetaEventsTick · un log por desenlace (C1b)', () => {
     await runMetaEventsTick({ config: CONFIG });
     const text = JSON.stringify(onlyLine());
     for (const secret of [WAID, CLID, 'TOKEN-SECRETO', 'graph.facebook', 'event_time']) expect(text).not.toContain(secret);
+  });
+});
+
+describe('spec-35 · contacto bloqueado', () => {
+  it.each([
+    ['guardado en el formato interno', WAID],
+    ['el evento con 521', '5215512345678']
+  ])('se bloqueó mientras esperaba (%s) → CANCELLED sin mandar; info solo con evento, lead y llave', async (_label, eventWaId) => {
+    blocks.givenContactBlock({ waId: WAID });
+    fakes.claim.mockResolvedValueOnce({ ...EVENT, waId: eventWaId });
+    await runMetaEventsTick({ config: CONFIG });
+    expect(fakes.post).not.toHaveBeenCalled();
+    expect(fakes.save.mock.calls).toStrictEqual([[{ id: EVENT._id, outcome: { status: 'CANCELLED' }, at: NOW }]]);
+    expect(loggedInfoLines()).toStrictEqual([{
+      level: 'info', time: expect.any(String), module: 'meta-events-worker', message: 'Evento a Meta cancelado: el contacto está bloqueado',
+      eventName: 'LeadSubmitted', leadId: LEAD_ID, dedupeKey: `${LEAD_ID}:LeadSubmitted`
+    }]);
+  });
+
+  it('bloqueado y además con más de 7 días → CANCELLED, no EXPIRED', async () => {
+    blocks.givenContactBlock({ waId: WAID });
+    fakes.claim.mockResolvedValueOnce({ ...EVENT, eventTime: new Date('2026-11-30T12:00:00.000Z') });
+    await runMetaEventsTick({ config: CONFIG });
+    expect([fakes.post.mock.calls, fakes.save.mock.calls]).toStrictEqual([[], [[{ id: EVENT._id, outcome: { status: 'CANCELLED' }, at: NOW }]]]);
+  });
+
+  it('se desbloqueó antes → se manda como siempre', async () => {
+    blocks.givenContactBlock({ waId: WAID, active: false });
+    fakes.claim.mockResolvedValueOnce(EVENT);
+    await runMetaEventsTick({ config: CONFIG });
+    expect(fakes.save.mock.calls).toStrictEqual([[{ id: EVENT._id, outcome: { status: 'SENT', fbtraceId: null }, at: NOW }]]);
   });
 });

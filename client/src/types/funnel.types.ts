@@ -1,10 +1,10 @@
 // Types de la pantalla "Embudo" del panel (spec-14): lo que manda el servidor (de sus schemas de Zod), lo que se le
-// manda al mover y al marcar "Atendido", las entradas de lib/funnel.ts y lib/funnelLabels.ts, el estado de los hooks y
-// las props de las piezas. Solo types (§25).
-import type { DragEndEvent, SensorDescriptor, SensorOptions, UniqueIdentifier, useDraggable } from '@dnd-kit/core';
+// manda al mover y al marcar "Atendido", las entradas de lib/funnel.ts y lib/funnelLabels.ts y el estado de los hooks.
+// Las props de las piezas viven en funnelBoardProps.types.ts. Solo types (§25).
+import type { DragEndEvent, DragStartEvent, SensorDescriptor, SensorOptions, UniqueIdentifier } from '@dnd-kit/core';
 import type { z } from 'zod';
+import type { funnelActorKindSchema } from '../schemas/changeActor.schema';
 import type {
-  funnelActorKindSchema,
   funnelApplicationSchema,
   funnelAttentionCardSchema,
   funnelAttentionCardStatusSchema,
@@ -18,13 +18,14 @@ import type {
   funnelLeadDetailSchema,
   funnelLostReasonSchema,
   funnelMoverSchema,
+  funnelPendingConfirmationSchema,
   funnelProspectDetailSchema,
   funnelStageChangeSchema,
   funnelStageSchema,
   funnelTabSchema,
   prospectStepSchema
 } from '../schemas/funnel.schema';
-import type { AdminPanelProps, ApiAccessInput, ApiOutcome, ApiRejection } from './api.types';
+import type { ApiAccessInput, ApiOutcome, ApiRejection } from './api.types';
 
 /** Una etapa del embudo (las del prospecto y Perdido). */
 export type FunnelStage = z.output<typeof funnelStageSchema>;
@@ -53,6 +54,26 @@ export type FunnelProspectDetailDto = z.output<typeof funnelProspectDetailSchema
 /** Una tarjeta del tablero. */
 export type FunnelCardDto = z.output<typeof funnelCardSchema>;
 
+/** La marca "Por confirmar" de una tarjeta (spec-36): desde cuándo corren las 24 h para escribirle (ISO, o `null`). */
+export type FunnelPendingConfirmationDto = z.output<typeof funnelPendingConfirmationSchema>;
+
+/** Entrada de `pendingConfirmText`: la marca de la tarjeta y el momento actual. */
+export type FunnelPendingConfirmTextInput = {
+  pendingConfirmation: FunnelPendingConfirmationDto;
+  now: Date;
+};
+
+/** La marca ya escrita: su texto y si aún quedan horas para escribirle (define su tono). */
+export type FunnelPendingConfirmMarkText = {
+  text: string;
+  windowOpen: boolean;
+};
+
+/** Entrada de `pendingConfirmCountText`: cuántas tarjetas de la pestaña van por confirmar. */
+export type FunnelPendingConfirmCountInput = {
+  count: number;
+};
+
 /** Quién mandó el último mensaje de la tarjeta y cuándo (spec-30). */
 export type FunnelLastMessageDto = z.output<typeof funnelLastMessageSchema>;
 
@@ -67,9 +88,6 @@ export type FunnelLastMessageNotice = {
   text: string;
   toneClass: 'tw:text-danger' | 'tw:text-muted';
 };
-
-/** Props del aviso del último mensaje: el de la tarjeta (o `null`). */
-export type FunnelLastMessageNoticeProps = Pick<FunnelLastMessageNoticeInput, 'lastMessage'>;
 
 /** Estado de una solicitud de atención personalizada. */
 export type FunnelAttentionCardStatus = z.output<typeof funnelAttentionCardStatusSchema>;
@@ -98,14 +116,6 @@ export type FunnelPendingMessageInput = {
   message: Pick<FunnelPendingMessageDto, 'type' | 'text'>;
 };
 
-/** Props de "Pidió:" y "Después escribió:" en la tarjeta: el motivo y el último mensaje sin responder (si hay). */
-export type FunnelAttentionSummaryProps = FunnelAttentionInput;
-
-/** Props de la lista "Después escribió" de la ficha: los mensajes sin responder, con su hora. */
-export type FunnelPendingMessagesProps = {
-  messages: readonly FunnelPendingMessageDto[];
-};
-
 /** Entrada de `pendingLabel` y de `FunnelPendingInfo`: los pendientes (`null` si ya se le respondió). */
 export type FunnelPendingInput = {
   pending: FunnelAttentionPendingDto | null;
@@ -114,11 +124,6 @@ export type FunnelPendingInput = {
 /** Entrada de `pendingLabel`: los pendientes y el momento actual. */
 export type FunnelPendingLabelInput = FunnelPendingInput & {
   now: Date;
-};
-
-/** Props de "N mensajes sin responder" (punto azul) o "Respondido"; `size` es el texto de la tarjeta o de la ficha. */
-export type FunnelPendingInfoProps = FunnelPendingInput & {
-  size: 'card' | 'box';
 };
 
 /** Entrada de `waitingLabel`: desde cuándo espera (ISO) y el momento actual. */
@@ -154,24 +159,6 @@ export type FunnelAttendedState = {
   close: () => void;
   confirm: () => Promise<void>;
 };
-
-/** Props del diálogo "Marcar como atendido": el estado de "Atendido". */
-export type FunnelAttendedDialogProps = {
-  attended: FunnelAttendedState;
-};
-
-/** Props de la solicitud en la tarjeta: la solicitud y cómo abrir "Atendido" para esta tarjeta. */
-export type FunnelAttentionInfoProps = FunnelOpenAttendedInput & Pick<FunnelCardActions, 'onOpenAttended'>;
-
-/** Props del encabezado de la tarjeta: la tarjeta, si se puede arrastrar y lo que pide `useDraggable` para el asa. */
-export type FunnelCardHeaderProps = FunnelCardInput &
-  Pick<FunnelCardActions, 'onOpenDetail'> & {
-    movable: boolean;
-    handleProps: FunnelDragHandleProps;
-  };
-
-/** Atributos y eventos que `useDraggable` pone en el asa de arrastre. */
-export type FunnelDragHandleProps = Pick<ReturnType<typeof useDraggable>, 'attributes' | 'listeners'>;
 
 /** Una columna del tablero. */
 export type FunnelColumnDto = z.output<typeof funnelColumnSchema>;
@@ -234,15 +221,21 @@ export type FunnelCardQueryInput = FunnelCardInput & {
   foldedQuery: string;
 };
 
+/** Entrada de `matchesFilters`: la tarjeta, lo buscado ya doblado (vacío si no hay) y si va el filtro "Por confirmar". */
+export type FunnelCardFiltersInput = FunnelCardQueryInput & {
+  pendingOnly: boolean;
+};
+
 /** Una pestaña en el orden de la pantalla, con su nombre. */
 export type FunnelTabOption = FunnelTabInput & {
   label: string;
 };
 
-/** Entrada de `filterColumns`: las columnas cargadas y lo que se escribió en el buscador. */
+/** Entrada de `filterColumns`: las columnas cargadas, lo escrito en el buscador y si va el filtro "Por confirmar". */
 export type FunnelSearchInput = {
   columns: readonly FunnelColumnDto[];
   query: string;
+  pendingOnly: boolean;
 };
 
 /** Entrada de `daysInStageLabel`: desde cuándo está en la etapa (ISO) y el momento actual. */
@@ -259,6 +252,11 @@ export type FunnelProspectDetailInput = {
 /** Entrada de `actorLabel`: quién hizo un cambio. */
 export type FunnelActorInput = {
   actor: FunnelStageChangeDto['actor'];
+};
+
+/** Entrada de `changeByLine`: quién hizo un cambio y cuándo (ISO). */
+export type ChangeByLineInput = FunnelActorInput & {
+  at: string;
 };
 
 /** Entrada de `useFunnelBoard`: la sesión y la pestaña. */
@@ -347,9 +345,13 @@ export type FunnelMoveState = {
  * Entrada de `toDropMove`: qué tarjeta se arrastró (su `leadId`), sobre qué columna se soltó (su clave, o `null` fuera
  * de toda columna) y las columnas a la vista.
  */
-export type FunnelDropInput = {
-  activeId: UniqueIdentifier;
+export type FunnelDropInput = FunnelDraggedCardInput & {
   overId: UniqueIdentifier | null;
+};
+
+/** Entrada de `draggedCard`: el id de lo que se arrastra y las columnas a la vista. */
+export type FunnelDraggedCardInput = {
+  activeId: UniqueIdentifier;
   columns: readonly FunnelColumnDto[];
 };
 
@@ -397,101 +399,54 @@ export type FunnelConfirmVisitState = {
   done: () => Promise<void>;
 };
 
-/** Props de la ventana "Confirmar cita": la sesión y su estado. */
-export type FunnelConfirmVisitDialogProps = ApiAccessInput & {
-  confirmVisit: FunnelConfirmVisitState;
-};
-
-/** Lo que da `useFunnelDrag` al `DndContext`: los sensores (puntero con distancia y teclado) y qué hacer al soltar. */
+/**
+ * Lo que da `useFunnelDrag` al `DndContext`: los sensores (puntero con distancia y teclado), la tarjeta en arrastre
+ * (para su copia en `DragOverlay`) y qué hacer al empezar, al cancelar y al soltar.
+ */
 export type FunnelDragState = {
   sensors: SensorDescriptor<SensorOptions>[];
+  /** La tarjeta que se está arrastrando (su copia sigue al puntero por encima de las columnas), o `null`. */
+  activeCard: FunnelCardDto | null;
+  onDragStart: (event: DragStartEvent) => void;
+  onDragCancel: () => void;
   onDragEnd: (event: DragEndEvent) => void;
 };
 
 /**
- * Estado de la pantalla: pestaña, buscador, tablero (ya filtrado), "Detalles del contacto" abierto (su ficha y su
- * pestaña en el celular), "Mover a…" y "Atendido".
+ * Estado de la pantalla: pestaña, buscador, filtro "N por confirmar", tablero (ya filtrado), "Detalles del contacto"
+ * abierto (su ficha y su pestaña en el celular), "Mover a…" y "Atendido".
  */
-export type FunnelScreenState = FunnelTabInput & {
-  attended: FunnelAttendedState;
-  query: string;
-  setQuery: (input: FunnelSearchQueryInput) => void;
-  selectTab: (input: FunnelTabInput) => void;
-  board: FunnelBoardState;
-  columns: readonly FunnelColumnDto[];
-  lead: FunnelLeadState;
-  contactOpen: boolean;
-  openDetail: (input: FunnelCardInput) => void;
-  closeDetail: () => void;
-  pane: FunnelContactPane;
-  selectPane: (input: FunnelContactPaneInput) => void;
-  move: FunnelMoveState;
-  confirmVisit: FunnelConfirmVisitState;
-};
-
-/** Props de la pantalla: las de todos los paneles. */
-export type FunnelPanelProps = AdminPanelProps;
-
-/** Props de las pestañas: cuál está abierta, cuántas hay en cada una y cómo cambiar. */
-export type FunnelTabsProps = FunnelTabInput & {
-  counts: FunnelBoardDto['tabCounts'] | null;
-  onSelect: (input: FunnelTabInput) => void;
-};
-
-/** Props del buscador. */
-export type FunnelSearchBoxProps = {
-  query: string;
-  onChange: (input: FunnelSearchQueryInput) => void;
-};
-
-/** Props del encabezado: el buscador y cómo volver a los chats. */
-export type FunnelHeaderProps = FunnelSearchBoxProps & {
-  onBack: () => void;
-};
+export type FunnelScreenState = FunnelTabInput &
+  FunnelFiltersState & {
+    attended: FunnelAttendedState;
+    selectTab: (input: FunnelTabInput) => void;
+    board: FunnelBoardState;
+    lead: FunnelLeadState;
+    contactOpen: boolean;
+    openDetail: (input: FunnelCardInput) => void;
+    closeDetail: () => void;
+    pane: FunnelContactPane;
+    selectPane: (input: FunnelContactPaneInput) => void;
+    move: FunnelMoveState;
+    confirmVisit: FunnelConfirmVisitState;
+  };
 
 /** Entrada de `onChange` del buscador: lo escrito. */
 export type FunnelSearchQueryInput = {
   query: string;
 };
 
-/** Acciones de una tarjeta: abrir su ficha, su "Mover a…" y, en la pestaña de atención, su "Atendido". */
-export type FunnelCardActions = {
-  onOpenDetail: (input: FunnelCardInput) => void;
-  onOpenMove: (input: FunnelOpenMoveInput) => void;
-  onOpenAttended: (input: FunnelOpenAttendedInput) => void;
-};
+/** Entrada de `useFunnelFilters`: el tablero de la pestaña tal como llegó (`null` mientras carga). */
+export type FunnelFiltersHookInput = Pick<FunnelBoardState, 'board'>;
 
-/** Props del tablero: las columnas a la vista, las acciones de las tarjetas y soltar en "Cita agendada" (spec-31). */
-export type FunnelBoardProps = FunnelCardActions & Pick<FunnelDragHookInput, 'onDropConfirmVisit'> & {
+/**
+ * Lo que entrega `useFunnelFilters`: lo escrito en el buscador, si va el filtro "N por confirmar" (spec-36; solo las
+ * tarjetas con la marca), cómo cambiarlos y las columnas ya filtradas.
+ */
+export type FunnelFiltersState = {
+  query: string;
+  setQuery: (input: FunnelSearchQueryInput) => void;
+  pendingOnly: boolean;
+  togglePendingOnly: () => void;
   columns: readonly FunnelColumnDto[];
-};
-
-/** Props de una columna. */
-export type FunnelColumnProps = FunnelCardActions & {
-  column: FunnelColumnDto;
-};
-
-/** Props de una tarjeta. */
-export type FunnelCardProps = FunnelCardActions & FunnelCardInput;
-
-/** Props del historial de la ficha. */
-export type FunnelHistoryProps = {
-  history: readonly FunnelStageChangeDto[];
-};
-
-/** Props del diálogo "Mover a…": el estado de mover. */
-export type FunnelMoveDialogProps = {
-  move: FunnelMoveState;
-};
-
-/** Props de las opciones del diálogo: la tarjeta, lo elegido y cómo elegir. */
-export type FunnelMoveOptionsProps = FunnelCardInput & Pick<FunnelMoveState, 'choose'> & {
-  choice: FunnelMoveChoice | null;
-};
-
-/** Props de una opción del diálogo (una etapa o un motivo de Perdido). */
-export type FunnelMoveOptionProps = Pick<FunnelMoveState, 'choose'> & {
-  option: FunnelMoveChoice;
-  label: string;
-  checked: boolean;
 };

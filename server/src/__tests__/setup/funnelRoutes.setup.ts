@@ -20,6 +20,8 @@ vi.mock('../../models/Message.js', () => board.fakeMessageModule);
 vi.mock('../../models/Credit.js', () => board.fakeCreditModule);
 // spec-17 C1b: los eventos a Meta del lead en su ficha.
 vi.mock('../../models/MetaConversionEvent.js', () => board.fakeMetaConversionEventModule);
+// spec-35: el mensaje neutro que recibe quien tenía la visita confirmada al bloquearlo.
+vi.mock('../../services/whatsappMessage.service.js', () => board.fakeWhatsappModule);
 
 beforeEach(() => {
   board.resetFunnelBoardDb();

@@ -3,7 +3,10 @@
 // `updateOne`), la lectura de los archivos que manda (spec-12: fotos y comprobante), los envíos de
 // WhatsApp (`sendText`, `sendButtons`, `sendList`), el envío de "pedir ubicación" (T7/T7b) y los dos usos de
 // context.service (marca de la conversación e historial). La cobertura activa usa la BD falsa de spec-10
-// (helpers/coverageDbMocks.ts). Flujo, service, mappers y `_shared` corren REALES encima. Este archivo NO importa
+// (helpers/coverageDbMocks.ts). spec-35: si un teléfono tiene pagos atrasados en la Cartera (`hasLatePayment`, su
+// consulta se prueba en portfolioLatePayment.service.test.ts) y las dos escrituras de la cascada del bloqueo que no
+// son del embudo ni del prospecto (soltar la conversación y cancelar eventos a Meta); el bloqueo mismo usa la BD falsa
+// de helpers/contactBlockStore.ts (setup/funnel.setup.ts). Flujo, service, mappers y `_shared` corren REALES encima. Este archivo NO importa
 // código de la app: el setup lo carga dentro de `vi.hoisted`, así setup y tests comparten cada `vi.fn`.
 import { vi } from 'vitest';
 import type { ExistingProspectRef } from './prospectTest.types.js';
@@ -37,7 +40,10 @@ export const prospectMocks = {
   sendLocationRequestAndLog: vi.fn(),
   readProspectMedia: vi.fn(),
   updateConversationState: vi.fn(),
-  saveOutgoingMessage: vi.fn()
+  saveOutgoingMessage: vi.fn(),
+  hasLatePayment: vi.fn(),
+  conversationUpdateOne: vi.fn(),
+  metaEventUpdateMany: vi.fn()
 };
 
 /** Módulo falso de models/Prospect.ts. */
@@ -58,7 +64,17 @@ export const fakeContextModule = {
   saveOutgoingMessage: prospectMocks.saveOutgoingMessage
 };
 
-/** Cada caso arranca sin prospecto guardado, sin escrituras que coincidan y con Meta aceptando cada envío. */
+/** Módulo falso de services/portfolio.service.ts (lo que usa la detección de morosos, spec-35). */
+export const fakePortfolioModule = { hasLatePayment: prospectMocks.hasLatePayment };
+/** Módulo falso de models/Conversation.ts (la cascada del bloqueo suelta la conversación del flujo, spec-35). */
+export const fakeConversationModule = { Conversation: { updateOne: prospectMocks.conversationUpdateOne } };
+/** Módulo falso de models/MetaConversionEvent.ts (la cascada del bloqueo cancela los pendientes, spec-35). */
+export const fakeMetaConversionEventModule = { MetaConversionEvent: { updateMany: prospectMocks.metaEventUpdateMany } };
+
+/**
+ * Cada caso arranca sin prospecto guardado, sin escrituras que coincidan, con Meta aceptando cada envío y sin pagos
+ * atrasados en la Cartera.
+ */
 export function resetProspectMocks(): void {
   for (const fake of Object.values(prospectMocks.prospect)) fake.mockReset();
   prospectMocks.prospect.foundLean.mockResolvedValue(null);
@@ -75,4 +91,10 @@ export function resetProspectMocks(): void {
     other.mockReset();
     other.mockResolvedValue(undefined);
   }
+  prospectMocks.hasLatePayment.mockReset();
+  prospectMocks.hasLatePayment.mockResolvedValue(false);
+  prospectMocks.conversationUpdateOne.mockReset();
+  prospectMocks.conversationUpdateOne.mockResolvedValue({ acknowledged: true, matchedCount: 1, modifiedCount: 1 });
+  prospectMocks.metaEventUpdateMany.mockReset();
+  prospectMocks.metaEventUpdateMany.mockResolvedValue({ acknowledged: true, matchedCount: 0, modifiedCount: 0 });
 }

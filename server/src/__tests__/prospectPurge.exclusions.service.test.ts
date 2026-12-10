@@ -4,10 +4,13 @@
 //   teléfono (52 o 521);
 // - solicitud por confirmar (POR_CONFIRMAR) o cita: la etapa CITA_AGENDADA o el outcome CITA_CONFIRMADA (basta una);
 // - etapas desde la cita: EN_ANALISIS, APROBADO, CREDITO_COLOCADO, y Perdido que había llegado a una de ellas (D1);
-// - atención con asesor activa; comprobante de pago o cita de renovación (D7); evento a Meta PENDING en esa corrida (D2).
+// - atención con asesor activa; comprobante de pago o cita de renovación (D7); evento a Meta PENDING en esa corrida (D2);
+// - spec-35 ("Aprobado por WD" 5 y "Decisiones del inventario"): un bloqueo ACTIVO (se conserva como evidencia); un
+//   desbloqueado vuelve a la regla normal y su historial del bloqueo sobrevive aparte.
 // Protegida = su conversación, sus datos y sus archivos quedan y no se guarda registro.
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { runProspectPurge } from '../services/prospectPurge.service.js';
+import { contactBlockDb, contactBlockChangeModel, givenContactBlock } from './helpers/contactBlockStore.js';
 import { leadAt } from './helpers/funnelFixtures.js';
 import type { LeadAtInput } from './helpers/funnelTest.types.js';
 import { leftoversOf, purgeDb } from './helpers/prospectPurgeDb.js';
@@ -48,17 +51,30 @@ const PROTECTED: PurgeExclusionCase[] = [
   { label: 'etapa CREDITO_COLOCADO', seed: () => setLead({ stage: 'CREDITO_COLOCADO' }) },
   { label: 'Perdido desde CITA_AGENDADA', seed: () => setLead({ stage: 'PERDIDO', lostReason: 'DESISTIO', stageBeforeLost: 'CITA_AGENDADA' }) },
   { label: 'Perdido desde EN_ANALISIS', seed: () => setLead({ stage: 'PERDIDO', lostReason: 'RECHAZADO_BURO', stageBeforeLost: 'EN_ANALISIS' }) },
+  // spec-38 ("Bordes" 3): se purga igual que RECHAZADO_BURO, según de qué etapa venía.
+  { label: 'No cumplió condiciones desde EN_ANALISIS (spec-38)', seed: () => setLead({ stage: 'PERDIDO', lostReason: 'NO_CUMPLE_CONDICIONES', stageBeforeLost: 'EN_ANALISIS' }) },
   { label: 'atención con asesor activa', seed: () => patchConversation({ patch: { attention: { status: 'QUEUED' } } }) },
   { label: 'comprobante de pago', seed: () => purgeDb.paymentProofs.push({ waId: PURGE_WAID }) },
   { label: 'cita de renovación', seed: () => purgeDb.renewals.push({ waId: PURGE_WAID_521 }) },
-  { label: 'evento a Meta pendiente', seed: () => purgeDb.metaEvents.push({ waId: PURGE_WAID, status: 'PENDING' }) }
+  { label: 'evento a Meta pendiente', seed: () => purgeDb.metaEvents.push({ waId: PURGE_WAID, status: 'PENDING' }) },
+  { label: 'bloqueo activo (spec-35)', seed: () => givenContactBlock({ waId: PURGE_WAID }) },
+  {
+    label: 'bloqueado como moroso, Perdido desde CALIFICANDO (spec-35)',
+    seed: () => {
+      givenContactBlock({ waId: PURGE_WAID, reason: 'CLIENTE_MOROSO', source: 'AUTO' });
+      setLead({ stage: 'PERDIDO', lostReason: 'CLIENTE_MOROSO', stageBeforeLost: 'CALIFICANDO' });
+    }
+  }
 ];
 
 const NOT_PROTECTED: PurgeExclusionCase[] = [
   { label: 'Perdido desde SOLICITUD_COMPLETA', seed: () => setLead({ stage: 'PERDIDO', lostReason: 'NO_CONTESTA', stageBeforeLost: 'SOLICITUD_COMPLETA' }) },
+  { label: 'No cumplió condiciones desde SOLICITUD_COMPLETA (spec-38)', seed: () => setLead({ stage: 'PERDIDO', lostReason: 'NO_CUMPLE_CONDICIONES', stageBeforeLost: 'SOLICITUD_COMPLETA' }) },
   { label: 'Perdido por el bot desde CALIFICANDO', seed: () => setLead({ stage: 'PERDIDO', lostReason: 'SIN_COBERTURA', stageBeforeLost: 'CALIFICANDO' }) },
   { label: 'solicitud que salió sin terminar', seed: () => setOutcome({ outcome: 'SALIO_VOY_A_EMPEZAR' }) },
-  { label: 'otra persona tiene crédito', seed: () => purgeDb.clienteCreditos.push({ waId: '525599990000' }) }
+  { label: 'otra persona tiene crédito', seed: () => purgeDb.clienteCreditos.push({ waId: '525599990000' }) },
+  { label: 'se desbloqueó (spec-35: solo protege el bloqueo activo)', seed: () => givenContactBlock({ waId: PURGE_WAID, active: false }) },
+  { label: 'otra persona está bloqueada (spec-35)', seed: () => givenContactBlock({ waId: '525599990000' }) }
 ];
 
 beforeEach(() => {
@@ -81,5 +97,16 @@ describe('runProspectPurge · no protegidos (sí se borran)', () => {
     seed();
     expect(await runProspectPurge({ now: AT_30_DAYS })).toBe(1);
     expect([leftoversOf({ waId: PURGE_WAID }), purgeDb.archives.length]).toStrictEqual([{}, 1]);
+  });
+});
+
+describe('runProspectPurge · el historial del bloqueo (spec-35)', () => {
+  it('un desbloqueado se borra; su historial del bloqueo se queda como evidencia', async () => {
+    givenContactBlock({ waId: PURGE_WAID, active: false });
+    const actor = { kind: 'PANEL', username: 'panel' } as const;
+    await contactBlockChangeModel.create({ waId: PURGE_WAID, action: 'BLOCK', reason: 'SOSPECHA_FRAUDE', source: 'PANEL', note: null, actor, at: new Date('2026-11-03T18:00:00.000Z') });
+    await contactBlockChangeModel.create({ waId: PURGE_WAID, action: 'UNBLOCK', reason: 'SOSPECHA_FRAUDE', note: null, actor, at: new Date('2026-11-04T18:00:00.000Z') });
+    expect(await runProspectPurge({ now: AT_30_DAYS })).toBe(1);
+    expect(contactBlockDb.changes.map((change) => [change.waId, change.action])).toStrictEqual([[PURGE_WAID, 'BLOCK'], [PURGE_WAID, 'UNBLOCK']]);
   });
 });

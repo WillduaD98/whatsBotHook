@@ -1,18 +1,20 @@
-// Encabezado de la Cartera: título, buscador (busca en el servidor por nombre o número de crédito al darle Enter) y
-// botón para volver a los chats.
+// Encabezado de la Cartera: título, los contadores de comprobantes por revisar (spec-37), buscador (busca en el
+// servidor por nombre o número de crédito al darle Enter) y botón para volver a los chats.
 import React from 'react';
 import { ArrowLeft, Search } from 'lucide-react';
 import { BUTTON_BASE_CLASS } from '../../lib/buttons';
 import type { PortfolioHeaderProps } from '../../types/portfolio.types';
+import { PortfolioProofCounters } from './PortfolioProofCounters';
 
-/** Título y subtítulo a la izquierda; buscador y "Volver" a la derecha (abajo en el celular). */
-export const PortfolioHeader: React.FC<PortfolioHeaderProps> = ({ list, onBack }) => (
+/** Título y subtítulo a la izquierda; contadores, buscador y "Volver" a la derecha (abajo en el celular). */
+export const PortfolioHeader: React.FC<PortfolioHeaderProps> = ({ list, proofs, onBack }) => (
   <header className="tw:flex tw:flex-wrap tw:items-end tw:justify-between tw:gap-4">
     <div>
       <h1 className="tw:m-0 tw:font-display tw:text-3xl tw:font-semibold">Cartera</h1>
       <p className="tw:m-0 tw:mt-1 tw:text-sm tw:text-muted">Quién paga hoy, quién se atrasó y qué hacer con cada uno</p>
     </div>
     <div className="tw:flex tw:flex-wrap tw:items-center tw:gap-3">
+      <PortfolioProofCounters list={list} proofs={proofs} />
       <form
         role="search"
         onSubmit={(event) => {

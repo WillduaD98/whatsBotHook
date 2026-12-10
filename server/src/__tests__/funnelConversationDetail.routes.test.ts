@@ -71,7 +71,10 @@ describe('GET /api/funnel/conversation/:conversationId · la ficha', () => {
           coverageCityName: null, coverageZoneName: null, businessLocation: null
         },
         attention: null,
-        lastMessage: null  // spec-30: la ficha no lo lleva (Aclaración)
+        lastMessage: null, // spec-30: la ficha no lo lleva (Aclaración)
+        block: null, // spec-35 (cambio declarado): sin bloqueo → null
+        blockAttention: null, // spec-35 ronda 3 (cambio declarado): sin marca de atención → null
+        pendingConfirmation: null // spec-36 (cambio declarado): sin solicitud por confirmar → sin marca
       },
       history: [],
       answers: null,
@@ -79,7 +82,9 @@ describe('GET /api/funnel/conversation/:conversationId · la ficha', () => {
       // spec-17 "C1b: precisiones": sin lead, `metaEvents` viene vacío y no se consulta.
       metaEvents: [],
       // spec-31: sin solicitud de prospecto, `application` en null.
-      application: null
+      application: null,
+      // spec-35 (cambio declarado): nunca se bloqueó → historial del bloqueo vacío.
+      blockHistory: []
     });
     expect(funnelBoardDb.metaEventFind).not.toHaveBeenCalled();
     expect(funnelBoardDb.conversation.findById).toHaveBeenCalledWith(CONVERSATION_ID, { waId: 1 });

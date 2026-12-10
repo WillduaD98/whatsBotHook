@@ -135,6 +135,8 @@ describe('isAllowedBotMove · el bot solo avanza', () => {
     ['SIN_NEGOCIO', true],
     ['NO_ACEPTO_AVISO', true],
     ['RECHAZADO_BURO', false],
+    // spec-38 ("Bordes" 2): motivo del panel, igual que Rechazado en Buró → el bot no lo regresa.
+    ['NO_CUMPLE_CONDICIONES', false],
     ['DESISTIO', false],
     ['NO_CONTESTA', false]
   ] as const)('PERDIDO con motivo %s y vuelve a intentarlo → CALIFICANDO: %j', (lostReason, allowed) => {

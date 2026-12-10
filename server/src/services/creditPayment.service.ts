@@ -6,13 +6,13 @@ import {
   applyCsvPayment,
   applyPayment,
   linkedCreditNumbers,
+  proofCandidateNumbers,
   proofPaymentDay,
   reviewProofPayment,
   toCreditPaymentState,
   toDuePaymentDto,
   updateAmount
 } from "../mappers/creditPayment.mapper.js";
-import type { FilterQuery } from "mongoose";
 import { CreditPayment } from "../models/CreditPayment.js";
 import { CREDIT_PAYMENT_REASONS } from "../shared/credit.constants.js";
 import { PAYMENT_PROOF_STATUS } from "../shared/paymentProof.constants.js";
@@ -39,6 +39,7 @@ import { todayInMexico } from "../utils/fecha.js";
 import { createLogger } from "../utils/logger.js";
 import { isDuplicateKeyError } from "../utils/mongoErrors.js";
 import { toSafeErrorFields } from "../utils/safeError.js";
+import { proofOwnerFilter } from "./creditPaymentFilters.js";
 import { applyPendingStreakEffectsSafely } from "./creditStreak.service.js";
 
 const log = createLogger("creditPayment");
@@ -116,13 +117,10 @@ async function mutateFirstLinked(input: LinkedProofMutationInput): Promise<boole
  * teléfono (bug de Tests, ronda 2).
  */
 async function findProofOwner(input: ProofOwnerLookupInput): Promise<string | null> {
-  const owner = await CreditPayment.findOne(proofOwnerFilter(input), { numeroCredito: 1 }).lean<Pick<CreditPaymentLean, "numeroCredito">>();
+  const owner = await CreditPayment.findOne(proofOwnerFilter({ proofIds: [input.proofId] }), { numeroCredito: 1 }).lean<
+    Pick<CreditPaymentLean, "numeroCredito">
+  >();
   return owner?.numeroCredito ?? null;
-}
-
-/** Filtro de la cartera que tiene aplicado un comprobante, en el pago que toca o en uno cerrado (con índice). */
-function proofOwnerFilter(input: ProofOwnerLookupInput): FilterQuery<CreditPaymentLean> {
-  return { $or: [{ "applications.proofId": input.proofId }, { "history.applications.proofId": input.proofId }] };
 }
 
 /**
@@ -132,7 +130,7 @@ function proofOwnerFilter(input: ProofOwnerLookupInput): FilterQuery<CreditPayme
  */
 export async function findProofPaymentDay(input: ProofPaymentDayInput): Promise<CalendarDay | null> {
   const proofId = input.proof._id.toString();
-  const owner = await CreditPayment.findOne(proofOwnerFilter({ proofId })).lean<CreditPaymentLean>();
+  const owner = await CreditPayment.findOne(proofOwnerFilter({ proofIds: [proofId] })).lean<CreditPaymentLean>();
   if (owner) return proofPaymentDay({ state: owner, proofId });
   const numbers = linkedCreditNumbers({ proofNumber: input.proof.numeroCredito, phoneCreditNumber: input.phoneCreditNumber });
   const payments = await CreditPayment.find({ numeroCredito: { $in: numbers } }, { numeroCredito: 1, dueDay: 1 }).lean<
@@ -155,7 +153,8 @@ export async function applyProofReviewSafely(input: ProofReviewPortfolioInput): 
   const proofId = input.proof._id.toString();
   try {
     const owner = await findProofOwner({ proofId });
-    const numbers = owner ? [owner] : linkedCreditNumbers({ proofNumber: input.proof.numeroCredito, phoneCreditNumber: input.phoneCreditNumber });
+    const linkedNumbers = linkedCreditNumbers({ proofNumber: input.proof.numeroCredito, phoneCreditNumber: input.phoneCreditNumber });
+    const numbers = proofCandidateNumbers({ owner, linkedNumbers });
     const { now, username, validatedAmount } = input;
     const wasValidated = input.proof.status === PAYMENT_PROOF_STATUS.VALIDADO;
     const validated =

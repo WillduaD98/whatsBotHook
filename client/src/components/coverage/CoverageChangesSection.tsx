@@ -1,5 +1,6 @@
 // Sección "Cambios" de la pantalla "Cobertura": quién, cuándo y qué (los últimos 200, del más nuevo al más viejo).
 import React from 'react';
+import { localDateTime } from '../../lib/chatDates';
 import type { CoverageChangesSectionProps } from '../../types/coverage.types';
 
 /** Tabla del registro de cambios (o su error). */
@@ -13,7 +14,7 @@ export const CoverageChangesSection: React.FC<CoverageChangesSectionProps> = ({ 
         <tbody>
           {changes.changes.map((change) => (
             <tr key={change.id}>
-              <td>{new Date(change.at).toLocaleString('es-MX')}</td>
+              <td>{localDateTime({ date: change.at })}</td>
               <td>{change.actor}</td>
               <td>{change.summary}</td>
             </tr>

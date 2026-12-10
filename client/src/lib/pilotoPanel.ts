@@ -43,11 +43,6 @@ export function formatFechaCita(input: Partial<IsoDateInput>): string {
   return new Date(`${input.date}T12:00:00`).toLocaleDateString('es-MX', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' });
 }
 
-/** Fecha y hora en que el bot agendó la cita. */
-export function formatAgendada(input: IsoDateInput): string {
-  return new Date(input.date).toLocaleString('es-MX');
-}
-
 /** Pide la imagen vigente del gancho. */
 export async function fetchGanchoImagen(input: GanchoImagenRequestInput): Promise<ApiOutcome<GanchoImagenDto>> {
   const response = await apiFetch({ path: '/api/piloto/gancho-imagen', token: input.authToken });

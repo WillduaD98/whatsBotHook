@@ -6,6 +6,7 @@ import type { PILOTO_REMINDER_BENEFITS, PILOTO_REMINDER_TEMPLATES } from '../lib
 import type { portfolioPageSchema, portfolioRowSchema, portfolioTabSchema } from '../schemas/portfolio.schema';
 import type { AdminPanelProps, ApiAccessInput } from './api.types';
 import type { DialogSubmitOutcome } from './dialog.types';
+import type { PaymentProofsDialogState } from './paymentProof.types';
 
 /** Pestaña de la Cartera. */
 export type PortfolioTab = z.output<typeof portfolioTabSchema>;
@@ -44,6 +45,8 @@ export type PortfolioPageRequestInput = Pick<AdminPanelProps, 'authToken'> & {
   tab: PortfolioTab;
   page: number;
   q: string;
+  /** Solo los clientes con comprobantes por revisar (spec-37). */
+  withProofs: boolean;
 };
 
 /** Entrada común de las acciones de un renglón: el crédito, el pago que se ve en pantalla y la sesión. */
@@ -127,13 +130,18 @@ export type PortfolioPageSelectInput = {
   page: number;
 };
 
-/** Estado de la lista: pestaña, búsqueda (lo escrito y lo buscado), página, respuesta y cómo cambiarlas. */
+/**
+ * Estado de la lista: pestaña, búsqueda (lo escrito y lo buscado), el filtro de comprobantes por revisar (spec-37),
+ * página, respuesta y cómo cambiarlas.
+ */
 export type PortfolioListState = {
   tab: PortfolioTab;
   selectTab: (input: PortfolioTabSelectInput) => void;
   query: string;
   setQuery: (input: PortfolioQueryInput) => void;
   search: () => void;
+  withProofs: boolean;
+  toggleWithProofs: () => void;
   selectPage: (input: PortfolioPageSelectInput) => void;
   data: PortfolioPageDto | null;
   loading: boolean;
@@ -172,10 +180,17 @@ export type PortfolioActionsState = {
   chooseBenefit: (input: PilotoReminderBenefitInput) => void;
 };
 
-/** Props del encabezado: la búsqueda y volver a los chats. */
+/** Props del encabezado: la búsqueda, volver a los chats y los dos contadores de comprobantes por revisar (spec-37). */
 export type PortfolioHeaderProps = {
   list: PortfolioListState;
+  proofs: PaymentProofsDialogState;
   onBack: () => void;
+};
+
+/** Props de los contadores de comprobantes por revisar: la lista (filtro y conteos) y la ventana de comprobantes. */
+export type PortfolioProofCountersProps = {
+  list: PortfolioListState;
+  proofs: PaymentProofsDialogState;
 };
 
 /** Props de las pestañas. */
@@ -187,11 +202,13 @@ export type PortfolioTabsProps = {
 export type PortfolioListProps = {
   rows: PortfolioRowDto[];
   actions: PortfolioActionsState;
+  proofs: PaymentProofsDialogState;
 };
 
-/** Props de un renglón (fila o tarjeta) y de sus botones. */
+/** Props de un renglón (fila o tarjeta) y de sus botones (con "Comprobantes", spec-37). */
 export type PortfolioRowProps = PortfolioRowInput & {
   actions: PortfolioActionsState;
+  proofs: PaymentProofsDialogState;
 };
 
 /** Props de una celda de texto del renglón. */
@@ -207,7 +224,7 @@ export type PortfolioDialogProps = {
   actions: PortfolioActionsState;
 };
 
-/** Props del contenido de un diálogo ya abierto: su renglón y las acciones. */
+/** Props del contenido de un diálogo ya abierto y del botón "Recordatorio": su renglón y las acciones. */
 export type PortfolioDialogBodyProps = PortfolioRowInput & {
   actions: PortfolioActionsState;
 };

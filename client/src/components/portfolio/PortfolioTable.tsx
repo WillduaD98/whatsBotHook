@@ -12,7 +12,7 @@ import { PortfolioRowActions } from './PortfolioRowActions';
 const CELL_CLASS = 'tw:border-t tw:border-line tw:px-4 tw:py-3 tw:align-top';
 
 /** Una fila: los datos del crédito y sus botones, con la plantilla que se mandaría abajo. */
-const PortfolioTableRow: React.FC<PortfolioRowProps> = ({ row, actions }) => {
+const PortfolioTableRow: React.FC<PortfolioRowProps> = ({ row, actions, proofs }) => {
   const template = reminderLabel({ row });
   return (
     <tr>
@@ -22,7 +22,7 @@ const PortfolioTableRow: React.FC<PortfolioRowProps> = ({ row, actions }) => {
       <td className={`${CELL_CLASS} tw:text-right`}><PortfolioAmount row={row} /></td>
       <td className={`${CELL_CLASS} tw:text-sm ${row.proofCount + row.physicalTotal > 0 ? 'tw:text-success' : 'tw:text-muted'}`}>{proofLabel({ row })}</td>
       <td className={CELL_CLASS}>
-        <PortfolioRowActions row={row} actions={actions} />
+        <PortfolioRowActions row={row} actions={actions} proofs={proofs} />
         {row.waId && <span className="tw:mt-1 tw:block tw:text-right tw:text-xs tw:text-muted">{template}</span>}
       </td>
     </tr>
@@ -30,7 +30,7 @@ const PortfolioTableRow: React.FC<PortfolioRowProps> = ({ row, actions }) => {
 };
 
 /** La tabla (PortfolioPanel la muestra solo en pantallas medianas o más grandes). */
-export const PortfolioTable: React.FC<PortfolioListProps> = ({ rows, actions }) => (
+export const PortfolioTable: React.FC<PortfolioListProps> = ({ rows, actions, proofs }) => (
   <table className="tw:w-full tw:border-collapse tw:text-sm">
     <thead>
       <tr className="tw:text-left tw:text-xs tw:text-muted">
@@ -43,7 +43,7 @@ export const PortfolioTable: React.FC<PortfolioListProps> = ({ rows, actions }) 
     </thead>
     <tbody>
       {rows.map((row) => (
-        <PortfolioTableRow key={row.numeroCredito} row={row} actions={actions} />
+        <PortfolioTableRow key={row.numeroCredito} row={row} actions={actions} proofs={proofs} />
       ))}
     </tbody>
   </table>

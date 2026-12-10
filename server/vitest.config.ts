@@ -3,11 +3,11 @@ import { configDefaults, defineConfig } from 'vitest/config';
 // Un proyecto por grupo de tests con su preparación compartida (spec-03c): los `vi.mock` de setupFiles aplican a
 // cada archivo del proyecto, así ningún archivo repite el bloque. Cada test cae en UN solo proyecto.
 // incomingMessage.mapper.test.ts es puro: queda en "unit".
-const ESCALERA_TESTS = ['src/__tests__/incomingMessage.{text,buttons,prep,campaign,funnel,unknown,ai}.test.ts'];
+const ESCALERA_TESTS = ['src/__tests__/incomingMessage.{text,buttons,prep,campaign,funnel,unknown,ai,blocked}.test.ts'];
 const CLIENTES_TESTS = [
   'src/__tests__/cliente.flow.*.test.ts',
   'src/__tests__/piloto.services.test.ts',
-  'src/__tests__/paymentProof{,Portfolio,Rejected}.routes.test.ts',
+  'src/__tests__/paymentProof{,Portfolio,Rejected,List}.routes.test.ts',
   // spec-08: controllers del panel que se quedan y flows de atención personalizada (spec-14 A4a)/menú, sobre la misma frontera falsa.
   'src/__tests__/{messages,messages.templates,conversations}.routes.test.ts',
   'src/__tests__/messages.paymentReminder.test.ts',
@@ -25,14 +25,14 @@ const CAMPANAS_TESTS = ['src/__tests__/campaignKeyword.{service,routes}.test.ts'
 // Cobertura configurable (spec-10): rutas /api/coverage/* sobre el router real de /api y la BD falsa de cobertura.
 const COBERTURA_TESTS = ['src/__tests__/coverage.{auth,tree,states,cities,circles}.routes.test.ts'];
 // Flujo de prospectos (spec-11): flujo, service y mappers reales sobre el modelo Prospect, la cobertura y los envíos falsos.
-const PROSPECTOS_TESTS = ['src/__tests__/prospect.{entry,filter,coverage,calculator,application,openDays,submit,funnel}.flow.test.ts'];
+const PROSPECTOS_TESTS = ['src/__tests__/prospect.{entry,filter,coverage,calculator,application,openDays,submit,funnel,block,blockAttention}.flow.test.ts'];
 // Panel "Solicitudes por confirmar" (spec-12): rutas /api/prospects/* sobre el router real de /api, con los modelos,
 // el envío de WhatsApp y el historial falsos.
 const PANEL_PROSPECTOS_TESTS = ['src/__tests__/prospectPanel{,.confirmFailure,.funnel}.routes.test.ts'];
 // Handler POST /webhook (spec-07): comparten la frontera falsa (cola, worker, estatus) y el servidor de prueba.
 const WEBHOOK_TESTS = ['src/__tests__/webhookController{,.batch}.test.ts'];
 // Rutas del tablero del embudo (spec-14 A1): router real de /api con los modelos del embudo y de las pestañas falsos.
-const EMBUDO_TESTS = ['src/__tests__/funnel{.routes,.backfill.service,LeadDetail.routes,ConversationDetail.routes,AttentionTab.routes,StageChange.routes,LastMessage.routes,Application.routes,LeadDetail.reads.routes,Coverage.routes}.test.ts'];
+const EMBUDO_TESTS = ['src/__tests__/funnel{.routes,.backfill.service,LeadDetail.routes,ConversationDetail.routes,AttentionTab.routes,StageChange.routes,LastMessage.routes,Application.routes,LeadDetail.reads.routes,Coverage.routes,Block.routes,BlockCascade.routes,BlockAttention.routes,PendingConfirmation.routes,LostReasons.routes}.test.ts'];
 // Cola de atención y su barrido (spec-14 A4a ronda 3): Conversation y node-cron falsos.
 const BARRIDO_TESTS = ['src/__tests__/asesorSweep.service.test.ts'];
 // Cartera y racha automática (spec-33): CreditPayment, ClienteCredito y node-cron falsos; services y mappers reales.

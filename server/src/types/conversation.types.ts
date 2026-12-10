@@ -3,6 +3,7 @@
 // equipo puede escribir y las entradas de su mapper y su service. Solo types (§2).
 import type { InferSchemaType, Types } from "mongoose";
 import type { Conversation } from "../models/Conversation.js";
+import type { ContactBlockDto, ContactBlockSummaryLean } from "./contactBlock.types.js";
 import type { CreditContact } from "./credit.types.js";
 import type { ConversationSlots } from "./slots.types.js";
 import type { WaId } from "./whatsapp.types.js";
@@ -74,6 +75,8 @@ export type ConversationDtoSource = ConversationLean & Partial<LastMessageSummar
 export type ConversationDtoInput = {
   conversation: ConversationDtoSource;
   creditContact: CreditContact | null;
+  /** Su bloqueo activo (spec-35), para el sello rojo del chat; `null` si no está bloqueado. */
+  block: ContactBlockSummaryLean | null;
 };
 
 /**
@@ -95,6 +98,8 @@ export type ConversationDto = {
   creditName: string | null;
   /** Número del crédito de ese titular (el activo más reciente); `null` igual que `creditName`. */
   creditNumber: string | null;
+  /** Su bloqueo activo para el sello rojo del chat (spec-35); `null` si no está bloqueado. */
+  block: ContactBlockDto | null;
 };
 
 /**
@@ -116,8 +121,11 @@ export type ConversationPatchOutcome =
   | { ok: true; patch: ConversationPanelPatch }
   | { ok: false; message: string };
 
-/** Entrada de `withCreditContacts` (conversationPanel.service): las conversaciones a las que se les lee el crédito. */
-export type ConversationCreditsInput = {
+/**
+ * Entrada de `withContactExtras` (conversationPanel.service): las conversaciones a las que se les lee el crédito y el
+ * bloqueo (spec-35).
+ */
+export type ConversationExtrasInput = {
   conversations: readonly ConversationDtoSource[];
 };
 

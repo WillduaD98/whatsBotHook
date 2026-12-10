@@ -1,65 +1,28 @@
-// Acceso a datos del panel "Solicitudes por confirmar" (spec-12): la lista de solicitudes POR_CONFIRMAR con sus datos
-// de apoyo (último mensaje, campaña, nombres de estado y ciudad) y el total, la confirmación de la visita en una sola
-// escritura condicional (dos confirmaciones al mismo tiempo no mandan dos mensajes, §12) y su reversa si C2 no salió.
-import { isValidObjectId, type FilterQuery } from "mongoose";
+// Acceso a datos de "Cita confirmada" (spec-12; desde spec-36 se confirma desde la ficha del embudo): la confirmación
+// de la visita en una sola escritura condicional (dos confirmaciones al mismo tiempo no mandan dos mensajes, §12), su
+// reversa si C2 no salió y soltar la conversación del flujo de prospectos.
+import { isValidObjectId } from "mongoose";
 import { ProspectPanelError } from "../errors/ProspectPanelErrores.js";
 import { isAllowedProspectTransition } from "../mappers/prospect.mapper.js";
 import { isConfirmWindowOpen } from "../mappers/prospectPanel.mapper.js";
 import { Conversation } from "../models/Conversation.js";
 import { Prospect } from "../models/Prospect.js";
 import { CONVERSATION_START_INTENT, CONVERSATION_START_STAGE } from "../shared/conversation.constants.js";
-import { MAX_PENDING_PROSPECTS_LISTED } from "../shared/limits.constants.js";
 import { PROSPECT_AWAITING_CONFIRMATION, PROSPECT_STAGE, PROSPECT_VISIT_CONFIRMED } from "../shared/prospect.constants.js";
 import type { ProspectLean, ProspectLookupInput, ProspectTransitionInput } from "../types/prospect.types.js";
 import type {
   ConfirmProspectVisitInput,
   ConversationWindowLean,
-  PendingProspectListInput,
-  PendingProspectLookups,
-  PendingProspectsData,
   ProspectIdInput,
   RevertConfirmedVisitInput
 } from "../types/prospectPanel.types.js";
 import { isBeforeTodayInMexico } from "../utils/fecha.js";
-import { findCampaignDisplayByWaId } from "./campaignTouch.service.js";
-import { findCoverageNames } from "./coverageNames.service.js";
 
 /** Paso que da "Cita confirmada": de esperar la visita a terminado (validado contra la tabla de transiciones). */
 const CONFIRM_TRANSITION: ProspectTransitionInput = { from: "AWAITING_VISIT", to: "DONE" };
 
 /** Reversa de "Cita confirmada" cuando C2 no salió: de terminado a esperar la visita otra vez (en la tabla). */
 const REVERT_CONFIRM_TRANSITION: ProspectTransitionInput = { from: "DONE", to: "AWAITING_VISIT" };
-
-/**
- * Último mensaje, última campaña (su frase, spec-13; o la llave si no está en el catálogo) y nombres de estado y ciudad
- * de las solicitudes de la lista (lecturas en paralelo).
- */
-async function loadPendingLookups(input: PendingProspectListInput): Promise<PendingProspectLookups> {
-  const waIds = input.prospects.map((prospect) => prospect.waId);
-  const [conversations, campaignByWaId, names] = await Promise.all([
-    Conversation.find({ waId: { $in: waIds } }, { waId: 1, lastUserInteractionAt: 1 }).lean<ConversationWindowLean[]>(),
-    findCampaignDisplayByWaId({ waIds }),
-    findCoverageNames({ places: input.prospects })
-  ]);
-  return {
-    lastInteractionByWaId: new Map(conversations.map((conversation) => [conversation.waId, conversation.lastUserInteractionAt])),
-    campaignByWaId,
-    ...names
-  };
-}
-
-/**
- * Solicitudes POR_CONFIRMAR, las más viejas primero (hasta el tope de la lista), con sus datos de apoyo y el total
- * real (para avisar en el panel si hay más de las que se muestran).
- */
-export async function listPendingProspects(): Promise<PendingProspectsData> {
-  const filter: FilterQuery<ProspectLean> = { outcome: PROSPECT_AWAITING_CONFIRMATION };
-  const [prospects, total] = await Promise.all([
-    Prospect.find(filter).sort({ submittedAt: 1 }).limit(MAX_PENDING_PROSPECTS_LISTED).lean<ProspectLean[]>(),
-    Prospect.countDocuments(filter)
-  ]);
-  return { prospects, total, lookups: await loadPendingLookups({ prospects }) };
-}
 
 /** Hora del último mensaje del prospecto (abre su ventana de 24 h), o `null` si no tiene conversación. */
 async function findLastUserInteraction(input: ProspectLookupInput): Promise<Date | null> {
@@ -98,8 +61,8 @@ export async function confirmProspectVisit(input: ConfirmProspectVisitInput): Pr
 }
 
 /**
- * Deshace "Cita confirmada" porque C2 no salió (spec-12, WD): la solicitud vuelve a POR_CONFIRMAR y a la lista del
- * panel, sin día, quién ni cuándo. Escritura condicional a CITA_CONFIRMADA con la misma hora de confirmación: solo
+ * Deshace "Cita confirmada" porque C2 no salió (spec-12, WD): la solicitud vuelve a POR_CONFIRMAR (y a su marca en el
+ * embudo), sin día, quién ni cuándo. Escritura condicional a CITA_CONFIRMADA con la misma hora de confirmación: solo
  * se deshace la confirmación propia, nunca otra. `true` si de verdad volvió a pendiente.
  */
 export async function revertConfirmedVisit(input: RevertConfirmedVisitInput): Promise<boolean> {

@@ -1,6 +1,7 @@
 // Transformaciones puras de la pantalla Cartera (spec-18 B1): lectura de la consulta, la ruta y los cuerpos (Zod, §17),
 // el renglón para el panel con su estado calculado contra hoy (vence hoy / atrasado con sus días / al corriente, el aviso
-// "Actualizar monto", lo pendiente, sus comprobantes, el siguiente pago) y la plantilla sugerida del recordatorio.
+// "Actualizar monto", lo pendiente, sus comprobantes y los por revisar (spec-37), el siguiente pago) y la plantilla
+// sugerida del recordatorio.
 import { PortfolioError } from "../errors/PortfolioErrores.js";
 import {
   amountUpdateBodySchema,
@@ -49,8 +50,8 @@ import { amountDueOf, pendingOf } from "./creditPayment.mapper.js";
 export function toPortfolioQuery(input: PortfolioQueryInput): PortfolioQuery {
   const parsed = portfolioQuerySchema.safeParse(input.query);
   if (!parsed.success) throw new PortfolioError({ portfolioCode: "DATOS_INVALIDOS" });
-  const { tab, q, page, pageSize } = parsed.data;
-  return { tab, q, ...readPageWindow({ page, pageSize }) };
+  const { tab, q, page, pageSize, withProofs } = parsed.data;
+  return { tab, q, withProofs: withProofs === "true", ...readPageWindow({ page, pageSize }) };
 }
 
 /** El número de crédito de la ruta, solo en dígitos y de 4 a 10 (`isValidCreditNumber`, spec-21); si no → 400. */
@@ -150,7 +151,7 @@ function reminderOf(input: ReminderKindInput): PortfolioReminderDto {
 
 /** Un renglón de la Cartera con su estado calculado contra hoy (hora de México). */
 export function toPortfolioRowDto(input: PortfolioRowDtoInput): PortfolioRowDto {
-  const { row, today } = input;
+  const { row, today, pendingProofs } = input;
   const tab = tabOf(input);
   const daysPast = daysBetween({ from: row.dueDay, to: today });
   const lateDays = tab === "late" ? daysPast : 0;
@@ -172,6 +173,7 @@ export function toPortfolioRowDto(input: PortfolioRowDtoInput): PortfolioRowDto 
     proofCount: proofs.length,
     proofTotal: totalOf({ applications: proofs }),
     physicalTotal: totalOf({ applications: row.applications.filter((application) => application.kind === "PHYSICAL") }),
+    pendingProofs,
     lastAmountChange: lastChange ? { ...lastChange, at: lastChange.at.toISOString() } : null,
     shortfall: row.shortfall,
     nextDueDay: nextWeeklyDueDay({ day: row.scheduledDay }).dueDay,
@@ -179,32 +181,42 @@ export function toPortfolioRowDto(input: PortfolioRowDtoInput): PortfolioRowDto 
   };
 }
 
-/** El `$facet` de la Cartera aplanado: la página, su total, los conteos y lo pendiente (vacío si no devolvió nada). */
+/**
+ * El `$facet` de la Cartera aplanado (vacío si no devolvió nada): la página, su total, los conteos, lo pendiente y los
+ * comprobantes por revisar (spec-37).
+ */
 export function toPortfolioPage(input: PortfolioFacetInput): PortfolioPageLean {
-  const { facet } = input;
-  if (!facet) return { items: [], total: 0, tabCounts: [], latePending: 0 };
+  const { facet, proofCounts } = input;
+  if (!facet) return { items: [], total: 0, tabCounts: [], latePending: 0, proofCounts };
   return {
     items: facet.items,
     total: facet.total[0]?.count ?? 0,
     tabCounts: facet.tabCounts,
-    latePending: facet.latePending[0]?.total ?? 0
+    latePending: facet.latePending[0]?.total ?? 0,
+    proofCounts
   };
 }
 
-/** Respuesta de `GET /api/portfolio`: la página como DTO, los conteos de las 3 pestañas (0 si no hay) y lo pendiente. */
+/**
+ * Respuesta de `GET /api/portfolio`: la página como DTO (cada renglón con sus comprobantes por revisar), los conteos
+ * de las 3 pestañas (0 si no hay), lo pendiente y los dos totales de comprobantes por revisar (spec-37).
+ */
 export function toPortfolioPageDto(input: PortfolioPageDtoInput): PortfolioPageDto {
   const { query, page, today } = input;
+  const { byCredit, portfolioTotal, unlinkedTotal } = page.proofCounts;
   const tabCounts: Record<PortfolioTab, number> = { today: 0, late: 0, current: 0 };
   page.tabCounts.forEach((row) => {
     tabCounts[row._id] = row.count;
   });
   return {
     tab: query.tab,
-    items: page.items.map((row) => toPortfolioRowDto({ row, today })),
+    items: page.items.map((row) => toPortfolioRowDto({ row, today, pendingProofs: byCredit.get(row.numeroCredito) ?? 0 })),
     total: page.total,
     page: query.page,
     pageSize: query.pageSize,
     tabCounts,
-    latePending: round2(page.latePending)
+    latePending: round2(page.latePending),
+    pendingProofsTotal: portfolioTotal,
+    unlinkedPendingProofs: unlinkedTotal
   };
 }

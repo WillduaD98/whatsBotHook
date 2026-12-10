@@ -12,7 +12,11 @@ export const creditPaymentDb = {
   findOneAndUpdate: vi.fn((_filter: object, _update: object, _options: object) => ({ lean: creditPaymentDb.updatedLean })),
   // El pago que toca de varios créditos a la vez (la línea de contexto de los comprobantes): `find({ $in }).lean()`.
   manyLean: vi.fn((): Promise<object[]> => Promise.resolve([])),
-  find: vi.fn((_filter: object) => ({ lean: creditPaymentDb.manyLean }))
+  // spec-37: quién tiene ya aplicado cada comprobante (filtro con `$or` sobre las aplicaciones) va a `ownerRowsLean`.
+  ownerRowsLean: vi.fn((): Promise<object[]> => Promise.resolve([])),
+  find: vi.fn((filter: object, _projection?: object) => ({ lean: () => ('$or' in filter ? creditPaymentDb.ownerRowsLean() : creditPaymentDb.manyLean()) })),
+  // spec-37: cuáles de los créditos ligados tienen cartera (`distinct('numeroCredito', filtro)`).
+  distinct: vi.fn((_field: string, _filter: object): Promise<string[]> => Promise.resolve([]))
 };
 
 /** Módulo falso de models/CreditPayment.ts. */
@@ -25,4 +29,6 @@ export function resetCreditPaymentDb(): void {
   creditPaymentDb.foundLean.mockResolvedValue(null);
   creditPaymentDb.updatedLean.mockResolvedValue(null);
   creditPaymentDb.manyLean.mockResolvedValue([]);
+  creditPaymentDb.ownerRowsLean.mockResolvedValue([]);
+  creditPaymentDb.distinct.mockResolvedValue([]);
 }

@@ -4,7 +4,7 @@
 // de React (§24).
 import React from 'react';
 import { FUNNEL_ATTENTION_SUMMARY_TITLES, pendingMessageText } from '../../lib/funnelLabels';
-import type { FunnelAttentionSummaryProps } from '../../types/funnel.types';
+import type { FunnelAttentionSummaryProps } from '../../types/funnelBoardProps.types';
 
 /** Lo que pidió y, debajo, lo último que escribió sin respuesta (cada uno solo si existe). */
 export const FunnelAttentionSummary: React.FC<FunnelAttentionSummaryProps> = ({ attention }) => {

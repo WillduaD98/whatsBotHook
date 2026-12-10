@@ -2,18 +2,13 @@
 // motivo si se perdió, quién lo hizo y cuándo. Inmutable: solo se crea; ningún campo se puede cambiar después.
 import mongoose from "mongoose";
 import { FUNNEL_ACTOR_KINDS, FUNNEL_LOST_REASONS, FUNNEL_STAGES } from "../shared/funnel.constants.js";
+import { buildChangeActorSchema } from "./ChangeActorSchema.js";
 
 /**
  * Quién hizo el cambio: el bot, el acomodo inicial o un usuario del panel. `username` sale del token verificado del
  * panel (§14/§23), nunca de lo que mande el cliente; solo existe cuando `kind` es `PANEL`.
  */
-export const FunnelStageChangeActorSchema = new mongoose.Schema(
-  {
-    kind: { type: String, enum: FUNNEL_ACTOR_KINDS, required: true, immutable: true },
-    username: { type: String, immutable: true }
-  },
-  { _id: false }
-);
+const FunnelStageChangeActorSchema = buildChangeActorSchema({ kinds: FUNNEL_ACTOR_KINDS });
 
 /**
  * Schema de un cambio de etapa (fuente de `FunnelStageChangeLean`). `from` falta en la entrada a la primera etapa

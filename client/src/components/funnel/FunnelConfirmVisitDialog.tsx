@@ -3,9 +3,9 @@
 // solicitud dice "Cargando…"; si no se puede confirmar, sale el texto del servidor. Cerrar no mueve nada.
 import React from 'react';
 import { cardTitle } from '../../lib/funnelLabels';
-import type { FunnelConfirmVisitDialogProps } from '../../types/funnel.types';
-import { ConfirmVisitForm } from '../prospects/ConfirmVisitForm';
-import { useNow } from '../prospects/useNow';
+import type { FunnelConfirmVisitDialogProps } from '../../types/funnelBoardProps.types';
+import { ConfirmVisitForm } from './ConfirmVisitForm';
+import { useNow } from './useNow';
 import { Dialog } from '../ui/Dialog';
 
 /** El día y "Cita confirmada", el texto del servidor si no se puede, o "Cargando…" mientras llega la solicitud. */

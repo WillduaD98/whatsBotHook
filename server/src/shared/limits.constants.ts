@@ -185,9 +185,6 @@ export const PROSPECT_PHOTOS_SWEEP_EVERY_SECONDS = 15;
  */
 export const PROSPECT_CONFIRM_WINDOW_MS = 24 * 60 * 60 * 1000;
 
-/** Solicitudes por confirmar que devuelve el panel en una sola lista (las más viejas primero; tope de respuesta, §24). */
-export const MAX_PENDING_PROSPECTS_LISTED = 200;
-
 // --- Embudo de crédito (spec-14 tarea A) ---
 
 /**
@@ -201,6 +198,29 @@ export const MAX_FUNNEL_ITEMS_PER_STAGE = 200;
 
 /** Cambios de etapa que devuelve la ficha de una persona, los más recientes primero (tope de respuesta, §24). */
 export const MAX_FUNNEL_HISTORY_LISTED = 100;
+
+// --- Bloqueo de contactos (spec-35) ---
+
+/**
+ * Un bloqueado recibe el mensaje neutro como máximo una vez en este plazo (WD 2026-12-09: una vez cada 24 h). El mismo
+ * plazo limita la marca de atención de un moroso desbloqueado a mano: como mucho un registro cada 24 h (WD 2026-12-10).
+ */
+export const CONTACT_BLOCK_NEUTRAL_REPLY_INTERVAL_MS = 24 * 60 * 60 * 1000;
+
+/** Caracteres de la nota interna opcional al bloquear o desbloquear (lo que entra del panel, §24). */
+export const CONTACT_BLOCK_NOTE_MAX_LENGTH = 500;
+
+/** Bloqueos y desbloqueos que devuelve la ficha de un contacto, los más recientes primero (tope de respuesta, §24). */
+export const MAX_CONTACT_BLOCK_HISTORY_LISTED = 50;
+
+/**
+ * El aviso del tablero muestra los morosos detectados solos en este plazo (los de los últimos 7 días): los que bloqueó
+ * y los que solo marcó para atención.
+ */
+export const AUTO_BLOCK_NOTICE_WINDOW_MS = 7 * 24 * 60 * 60 * 1000;
+
+/** Contactos que lista el aviso de morosos detectados, los más recientes primero (tope de respuesta, §24). */
+export const MAX_AUTO_BLOCK_NOTICE_LISTED = 20;
 
 /**
  * Largo máximo del `ctwa_clid` que manda Meta en el `referral` de un clic a WhatsApp desde un anuncio: un valor más

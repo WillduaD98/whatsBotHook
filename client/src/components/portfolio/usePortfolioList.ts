@@ -1,5 +1,6 @@
-// Estado de la lista de la Cartera: la pestaña, la búsqueda (se manda al servidor al darle Enter) y la página. Carga
-// al abrir la pantalla y cada vez que cambian; una acción guardada la recarga.
+// Estado de la lista de la Cartera: la pestaña, la búsqueda (se manda al servidor al darle Enter), el filtro "solo con
+// comprobantes por revisar" (spec-37; se queda al cambiar de pestaña) y la página. Carga al abrir la pantalla y cada
+// vez que cambian; una acción guardada o una revisión de comprobante la recarga.
 import { useCallback, useEffect, useState } from 'react';
 import { fetchPortfolio, PORTFOLIO_LOAD_ERROR_MESSAGE } from '../../lib/portfolio';
 import type { ApiAccessInput } from '../../types/api.types';
@@ -11,6 +12,7 @@ export function usePortfolioList(input: ApiAccessInput): PortfolioListState {
   const [tab, setTab] = useState<PortfolioTab>('today');
   const [query, setQueryText] = useState('');
   const [q, setQ] = useState('');
+  const [withProofs, setWithProofs] = useState(false);
   const [page, setPage] = useState(1);
   const [data, setData] = useState<PortfolioPageDto | null>(null);
   const [loading, setLoading] = useState(false);
@@ -20,7 +22,7 @@ export function usePortfolioList(input: ApiAccessInput): PortfolioListState {
     setLoading(true);
     setError(null);
     try {
-      const outcome = await fetchPortfolio({ authToken, tab, page, q });
+      const outcome = await fetchPortfolio({ authToken, tab, page, q, withProofs });
       if (outcome.status === 'unauthorized') onUnauthorized();
       else setData(outcome.data);
     } catch (e: unknown) {
@@ -28,7 +30,7 @@ export function usePortfolioList(input: ApiAccessInput): PortfolioListState {
     } finally {
       setLoading(false);
     }
-  }, [authToken, onUnauthorized, tab, page, q]);
+  }, [authToken, onUnauthorized, tab, page, q, withProofs]);
 
   useEffect(() => {
     void reload();
@@ -44,6 +46,11 @@ export function usePortfolioList(input: ApiAccessInput): PortfolioListState {
     setQuery: ({ query: text }) => setQueryText(text),
     search: () => {
       setQ(query.trim());
+      setPage(1);
+    },
+    withProofs,
+    toggleWithProofs: () => {
+      setWithProofs((on) => !on);
       setPage(1);
     },
     selectPage: ({ page: picked }) => setPage(picked),

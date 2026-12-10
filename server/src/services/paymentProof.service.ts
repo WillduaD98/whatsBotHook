@@ -1,8 +1,9 @@
 // Acceso a datos de los comprobantes de pago que mandan los clientes por WhatsApp (`PaymentProof`): alta desde el bot
-// (y, solo tras "Reenviar comprobante", reemplazo del que estaba en revisión, spec-05 #11), listado del panel y
-// revisión del asesor con su aviso al cliente.
+// (y, solo tras "Reenviar comprobante", reemplazo del que estaba en revisión, spec-05 #11), listado del panel (los de
+// un crédito de la Cartera o "Sin crédito ligado", spec-37) y revisión del asesor con su aviso al cliente.
 import { isValidObjectId, type FilterQuery } from "mongoose";
 import { env } from "../config/env.js";
+import { PaymentProofError } from "../errors/PaymentProofErrores.js";
 import { sendButtonsAndLog, sendTextAndLog } from "../flows/_shared.js";
 import { creditContactOf } from "../mappers/credit.mapper.js";
 import { linkedCreditNumbers } from "../mappers/creditPayment.mapper.js";
@@ -39,6 +40,7 @@ import { toSafeErrorFields } from "../utils/safeError.js";
 import { releasePendingReceipt } from "./clienteConversation.service.js";
 import { readCreditNamesByWaId } from "./credit.service.js";
 import { applyProofReviewSafely, findProofPaymentDay, readDuePayments } from "./creditPayment.service.js";
+import { readScopedProofs } from "./proofLink.service.js";
 
 const log = createLogger("paymentProof");
 
@@ -89,20 +91,17 @@ async function withCreditContacts(input: PaymentProofCreditsInput): Promise<Paym
 }
 
 /**
- * Página de comprobantes (más recientes primero), filtrada por estado si se pidió, y el total con el mismo filtro.
- * Cada uno con el crédito ligado a su teléfono (spec-16), en una sola lectura por página.
+ * Página de los comprobantes de un crédito de la Cartera o de "Sin crédito ligado" (spec-37; la liga, en
+ * proofLink.service), primero los por revisar y después los más nuevos, y su total. Cada uno con el crédito de su
+ * teléfono (spec-16) y su pago que toca, en una sola lectura por página. El crédito pedido no existe → 404
+ * (`PaymentProofError`).
  */
 export async function listPaymentProofs(input: PaymentProofListInput): Promise<ListPage<PaymentProofDtoInput>> {
-  const filter: FilterQuery<PaymentProofLean> = input.status ? { status: input.status } : {};
-  const [items, total] = await Promise.all([
-    PaymentProof.find(filter)
-      .sort({ createdAt: -1 })
-      .skip((input.page - 1) * input.pageSize)
-      .limit(input.pageSize)
-      .lean<PaymentProofLean[]>(),
-    PaymentProof.countDocuments(filter)
-  ]);
-  return { items: await withCreditContacts({ proofs: items }), total, page: input.page, pageSize: input.pageSize };
+  const scoped = await readScopedProofs({ scope: input.scope });
+  if (!scoped.found) throw new PaymentProofError({ paymentProofCode: "CREDITO_NO_ENCONTRADO" });
+  const start = (input.page - 1) * input.pageSize;
+  const items = await withCreditContacts({ proofs: scoped.proofs.slice(start, start + input.pageSize) });
+  return { items, total: scoped.proofs.length, page: input.page, pageSize: input.pageSize };
 }
 
 /**

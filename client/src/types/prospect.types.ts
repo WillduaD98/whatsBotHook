@@ -1,28 +1,19 @@
-// Types de la pantalla "Solicitudes por confirmar" del panel (spec-12): lo que manda el servidor (de sus schemas de
-// Zod), las entradas de lib/prospect.ts, el estado de los hooks y las props de las piezas. Solo types (§25).
+// Types de una solicitud en el panel (spec-12; desde spec-36 se ve y se confirma en la ficha del embudo): lo que manda
+// el servidor (de sus schemas de Zod), las entradas de lib/prospect.ts, el estado de "Cita confirmada" y las props de
+// sus piezas (archivos y formulario). Solo types (§25).
 import type { z } from 'zod';
 import type {
   businessAgeSchema,
   confirmedProspectSchema,
   openDaysSchema,
-  pendingProspectListSchema,
-  pendingProspectSchema,
+  prospectApplicationFieldsSchema,
   prospectFileSchema,
   prospectFlagSchema
 } from '../schemas/prospect.schema';
 import type { AdminPanelProps, ApiAccessInput, ApiOutcome, ApiRejection } from './api.types';
 
-/** Una solicitud por confirmar. */
-export type PendingProspectDto = z.output<typeof pendingProspectSchema>;
-
-/** La lista de solicitudes por confirmar y cuántas hay en total. */
-export type PendingProspectListDto = z.output<typeof pendingProspectListSchema>;
-
-/** Entrada de `listTruncatedText`: cuántas se muestran y cuántas hay. */
-export type ListTruncatedInput = {
-  shown: number;
-  total: number;
-};
+/** Los campos de una solicitud que muestra la ficha del embudo (spec-31). */
+export type ProspectApplicationFieldsDto = z.output<typeof prospectApplicationFieldsSchema>;
 
 /** Una foto del negocio o el comprobante. */
 export type ProspectFileDto = z.output<typeof prospectFileSchema>;
@@ -47,11 +38,8 @@ export type ConfirmedProspectDto = z.output<typeof confirmedProspectSchema>;
 /** Resultado de confirmar: hecho, sesión vencida, o rechazado por el servidor con su mensaje (día, 24 h, atendida). */
 export type ConfirmVisitOutcome = ApiOutcome<ConfirmedProspectDto> | ApiRejection;
 
-/** Entrada de `fetchPendingProspects`: con qué sesión se pide. */
-export type PendingProspectsRequestInput = Pick<ApiAccessInput, 'authToken'>;
-
 /** Entrada de `confirmProspectVisit`: la sesión, qué solicitud y el día de la visita (`YYYY-MM-DD`). */
-export type ConfirmVisitRequestInput = PendingProspectsRequestInput & {
+export type ConfirmVisitRequestInput = Pick<ApiAccessInput, 'authToken'> & {
   id: string;
   visitDate: string;
 };
@@ -71,26 +59,12 @@ export type RemainingMsInput = {
   remainingMs: number;
 };
 
-/** Entrada de las etiquetas: la solicitud. */
-export type PendingProspectInput = {
-  prospect: PendingProspectDto;
-};
-
-/** Entrada de `flagsLabel`: las marcas de la solicitud (de esta pantalla o de la ficha del embudo, spec-31). */
+/** Entrada de `flagsLabel`: las marcas de la solicitud (de la ficha del embudo, spec-31). */
 export type FlagsLabelInput = {
-  prospect: Pick<PendingProspectDto, 'flags'>;
+  prospect: Pick<ProspectApplicationFieldsDto, 'flags'>;
 };
 
-/** Lo que entrega `usePendingProspects`: la lista, cuántas hay en total, si carga, su error y volver a pedirla. */
-export type PendingProspectsState = {
-  items: PendingProspectDto[];
-  total: number;
-  loading: boolean;
-  error: string | null;
-  reload: () => Promise<void>;
-};
-
-/** Entrada de `useVisitConfirmation`: la sesión, la solicitud y qué hacer al confirmarse (recargar la lista). */
+/** Entrada de `useVisitConfirmation`: la sesión, la solicitud y qué hacer al confirmarse (recargar tablero y ficha). */
 export type VisitConfirmationInput = ApiAccessInput & {
   prospectId: string;
   onConfirmed: () => Promise<void>;
@@ -105,36 +79,26 @@ export type VisitConfirmationState = {
   error: string | null;
 };
 
-/** Props de la tarjeta de una solicitud: la solicitud, la sesión, la hora actual y recargar la lista. */
-export type PendingProspectCardProps = Pick<AdminPanelProps, 'authToken' | 'onUnauthorized'> & {
-  prospect: PendingProspectDto;
-  now: Date;
-  onConfirmed: () => Promise<void>;
-};
+/** La sesión del panel que piden las piezas de la solicitud (para pedir sus archivos y confirmar). */
+export type ProspectSessionProps = Pick<AdminPanelProps, 'authToken' | 'onUnauthorized'>;
 
-/** Props de los archivos de una solicitud (de esta pantalla o de la ficha del embudo, spec-31): solo sus archivos. */
-export type ProspectFilesProps = Pick<PendingProspectCardProps, 'authToken' | 'onUnauthorized'> & {
-  prospect: Pick<PendingProspectDto, 'businessPhotos' | 'addressProof'>;
+/** Props de los archivos de una solicitud (en la ficha del embudo, spec-31): solo sus archivos. */
+export type ProspectFilesProps = ProspectSessionProps & {
+  prospect: Pick<ProspectApplicationFieldsDto, 'businessPhotos' | 'addressProof'>;
 };
 
 /** Props de un archivo (miniatura o enlace al PDF). */
-export type ProspectFileProps = Pick<PendingProspectCardProps, 'authToken' | 'onUnauthorized'> & {
+export type ProspectFileProps = ProspectSessionProps & {
   file: ProspectFileDto;
   label: string;
 };
 
-/** Props de los datos de la solicitud. */
-export type ProspectDetailsProps = Pick<PendingProspectCardProps, 'prospect'>;
-
 /**
- * Props de "Cita confirmada" (de esta pantalla o de la ficha del embudo, spec-31): la solicitud (su id y su último
+ * Props de "Cita confirmada" (en la ventana "Confirmar cita" del embudo, spec-31): la solicitud (su id y su último
  * mensaje, para el tiempo que queda), la sesión, la hora actual y qué hacer al confirmarse.
  */
-export type ConfirmVisitFormProps = Omit<PendingProspectCardProps, 'prospect'> & {
-  prospect: Pick<PendingProspectDto, 'id' | 'lastUserInteractionAt'>;
-};
-
-/** Props de la lista de solicitudes. */
-export type PendingProspectListProps = Pick<PendingProspectCardProps, 'authToken' | 'onUnauthorized' | 'now'> & {
-  list: PendingProspectsState;
+export type ConfirmVisitFormProps = ProspectSessionProps & {
+  prospect: Pick<ProspectApplicationFieldsDto, 'id' | 'lastUserInteractionAt'>;
+  now: Date;
+  onConfirmed: () => Promise<void>;
 };

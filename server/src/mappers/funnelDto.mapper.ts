@@ -1,7 +1,7 @@
 // Formas del tablero del embudo (spec-14 tarea A): lee lo que manda el panel (query, body e id de conversación, con
 // Zod, §17) y arma lo que responde (columnas con quién las mueve, tarjetas con su prospecto (con su ciudad y zona de
-// cobertura y el punto de su negocio, spec-32), campaña, id de su
-// conversación, etapas permitidas, quién mandó el último mensaje (spec-30) y, en la pestaña de atención, su solicitud;
+// cobertura y el punto de su negocio, spec-32), campaña, id de su conversación, etapas permitidas, quién mandó el
+// último mensaje (spec-30), su bloqueo y su marca de atención (spec-35) y, en la pestaña de atención, su solicitud;
 // ficha con historial, "Datos del prospecto" y conversación: ids en texto y fechas en ISO, §3). Puro.
 import { FunnelError } from "../errors/FunnelErrores.js";
 import { funnelBoardQuerySchema, funnelConversationParamsSchema, funnelMoveBodySchema } from "../schemas/funnel.schema.js";
@@ -38,13 +38,21 @@ import type {
 } from "../types/funnelBoard.types.js";
 import type { WaId } from "../types/whatsapp.types.js";
 import { toAttentionCardDto } from "./attentionCardDto.mapper.js";
+import { toChangeActorDto } from "./changeActor.mapper.js";
+import {
+  activeBlockOf,
+  blockAttentionOf,
+  toContactBlockAttentionDto,
+  toContactBlockChangeDto,
+  toContactBlockDto
+} from "./contactBlock.mapper.js";
 import { toConversationDto } from "./conversationDto.mapper.js";
 import { cityNameOf } from "./coverageNames.mapper.js";
 import { toCoverageDetailDto } from "./funnelCoverage.mapper.js";
 import { creditContactOf } from "./credit.mapper.js";
 import { toMetaEventDto } from "./metaEvents.mapper.js";
 import { allowedManualMoves, isStaleInStage, movedByForColumn } from "./funnel.mapper.js";
-import { toFunnelApplicationDto, toFunnelProspectAnswersDto } from "./funnelDetail.mapper.js";
+import { toFunnelApplicationDto, toFunnelProspectAnswersDto, toPendingConfirmationDto } from "./funnelDetail.mapper.js";
 
 /** Query de la lista del tablero; si no cumple el schema → 400 "Revisa los datos e intenta de nuevo." (sin detalles). */
 export function toFunnelBoardQuery(input: FunnelBoardQueryInput): FunnelBoardQuery {
@@ -84,6 +92,9 @@ export function toFunnelCard(input: FunnelCardInput): FunnelCard {
     conversation: null,
     pending: null,
     creditContact: creditContactOf({ contacts: support.creditContactByWaId, waId }),
+    block: activeBlockOf({ blocks: support.blockByWaId, waId }),
+    blockAttention: blockAttentionOf({ blocks: support.blockByWaId, waId }),
+    lastUserInteractionAt: support.lastUserInteractionByWaId.get(waId) ?? null,
     lastMessage: null
   };
 }
@@ -140,6 +151,11 @@ export function toCityNamesByWaId(input: ProspectCityNamesInput): ReadonlyMap<Wa
 /** El id (en texto) de cada conversación leída, por teléfono. */
 export function toConversationIdsByWaId(input: ConversationRefsInput): ReadonlyMap<WaId, string> {
   return new Map(input.rows.map((row) => [row.waId, String(row._id)]));
+}
+
+/** El último mensaje del cliente de cada conversación leída (spec-36); la que no tiene fecha no entra. */
+export function toLastUserInteractionsByWaId(input: ConversationRefsInput): ReadonlyMap<WaId, Date> {
+  return new Map(input.rows.flatMap((row) => (row.lastUserInteractionAt ? [[row.waId, row.lastUserInteractionAt] as const] : [])));
 }
 
 /** Tarjetas de los clientes cargados: no están en el embudo (sin etapa) y el nombre vive en Créditos. */
@@ -207,10 +223,11 @@ export function toFunnelProspectDetailDto(input: FunnelProspectDetailInput): Fun
 
 /**
  * Lo que va de la persona del embudo en la tarjeta: id y fecha en texto, su etapa y motivo, si está atorada y las
- * etapas a las que el panel la puede mover (la regla del servidor, `allowedManualMoves`).
+ * etapas a las que el panel la puede mover (la regla del servidor, `allowedManualMoves`; ninguna si está bloqueada,
+ * spec-35: primero se desbloquea).
  */
 function toCardLeadFieldsDto(input: FunnelCardLeadFieldsInput): FunnelCardLeadFieldsDto {
-  const { lead, now } = input;
+  const { lead, blocked, now } = input;
   if (!lead) return NO_LEAD_FIELDS;
   return {
     leadId: String(lead._id),
@@ -218,16 +235,19 @@ function toCardLeadFieldsDto(input: FunnelCardLeadFieldsInput): FunnelCardLeadFi
     lostReason: lead.lostReason ?? null,
     stageEnteredAt: lead.stageEnteredAt.toISOString(),
     stale: isStaleInStage({ stageEnteredAt: lead.stageEnteredAt, now }),
-    allowedMoves: allowedManualMoves({ lead })
+    allowedMoves: blocked ? [] : allowedManualMoves({ lead })
   };
 }
 
-/** Tarjeta como la recibe el panel: lo de su persona del embudo, su nombre, su última campaña y su detalle de prospecto. */
+/**
+ * Tarjeta como la recibe el panel: lo de su persona del embudo, su nombre, su última campaña, su detalle de prospecto,
+ * su bloqueo para el sello rojo y su marca de atención (spec-35) y su marca "Por confirmar" (spec-36).
+ */
 export function toFunnelCardDto(input: FunnelCardDtoInput): FunnelCardDto {
   const { card, now, withPendingMessages } = input;
-  const { lead, prospect } = card;
+  const { lead, prospect, block } = card;
   return {
-    ...toCardLeadFieldsDto({ lead, now }),
+    ...toCardLeadFieldsDto({ lead, blocked: block !== null, now }),
     conversationId: card.conversationId,
     waId: card.waId,
     displayName: prospect?.fullName ?? null,
@@ -235,16 +255,23 @@ export function toFunnelCardDto(input: FunnelCardDtoInput): FunnelCardDto {
     campaignKeyword: card.campaignKeyword,
     prospect: toFunnelProspectDetailDto({ prospect, cityName: card.cityName, coverage: card.coverage }),
     attention: card.conversation ? toAttentionCardDto({ conversation: card.conversation, pending: card.pending, withMessages: withPendingMessages }) : null,
-    lastMessage: card.lastMessage ? toLastMessageDto({ lastMessage: card.lastMessage }) : null
+    lastMessage: card.lastMessage ? toLastMessageDto({ lastMessage: card.lastMessage }) : null,
+    block: block ? toContactBlockDto({ block }) : null,
+    blockAttention: card.blockAttention ? toContactBlockAttentionDto({ at: card.blockAttention }) : null,
+    pendingConfirmation: toPendingConfirmationDto({ card })
   };
 }
 
-/** Respuesta de la lista del tablero: la pestaña, el contador de cada pestaña y sus columnas (con quién las mueve). */
+/**
+ * Respuesta de la lista del tablero: la pestaña, el contador de cada pestaña, cuántas tarjetas van "Por confirmar"
+ * (spec-36) y sus columnas (con quién las mueve).
+ */
 export function toFunnelBoardDto(input: FunnelBoardDtoInput): FunnelBoardDto {
   const { tab, board, now } = input;
   return {
     tab,
     tabCounts: board.tabCounts,
+    pendingConfirmationCount: board.pendingConfirmationCount,
     columns: board.columns.map((column) => ({
       key: column.key,
       count: column.count,
@@ -261,7 +288,7 @@ export function toFunnelStageChangeDto(input: FunnelStageChangeDtoInput): Funnel
     from: change.from ?? null,
     to: change.to,
     lostReason: change.lostReason ?? null,
-    actor: { kind: change.actor.kind, username: change.actor.username ?? null },
+    actor: toChangeActorDto({ actor: change.actor }),
     at: change.at.toISOString()
   };
 }
@@ -269,17 +296,20 @@ export function toFunnelStageChangeDto(input: FunnelStageChangeDtoInput): Funnel
 /**
  * Respuesta de la ficha: la tarjeta, su historial (lo más reciente primero), "Datos del prospecto" y su solicitud
  * (spec-31, con la hora de su último mensaje para el aviso de 24 h; los dos `null` si nunca fue prospecto), su
- * conversación para el chat (`null` si no ha escrito) y sus eventos a Meta (spec-17 C1b; `[]` si no hay).
+ * conversación para el chat (`null` si no ha escrito; con el sello si está bloqueada), sus eventos a Meta (spec-17
+ * C1b; `[]` si no hay) y sus bloqueos y desbloqueos (spec-35; `[]` si nunca se bloqueó).
  */
 export function toFunnelLeadDetailDto(input: FunnelLeadDetailDtoInput): FunnelLeadDetailDto {
   const { detail, now } = input;
   const { answers, application, conversation } = detail;
+  const { creditContact, block } = detail.card;
   return {
     card: toFunnelCardDto({ card: detail.card, now, withPendingMessages: true }),
     history: detail.history.map((change) => toFunnelStageChangeDto({ change })),
     answers: answers ? toFunnelProspectAnswersDto({ answers }) : null,
     application: application ? toFunnelApplicationDto({ application, lastUserInteractionAt: conversation?.lastUserInteractionAt }) : null,
-    conversation: conversation ? toConversationDto({ conversation, creditContact: detail.card.creditContact }) : null,
-    metaEvents: detail.metaEvents.map((event) => toMetaEventDto({ event }))
+    conversation: conversation ? toConversationDto({ conversation, creditContact, block }) : null,
+    metaEvents: detail.metaEvents.map((event) => toMetaEventDto({ event })),
+    blockHistory: detail.blockHistory.map((change) => toContactBlockChangeDto({ change }))
   };
 }

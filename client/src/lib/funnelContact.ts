@@ -1,6 +1,7 @@
 // Textos y datos de la vista "Detalles del contacto" del Embudo (spec-14 A5b, textos aprobados por WD el 2026-12-07):
 // títulos, pestañas del celular, el color del recuadro de atención, los datos de "Datos del prospecto" ya en texto (con
-// el link "Ver en mapa" del negocio, spec-28) y la línea de la tarjeta de prospecto (A6c).
+// el link "Ver en mapa" del negocio, spec-28), la línea de la tarjeta de prospecto (A6c) y el estilo de los botones y
+// de las opciones como radio de sus diálogos.
 // Solo texto: lo que se muestra lo decide el servidor.
 import type { BusinessAge } from '../types/prospect.types';
 import type { FunnelAttentionCardStatus, FunnelProspectDetailInput } from '../types/funnel.types';
@@ -10,7 +11,8 @@ import type {
   FunnelContactPaneOption,
   FunnelMoneyInput,
   FunnelTermInput,
-  FunnelYesNoInput
+  FunnelYesNoInput,
+  RadioOptionClassInput
 } from '../types/funnelDetail.types';
 import { BUTTON_BASE_CLASS } from './buttons';
 import { GOOGLE_MAPS_LINK_TEXT, googleMapsPointUrl } from './googleMaps';
@@ -59,6 +61,15 @@ export const FUNNEL_NO_CHAT = 'Esta persona todavía no tiene chat.';
 
 /** Estilo de los botones con borde del embudo ("Mover a…", "Atendido"): la base (A6d), 44 px de alto y foco visible. */
 export const FUNNEL_OUTLINE_BUTTON_CLASS = `${BUTTON_BASE_CLASS} tw:flex tw:min-h-11 tw:items-center tw:justify-center tw:gap-2 tw:rounded-lg tw:border tw:border-line-strong tw:bg-transparent tw:px-4 tw:text-sm tw:text-ink tw:hover:border-accent tw:focus-visible:outline-2 tw:focus-visible:outline-accent`;
+
+/**
+ * Estilo de una opción como radio de los diálogos del embudo ("Mover a…" y el motivo de "Bloquear", spec-35): 44 px
+ * o más de alto (fácil de tocar en el celular), resaltada con el acento cuando está elegida.
+ */
+export function radioOptionClass(input: RadioOptionClassInput): string {
+  const tone = input.checked ? 'tw:border-accent tw:bg-stale' : 'tw:border-line-strong';
+  return `tw:flex tw:min-h-11 tw:cursor-pointer tw:items-center tw:gap-2.5 tw:rounded-lg tw:border tw:px-3 tw:text-sm ${tone}`;
+}
 
 /** Color del recuadro de atención: azul "En espera", gris "Escribiendo…", rojo "Sin contestar" (WD). */
 export const FUNNEL_ATTENTION_TONES: Readonly<Record<FunnelAttentionCardStatus, string>> = {

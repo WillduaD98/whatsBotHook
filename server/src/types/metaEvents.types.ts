@@ -135,13 +135,20 @@ export type MetaErrorMeaningInput = {
 
 /**
  * Desenlace de un envío (§9a, valor y no excepción): mandado; vuelve a pendiente con su siguiente turno (5xx, 429 o
- * red); falló sin reintento (4xx de datos, respuesta rara o intentos agotados); o venció sin mandarse.
+ * red); falló sin reintento (4xx de datos, respuesta rara o intentos agotados); venció sin mandarse; o se canceló sin
+ * mandarse porque el contacto está bloqueado (spec-35).
  */
 export type MetaSendOutcome =
   | { status: "SENT"; fbtraceId: string | null }
   | (MetaErrorRead & { status: "PENDING"; nextAttemptAt: Date })
   | (MetaErrorRead & { status: "FAILED" })
-  | { status: "EXPIRED" };
+  | { status: "EXPIRED" }
+  | { status: "CANCELLED" };
+
+/** Entrada de `cancelPendingMetaEvents` (spec-35): el teléfono del contacto que se bloqueó. */
+export type MetaEventsCancelInput = {
+  waId: WaId;
+};
 
 /** Entrada de `claimNextMetaEvent`: el momento de ahora (se reclama lo que ya tocaba). */
 export type MetaEventClaimInput = {

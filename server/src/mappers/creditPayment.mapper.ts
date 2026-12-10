@@ -23,6 +23,7 @@ import type {
   DuePaymentDtoInput,
   LinkedCreditNumberInput,
   OpenCycleInput,
+  ProofCandidateNumbersInput,
   ProofAppliedInput,
   ProofCycleInput,
   ProofReviewStateInput,
@@ -60,6 +61,14 @@ export function toCreditPaymentState(input: CreditPaymentStateReadInput): Credit
 export function linkedCreditNumbers(input: LinkedCreditNumberInput): string[] {
   const fromProof = normalizeCreditNumber({ text: input.proofNumber ?? "" });
   return [...new Set([fromProof, input.phoneCreditNumber ?? ""].filter((number) => number !== ""))];
+}
+
+/**
+ * Los créditos donde se busca la cartera de un comprobante, en orden (spec-18, spec-37): solo el que ya lo tiene
+ * aplicado (así nunca queda contado en dos) o, si ninguno, sus créditos ligados; de ahí cuenta el primero con cartera.
+ */
+export function proofCandidateNumbers(input: ProofCandidateNumbersInput): readonly string[] {
+  return input.owner ? [input.owner] : input.linkedNumbers;
 }
 
 /** El pago que toca para la línea de contexto al validar: su día, lo que toca y lo pendiente. */

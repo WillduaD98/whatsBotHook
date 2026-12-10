@@ -5,6 +5,17 @@
 /** Pestañas de la Cartera: vence hoy, atrasados y al corriente. */
 export const PORTFOLIO_TABS = ["today", "late", "current"] as const;
 
+/**
+ * Pestaña "Atrasados": el pago que toca ya pasó de fecha. También es la regla de la detección de morosos (spec-35).
+ */
+export const PORTFOLIO_LATE_TAB = "late" satisfies (typeof PORTFOLIO_TABS)[number];
+
+/** Pestaña "Hoy": el pago que toca vence hoy. */
+export const PORTFOLIO_TODAY_TAB = "today" satisfies (typeof PORTFOLIO_TABS)[number];
+
+/** Pestaña "Al corriente": el pago que toca todavía no vence. */
+export const PORTFOLIO_CURRENT_TAB = "current" satisfies (typeof PORTFOLIO_TABS)[number];
+
 /** Cómo se aplicó un pago: comprobante validado en el panel, o "Pago físico" registrado por el equipo. */
 export const CREDIT_PAYMENT_KINDS = ["PROOF", "PHYSICAL"] as const;
 

@@ -75,9 +75,10 @@ export const PORTFOLIO_ACTION_ERROR_MESSAGE = 'No se pudo guardar; intenta de nu
 /** Respuestas del servidor que traen un texto para mostrar tal cual: datos inválidos, sin cartera, el pago cambió. */
 const REJECTION_STATUSES: readonly number[] = [400, 404, 409];
 
-/** Pide una pestaña de la Cartera (con su página y la búsqueda). */
+/** Pide una pestaña de la Cartera (con su página, la búsqueda y, si se pidió, solo los que tienen comprobantes por revisar). */
 export async function fetchPortfolio(input: PortfolioPageRequestInput): Promise<ApiOutcome<PortfolioPageDto>> {
   const params = new URLSearchParams({ tab: input.tab, page: String(input.page), q: input.q });
+  if (input.withProofs) params.set('withProofs', 'true');
   const response = await apiFetch({ path: `/api/portfolio?${params.toString()}`, token: input.authToken });
   return readSchemaResponse({ response, schema: portfolioPageSchema, invalidMessage: PORTFOLIO_LOAD_ERROR_MESSAGE });
 }

@@ -2,7 +2,7 @@
 // permite y los motivos de Perdido; nada se mueve hasta "Confirmar". Si el servidor lo rechaza, su texto sale aquí.
 import React from 'react';
 import { cardTitle, FUNNEL_COLUMN_LABELS, FUNNEL_META_NOTICE } from '../../lib/funnelLabels';
-import type { FunnelMoveDialogProps } from '../../types/funnel.types';
+import type { FunnelMoveDialogProps } from '../../types/funnelBoardProps.types';
 import { Dialog } from '../ui/Dialog';
 import { DialogActions } from '../ui/DialogActions';
 import { FunnelMoveOptions } from './FunnelMoveOptions';

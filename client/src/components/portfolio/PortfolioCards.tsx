@@ -12,7 +12,7 @@ import { PortfolioRowActions } from './PortfolioRowActions';
 const LINE_CLASS = 'tw:flex tw:items-start tw:justify-between tw:gap-3 tw:text-sm';
 
 /** Una tarjeta. */
-const PortfolioCard: React.FC<PortfolioRowProps> = ({ row, actions }) => {
+const PortfolioCard: React.FC<PortfolioRowProps> = ({ row, actions, proofs }) => {
   const template = reminderLabel({ row });
   return (
     <article className="tw:flex tw:flex-col tw:gap-2 tw:rounded-xl tw:border tw:border-line tw:bg-surface tw:p-4">
@@ -21,17 +21,17 @@ const PortfolioCard: React.FC<PortfolioRowProps> = ({ row, actions }) => {
       <div className={LINE_CLASS}><span className="tw:text-muted">Atraso</span><b className={row.tab === 'late' ? 'tw:text-danger' : ''}>{lateDaysLabel({ row })}</b></div>
       <div className={LINE_CLASS}><span className="tw:text-muted">Monto</span><PortfolioAmount row={row} /></div>
       <div className={LINE_CLASS}><span className="tw:text-muted">Comprobante</span><span className="tw:text-right">{proofLabel({ row })}</span></div>
-      <PortfolioRowActions row={row} actions={actions} />
+      <PortfolioRowActions row={row} actions={actions} proofs={proofs} />
       {row.waId && <span className="tw:text-xs tw:text-muted">{template}</span>}
     </article>
   );
 };
 
 /** Las tarjetas (solo en pantallas chicas). */
-export const PortfolioCards: React.FC<PortfolioListProps> = ({ rows, actions }) => (
+export const PortfolioCards: React.FC<PortfolioListProps> = ({ rows, actions, proofs }) => (
   <div className="tw:flex tw:flex-col tw:gap-2.5 tw:md:hidden">
     {rows.map((row) => (
-      <PortfolioCard key={row.numeroCredito} row={row} actions={actions} />
+      <PortfolioCard key={row.numeroCredito} row={row} actions={actions} proofs={proofs} />
     ))}
   </div>
 );

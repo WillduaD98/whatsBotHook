@@ -1,9 +1,11 @@
-// Tablero del embudo: las columnas en una rejilla que baja de fila cuando no caben (scroll solo vertical; en el
-// celular, una debajo de otra) y el contexto de arrastre. Soltar una tarjeta abre "Mover a…" (o "Confirmar cita" en
-// "Cita agendada", spec-31), no la mueve.
+// Tablero del embudo: las columnas en una sola fila (scroll horizontal), al alto de la pantalla, cada una con su
+// propio scroll vertical (spec-36), y el contexto de arrastre. Mientras se arrastra, una copia de la tarjeta
+// (DragOverlay) sigue al puntero por encima de las columnas; al acercarse a un borde, @dnd-kit desplaza el tablero
+// solo. Soltar una tarjeta abre "Mover a…" (o "Confirmar cita" en "Cita agendada", spec-31), no la mueve.
 import React from 'react';
-import { DndContext } from '@dnd-kit/core';
-import type { FunnelBoardProps } from '../../types/funnel.types';
+import { DndContext, DragOverlay } from '@dnd-kit/core';
+import type { FunnelBoardProps } from '../../types/funnelBoardProps.types';
+import { FunnelCardPreview } from './FunnelCardPreview';
 import { FunnelColumn } from './FunnelColumn';
 import { useFunnelDrag } from './useFunnelDrag';
 
@@ -12,8 +14,8 @@ export const FunnelBoard: React.FC<FunnelBoardProps> = ({ columns, onOpenDetail,
   const drag = useFunnelDrag({ columns, onDrop: onOpenMove, onDropConfirmVisit });
 
   return (
-    <DndContext sensors={drag.sensors} onDragEnd={drag.onDragEnd}>
-      <div className="tw:grid tw:grid-cols-[repeat(auto-fill,minmax(240px,1fr))] tw:items-start tw:gap-4">
+    <DndContext sensors={drag.sensors} onDragStart={drag.onDragStart} onDragCancel={drag.onDragCancel} onDragEnd={drag.onDragEnd}>
+      <div className="tw:flex tw:min-h-80 tw:flex-1 tw:items-stretch tw:gap-4 tw:overflow-x-auto tw:pb-2">
         {columns.map((column) => (
           <FunnelColumn
             key={column.key}
@@ -24,6 +26,7 @@ export const FunnelBoard: React.FC<FunnelBoardProps> = ({ columns, onOpenDetail,
           />
         ))}
       </div>
+      <DragOverlay>{drag.activeCard && <FunnelCardPreview card={drag.activeCard} />}</DragOverlay>
     </DndContext>
   );
 };

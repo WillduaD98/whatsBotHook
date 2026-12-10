@@ -1,8 +1,17 @@
 // Datos de apoyo de las tarjetas del embudo (spec-14 A2a, A5a y A6c; spec-16): de varios teléfonos a la vez, su
 // prospecto (con el nombre de su ciudad y su ciudad y zona de cobertura, spec-32), su última campaña, el id de su
-// conversación y su crédito. Lo usan el tablero y la ficha; vive aparte para que ninguno importe del otro (sin
-// ciclos). Solo lee, en paralelo; las zonas y los nombres de las ciudades, después (una vez cada uno por tablero). Aparte, el último mensaje de las tarjetas que lo muestran (spec-30), solo para el tablero.
-import { toCityNamesByWaId, toConversationIdsByWaId, toLastMessagesByWaId, toProspectsByWaId } from "../mappers/funnelDto.mapper.js";
+// conversación y su último mensaje del cliente (para la marca "Por confirmar", spec-36), su crédito y su bloqueo
+// activo o su marca de atención (spec-35). Lo usan el tablero y la ficha; vive aparte para que ninguno importe del
+// otro (sin ciclos). Solo lee, en paralelo; las zonas y los nombres de las ciudades, después (una vez cada uno por
+// tablero). Aparte, el último mensaje de las tarjetas que lo muestran (spec-30), solo para el tablero.
+import { toBlocksByWaId } from "../mappers/contactBlock.mapper.js";
+import {
+  toCityNamesByWaId,
+  toConversationIdsByWaId,
+  toLastMessagesByWaId,
+  toLastUserInteractionsByWaId,
+  toProspectsByWaId
+} from "../mappers/funnelDto.mapper.js";
 import { circlePlacesOf, matchedCircleIdsOf, toCoverageZonesByWaId } from "../mappers/funnelCoverage.mapper.js";
 import { Conversation } from "../models/Conversation.js";
 import { CoverageCircle } from "../models/CoverageCircle.js";
@@ -19,6 +28,7 @@ import type {
 } from "../types/funnelBoard.types.js";
 import type { WaId } from "../types/whatsapp.types.js";
 import { findCampaignDisplayByWaId } from "./campaignTouch.service.js";
+import { readCardBlocks } from "./contactBlock.service.js";
 import { findCoverageNames } from "./coverageNames.service.js";
 import { readCreditNamesByWaId } from "./credit.service.js";
 import { buildFunnelLastMessagePipeline } from "./funnelListPipeline.js";
@@ -29,6 +39,7 @@ import { buildFunnelLastMessagePipeline } from "./funnelListPipeline.js";
  */
 const PROSPECT_SUMMARY_PROJECTION = {
   waId: 1,
+  outcome: 1,
   fullName: 1,
   amount: 1,
   termWeeks: 1,
@@ -55,16 +66,18 @@ async function readMatchedCircles(input: FunnelMatchedCirclesInput): Promise<Fun
 
 /**
  * Datos de apoyo de las tarjetas de esos teléfonos: su prospecto (con el nombre de su ciudad y su ciudad y zona de
- * cobertura, spec-32, que se leen después), su última campaña, el id de su conversación (para abrir la ficha de quien
- * no está en el embudo) y su crédito (spec-16).
+ * cobertura, spec-32, que se leen después; y su desenlace, spec-36), su última campaña, el id de su conversación (para
+ * abrir la ficha de quien no está en el embudo) y su último mensaje del cliente (spec-36), su crédito (spec-16) y su
+ * bloqueo activo o su marca de atención (spec-35).
  */
 export async function readCardSupport(input: FunnelWaIdsInput): Promise<FunnelCardSupport> {
   const waIds = [...input.waIds];
-  const [prospects, campaignByWaId, conversations, creditContactByWaId] = await Promise.all([
+  const [prospects, campaignByWaId, conversations, creditContactByWaId, blocks] = await Promise.all([
     Prospect.find({ waId: { $in: waIds } }, PROSPECT_SUMMARY_PROJECTION).lean<FunnelProspectSummaryLean[]>(),
     findCampaignDisplayByWaId({ waIds }),
-    Conversation.find({ waId: { $in: waIds } }, { _id: 1, waId: 1 }).lean<ConversationRefLean[]>(),
-    readCreditNamesByWaId({ waIds })
+    Conversation.find({ waId: { $in: waIds } }, { _id: 1, waId: 1, lastUserInteractionAt: 1 }).lean<ConversationRefLean[]>(),
+    readCreditNamesByWaId({ waIds }),
+    readCardBlocks({ waIds })
   ]);
   const circles = await readMatchedCircles({ prospects });
   const names = await findCoverageNames({ places: [...prospects, ...circlePlacesOf({ circles })] });
@@ -74,7 +87,9 @@ export async function readCardSupport(input: FunnelWaIdsInput): Promise<FunnelCa
     coverageByWaId: toCoverageZonesByWaId({ prospects, circles, names }),
     campaignByWaId,
     conversationIdByWaId: toConversationIdsByWaId({ rows: conversations }),
-    creditContactByWaId
+    lastUserInteractionByWaId: toLastUserInteractionsByWaId({ rows: conversations }),
+    creditContactByWaId,
+    blockByWaId: toBlocksByWaId({ blocks })
   };
 }
 

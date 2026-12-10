@@ -22,7 +22,10 @@ import {
 import type { PortfolioRowResponseInput } from "../types/portfolio.types.js";
 import { todayInMexico } from "../utils/fecha.js";
 
-/** GET /api/portfolio?tab=today|late|current&page&pageSize&q → la pestaña, sus conteos y lo pendiente de los atrasados. */
+/**
+ * GET /api/portfolio?tab=today|late|current&page&pageSize&q&withProofs=true → la pestaña, sus conteos, lo pendiente
+ * de los atrasados y los comprobantes por revisar (spec-37; `withProofs` deja solo los clientes que tienen).
+ */
 export async function getPortfolioHandler(req: Request, res: Response) {
   const query = toPortfolioQuery({ query: req.query });
   const today = todayInMexico({ now: new Date() });
@@ -33,8 +36,8 @@ export async function getPortfolioHandler(req: Request, res: Response) {
 /** El renglón del crédito como quedó tras una acción. */
 async function respondRow(input: PortfolioRowResponseInput) {
   const today = todayInMexico({ now: new Date() });
-  const row = await readPortfolioRow({ numeroCredito: input.numeroCredito, today });
-  return input.res.status(200).json(toPortfolioRowDto({ row, today }));
+  const read = await readPortfolioRow({ numeroCredito: input.numeroCredito, today });
+  return input.res.status(200).json(toPortfolioRowDto({ ...read, today }));
 }
 
 /** POST /api/portfolio/:numeroCredito/physical-payment   body: { dueDay, paidOn, amount } → el renglón. */

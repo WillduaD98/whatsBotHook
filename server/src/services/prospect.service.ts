@@ -1,22 +1,29 @@
 // Acceso a datos del prospecto (spec-11 y spec-12): leerlo, empezar (o volver a empezar) el flujo, avanzar o terminar
-// un paso y guardar sus fotos. Cada escritura es una sola operación atómica (§12) y solo avanza si el prospecto sigue
+// un paso, cerrarlo porque pasó con una persona o porque se bloqueó el contacto (spec-35) y guardar sus fotos. Cada escritura es una sola operación atómica (§12) y solo avanza si el prospecto sigue
 // en el paso que se contestó: si llegan dos mensajes casi juntos, el segundo no pisa al primero.
 import type { FilterQuery } from "mongoose";
 import { isAllowedProspectTransition } from "../mappers/prospect.mapper.js";
 import { Prospect } from "../models/Prospect.js";
 import { PROSPECT_PHOTO_COUNT } from "../shared/limits.constants.js";
 import {
+  PROSPECT_AWAITING_CONFIRMATION,
+  PROSPECT_BLOCKED,
   PROSPECT_FIRST_STEP,
   PROSPECT_HANDED_TO_PERSON,
   PROSPECT_IN_PROGRESS,
+  PROSPECT_VISIT_CONFIRMED,
   REPEATED_PHOTO_FLAG
 } from "../shared/prospect.constants.js";
 import type {
   ProspectAdvanceInput,
+  ProspectBlockCloseInput,
   ProspectFinishInput,
   ProspectLean,
-  ProspectLookupInput
+  ProspectLookupInput,
+  ProspectOutcome,
+  ProspectOutcomeLean
 } from "../types/prospect.types.js";
+import { todayInMexico } from "../utils/fecha.js";
 import type {
   AddProspectPhotoInput,
   ProspectIdLean,
@@ -105,6 +112,27 @@ export async function closeProspectForPerson(input: ProspectLookupInput): Promis
     { waId: input.waId, outcome: PROSPECT_IN_PROGRESS },
     { $set: { step: "DONE", outcome: PROSPECT_HANDED_TO_PERSON, finishedAt: new Date() } }
   );
+}
+
+/**
+ * Cierra la solicitud porque se bloqueó el contacto (spec-35): la que va en curso, la que espera confirmar la visita o
+ * la que tiene una visita confirmada que todavía no pasa (una visita que ya pasó queda como estaba). Sale de "Por
+ * confirmar" y de los barridos. Una sola escritura condicional (§12). Devuelve cómo iba antes, o `null` si no cerró nada.
+ */
+export async function closeProspectForBlock(input: ProspectBlockCloseInput): Promise<ProspectOutcome | null> {
+  const { waId, at } = input;
+  const previous = await Prospect.findOneAndUpdate(
+    {
+      waId,
+      $or: [
+        { outcome: { $in: [PROSPECT_IN_PROGRESS, PROSPECT_AWAITING_CONFIRMATION] } },
+        { outcome: PROSPECT_VISIT_CONFIRMED, visitDate: { $gte: todayInMexico({ now: at }) } }
+      ]
+    },
+    { $set: { step: "DONE", outcome: PROSPECT_BLOCKED, finishedAt: at } },
+    { new: false, projection: { outcome: 1 } }
+  ).lean<ProspectOutcomeLean>();
+  return previous?.outcome ?? null;
 }
 
 /**

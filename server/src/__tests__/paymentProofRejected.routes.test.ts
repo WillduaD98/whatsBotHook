@@ -3,7 +3,7 @@
 // - "Mensaje aprobado" y sus variantes (texto exacto; la fecha "lun 7 dic"), con UN botón de respuesta.
 // - "Precisiones": el id del botón es `PROOF_REJECTED:<proofId>`. "Inventario" (1): `rejectedPaymentDay` se calcula
 //   ANTES del `findByIdAndUpdate` y va en el mismo `$set` del rechazo; si falla, `null` con un warn sin PII. (4): el
-//   título "Atención personal" (17 caracteres; pendiente de WD). "La fecha del pago" sale del pago al que se aplicó o
+//   título "Atención personal" (17 caracteres; confirmado por WD el 2026-12-10). "La fecha del pago" sale del pago al que se aplicó o
 //   del que tocaba (spec-18).
 // - "Hoy" (se conserva): primero la conversación sale de "comprobante en revisión" y luego sale el aviso; fuera de la
 //   ventana de 24 h no sale y se registra; la revisión responde 200.

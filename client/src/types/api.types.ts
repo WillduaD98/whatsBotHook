@@ -43,6 +43,14 @@ export type ApiAccessInput = Pick<AdminPanelProps, 'authToken' | 'onUnauthorized
 /** Respuesta del servidor ya leída: el dato validado, o que la sesión venció (401). Otros errores se lanzan. */
 export type ApiOutcome<TData> = { status: 'ok'; data: TData } | { status: 'unauthorized' };
 
+/**
+ * Entrada de `useQuietFetch`: la sesión y la llamada que se hace una vez (una función de lib/, fija entre renders, que
+ * recibe la sesión y devuelve el dato validado).
+ */
+export type QuietFetchHookInput<TData> = ApiAccessInput & {
+  fetchOnce: (input: Pick<ApiAccessInput, 'authToken'>) => Promise<ApiOutcome<TData>>;
+};
+
 /** El servidor rechazó lo que se mandó (400) con un mensaje claro para mostrar en el panel. */
 export type ApiRejection = { status: 'rejected'; message: string };
 

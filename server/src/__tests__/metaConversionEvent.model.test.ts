@@ -16,9 +16,10 @@ describe('MetaConversionEvent · campos', () => {
     ]);
   });
 
-  it('status: PENDING por defecto, entre PENDING, SENT, FAILED y EXPIRED', () => {
+  // spec-35 (cambio declarado): suma CANCELLED (el contacto se bloqueó; nunca se manda ni se reactiva).
+  it('status: PENDING por defecto, entre PENDING, SENT, FAILED, EXPIRED y CANCELLED', () => {
     const status = schema.path('status');
-    expect([status.options.default, status.options.enum]).toStrictEqual(['PENDING', ['PENDING', 'SENT', 'FAILED', 'EXPIRED']]);
+    expect([status.options.default, status.options.enum]).toStrictEqual(['PENDING', ['PENDING', 'SENT', 'FAILED', 'EXPIRED', 'CANCELLED']]);
   });
 
   it('dedupeKey único; índice { status, nextAttemptAt } para el reclamo', () => {

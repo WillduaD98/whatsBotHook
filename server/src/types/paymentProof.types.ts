@@ -1,12 +1,14 @@
 // Types de los comprobantes de pago que mandan los clientes (`PaymentProof`): persistido, alta desde el bot, listado y
 // revisión desde el panel, y su salida (DTO). Solo types (§2); los valores viven en shared/paymentProof.constants.ts.
 import type { InferSchemaType, Types } from "mongoose";
+import type { z } from "zod";
 import type { PaymentProofSchema } from "../models/PaymentProof.js";
+import type { paymentProofListQuerySchema } from "../schemas/paymentProof.schema.js";
 import type { PAYMENT_PROOF_STATUS } from "../shared/paymentProof.constants.js";
 import type { CreditContact } from "./credit.types.js";
 import type { DuePaymentDto } from "./creditPayment.types.js";
 import type { CalendarDay } from "./date.types.js";
-import type { PageQueryInput, PageWindow } from "./pagination.types.js";
+import type { PageWindow } from "./pagination.types.js";
 import type { ButtonId, WaId } from "./whatsapp.types.js";
 
 /** Uno de los estados de un comprobante. */
@@ -33,18 +35,35 @@ export type ReturnPendingProofInput = {
   keepProofId: Types.ObjectId;
 };
 
-/** Parámetros crudos del query string de `GET /api/payment-proofs`, antes de validarlos (frontera, §17). */
-export type PaymentProofListQueryInput = PageQueryInput & {
-  status: unknown;
+/** El query string crudo de `GET /api/payment-proofs`, antes de validarlo con Zod (frontera, §17). */
+export type PaymentProofListQueryInput = {
+  query: unknown;
 };
 
-/** Entrada de `listPaymentProofs`: la página ya validada y el estado por el que se filtra (`null` = todos). */
+/** La consulta de la lista ya revisada por su schema (spec-37). */
+export type PaymentProofListQuery = z.output<typeof paymentProofListQuerySchema>;
+
+/** Qué comprobantes pide el panel (spec-37): los de un crédito de la Cartera, o los de "Sin crédito ligado". */
+export type PaymentProofScope = { kind: "credit"; numeroCredito: string } | { kind: "unlinked" };
+
+/** Entrada de `toProofScope`: el crédito pedido (sin revisar su forma) o nada si se pidió "Sin crédito ligado". */
+export type PaymentProofScopeQueryInput = Pick<PaymentProofListQuery, "numeroCredito">;
+
+/** Entrada de `listPaymentProofs`: la página ya validada y qué comprobantes se piden (un crédito o "Sin crédito ligado"). */
 export type PaymentProofListInput = PageWindow & {
-  status: PaymentProofStatus | null;
+  scope: PaymentProofScope;
 };
 
 /** Resultado de leer el query del listado: la entrada válida, o el mensaje (400) de por qué no. */
 export type PaymentProofListRequestOutcome = { ok: true; input: PaymentProofListInput } | { ok: false; message: string };
+
+/** Códigos de error de los comprobantes del panel (spec-37): se pidió un crédito que no existe (404). */
+export type PaymentProofErrorCode = "CREDITO_NO_ENCONTRADO";
+
+/** Entrada de `PaymentProofError`: qué desenlace de error fue (de él salen el texto y el código HTTP). */
+export type PaymentProofErrorInput = {
+  paymentProofCode: PaymentProofErrorCode;
+};
 
 /** Lo que el panel manda al revisar un comprobante: el id de la ruta y el body crudo (frontera: sin validar). */
 export type PaymentProofReviewRequestInput = {
@@ -173,7 +192,7 @@ export type ValidatedMessageInput = {
   monto: number;
 };
 
-/** Comprobante tal como lo ve el panel: lo que muestra la tabla más su `id` (sin `_id`, `__v` ni monto). */
+/** Comprobante tal como lo ve el panel: lo que muestra la lista más su `id` (sin `_id` ni `__v`). */
 export type PaymentProofDto = {
   id: string;
   waId: string;
@@ -181,6 +200,8 @@ export type PaymentProofDto = {
   mediaUrl: string;
   mimeType: string | null;
   status: PaymentProofStatus;
+  /** Monto con que se validó (spec-37: se muestra en la lista); `null` si no se ha validado. */
+  monto: number | null;
   /** Fecha de recepción en ISO (el panel la usa en el nombre de descarga). */
   createdAt: string;
   /** Nombre del titular según el CSV de créditos (spec-16); `null` si su teléfono no está ligado a un crédito. */

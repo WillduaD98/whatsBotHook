@@ -1,5 +1,6 @@
-// Transformaciones puras de los comprobantes de pago (sin BD ni envío): lectura de lo que manda el panel (listado y
-// revisión), cuándo y qué se le avisa al cliente, sus mensajes y la salida al panel (lean → DTO).
+// Transformaciones puras de los comprobantes de pago (sin BD ni envío): lectura de lo que manda el panel (listado de un
+// crédito o de "Sin crédito ligado", spec-37, y revisión; con Zod, §17), cuándo y qué se le avisa al cliente, sus
+// mensajes y la salida al panel (lean → DTO).
 import {
   PAYMENT_PROOF_STATUS,
   PAYMENT_PROOF_STATUSES,
@@ -7,6 +8,7 @@ import {
   PROOF_REJECTED_BUTTON_PREFIX,
   PROOF_REJECTED_BUTTON_TITLE
 } from "../shared/paymentProof.constants.js";
+import { paymentProofListQuerySchema, paymentProofMontoSchema, paymentProofStatusSchema } from "../schemas/paymentProof.schema.js";
 import type { ListPage } from "../types/pagination.types.js";
 import type {
   PaymentProofDto,
@@ -20,7 +22,8 @@ import type {
   PaymentProofReviewRequestInput,
   PaymentProofReviewRequestOutcome,
   PaymentProofReviewResult,
-  PaymentProofStatus,
+  PaymentProofScope,
+  PaymentProofScopeQueryInput,
   RejectedMessageInput,
   RejectedProofButtonReadInput,
   RejectedProofReasonInput,
@@ -28,7 +31,9 @@ import type {
 } from "../types/paymentProof.types.js";
 import type { MenuButton } from "../types/whatsapp.types.js";
 import { formatShortWeekDay } from "../utils/fecha.js";
+import { normalizeCreditNumber } from "../utils/normalize.js";
 import { readPageWindow } from "../utils/pagination.js";
+import { isValidCreditNumber } from "./credit.mapper.js";
 
 /** Mensaje (400) cuando el estado no es uno de los del comprobante. */
 const INVALID_STATUS_MESSAGE = `status debe ser uno de: ${PAYMENT_PROOF_STATUSES.join(", ")}`;
@@ -36,37 +41,41 @@ const INVALID_STATUS_MESSAGE = `status debe ser uno de: ${PAYMENT_PROOF_STATUSES
 /** Mensaje (400) cuando se valida sin un monto válido. */
 const INVALID_MONTO_MESSAGE = "monto es obligatorio al validar y debe ser un número mayor que 0";
 
-/** El valor es uno de los estados del comprobante. */
-function isPaymentProofStatus(value: unknown): value is PaymentProofStatus {
-  return PAYMENT_PROOF_STATUSES.some((status) => status === value);
-}
+/** Mensaje (400) cuando la consulta de la lista no pide exactamente un crédito válido o "Sin crédito ligado". */
+const INVALID_LIST_QUERY_MESSAGE = "Pide los comprobantes de un numeroCredito válido o unlinked=true (solo uno)";
 
-/** Número real mayor que 0. Rechaza texto (aunque sea "1500"), NaN, Infinity, 0 y negativos. */
-function isPositiveNumber(value: unknown): value is number {
-  return typeof value === "number" && Number.isFinite(value) && value > 0;
-}
-
-/** Paginación y filtro por estado del listado; un estado que no existe es 400 (vacío = todos). */
-export function toPaymentProofListInput(input: PaymentProofListQueryInput): PaymentProofListRequestOutcome {
-  const statusRaw = String(input.status ?? "").trim();
-  if (statusRaw && !isPaymentProofStatus(statusRaw)) return { ok: false, message: INVALID_STATUS_MESSAGE };
-  const status = isPaymentProofStatus(statusRaw) ? statusRaw : null;
-  return { ok: true, input: { ...readPageWindow(input), status } };
+/** Qué pidió la consulta ya revisada: un crédito (solo dígitos, de 4 a 10) o "Sin crédito ligado"; `null` si no sirve. */
+function toProofScope(input: PaymentProofScopeQueryInput): PaymentProofScope | null {
+  if (input.numeroCredito === undefined) return { kind: "unlinked" };
+  const numeroCredito = normalizeCreditNumber({ text: input.numeroCredito });
+  return isValidCreditNumber({ numeroCredito }) ? { kind: "credit", numeroCredito } : null;
 }
 
 /**
- * Revisión del asesor: solo `status` y `monto` del body (whitelist, §23). Al validar, el monto es obligatorio; con
- * otro estado el monto que venga se ignora.
+ * Consulta de la lista (spec-37, Zod): exactamente uno de `numeroCredito` o `unlinked=true`, y la página. Cualquier
+ * otro campo (como el viejo `status`), ninguno de los dos, los dos o un número inválido → 400.
+ */
+export function toPaymentProofListInput(input: PaymentProofListQueryInput): PaymentProofListRequestOutcome {
+  const parsed = paymentProofListQuerySchema.safeParse(input.query);
+  const scope = parsed.success ? toProofScope(parsed.data) : null;
+  if (!parsed.success || !scope) return { ok: false, message: INVALID_LIST_QUERY_MESSAGE };
+  const { page, pageSize } = parsed.data;
+  return { ok: true, input: { ...readPageWindow({ page, pageSize }), scope } };
+}
+
+/**
+ * Revisión del asesor (Zod): solo `status` y `monto` del body (whitelist, §23). Al validar, el monto es obligatorio;
+ * con otro estado el monto que venga se ignora.
  */
 export function toPaymentProofReviewInput(input: PaymentProofReviewRequestInput): PaymentProofReviewRequestOutcome {
   const id = String(input.id ?? "");
-  const status = String(input.body.status ?? "").trim();
-  if (!isPaymentProofStatus(status)) return { ok: false, message: INVALID_STATUS_MESSAGE };
-  if (status !== PAYMENT_PROOF_STATUS.VALIDADO) return { ok: true, input: { id, status } };
+  const status = paymentProofStatusSchema.safeParse(input.body.status);
+  if (!status.success) return { ok: false, message: INVALID_STATUS_MESSAGE };
+  if (status.data !== PAYMENT_PROOF_STATUS.VALIDADO) return { ok: true, input: { id, status: status.data } };
 
-  const { monto } = input.body;
-  if (!isPositiveNumber(monto)) return { ok: false, message: INVALID_MONTO_MESSAGE };
-  return { ok: true, input: { id, status, monto } };
+  const monto = paymentProofMontoSchema.safeParse(input.body.monto);
+  if (!monto.success) return { ok: false, message: INVALID_MONTO_MESSAGE };
+  return { ok: true, input: { id, status: status.data, monto: monto.data } };
 }
 
 /**
@@ -128,7 +137,10 @@ export function toReviewChanges(input: PaymentProofReviewChangesInput): PaymentP
   return { status: review.status };
 }
 
-/** Comprobante para el panel: `_id` → `id`, fecha ISO, solo los campos de la tabla y el crédito de su teléfono. */
+/**
+ * Comprobante para el panel: `_id` → `id`, fecha ISO, los campos de la lista (con el monto validado, spec-37) y el
+ * crédito de su teléfono.
+ */
 export function toPaymentProofDto(input: PaymentProofDtoInput): PaymentProofDto {
   const { proof, creditContact } = input;
   return {
@@ -138,6 +150,7 @@ export function toPaymentProofDto(input: PaymentProofDtoInput): PaymentProofDto 
     mediaUrl: proof.mediaUrl,
     mimeType: proof.mimeType ?? null,
     status: proof.status,
+    monto: proof.monto ?? null,
     createdAt: proof.createdAt.toISOString(),
     creditName: creditContact?.creditName ?? null,
     creditNumber: creditContact?.creditNumber ?? null,

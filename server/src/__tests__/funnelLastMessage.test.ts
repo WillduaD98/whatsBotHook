@@ -68,7 +68,7 @@ describe('mappers del último mensaje', () => {
   it('toFunnelCardDto: la tarjeta lleva { from, at } y nada del texto', () => {
     const card = {
       lead: leadAt({ stage: 'SOLICITUD_COMPLETA' }), waId: LEAD_WAID, prospect: null, cityName: null, campaignKeyword: null, conversationId: null,
-      conversation: null, pending: null, creditContact: null, lastMessage: { direction: 'incoming' as const, at: AT }, coverage: null
+      conversation: null, pending: null, creditContact: null, lastMessage: { direction: 'incoming' as const, at: AT }, coverage: null, block: null, blockAttention: null, lastUserInteractionAt: null
     };
     const dto = toFunnelCardDto({ card, now: AT, withPendingMessages: false });
     expect(dto.lastMessage).toStrictEqual({ from: 'CLIENT', at: '2026-12-09T08:00:00.000Z' });

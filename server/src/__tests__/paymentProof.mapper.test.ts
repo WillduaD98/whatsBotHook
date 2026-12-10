@@ -1,6 +1,6 @@
 // Tests puros de mappers/paymentProof.mapper.ts (spec-05 E4). Sin BD ni envío. Reglas (las mismas que tenía el
 // controller antes de E4):
-// - Listado: estado opcional (vacío = todos); uno que no existe → mensaje 400. Paginación: la de utils/pagination.
+// - Listado (spec-37): un crédito o "Sin crédito ligado", exactamente uno; el resto → 400. Paginación: utils/pagination.
 // - Revisión: solo status y monto; al validar, monto número > 0 (texto, 0, negativos, NaN o Infinity no); con otro
 //   estado el monto se ignora.
 // - Aviso: solo si el estado CAMBIÓ y es validado o rechazado.
@@ -23,22 +23,27 @@ import {
 const INVALID_STATUS = 'status debe ser uno de: pendiente, validado, rechazado, regresado_por_cliente';
 const INVALID_MONTO = 'monto es obligatorio al validar y debe ser un número mayor que 0';
 
+// spec-37 ("Bordes para Tests" y "Precisiones", cambio declarado): la lista pide exactamente uno de `numeroCredito`
+// (los de ese crédito) o `unlinked=true` ("Sin crédito ligado"); sin ninguno, con los dos, `unlinked` distinto de
+// "true" o el viejo `status` (schema estricto, confirmado por el Implementador) → 400. La paginación y el tope de 100,
+// igual que antes. El texto del 400 no está aprobado: solo se fija que no pasa.
 describe('toPaymentProofListInput', () => {
   it.each([
-    [undefined, null],
-    ['', null],
-    ['  ', null],
-    [' rechazado ', 'rechazado'],
-    ['regresado_por_cliente', 'regresado_por_cliente']
-  ])('status %j → filtro %j (página 1 de 20)', (status, expected) => {
-    expect(toPaymentProofListInput({ page: undefined, pageSize: undefined, status })).toEqual({
-      ok: true,
-      input: { page: 1, pageSize: 20, status: expected }
-    });
+    { label: 'un crédito, sin página', query: { numeroCredito: '000123' }, expected: { page: 1, pageSize: 20, scope: { kind: 'credit', numeroCredito: '000123' } } },
+    { label: '"Sin crédito ligado", página 2 de 500 (tope 100)', query: { unlinked: 'true', page: '2', pageSize: '500' }, expected: { page: 2, pageSize: 100, scope: { kind: 'unlinked' } } }
+  ])('$label', ({ query, expected }) => {
+    expect(toPaymentProofListInput({ query })).toStrictEqual({ ok: true, input: expected });
   });
 
-  it.each(['aprobado', 'PENDIENTE'])('status %j → 400', (status) => {
-    expect(toPaymentProofListInput({ page: undefined, pageSize: undefined, status })).toEqual({ ok: false, message: INVALID_STATUS });
+  it.each([
+    { label: 'sin ninguno', query: {} },
+    { label: 'con los dos', query: { numeroCredito: '000123', unlinked: 'true' } },
+    { label: 'unlinked=false', query: { unlinked: 'false' } },
+    { label: 'unlinked=1', query: { unlinked: '1' } },
+    { label: 'el viejo status', query: { numeroCredito: '000123', status: 'pendiente' } },
+    { label: 'solo el viejo status (nunca "todos")', query: { status: 'pendiente' } }
+  ])('$label → 400', ({ query }) => {
+    expect(toPaymentProofListInput({ query })).toMatchObject({ ok: false });
   });
 });
 

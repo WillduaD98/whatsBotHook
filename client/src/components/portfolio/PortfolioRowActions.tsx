@@ -1,17 +1,25 @@
-// Botones de un renglón de la Cartera: "Actualizar monto" (solo atrasados; ámbar si hoy falta), "Pago físico" y
-// "Recordatorio" (en las 3 pestañas, si tiene teléfono; deshabilitado con aviso si faltan más de 2 días, spec-27).
-// Cada uno abre su diálogo; nada se manda sin confirmar.
+// Botones de un renglón de la Cartera: "Comprobantes" (spec-37; ámbar con cuántos hay por revisar), "Actualizar monto"
+// (solo atrasados; ámbar si hoy falta), "Pago físico" y "Recordatorio" (en las 3 pestañas, si tiene teléfono;
+// deshabilitado con aviso si faltan más de 2 días, spec-27). Cada uno abre su diálogo; nada se manda sin confirmar.
 import React from 'react';
 import { BUTTON_BASE_CLASS, BUTTON_FILLED_CLASS } from '../../lib/buttons';
+import { portfolioRowName } from '../../lib/portfolio';
 import { PORTFOLIO_REMINDER_NOT_YET_MESSAGE } from '../../lib/portfolioReminder';
-import type { PortfolioRowProps } from '../../types/portfolio.types';
+import type { PortfolioDialogBodyProps, PortfolioRowProps } from '../../types/portfolio.types';
 
 /** Borde y texto de un botón secundario. */
 const SECONDARY_CLASS = `${BUTTON_BASE_CLASS} tw:min-h-11 tw:rounded-lg tw:border tw:bg-transparent tw:px-3 tw:text-sm tw:whitespace-nowrap`;
 
 /** Los botones que aplican a ese renglón, en una fila que se acomoda en el celular. */
-export const PortfolioRowActions: React.FC<PortfolioRowProps> = ({ row, actions }) => (
+export const PortfolioRowActions: React.FC<PortfolioRowProps> = ({ row, actions, proofs }) => (
   <div className="tw:flex tw:flex-wrap tw:gap-1.5 tw:md:justify-end">
+    <button
+      type="button"
+      onClick={() => proofs.open({ scope: { kind: 'credit', numeroCredito: row.numeroCredito }, title: `Comprobantes · ${portfolioRowName({ row })}` })}
+      className={`${SECONDARY_CLASS} ${row.pendingProofs > 0 ? 'tw:border-warning/50 tw:text-warning' : 'tw:border-line-strong tw:text-ink'}`}
+    >
+      {row.pendingProofs > 0 ? `Comprobantes (${row.pendingProofs} por revisar)` : 'Comprobantes'}
+    </button>
     {row.tab === 'late' && (
       <button
         type="button"
@@ -32,7 +40,7 @@ export const PortfolioRowActions: React.FC<PortfolioRowProps> = ({ row, actions 
  * "Recordatorio": deshabilitado si faltan más de 2 días para el pago (spec-27); el aviso visible es la etiqueta del
  * renglón (`reminderLabel`) y va también como `title`. El servidor también lo rechaza.
  */
-const PortfolioReminderButton: React.FC<PortfolioRowProps> = ({ row, actions }) => {
+const PortfolioReminderButton: React.FC<PortfolioDialogBodyProps> = ({ row, actions }) => {
   const notYet = row.reminder.kind === 'NOT_YET';
   return (
     <button

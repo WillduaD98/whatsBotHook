@@ -1,6 +1,7 @@
 // Fechas de los chats en el panel (lista de chats e historial): movidas tal cual de Sidebar.tsx,
 // components/chat/messageUtils.ts y ChatWindow.tsx, con entrada `*Input` y sin lógica nueva (spec-08, WD B2). También
-// el sello `YYYY-MM-DD` que comparten Estadísticas y los nombres de descarga (spec-12).
+// el sello `YYYY-MM-DD` que comparten Estadísticas y los nombres de descarga (spec-12), y la fecha y hora completas de
+// los historiales y registros del panel (spec-35).
 import type { CalendarDayInput } from '../types/portfolio.types';
 import type { DatePairInput, DateValueInput, IsoDateInput, IsoDatePairInput } from '../types/text.types';
 
@@ -67,6 +68,14 @@ export function shortWeekDay(input: CalendarDayInput): string {
   const parts = new Intl.DateTimeFormat('es-MX', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' }).formatToParts(date);
   const byType = new Map(parts.map((item) => [item.type, item.value.split('.').join('')]));
   return `${byType.get('weekday') ?? ''} ${byType.get('day') ?? ''} ${byType.get('month') ?? ''}`;
+}
+
+/**
+ * Fecha y hora completas con el formato del navegador en español de México, p. ej. "9/12/2026, 10:42:05" (historiales
+ * del embudo y del bloqueo, cambios de cobertura y citas agendadas).
+ */
+export function localDateTime(input: IsoDateInput): string {
+  return new Date(input.date).toLocaleString('es-MX');
 }
 
 /** Fecha y hora cortas en hora de México, p. ej. "8 dic, 10:42" (renglones de eventos a Meta en la ficha, spec-17 C1b). */

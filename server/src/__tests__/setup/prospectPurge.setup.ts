@@ -1,12 +1,14 @@
 // Preparación de los tests de la limpieza de prospectos inactivos (proyecto vitest "limpieza", spec-34): se aíslan los
 // modelos que lee o borra (helpers/prospectPurgeDb.ts, con la semántica de Mongo que usan), la bandera del env, el
-// borrado de archivos (helpers/prospectPurgeMocks.ts) y node-cron (el mismo fake de setup/asesorSweep.setup.ts). Services
-// y mappers corren reales. Cada caso arranca con la BD vacía y la bandera apagada.
+// borrado de archivos (helpers/prospectPurgeMocks.ts) y node-cron (el mismo fake de setup/asesorSweep.setup.ts); desde
+// spec-35, el bloqueo de contactos (helpers/contactBlockStore.ts: un bloqueado activo no se borra). Services y mappers
+// corren reales. Cada caso arranca con la BD vacía, sin bloqueos y la bandera apagada.
 import { beforeEach, vi } from 'vitest';
 
 const db = await vi.hoisted(async () => import('../helpers/prospectPurgeDb.js'));
 const mocks = await vi.hoisted(async () => import('../helpers/prospectPurgeMocks.js'));
 const cron = await vi.hoisted(async () => import('../helpers/asesorSweepMocks.js'));
+const blocks = await vi.hoisted(async () => import('../helpers/contactBlockStore.js'));
 vi.mock('../../models/Conversation.js', () => db.fakeConversationModule);
 vi.mock('../../models/ClienteCredito.js', () => db.fakePurgeModules.clienteCredito);
 vi.mock('../../models/Credit.js', () => db.fakePurgeModules.credit);
@@ -26,9 +28,11 @@ vi.mock('../../models/ProspectArchive.js', () => db.fakePurgeModules.prospectArc
 vi.mock('../../config/env.js', () => mocks.fakeEnvModule);
 vi.mock('../../services/media.service.js', () => mocks.fakeMediaModule);
 vi.mock('node-cron', () => cron.fakeCronModule);
+vi.mock('../../models/ContactBlock.js', () => blocks.fakeContactBlockModule);
 
 beforeEach(() => {
   db.resetPurgeDb();
+  blocks.resetContactBlockDb();
   mocks.resetPurgeMocks();
   cron.sweepBoundary.schedule.mockReset();
 });

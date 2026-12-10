@@ -2,7 +2,7 @@
 import React from 'react';
 import { BUTTON_BASE_CLASS } from '../../lib/buttons';
 import { FUNNEL_TABS } from '../../lib/funnelLabels';
-import type { FunnelTabsProps } from '../../types/funnel.types';
+import type { FunnelTabsProps } from '../../types/funnelBoardProps.types';
 
 /** Una fila de pestañas; la abierta va resaltada con el acento. Sin contadores mientras carga la primera vez. */
 export const FunnelTabs: React.FC<FunnelTabsProps> = ({ tab, counts, onSelect }) => (

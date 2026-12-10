@@ -61,8 +61,8 @@ export type FunnelApplicationDtoInput = {
 };
 
 /**
- * La solicitud en la ficha (spec-31): los campos que comparte con `GET /api/prospects` y si se puede confirmar la
- * cita (solo `POR_CONFIRMAR`).
+ * La solicitud en la ficha (spec-31): sus campos (`ProspectApplicationFields`) y si se puede confirmar la cita (solo
+ * `POR_CONFIRMAR`).
  */
 export type FunnelApplicationDto = ProspectApplicationFields & {
   canConfirm: boolean;

@@ -10,13 +10,19 @@ import { FunnelContactTabs } from './FunnelContactTabs';
 import { FunnelLeadDetail } from './FunnelLeadDetail';
 
 /** Barra, pestañas (celular) y las dos columnas; la que no está elegida se oculta solo en el celular. */
-export const FunnelContactView: React.FC<FunnelContactViewProps> = ({ screen, authToken, onUnauthorized }) => {
+export const FunnelContactView: React.FC<FunnelContactViewProps> = ({ screen, contactBlock, authToken, onUnauthorized }) => {
   const { lead, move, attended, pane, confirmVisit } = screen;
   const card = lead.detail?.card ?? null;
 
   return (
     <div className="tw:flex tw:min-h-0 tw:flex-1 tw:flex-col tw:gap-4">
-      <FunnelContactBar card={card} onBack={screen.closeDetail} onOpenMove={move.open} onOpenAttended={attended.open} />
+      <FunnelContactBar
+        card={card}
+        onBack={screen.closeDetail}
+        onOpenMove={move.open}
+        onOpenAttended={attended.open}
+        onOpenBlock={contactBlock.open}
+      />
       <FunnelContactTabs pane={pane} onSelect={screen.selectPane} />
       <div className="tw:grid tw:min-h-0 tw:flex-1 tw:grid-rows-[minmax(0,1fr)] tw:gap-6 tw:md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
         <div className={`tw:min-h-0 tw:overflow-y-auto tw:pr-1 ${pane === 'ficha' ? '' : 'tw:hidden tw:md:block'}`}>

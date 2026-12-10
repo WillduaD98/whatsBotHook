@@ -1,20 +1,15 @@
-// Panel "Solicitudes por confirmar" (spec-12), piezas puras: leer el body de "Cita confirmada" (Zod), saber si
-// todavía hay ventana de 24 horas para escribirle y armar los DTO de la lista y de la confirmación (sin `_id` ni
-// `__v`, fechas ISO, §3/§23). Los campos de la solicitud que comparte con la ficha del embudo (spec-31) se arman en
-// un solo lugar (`toProspectApplicationFields`).
+// "Cita confirmada" (spec-12; desde spec-36 se confirma desde la ficha del embudo), piezas puras: leer el body (Zod),
+// saber si todavía hay ventana de 24 horas para escribirle y armar el DTO de la confirmación (sin `_id` ni `__v`,
+// fechas ISO, §3/§23). Los campos de la solicitud que muestra la ficha (spec-31) se arman en un solo lugar
+// (`toProspectApplicationFields`).
 import { ProspectPanelError } from "../errors/ProspectPanelErrores.js";
 import { prospectConfirmBodySchema } from "../schemas/prospectConfirm.schema.js";
 import { PROSPECT_CONFIRM_WINDOW_MS } from "../shared/limits.constants.js";
-import { cityNameOf, stateNameOf } from "./coverageNames.mapper.js";
 import type {
   ConfirmedProspectDto,
   ConfirmedProspectDtoInput,
   ConfirmWindowInput,
   OptionalDateInput,
-  PendingProspectDto,
-  PendingProspectDtoInput,
-  PendingProspectDtosInput,
-  PendingProspectListDto,
   ProspectConfirmBody,
   ProspectApplicationFields,
   ProspectApplicationFieldsInput,
@@ -51,8 +46,8 @@ function toProspectFileDto(input: ProspectFileDtoInput): ProspectFileDto {
 }
 
 /**
- * Los campos de la solicitud que comparten "Solicitudes por confirmar" y la ficha del embudo (spec-31), armados en un
- * solo lugar: id, nombre completo, marcas, fotos y comprobante (solo ruta y tipo) y su último mensaje en ISO.
+ * Los campos de la solicitud que muestra la ficha del embudo (spec-31), armados en un solo lugar: id, nombre
+ * completo, marcas, fotos y comprobante (solo ruta y tipo) y su último mensaje en ISO.
  */
 export function toProspectApplicationFields(input: ProspectApplicationFieldsInput): ProspectApplicationFields {
   const { prospect, lastUserInteractionAt } = input;
@@ -64,31 +59,6 @@ export function toProspectApplicationFields(input: ProspectApplicationFieldsInpu
     addressProof: prospect.addressProof ? toProspectFileDto({ file: prospect.addressProof }) : null,
     lastUserInteractionAt: toIsoOrNull({ date: lastUserInteractionAt })
   };
-}
-
-/** Una solicitud por confirmar como sale al panel, con su campaña, lugar y la hora de su último mensaje. */
-export function toPendingProspectDto(input: PendingProspectDtoInput): PendingProspectDto {
-  const { prospect, lookups } = input;
-  return {
-    ...toProspectApplicationFields({ prospect, lastUserInteractionAt: lookups.lastInteractionByWaId.get(prospect.waId) }),
-    waId: prospect.waId,
-    campaignKeyword: lookups.campaignByWaId.get(prospect.waId) ?? null,
-    stateName: stateNameOf({ place: prospect, names: lookups }),
-    cityName: cityNameOf({ place: prospect, names: lookups }),
-    coverageKind: prospect.coverageKind ?? null,
-    businessDescription: prospect.businessDescription ?? null,
-    openDays: prospect.openDays ?? null,
-    amount: prospect.amount ?? null,
-    termWeeks: prospect.termWeeks ?? null,
-    weeklyPayment: prospect.weeklyPayment ?? null,
-    submittedAt: toIsoOrNull({ date: prospect.submittedAt })
-  };
-}
-
-/** La lista para el panel, en el mismo orden (las más viejas primero), con el total real de solicitudes por confirmar. */
-export function toPendingProspectDtos(input: PendingProspectDtosInput): PendingProspectListDto {
-  const items = input.prospects.map((prospect) => toPendingProspectDto({ prospect, lookups: input.lookups }));
-  return { items, total: input.total };
 }
 
 /** La solicitud confirmada: su desenlace, el día de la visita, quién y cuándo. */

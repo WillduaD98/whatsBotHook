@@ -1,5 +1,6 @@
 // Flujo de prospectos (spec-11 y spec-12): entrada por palabra de campaña o "información", el paso en curso, la
-// ubicación que comparte el prospecto y la espera de su visita. El paso real vive en `Prospect`; `Conversation.stage`
+// ubicación que comparte el prospecto y la espera de su visita. Las tres entradas revisan primero el bloqueo del
+// contacto (spec-35), y la que empieza una solicitud nueva, la detección de morosos. El paso real vive en `Prospect`; `Conversation.stage`
 // solo lleva la marca `PROSPECTO` para que la escalera lo enrute.
 import { buildVisitConfirmedText } from "../mappers/prospectApplicationMessages.mapper.js";
 import { isLeaveFlowCommand } from "../mappers/incomingText.mapper.js";
@@ -17,10 +18,12 @@ import type {
   ProspectLocationInput,
   ProspectLookupInput,
   ProspectStep,
-  ProspectStepHandler
+  ProspectStepHandler,
+  ResendVisitInput
 } from "../types/prospect.types.js";
 import { formatSpanishDay } from "../utils/fecha.js";
 import { sendTextAndLog } from "./_shared.js";
+import { answeredAsBlocked, blockedAsLateClient } from "./contactBlock.flow.js";
 import { addressProofStep, businessDescriptionStep, fullNameStep, openDaysStep, photosStep } from "./prospectApplication.flow.js";
 import { amountStep, resultStep, termStep } from "./prospectCalculator.flow.js";
 import { cityStep, locationStep, otherCityStep, otherStateStep, privacyStep, receiveProspectLocation, stateStep } from "./prospectCoverage.flow.js";
@@ -61,28 +64,39 @@ async function markInProspectFlow(input: ProspectLookupInput): Promise<void> {
   await updateConversationState({ waId: input.waId, patch: { stage: PROSPECT_STAGE, lastIntent: PROSPECT_INTENT, slots: {} } });
 }
 
+/** Si tiene una visita confirmada que no ha pasado, le manda C2 otra vez. `true` si la mandó. */
+async function resentUpcomingVisit(input: ResendVisitInput): Promise<boolean> {
+  const { waId, opts, prospect } = input;
+  const visitDay = prospect ? upcomingVisitDay({ prospect, now: new Date() }) : null;
+  if (!visitDay) return false;
+  const text = buildVisitConfirmedText({ visitDayText: formatSpanishDay({ day: visitDay }) });
+  await sendTextAndLog({ waId, text, opts });
+  return true;
+}
+
 /**
  * Entrada por palabra de campaña, "información" o pedir persona sin ser cliente:
+ * - contacto bloqueado (spec-35) → el mensaje neutro (uno cada 24 h) y nada más, antes incluso de reenviar C2;
+ * - visita confirmada que no ha pasado → C2 otra vez;
  * - a la mitad → se le repite la pregunta en la que va;
  * - solicitud POR_CONFIRMAR → C-espera (nunca se reinicia: se borraría la solicitud);
- * - visita confirmada que no ha pasado → C2 otra vez;
- * - nunca entró, ya terminó o salió → empieza de nuevo con la bienvenida (T1) y la pregunta 1 (T2), y en el embudo
- *   pasa a CALIFICANDO si el bot lo puede mover (spec-14).
+ * - nunca entró, ya terminó o salió → si tiene pagos atrasados en la Cartera, se bloquea solo como moroso (spec-35),
+ *   salvo que el equipo lo haya desbloqueado a mano (queda marcado para atención y sigue normal);
+ *   si no, empieza de nuevo con la bienvenida (T1) y la pregunta 1 (T2), y en el embudo pasa a CALIFICANDO si el bot
+ *   lo puede mover (spec-14).
  */
 export async function enterProspectFlow(input: EnterProspectFlowInput): Promise<void> {
   const { waId, opts } = input;
+  if (await answeredAsBlocked({ waId, opts })) return;
   const current = await findProspect({ waId });
-  const visitDay = current ? upcomingVisitDay({ prospect: current, now: new Date() }) : null;
-  if (visitDay) {
-    const text = buildVisitConfirmedText({ visitDayText: formatSpanishDay({ day: visitDay }) });
-    await sendTextAndLog({ waId, text, opts });
-    return;
-  }
-  await markInProspectFlow({ waId });
+  if (await resentUpcomingVisit({ waId, opts, prospect: current })) return;
   if (current && (current.outcome === PROSPECT_IN_PROGRESS || current.outcome === PROSPECT_AWAITING_CONFIRMATION)) {
+    await markInProspectFlow({ waId });
     await askProspectStep({ flow: { waId, opts, prospect: current }, step: current.step });
     return;
   }
+  if (await blockedAsLateClient({ waId, opts })) return;
+  await markInProspectFlow({ waId });
   const prospect = await restartProspect({ waId });
   await moveFunnelStageByBotSafely({ waId, to: FUNNEL_QUALIFYING_STAGE, actor: FUNNEL_BOT_ACTOR });
   await sendTextAndLog({ waId, text: PROSPECT_WELCOME_TEXT, opts });
@@ -90,12 +104,14 @@ export async function enterProspectFlow(input: EnterProspectFlowInput): Promise<
 }
 
 /**
- * Mensaje de un prospecto en el flujo. "menú" / "regresar" sacan al menú principal sin avanzar (si vuelve con una
- * palabra de campaña, sigue donde iba). Con la solicitud POR_CONFIRMAR, cualquier otra cosa recibe C-espera. Si ya no
- * está en curso, va al menú principal.
+ * Mensaje de un prospecto en el flujo. Si el contacto está bloqueado (spec-35), recibe el mensaje neutro (uno cada
+ * 24 h) y no avanza. "menú" / "regresar" sacan al menú principal sin avanzar (si vuelve con una palabra de campaña,
+ * sigue donde iba). Con la solicitud POR_CONFIRMAR, cualquier otra cosa recibe C-espera. Si ya no está en curso, va
+ * al menú principal.
  */
 export async function handleProspectFlow(input: HandleProspectFlowInput): Promise<FlowStepResult> {
   const { waId, opts, reply } = input;
+  if (await answeredAsBlocked({ waId, opts })) return PROSPECT_HANDLED;
   const prospect = await findProspect({ waId });
   if (!prospect) return { handled: true, goToMainMenu: true };
   if (reply.type !== "interactive" && isLeaveFlowCommand({ text: reply.text })) return { handled: true, goToMainMenu: true };
@@ -109,12 +125,14 @@ export async function handleProspectFlow(input: HandleProspectFlowInput): Promis
 
 /**
  * Ubicación compartida por WhatsApp. Si el prospecto está en el paso de ubicación (T7), la clasifica y sigue; si no,
- * devuelve `false` y la ubicación sigue como mensaje normal.
+ * devuelve `false` y la ubicación sigue como mensaje normal. Si está en ese paso pero el contacto está bloqueado
+ * (spec-35), recibe el mensaje neutro (uno cada 24 h) y no avanza.
  */
 export async function handleProspectLocation(input: ProspectLocationInput): Promise<boolean> {
   const { waId, opts, location } = input;
   const prospect = await findProspect({ waId });
   if (!prospect || prospect.outcome !== PROSPECT_IN_PROGRESS || prospect.step !== "LOCATION") return false;
+  if (await answeredAsBlocked({ waId, opts })) return true;
   await markInProspectFlow({ waId });
   await receiveProspectLocation({ flow: { waId, opts, prospect }, location });
   return true;

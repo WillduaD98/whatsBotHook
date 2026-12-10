@@ -9,8 +9,8 @@ import type { FunnelLeadSchema } from "../models/FunnelLead.js";
 import type { FunnelStageChangeSchema } from "../models/FunnelStageChange.js";
 import type { funnelBoardQuerySchema, funnelMoveBodySchema } from "../schemas/funnel.schema.js";
 import type {
-  FUNNEL_ACTOR_KINDS,
   FUNNEL_ASESOR_COLUMN,
+  FUNNEL_BLOCK_LOST_REASONS,
   FUNNEL_BOT_LOST_REASONS,
   FUNNEL_LOADED_CLIENTS_COLUMN,
   FUNNEL_LOST_REASONS,
@@ -18,6 +18,7 @@ import type {
   FUNNEL_STAGES,
   FUNNEL_TABS
 } from "../shared/funnel.constants.js";
+import type { LiveActor } from "./changeActor.types.js";
 import type { InvalidDataCode } from "./domainError.types.js";
 import type { ProspectLean, ProspectOutcome } from "./prospect.types.js";
 import type { WaId, WhatsAppMessageId } from "./whatsapp.types.js";
@@ -31,17 +32,17 @@ export type FunnelStage = (typeof FUNNEL_STAGES)[number];
 /** Motivo de perdido que pone el bot al salir del flujo. */
 export type FunnelBotLostReason = (typeof FUNNEL_BOT_LOST_REASONS)[number];
 
-/** Cualquier motivo de perdido (los del bot y los del panel). */
+/** Motivo de perdido que solo pone el bloqueo (spec-35). */
+export type FunnelBlockLostReason = (typeof FUNNEL_BLOCK_LOST_REASONS)[number];
+
+/** Cualquier motivo de perdido (los del bot, los del panel y los del bloqueo). */
 export type FunnelLostReason = (typeof FUNNEL_LOST_REASONS)[number];
 
-/** Quién hace un cambio de etapa. */
-export type FunnelActorKind = (typeof FUNNEL_ACTOR_KINDS)[number];
-
 /**
- * Quién hizo un cambio: el bot, el acomodo inicial o un usuario del panel con su nombre del token verificado (§14),
- * nunca de lo que mande el cliente.
+ * Quién hizo un cambio de etapa: el de hoy (el bot o un usuario del panel con su nombre del token verificado, §14) o
+ * el acomodo inicial.
  */
-export type FunnelActor = { kind: "BOT" } | { kind: "MIGRACION" } | { kind: "PANEL"; username: string };
+export type FunnelActor = LiveActor | { kind: "MIGRACION" };
 
 /** Pestaña del tablero. */
 export type FunnelTab = (typeof FUNNEL_TABS)[number];
@@ -102,6 +103,21 @@ export type FunnelStageUpdateInput = {
   lead: FunnelLeadPosition;
   to: FunnelStage;
   lostReason: FunnelLostReason | undefined;
+  now: Date;
+};
+
+/** Entrada de `loseFunnelLeadForBlock` (spec-35): a quién, el motivo del bloqueo, quién bloquea y cuándo. */
+export type FunnelBlockLossInput = {
+  waId: WaId;
+  reason: FunnelBlockLostReason;
+  actor: FunnelActor;
+  at: Date;
+};
+
+/** Entrada de `toFunnelBlockLossUpdate` (spec-35): dónde está, el motivo del bloqueo y el momento. */
+export type FunnelBlockLossUpdateInput = {
+  lead: FunnelLeadPosition;
+  reason: FunnelBlockLostReason;
   now: Date;
 };
 
@@ -305,7 +321,8 @@ export type AdReferralAttemptInput = {
 /**
  * Códigos de error del tablero del embudo (`ATENCION_YA_CERRADA`: "Atendido" sobre una conversación que ya salió;
  * `CONVERSACION_NO_ENCONTRADA`: el detalle por conversación de una que no existe; `CITA_SOLO_CONFIRMANDO`: avanzar a
- * mano a "Cita agendada", que solo se alcanza confirmando la cita, spec-31).
+ * mano a "Cita agendada", que solo se alcanza confirmando la cita, spec-31; `CONTACTO_BLOQUEADO`: mover a un
+ * bloqueado; `CONTACTO_YA_BLOQUEADO` / `CONTACTO_NO_BLOQUEADO`: bloquear o desbloquear dos veces, spec-35).
  */
 export type FunnelErrorCode =
   | InvalidDataCode
@@ -314,7 +331,10 @@ export type FunnelErrorCode =
   | "MOVIMIENTO_NO_PERMITIDO"
   | "ETAPA_YA_CAMBIO"
   | "ATENCION_YA_CERRADA"
-  | "CITA_SOLO_CONFIRMANDO";
+  | "CITA_SOLO_CONFIRMANDO"
+  | "CONTACTO_BLOQUEADO"
+  | "CONTACTO_YA_BLOQUEADO"
+  | "CONTACTO_NO_BLOQUEADO";
 
 /** Entrada de `FunnelError`: qué desenlace de error fue. */
 export type FunnelErrorInput = {

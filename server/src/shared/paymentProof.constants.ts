@@ -22,7 +22,7 @@ export const PAYMENT_PROOF_STATUSES = Object.values(PAYMENT_PROOF_STATUS);
  */
 export const PROOF_REJECTED_BUTTON_PREFIX = "PROOF_REJECTED:";
 
-/** Título del botón del aviso de rechazo (Meta: 20 caracteres como máximo). Pendiente de WD; un solo valor (spec-19). */
+/** Título del botón del aviso de rechazo (Meta: 20 caracteres como máximo). Aprobado por WD el 2026-12-10 ("lo dejamos como Atención personal"); un solo valor (spec-19). */
 export const PROOF_REJECTED_BUTTON_TITLE = "Atención personal";
 
 /** Motivo de la atención que pide el cliente con ese botón; con pago ligado se agrega "del pago del {lun 7 dic}". */
