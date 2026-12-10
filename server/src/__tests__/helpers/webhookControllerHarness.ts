@@ -3,7 +3,7 @@
 // app.webhook.test.ts), y deja la frontera falsa en su estado base antes de cada caso. Al importarlo registra los
 // hooks de arranque y limpieza.
 import express from 'express';
-import { afterAll, beforeAll, beforeEach, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, vi } from 'vitest';
 import { handleWebhookPost } from '../../controllers/webhookController.js';
 import type { WebhookBodyInput } from './appTest.types.js';
 import type { HttpText } from './broadcastTest.types.js';
@@ -42,4 +42,12 @@ beforeEach(() => {
   vi.spyOn(console, 'error').mockImplementation(() => undefined);
   vi.spyOn(process.stdout, 'write').mockImplementation(() => true);
   vi.spyOn(process.stderr, 'write').mockImplementation(() => true);
+});
+
+// vitest 4 (spec-39): `restoreAllMocks` solo restaura los `vi.spyOn` y ya no limpia los `vi.fn`; sin esto, los espías
+// de los logs se reusan entre casos y sus llamadas se acumulan. Primero se regresa cada `vi.fn` a su implementación
+// inicial y luego se restauran los espías.
+afterEach(() => {
+  vi.resetAllMocks();
+  vi.restoreAllMocks();
 });

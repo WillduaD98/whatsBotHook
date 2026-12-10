@@ -4,7 +4,7 @@
 // Al importarlo registra los hooks de arranque y limpieza; se importa después de los mocks del setup del proyecto.
 import express from 'express';
 import jwt from 'jsonwebtoken';
-import { afterAll, beforeAll, beforeEach, expect, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, expect, vi } from 'vitest';
 import { env } from '../../config/env.js';
 import { errorHandler } from '../../middleware/errorHandler.js';
 import { apiRouter } from '../../routes/api/index.js';
@@ -117,4 +117,10 @@ beforeEach(() => {
   resetCoverageDb();
   vi.spyOn(process.stdout, 'write').mockImplementation(() => true);
   vi.spyOn(process.stderr, 'write').mockImplementation(() => true);
+});
+
+// vitest 4 (spec-39): sin restaurar, cada `vi.spyOn` del caso siguiente reusa el mismo espía y sus llamadas se
+// acumulan (los logs de un caso aparecían en otro). Solo se restauran los espías; los `vi.fn` se reinician arriba.
+afterEach(() => {
+  vi.restoreAllMocks();
 });

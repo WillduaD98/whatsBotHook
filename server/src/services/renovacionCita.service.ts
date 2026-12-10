@@ -1,5 +1,5 @@
 // Acceso a datos de las citas de renovación del piloto: guardar la que agenda el bot y listarlas para el panel.
-import type { FilterQuery } from "mongoose";
+import type { QueryFilter } from "mongoose";
 import { Credit } from "../models/Credit.js";
 import { RenewalAppointment } from "../models/RenovacionCita.js";
 import { toRenewalAppointmentDocument, toRenewalAppointmentDtos } from "../mappers/renovacionCita.mapper.js";
@@ -19,7 +19,8 @@ import type {
 export async function saveRenewalAppointment(input: RenewalAppointmentInput): Promise<void> {
   const document = toRenewalAppointmentDocument({ appointment: input });
   await RenewalAppointment.findOneAndUpdate(
-    { waId: document.waId, status: document.status, fechaCita: document.fechaCita },
+    // `?? null`: el tipo del schema admite `undefined`, pero la cita siempre trae día o `null` (sin cambio en la búsqueda).
+    { waId: document.waId, status: document.status, fechaCita: document.fechaCita ?? null },
     { $set: document },
     { upsert: true, setDefaultsOnInsert: true }
   );
@@ -27,7 +28,7 @@ export async function saveRenewalAppointment(input: RenewalAppointmentInput): Pr
 
 /** Citas para el panel (más recientes primero, hasta el tope), con el nombre del cliente tomado de Créditos. */
 export async function findRenewalAppointmentsForPanel(input: RenewalAppointmentListInput): Promise<RenewalAppointmentDto[]> {
-  const filter: FilterQuery<RenewalAppointmentLean> = input.status ? { status: input.status } : {};
+  const filter: QueryFilter<RenewalAppointmentLean> = input.status ? { status: input.status } : {};
   const appointments = await RenewalAppointment.find(filter)
     .sort({ createdAt: -1 })
     .limit(MAX_RENEWAL_APPOINTMENTS_PANEL)

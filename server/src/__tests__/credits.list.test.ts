@@ -10,8 +10,8 @@
 // ruta (requireAuth) no es la pieza bajo prueba aquí.
 import express from 'express';
 import { Types } from 'mongoose';
-import type { FilterQuery } from 'mongoose';
-import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { QueryFilter } from 'mongoose';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { TextInput } from '../types/text.types.js';
 import type { CreditLean } from '../types/credit.types.js';
 
@@ -25,7 +25,7 @@ const { find, countDocuments, sort, skip, limit, lean } = vi.hoisted(() => {
   skipFn.mockReturnValue(query);
   limitFn.mockReturnValue(query);
   return {
-    find: vi.fn((_filter: FilterQuery<CreditLean>) => query),
+    find: vi.fn((_filter: QueryFilter<CreditLean>) => query),
     countDocuments: vi.fn(),
     sort: sortFn,
     skip: skipFn,
@@ -51,7 +51,7 @@ async function getCredits(input: HttpQueryInput): Promise<HttpText> {
 }
 
 /** Pide la lista con esa búsqueda (`q` = `input.text`) y devuelve el filtro que llegó a `Credit.find`. */
-async function filterFor(input: TextInput): Promise<FilterQuery<CreditLean>> {
+async function filterFor(input: TextInput): Promise<QueryFilter<CreditLean>> {
   const res = await getCredits({ query: `q=${encodeURIComponent(input.text)}` });
   expect(res.status).toBe(200);
   expect(find).toHaveBeenCalledTimes(1);
@@ -79,6 +79,12 @@ beforeEach(() => {
   countDocuments.mockResolvedValue(0);
   lean.mockReset();
   lean.mockResolvedValue([]);
+});
+
+// vitest 4 (spec-39): sin restaurar, cada `vi.spyOn` del caso siguiente reusa el mismo espía y sus llamadas se
+// acumulan (los logs de un caso aparecían en otro). Solo se restauran los espías; los `vi.fn` se reinician arriba.
+afterEach(() => {
+  vi.restoreAllMocks();
 });
 
 describe('GET /api/credits · búsqueda sin dígitos: literal (D2)', () => {

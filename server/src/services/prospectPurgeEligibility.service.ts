@@ -6,7 +6,7 @@
 // de renovación, un bloqueo activo (spec-35) o un evento a Meta pendiente. Los bloqueos se buscan con las dos formas del teléfono (52 y 521).
 // Limitación: los textos libres del equipo de antes del deploy no se pueden reconstruir; por eso el borrado sale
 // apagado (`PROSPECT_PURGE_ENABLED`) y WD ve primero el conteo.
-import type { FilterQuery } from "mongoose";
+import type { QueryFilter } from "mongoose";
 import { purgeableCandidates } from "../mappers/prospectPurge.mapper.js";
 import { ClienteCredito } from "../models/ClienteCredito.js";
 import { ContactBlock } from "../models/ContactBlock.js";
@@ -42,7 +42,7 @@ const CANDIDATE_PROJECTION = { _id: 1, waId: 1, createdAt: 1, lastUserInteractio
  * (`lastUserInteractionAt`) ni el equipo (`lastTeamMessageAt`) le escribieron después, no tiene atención con asesor y
  * no verificó su crédito. También lo usa el reclamo del borrado.
  */
-export function inactiveConversationFilter(input: PurgeCutoffInput): FilterQuery<ConversationLean> {
+export function inactiveConversationFilter(input: PurgeCutoffInput): QueryFilter<ConversationLean> {
   const { cutoff } = input;
   return {
     lastUserInteractionAt: { $lte: cutoff },

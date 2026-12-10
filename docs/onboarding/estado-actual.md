@@ -171,3 +171,17 @@ Orden acordado con WD (2026-12-02): spec-06 ✅ → spec-07 ✅ → 1 (eliminar 
 - **spec-19, botón:** WD confirma "Atención personal" (2026-12-10). Solo se actualizó el comentario de `shared/paymentProof.constants.ts:25`.
 - **2026-12-10, WD prioriza actualizar mongoose ("siento es prioridad").** `npm audit`: 4 críticas y 1 moderada. En producción: mongoose 8.24.13 / mongodb 6.20.0, con SRV GHSA-qmhq-mh7j-xr7c (<7.8.0) y timeout GHSA-77w5-j825-v4qm (<6.22.0); npm propone mongoose 9.13.4 (salto de versión mayor). Solo en desarrollo: vitest y tinypool (npm propone vitest 5.1.2, también mayor). Se consultó al especialista en librerías; nada se instala sin WD.
 - **spec-39 (mongoose 9.13.4 y vitest 4.1.12) escrito (2026-12-10).** Espera la aprobación de WD para instalar. Va en un commit propio, después del de spec-35 a spec-38.
+- **spec-39 APROBADO por WD (2026-12-10).** Su URI es `mongodb+srv://`, así que el crítico de SRV aplica; Atlas 8.0.4. Fase de solo lectura despachada; la edición espera el commit de spec-35 a spec-38, para que la actualización vaya en un commit propio.
+- **Commit d3e5737 de WD (2026-12-10):** spec-35 a spec-38. El árbol quedó limpio, salvo docs. **spec-39 con OK DE EDICIÓN e instalación** sobre d3e5737.
+- **spec-39: ✅ PASA FINAL (2026-12-10).** `npm audit` en 0. Listo para que WD lo suba en un commit propio. Deuda: nota de vitest 4 sobre `restoreAllMocks` en la guía de Tests.
+- **Nuevo pedido de WD (2026-12-10):**
+  - (1) los errores exactos al mandar un recordatorio;
+  - (2) el teléfono en la tarjeta de la Cartera;
+  - (3) el número de pago y el saldo, y un apartado de Renovaciones;
+  - (4) volver a subir el CSV marca como atrasados pagos ya cubiertos.
+
+  Hallazgos del Arquitecto:
+  - (1) el webhook lee `statuses` solo como `{wamid, status}` y NO lee `errors[]`; el panel muestra el fallback genérico de `useDialogSubmit`;
+  - (4) spec-18 regla 1: un CSV con otra fecha cierra el pago abierto con `closedBy: CSV` y abre uno nuevo, así que una fecha vieja reabre un pago ya cubierto.
+
+  Plan propuesto a WD; espera sus respuestas.

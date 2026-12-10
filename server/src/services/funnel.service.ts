@@ -34,6 +34,7 @@ import type {
   FunnelStageChangeInput,
   FunnelWaIdInput
 } from "../types/funnel.types.js";
+import { withoutUndefined } from "../utils/definedFields.js";
 import { createLogger } from "../utils/logger.js";
 import { isDuplicateKeyError } from "../utils/mongoErrors.js";
 import { waIdVariants } from "../utils/normalize.js";
@@ -50,7 +51,7 @@ const log = createLogger("funnel");
  */
 export async function recordFunnelStageChange(input: FunnelStageChangeInput): Promise<void> {
   const { leadId, ...change } = input;
-  await FunnelStageChange.create(change);
+  await FunnelStageChange.create(withoutUndefined({ fields: change }));
   if (isLeadSubmittedEntry(input)) await enqueueLeadSubmittedSafely({ leadId, waId: input.waId, at: input.at });
 }
 

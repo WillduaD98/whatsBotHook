@@ -10,6 +10,7 @@ import type {
   CoverageCirclePatchInput,
   CoverageIdInput
 } from "../types/coverage.types.js";
+import { withoutUndefined } from "../utils/definedFields.js";
 import { createCoverageEntity, findByIdOrThrow, toNameSet, translateDuplicate } from "./coverageArea.service.js";
 import { recordCoverageChanges } from "./coverageChange.service.js";
 import { findCoverageCityOrThrow } from "./coverageCity.service.js";
@@ -34,7 +35,7 @@ export async function createCoverageCircle(input: CoverageCircleCreateInput): Pr
     actor: input.actor,
     entity: "CIRCLE",
     duplicateError: "ZONA_REPETIDA",
-    create: () => CoverageCircle.create({ cityId: city._id, ...fields, ...toNameSet({ name }), active: true })
+    create: () => CoverageCircle.create(withoutUndefined({ fields: { cityId: city._id, ...fields, ...toNameSet({ name }), active: true } }))
   });
 }
 

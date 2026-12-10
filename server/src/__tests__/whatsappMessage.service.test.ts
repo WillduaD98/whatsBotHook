@@ -3,7 +3,7 @@
 // del negocio que recibió (o el de siempre), el destino normalizado, el token y un tiempo de espera de 10 s
 // (WHATSAPP_SEND_TIMEOUT_MS, esperado literal). `sendLocationRequestAndLog` además lo guarda en el historial como
 // interactivo. Frontera aislada en este archivo: axios (Graph) y context.service (historial). Entorno: app.setup.ts.
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { sendLocationRequestAndLog } from '../flows/prospectLocationRequest.flow.js';
 import { sendLocationRequest } from '../services/whatsappMessage.service.js';
 import { loggedLinesAt } from './helpers/loggedLines.js';
@@ -36,6 +36,12 @@ beforeEach(() => {
   boundary.saveOutgoingMessage.mockReset();
   boundary.saveOutgoingMessage.mockResolvedValue(undefined);
   vi.spyOn(process.stderr, 'write').mockImplementation(() => true);
+});
+
+// vitest 4 (spec-39): sin restaurar, cada `vi.spyOn` del caso siguiente reusa el mismo espía y sus llamadas se
+// acumulan (los logs de un caso aparecían en otro). Solo se restauran los espías; los `vi.fn` se reinician arriba.
+afterEach(() => {
+  vi.restoreAllMocks();
 });
 
 describe('sendLocationRequest', () => {

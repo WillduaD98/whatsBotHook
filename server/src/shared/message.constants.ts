@@ -1,5 +1,11 @@
-// Valores fijos de los mensajes del chat: los estatus de entrega de un mensaje saliente y su orden. Solo constantes;
-// los types derivados viven en types/panelMessage.types.ts (§2, §4).
+// Valores fijos de los mensajes del chat: los tipos que se guardan, los estatus de entrega de un mensaje saliente y su
+// orden. Solo constantes; los types derivados viven en types/panelMessage.types.ts (§2, §4).
+
+/**
+ * Tipos de mensaje que se guardan en el historial (spec-39: antes solo dentro del schema). Un mensaje de Meta con otro
+ * tipo ("reaction", "button", "contacts"…) no se guarda.
+ */
+export const MESSAGE_TYPES = ["text", "image", "location", "document", "audio", "video", "sticker", "template", "interactive", "unknown"] as const;
 
 /** Estatus de entrega de un mensaje saliente, como los manda Meta (`statuses[].status`). */
 export const MESSAGE_DELIVERY_STATUSES = ["sent", "delivered", "read", "failed"] as const;

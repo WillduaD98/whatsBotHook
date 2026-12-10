@@ -24,7 +24,7 @@ describe('placeInFunnel · acomoda a un prospecto que ya existía (actor MIGRACI
       [{ waId: WAID }, { $setOnInsert: { ...placement, stageEnteredAt: ENTERED } }, { upsert: true }]
     ]);
     expect(funnelDb.historyCreate.mock.calls).toStrictEqual([
-      [{ waId: WAID, from: undefined, to: 'PERDIDO', lostReason: 'SIN_COBERTURA', actor: { kind: 'MIGRACION' }, at: ENTERED }]
+      [{ waId: WAID, to: 'PERDIDO', lostReason: 'SIN_COBERTURA', actor: { kind: 'MIGRACION' }, at: ENTERED }]
     ]);
   });
 

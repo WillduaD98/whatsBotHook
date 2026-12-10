@@ -8,7 +8,7 @@
 // error se provoca en una pieza fuera del try del handler: applyStatusUpdates (POST) e isSubscriptionRequestValid
 // (GET), con su implementación real por defecto. Entorno: setup/app.setup.ts (proyecto "app").
 import express from 'express';
-import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createApp } from '../app.js';
 import { env } from '../config/env.js';
 import { errorHandler } from '../middleware/errorHandler.js';
@@ -72,6 +72,12 @@ beforeEach(() => {
   real.enqueueInboundMessages.mockReset().mockResolvedValue(undefined);
   vi.spyOn(process.stdout, 'write').mockImplementation(() => true);
   vi.spyOn(process.stderr, 'write').mockImplementation(() => true);
+});
+
+// vitest 4 (spec-39): sin restaurar, el espía de los logs se reusa en el caso siguiente y acumula sus líneas. Solo se
+// restauran los espías: los `vi.fn` de este archivo ya se reinician en el beforeEach.
+afterEach(() => {
+  vi.restoreAllMocks();
 });
 
 describe('asyncHandler · cualquier error va a errorHandler (500 seguro, no se cuelga)', () => {

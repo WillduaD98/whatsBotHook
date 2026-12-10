@@ -5,7 +5,7 @@ import type { z } from "zod";
 import type { Message } from "../models/Message.js";
 import type { panelTextBodySchema } from "../schemas/panelMessage.schema.js";
 import type { GeoPoint } from "./coverage.types.js";
-import type { MESSAGE_DELIVERY_STATUSES } from "../shared/message.constants.js";
+import type { MESSAGE_DELIVERY_STATUSES, MESSAGE_TYPES } from "../shared/message.constants.js";
 import type { WaId, WhatsAppMessageId } from "./whatsapp.types.js";
 
 /** Mensaje tal como está guardado en Mongo (derivado del modelo). */
@@ -30,6 +30,9 @@ export type OutgoingMessageRecordInput = {
   caption?: string;
   metadata?: OutgoingMessageMetadata;
 };
+
+/** Tipo de un mensaje del historial: uno de `MESSAGE_TYPES` (spec-39). */
+export type MessageType = (typeof MESSAGE_TYPES)[number];
 
 /** Estatus de entrega de un mensaje saliente: uno de `MESSAGE_DELIVERY_STATUSES`. */
 export type MessageDeliveryStatus = (typeof MESSAGE_DELIVERY_STATUSES)[number];

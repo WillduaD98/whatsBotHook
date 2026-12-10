@@ -1,7 +1,7 @@
 // Acceso a datos de los comprobantes de pago que mandan los clientes por WhatsApp (`PaymentProof`): alta desde el bot
 // (y, solo tras "Reenviar comprobante", reemplazo del que estaba en revisión, spec-05 #11), listado del panel (los de
 // un crédito de la Cartera o "Sin crédito ligado", spec-37) y revisión del asesor con su aviso al cliente.
-import { isValidObjectId, type FilterQuery } from "mongoose";
+import { isValidObjectId, type QueryFilter } from "mongoose";
 import { env } from "../config/env.js";
 import { PaymentProofError } from "../errors/PaymentProofErrores.js";
 import { sendButtonsAndLog, sendTextAndLog } from "../flows/_shared.js";
@@ -34,6 +34,7 @@ import type {
   RejectedProofOwnerInput,
   ReturnPendingProofInput
 } from "../types/paymentProof.types.js";
+import { withoutUndefined } from "../utils/definedFields.js";
 import { createLogger } from "../utils/logger.js";
 import { normalizeTo } from "../utils/normalize.js";
 import { toSafeErrorFields } from "../utils/safeError.js";
@@ -62,12 +63,11 @@ async function markLatestPendingAsReturned(input: ReturnPendingProofInput): Prom
  * anterior sigue pendiente. Sin reemplazo, el nuevo se suma como otro pendiente.
  */
 export async function receivePaymentProof(input: CreatePaymentProofInput): Promise<void> {
-  const created = await PaymentProof.create({
-    waId: input.waId,
-    numeroCredito: input.numeroCredito,
-    mediaUrl: input.mediaUrl,
-    mimeType: input.mimeType
-  });
+  const created = await PaymentProof.create(
+    withoutUndefined({
+      fields: { waId: input.waId, numeroCredito: input.numeroCredito, mediaUrl: input.mediaUrl, mimeType: input.mimeType }
+    })
+  );
   if (input.replacesPending) await markLatestPendingAsReturned({ waId: input.waId, keepProofId: created._id });
 }
 
@@ -194,7 +194,7 @@ async function computeRejectedPaymentDay(input: RejectedPaymentDayInput): Promis
  */
 export async function findRejectedPaymentDay(input: RejectedProofOwnerInput): Promise<CalendarDay | null> {
   if (!isValidObjectId(input.proofId)) return null;
-  const filter: FilterQuery<PaymentProofLean> = {
+  const filter: QueryFilter<PaymentProofLean> = {
     _id: input.proofId,
     waId: normalizeTo({ waId: input.waId }),
     status: PAYMENT_PROOF_STATUS.RECHAZADO

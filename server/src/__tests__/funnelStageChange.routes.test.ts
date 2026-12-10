@@ -39,7 +39,8 @@ describe('recordFunnelStageChange · la única puerta del historial', () => {
 
   it('crea la entrada del historial sin el leadId y, al entrar a SOLICITUD_COMPLETA, encola LeadSubmitted', async () => {
     await recordFunnelStageChange({ ...change, leadId: LEAD_OID });
-    expect(funnelDb.historyCreate.mock.calls).toStrictEqual([[change]]);
+    // spec-39 (cambio declarado, decisión 5): las llaves `undefined` ya no viajan; en Mongo se guarda lo mismo.
+    expect(funnelDb.historyCreate.mock.calls).toStrictEqual([[{ waId: LEAD_WAID, from: 'CALIFICANDO', to: 'SOLICITUD_COMPLETA', actor: { kind: 'BOT' }, at: AT }]]);
     expect(enqueue.mock.calls).toStrictEqual([[{ leadId: LEAD_OID, waId: LEAD_WAID, at: AT }]]);
   });
 
@@ -72,7 +73,7 @@ describe('panel → SOLICITUD_COMPLETA', () => {
       { $set: { stage: 'SOLICITUD_COMPLETA', stageEnteredAt: expect.any(Date) }, $unset: { lostReason: 1, stageBeforeLost: 1 } }
     ]]);
     expect(funnelDb.historyCreate.mock.calls).toStrictEqual([[{
-      waId: LEAD_WAID, from: 'CALIFICANDO', to: 'SOLICITUD_COMPLETA', lostReason: undefined, actor: { kind: 'PANEL', username: FUNNEL_PANEL_USER }, at: expect.any(Date)
+      waId: LEAD_WAID, from: 'CALIFICANDO', to: 'SOLICITUD_COMPLETA', actor: { kind: 'PANEL', username: FUNNEL_PANEL_USER }, at: expect.any(Date)
     }]]);
     expect(funnelDb.referralUpdateOne).not.toHaveBeenCalled();
     expect(enqueue.mock.calls).toStrictEqual([[{ leadId: before._id, waId: LEAD_WAID, at: expect.any(Date) }]]);
@@ -94,7 +95,7 @@ describe('bot → SOLICITUD_COMPLETA (moveFunnelStageByBotSafely)', () => {
     funnelDb.leadUpdateOne.mockResolvedValue(MOVED);
     await moveFunnelStageByBotSafely({ waId: LEAD_WAID, to: 'SOLICITUD_COMPLETA', actor: { kind: 'BOT' } });
     expect(funnelDb.historyCreate.mock.calls).toStrictEqual([[{
-      waId: LEAD_WAID, from: 'CALIFICANDO', to: 'SOLICITUD_COMPLETA', lostReason: undefined, actor: { kind: 'BOT' }, at: expect.any(Date)
+      waId: LEAD_WAID, from: 'CALIFICANDO', to: 'SOLICITUD_COMPLETA', actor: { kind: 'BOT' }, at: expect.any(Date)
     }]]);
     expect(enqueue.mock.calls).toStrictEqual([[{ leadId: LEAD_OID, waId: LEAD_WAID, at: expect.any(Date) }]]);
   });

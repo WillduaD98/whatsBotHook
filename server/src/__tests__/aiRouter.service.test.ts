@@ -89,7 +89,8 @@ describe('routeUnknownText', () => {
       { waId: '525512345678' },
       buildAiRouterCallUpdate({ now: NOW, windowMs: 3_600_000, maxCalls: 10 }),
       // Arquitecto (spec-23): el tope no mueve Conversation.updatedAt.
-      { new: true, projection: { aiRouterCalls: 1 }, timestamps: false }
+      // spec-39 (cambio declarado): mongoose 9 exige `updatePipeline: true` en cada escritura con pipeline.
+      { new: true, projection: { aiRouterCalls: 1 }, timestamps: false, updatePipeline: true }
     ]]);
     expect(fakes.classify).toHaveBeenCalledWith({ text: 'a q cuenta deposito' });
   });

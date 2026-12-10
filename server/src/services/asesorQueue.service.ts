@@ -34,7 +34,7 @@ export async function releaseExpiredAttention(input: AttentionLookupInput): Prom
   const result = await Conversation.updateOne(
     { waId: normalizeTo({ waId: input.waId }), ...buildAsesorExpiredFilter({ now, onlyRequests: true }) },
     buildAsesorReleaseUpdate({ now }),
-    QUEUE_WRITE_OPTIONS
+    { ...QUEUE_WRITE_OPTIONS, updatePipeline: true }
   );
   return result.modifiedCount > 0;
 }
@@ -45,7 +45,7 @@ export async function releaseExpiredQueue(input: AsesorQueueScopeInput): Promise
   const result = await Conversation.updateMany(
     buildAsesorExpiredFilter({ now, onlyRequests: input.onlyRequests }),
     buildAsesorReleaseUpdate({ now }),
-    QUEUE_WRITE_OPTIONS
+    { ...QUEUE_WRITE_OPTIONS, updatePipeline: true }
   );
   return result.modifiedCount;
 }
@@ -63,7 +63,7 @@ export async function markAttended(input: ConversationIdInput): Promise<void> {
   const updated = await Conversation.findOneAndUpdate(
     { _id: input.conversationId, ...ATTENTION_TAB_FILTER },
     buildAttendedUpdate(),
-    { ...QUEUE_WRITE_OPTIONS, new: true, projection: { _id: 1 } }
+    { ...QUEUE_WRITE_OPTIONS, updatePipeline: true, new: true, projection: { _id: 1 } }
   ).lean<ConversationIdLean>();
   if (!updated) throw new FunnelError({ funnelCode: "ATENCION_YA_CERRADA" });
 }

@@ -1,6 +1,6 @@
 // Transformaciones puras del catálogo de créditos (sin BD): validación de filas a cargar (con su teléfono, spec-16),
 // lectura de la paginación del panel, filtro de búsqueda, salida al panel (lean → DTO) y el crédito de cada teléfono.
-import type { FilterQuery } from "mongoose";
+import type { QueryFilter } from "mongoose";
 import { CREDIT_MISSING_COLUMN_REASONS, CREDIT_REQUIRED_COLUMNS } from "../shared/credit.constants.js";
 import { CREDIT_NUMBER_MAX_LENGTH, CREDIT_NUMBER_MIN_LENGTH } from "../shared/limits.constants.js";
 import type { TextInput } from "../types/text.types.js";
@@ -89,7 +89,7 @@ export function toCreditListInput(input: CreditListQueryInput): CreditListInput 
  * Filtro de la búsqueda por número de crédito: si trae dígitos se busca solo en sus dígitos; si no, el texto tal
  * cual como literal (escapado: `.` o `*` no son comodines, §24). Sin búsqueda, sin filtro.
  */
-export function toCreditSearchFilter(input: TextInput): FilterQuery<CreditLean> {
+export function toCreditSearchFilter(input: TextInput): QueryFilter<CreditLean> {
   if (!input.text) return {};
   return { numeroCredito: { $regex: escapeRegex({ text: normalizeCreditNumber(input) || input.text }) } };
 }

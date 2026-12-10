@@ -33,6 +33,8 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.useRealTimers();
+  // vitest 4 (spec-39): el espía de la consola se restaura; si no, el del caso siguiente lo reusa y acumula.
+  vi.restoreAllMocks();
 });
 
 /** Fija "ahora" (solo el reloj de `Date`; las promesas y timers siguen reales). */

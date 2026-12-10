@@ -12,6 +12,10 @@ vi.mock('../../models/ClienteCredito.js', () => profiles.fakeClienteCreditoStrea
 vi.mock('node-cron', () => cron.fakeCronModule);
 
 beforeEach(() => {
+  // vitest 4 (spec-39): `restoreAllMocks` ya no regresa los `vi.fn` a su implementación inicial; un caso que hacía
+  // fallar la BD (`findOne` que rechaza) se pasaba al siguiente. Primero todo `vi.fn` vuelve a su inicio; luego cada
+  // store se vacía y pone sus valores base.
+  vi.resetAllMocks();
   payments.resetCreditPaymentDb();
   profiles.resetStreakProfiles();
   cron.sweepBoundary.schedule.mockReset();

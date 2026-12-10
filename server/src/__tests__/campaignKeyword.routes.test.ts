@@ -11,7 +11,7 @@
 // - GET: el catálogo como lista de DTOs.
 import express from 'express';
 import jwt from 'jsonwebtoken';
-import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { env } from '../config/env.js';
 import { campaignKeywordsRouter } from '../routes/api/campaignKeywords.routes.js';
 import type { HttpText } from './helpers/broadcastTest.types.js';
@@ -66,6 +66,12 @@ beforeEach(() => {
   resetCampaignKeywordDb();
   vi.spyOn(process.stdout, 'write').mockImplementation(() => true);
   vi.spyOn(process.stderr, 'write').mockImplementation(() => true);
+});
+
+// vitest 4 (spec-39): sin restaurar, cada `vi.spyOn` del caso siguiente reusa el mismo espía y sus llamadas se
+// acumulan (los logs de un caso aparecían en otro). Solo se restauran los espías; los `vi.fn` se reinician arriba.
+afterEach(() => {
+  vi.restoreAllMocks();
 });
 
 describe('las 3 rutas son privadas (requireAuth, §23)', () => {

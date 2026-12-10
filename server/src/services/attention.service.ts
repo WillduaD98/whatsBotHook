@@ -140,7 +140,8 @@ export async function appendAttentionReason(input: AttentionReasonInput): Promis
           "attention.reasonMessages": { $add: ["$attention.reasonMessages", 1] }
         }
       }
-    ]
+    ],
+    { updatePipeline: true }
   );
 }
 

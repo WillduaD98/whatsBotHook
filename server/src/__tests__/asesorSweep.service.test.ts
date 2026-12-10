@@ -14,7 +14,11 @@ import { loggedLinesAt } from './helpers/loggedLines.js';
 
 const NOW = new Date('2026-12-08T12:00:00.000Z');
 /** Opción de las escrituras de la cola (spec-14 A5a punto 1). */
-const NO_TIMESTAMPS = { timestamps: false };
+/**
+ * Opciones de las escrituras de la cola: sin `updatedAt` y, por ser pipeline, `updatePipeline: true` (spec-39, cambio
+ * declarado: mongoose 9 lo exige en cada escritura con pipeline).
+ */
+const NO_TIMESTAMPS = { timestamps: false, updatePipeline: true };
 
 beforeEach(() => {
   resetSweepBoundary();

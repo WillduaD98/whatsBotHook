@@ -4,7 +4,7 @@
 //   pasaron de 30 y siguen sin borrarse; con la misma regla del borrado (los protegidos no cuentan);
 // - separado por etapa del embudo; sin tarjeta → "SIN_ETAPA" (la tarjeta se encuentra aunque esté guardada con 521);
 // - dice si el borrado está encendido (`PROSPECT_PURGE_ENABLED`, apagado por defecto) y nunca borra nada.
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { previewProspectPurge } from '../services/prospectPurge.service.js';
 import { leadOf } from './helpers/funnelFixtures.js';
 import { givenConversation, leftoversOf, purgeDb } from './helpers/prospectPurgeDb.js';
@@ -19,6 +19,12 @@ beforeEach(() => {
   vi.spyOn(process.stdout, 'write').mockImplementation(() => true);
   givenInactivePerson();
   givenActivePerson();
+});
+
+// vitest 4 (spec-39): sin restaurar, cada `vi.spyOn` del caso siguiente reusa el mismo espía y sus llamadas se
+// acumulan (los logs de un caso aparecían en otro). Solo se restauran los espías; los `vi.fn` se reinician arriba.
+afterEach(() => {
+  vi.restoreAllMocks();
 });
 
 describe('previewProspectPurge · cuántos se borrarán en 7 días', () => {

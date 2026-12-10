@@ -278,7 +278,8 @@ describe('POST /api/funnel/asesor/:conversationId/release · "Atendido"', () => 
       }
     }]);
     // spec-14 A5a punto 1: "Atendido" tampoco mueve updatedAt (no cambia el orden de la lista de chats).
-    expect(options).toStrictEqual({ timestamps: false, new: true, projection: { _id: 1 } });
+    // spec-39 (cambio declarado): mongoose 9 exige `updatePipeline: true` en cada escritura con pipeline.
+    expect(options).toStrictEqual({ timestamps: false, updatePipeline: true, new: true, projection: { _id: 1 } });
   });
 
   it('ya no estaba en atención (otro la atendió) → 409 con el texto aprobado', async () => {

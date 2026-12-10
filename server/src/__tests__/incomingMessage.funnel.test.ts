@@ -50,7 +50,7 @@ describe('spec-14 · entrada al embudo (NUEVO)', () => {
       [{ waId: WAID }, { $setOnInsert: { stage: 'NUEVO', stageEnteredAt: expect.any(Date) } }, { upsert: true }]
     ]);
     const [[change]] = funnelDb.historyCreate.mock.calls;
-    expect(change).toStrictEqual({ waId: WAID, from: undefined, to: 'NUEVO', lostReason: undefined, actor: { kind: 'BOT' }, at: expect.any(Date) });
+    expect(change).toStrictEqual({ waId: WAID, to: 'NUEVO', actor: { kind: 'BOT' }, at: expect.any(Date) });
     const [[, setOnInsert]] = funnelDb.leadUpdateOne.mock.calls;
     expect(change.at).toBe(setOnInsert.$setOnInsert.stageEnteredAt);
   });
@@ -85,9 +85,9 @@ describe('spec-14 · entrada al embudo (NUEVO)', () => {
     expect(funnelDb.leadUpdateOne.mock.calls).toStrictEqual([
       [{ waId: WAID }, { $setOnInsert: { ...placement, stageEnteredAt: updatedAt } }, { upsert: true }]
     ]);
-    expect(funnelDb.historyCreate.mock.calls).toStrictEqual([[{
-      waId: WAID, from: undefined, to: placement.stage, lostReason: placement.lostReason, actor: { kind: 'BOT' }, at: updatedAt
-    }]]);
+    // spec-39 (cambio declarado, decisión 5): las llaves `undefined` ya no viajan; en Mongo se guarda lo mismo.
+    const reason = 'lostReason' in placement ? { lostReason: placement.lostReason } : {};
+    expect(funnelDb.historyCreate.mock.calls).toStrictEqual([[{ waId: WAID, to: placement.stage, ...reason, actor: { kind: 'BOT' }, at: updatedAt }]]);
   });
 
   it('cliente que también fue prospecto → no entra (ni se busca su prospecto)', async () => {

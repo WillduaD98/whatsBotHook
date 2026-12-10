@@ -89,6 +89,9 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.useRealTimers();
+  // vitest 4 (spec-39): `restoreAllMocks` ya no regresa los `vi.fn` a su implementación inicial (p. ej. el
+  // `mockResolvedValue` de `eventUpdateMany` de un caso pasaba al siguiente).
+  vi.resetAllMocks();
   vi.restoreAllMocks();
 });
 

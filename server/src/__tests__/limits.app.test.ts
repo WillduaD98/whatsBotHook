@@ -11,7 +11,7 @@
 // - Body JSON de hasta 1 MB. RAREZA (se fija tal cual, se reporta): uno más grande responde 500 genérico, no 413,
 //   porque el errorHandler no reconoce el error del lector de JSON.
 import jwt from 'jsonwebtoken';
-import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 // Entorno: setup/app.setup.ts (proyecto "app"). Se sobreescribe la contraseña del usuario del panel para poder hacer un
 // login exitoso: con AUTH_PASSWORD_PLAIN la app la hashea al arrancar (env real que soporta auth.service).
@@ -72,6 +72,12 @@ beforeEach(() => {
   vi.spyOn(console, 'error').mockImplementation(() => undefined);
   vi.spyOn(process.stdout, 'write').mockImplementation(() => true);
   vi.spyOn(process.stderr, 'write').mockImplementation(() => true);
+});
+
+// vitest 4 (spec-39): sin restaurar, cada `vi.spyOn` del caso siguiente reusa el mismo espía y sus llamadas se
+// acumulan (los logs de un caso aparecían en otro). Solo se restauran los espías; los `vi.fn` se reinician arriba.
+afterEach(() => {
+  vi.restoreAllMocks();
 });
 
 describe('login', () => {

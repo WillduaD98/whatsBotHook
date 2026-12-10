@@ -33,14 +33,18 @@ const STREAK_BY_CHANGE: Readonly<Record<CreditStreakChange, AnyExpression>> = {
 async function changeProfilesStreak(input: StreakProfileChangeInput): Promise<void> {
   const { numeroCredito, effect } = input;
   const applied = { key: effect.key, change: effect.change };
-  const result = await ClienteCredito.updateMany({ numeroCredito, "streakEffects.key": { $ne: effect.key } }, [
-    {
-      $set: {
-        racha: STREAK_BY_CHANGE[effect.change],
-        streakEffects: { $slice: [{ $concatArrays: [{ $ifNull: ["$streakEffects", []] }, { $literal: [applied] }] }, -STREAK_EFFECTS_KEPT] }
+  const result = await ClienteCredito.updateMany(
+    { numeroCredito, "streakEffects.key": { $ne: effect.key } },
+    [
+      {
+        $set: {
+          racha: STREAK_BY_CHANGE[effect.change],
+          streakEffects: { $slice: [{ $concatArrays: [{ $ifNull: ["$streakEffects", []] }, { $literal: [applied] }] }, -STREAK_EFFECTS_KEPT] }
+        }
       }
-    }
-  ]);
+    ],
+    { updatePipeline: true }
+  );
   if (result.matchedCount > 1) log.warn("Racha aplicada a perfiles repetidos del mismo crédito", { key: effect.key, profiles: result.matchedCount });
 }
 

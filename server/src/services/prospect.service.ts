@@ -1,7 +1,7 @@
 // Acceso a datos del prospecto (spec-11 y spec-12): leerlo, empezar (o volver a empezar) el flujo, avanzar o terminar
 // un paso, cerrarlo porque pasó con una persona o porque se bloqueó el contacto (spec-35) y guardar sus fotos. Cada escritura es una sola operación atómica (§12) y solo avanza si el prospecto sigue
 // en el paso que se contestó: si llegan dos mensajes casi juntos, el segundo no pisa al primero.
-import type { FilterQuery } from "mongoose";
+import type { QueryFilter } from "mongoose";
 import { isAllowedProspectTransition } from "../mappers/prospect.mapper.js";
 import { Prospect } from "../models/Prospect.js";
 import { PROSPECT_PHOTO_COUNT } from "../shared/limits.constants.js";
@@ -159,7 +159,7 @@ export async function addProspectPhoto(input: AddProspectPhotoInput): Promise<Pr
  * avisó ese conteo. El conteo se compara en la misma consulta (`$expr`), así que también vale como condición del
  * reclamo: una foto que llega entretanto cambia el conteo.
  */
-function photosNoticeFilter(input: ProspectPhotosNoticeFilterInput): FilterQuery<ProspectLean> {
+function photosNoticeFilter(input: ProspectPhotosNoticeFilterInput): QueryFilter<ProspectLean> {
   return {
     step: "PHOTOS",
     outcome: PROSPECT_IN_PROGRESS,
@@ -184,7 +184,7 @@ export async function claimPhotosNotice(input: ProspectPhotosNoticeClaimInput): 
   return Prospect.findOneAndUpdate(
     { _id: input.prospectId, ...photosNoticeFilter({ cutoff: input.cutoff }) },
     [{ $set: { photosNoticeCount: { $size: "$businessPhotos" } } }],
-    { new: true, projection: { waId: 1, businessPhotos: 1 } }
+    { updatePipeline: true, new: true, projection: { waId: 1, businessPhotos: 1 } }
   ).lean<ProspectPhotosNoticeLean>();
 }
 

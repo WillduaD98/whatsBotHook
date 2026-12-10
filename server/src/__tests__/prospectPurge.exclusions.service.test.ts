@@ -8,7 +8,7 @@
 // - spec-35 ("Aprobado por WD" 5 y "Decisiones del inventario"): un bloqueo ACTIVO (se conserva como evidencia); un
 //   desbloqueado vuelve a la regla normal y su historial del bloqueo sobrevive aparte.
 // Protegida = su conversación, sus datos y sus archivos quedan y no se guarda registro.
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { runProspectPurge } from '../services/prospectPurge.service.js';
 import { contactBlockDb, contactBlockChangeModel, givenContactBlock } from './helpers/contactBlockStore.js';
 import { leadAt } from './helpers/funnelFixtures.js';
@@ -80,6 +80,12 @@ const NOT_PROTECTED: PurgeExclusionCase[] = [
 beforeEach(() => {
   vi.spyOn(process.stdout, 'write').mockImplementation(() => true);
   givenInactivePerson();
+});
+
+// vitest 4 (spec-39): sin restaurar, cada `vi.spyOn` del caso siguiente reusa el mismo espía y sus llamadas se
+// acumulan (los logs de un caso aparecían en otro). Solo se restauran los espías; los `vi.fn` se reinician arriba.
+afterEach(() => {
+  vi.restoreAllMocks();
 });
 
 describe('runProspectPurge · protegidos (no se borran)', () => {

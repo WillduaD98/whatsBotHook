@@ -108,7 +108,8 @@ describe('una pasada · a quién y qué se le avisa', () => {
     expect(fakes.findOneAndUpdate.mock.calls).toStrictEqual([[
       { _id: PROSPECT_ID, ...NOTICE_FILTER },
       [{ $set: { photosNoticeCount: { $size: '$businessPhotos' } } }],
-      { new: true, projection: { waId: 1, businessPhotos: 1 } }
+      // spec-39 (cambio declarado): mongoose 9 exige `updatePipeline: true` en cada escritura con pipeline.
+      { new: true, projection: { waId: 1, businessPhotos: 1 }, updatePipeline: true }
     ]]);
     expect(fakes.sendText.mock.calls).toStrictEqual([[{ to: WAID, text, senderPhoneNumberId: undefined }]]);
     expect(fakes.saveOutgoingMessage.mock.calls).toStrictEqual([[{ waId: WAID, text, messageId: 'wamid.notice' }]]);

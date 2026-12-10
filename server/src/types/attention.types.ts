@@ -1,7 +1,7 @@
 // Types de la solicitud de atención personalizada (spec-14 A4a; spec-15: un concepto = un archivo): su estado, las
 // entradas del flujo, del mapper puro (transiciones, nombre, aviso del 3.er "no entendí"), de la cola y del service que
 // la guarda. Solo types (§2); los valores del estado viven en shared/attention.constants.ts.
-import type { FilterQuery } from "mongoose";
+import type { QueryFilter } from "mongoose";
 import type { ATTENTION_STATUSES } from "../shared/attention.constants.js";
 import type { ConversationLean, ConversationStage } from "./conversation.types.js";
 import type { NowInput } from "./date.types.js";
@@ -107,7 +107,7 @@ export type AttentionAnswerInput = AttentionMessageInput & {
 };
 
 /** Filtro sobre las conversaciones de la cola de atención (vencidas, de la pestaña, "Atendido"). */
-export type AsesorConversationFilter = FilterQuery<ConversationLean>;
+export type AsesorConversationFilter = QueryFilter<ConversationLean>;
 
 /**
  * Entrada de `buildAsesorExpiredFilter`: el momento actual y si solo cuentan las solicitudes del flujo nuevo (con

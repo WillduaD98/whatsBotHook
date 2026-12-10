@@ -23,7 +23,9 @@ export function expectBotMoved(input: ExpectBotMovedInput): void {
     ? { $set: { stage: to, stageEnteredAt: expect.any(Date), lostReason, stageBeforeLost } }
     : { $set: { stage: to, stageEnteredAt: expect.any(Date) }, $unset: { lostReason: 1, stageBeforeLost: 1 } };
   expect(funnelDb.leadUpdateOne.mock.calls).toStrictEqual([[{ _id: new Types.ObjectId(LEAD_ID), stage: from }, update]]);
-  expect(funnelDb.historyCreate.mock.calls).toStrictEqual([[{ waId, from, to, lostReason, actor, at: expect.any(Date) }]]);
+  // spec-39 (cambio declarado, decisión 5): las llaves `undefined` ya no viajan; en Mongo se guarda lo mismo.
+  const reason = lostReason === undefined ? {} : { lostReason };
+  expect(funnelDb.historyCreate.mock.calls).toStrictEqual([[{ waId, from, to, ...reason, actor, at: expect.any(Date) }]]);
 }
 
 /** No se movió la etapa ni se escribió el historial. */

@@ -1,6 +1,7 @@
 // Estado de la conversación y su historial en Mongo: crea o actualiza la conversación de un teléfono, guarda los
 // mensajes entrantes y salientes (subiendo la conversación al tope de la lista), cambia en qué parte del bot va y
 // actualiza el estatus de entrega de un saliente. El teléfono siempre se guarda en el formato interno (`normalizeTo`).
+import { isMessageType } from "../mappers/messageType.mapper.js";
 import { Conversation } from "../models/Conversation.js";
 import { Message } from "../models/Message.js";
 import {
@@ -20,7 +21,11 @@ import type {
 } from "../types/panelMessage.types.js";
 import type { WebhookStatusUpdate } from "../types/webhook.types.js";
 import type { WaIdInput } from "../types/whatsapp.types.js";
+import { withoutUndefined } from "../utils/definedFields.js";
+import { createLogger } from "../utils/logger.js";
 import { normalizeTo } from "../utils/normalize.js";
+
+const log = createLogger("context");
 
 /** Suscripción con la que nace una conversación nueva. */
 const NEW_CONVERSATION_SUBSCRIPTION = "SUSCRITO";
@@ -44,22 +49,33 @@ export async function upsertConversation(input: WaIdInput) {
 /**
  * Guarda un mensaje entrante y sube su conversación al tope de la lista (como WhatsApp). El `waId` se normaliza; el
  * `messageId` solo se guarda si trae texto (recortado), nunca `null`. Si llega duplicado (mismo waId + messageId) Mongo
- * lanza por el índice único y quien llama lo atrapa. Una ubicación guarda sus coordenadas en `location` (spec-28).
+ * lanza por el índice único y quien llama lo atrapa. Una ubicación guarda sus coordenadas en `location` (spec-28). Un
+ * tipo de Meta que el historial no guarda ("reaction", "button"…) no se guarda, como antes (spec-39): se loguea su
+ * tipo (sin teléfono ni texto) y devuelve `null`.
  */
 export async function saveIncomingMessage(input: IncomingMessageRecord) {
-  const waId = normalizeTo({ waId: input.waId });
+  const type = input.type || "text";
   const messageId = input.messageId?.trim();
-  const saved = await Message.create({
-    waId,
-    direction: "incoming",
-    text: input.text,
-    type: input.type || "text",
-    mediaUrl: input.mediaUrl,
-    mimeType: input.mimeType,
-    caption: input.caption,
-    ...(messageId ? { messageId } : {}),
-    ...(input.location ? { location: input.location } : {})
-  });
+  if (!isMessageType(type)) {
+    log.info("Mensaje entrante de un tipo que el historial no guarda", { type, messageId });
+    return null;
+  }
+  const waId = normalizeTo({ waId: input.waId });
+  const saved = await Message.create(
+    withoutUndefined({
+      fields: {
+        waId,
+        direction: "incoming",
+        text: input.text,
+        type,
+        mediaUrl: input.mediaUrl,
+        mimeType: input.mimeType,
+        caption: input.caption,
+        ...(messageId ? { messageId } : {}),
+        ...(input.location ? { location: input.location } : {})
+      }
+    })
+  );
   await Conversation.updateOne({ waId }, { $set: { lastMessageAt: new Date() } });
   return saved;
 }
@@ -73,18 +89,22 @@ function outgoingMessageIdOf(input: OutgoingMessageRecordInput): string {
 /** Guarda un mensaje saliente (enviado) y sube su conversación al tope de la lista. */
 export async function saveOutgoingMessage(input: OutgoingMessageRecordInput) {
   const waId = normalizeTo({ waId: input.waId });
-  const saved = await Message.create({
-    waId,
-    direction: "outgoing",
-    status: "sent",
-    messageId: outgoingMessageIdOf(input),
-    type: input.type || "text",
-    mediaUrl: input.mediaUrl,
-    mimeType: input.mimeType,
-    caption: input.caption,
-    metadata: input.metadata ?? null,
-    text: input.text
-  });
+  const saved = await Message.create(
+    withoutUndefined({
+      fields: {
+        waId,
+        direction: "outgoing",
+        status: "sent",
+        messageId: outgoingMessageIdOf(input),
+        type: input.type || "text",
+        mediaUrl: input.mediaUrl,
+        mimeType: input.mimeType,
+        caption: input.caption,
+        metadata: input.metadata ?? null,
+        text: input.text
+      }
+    })
+  );
   await Conversation.updateOne({ waId }, { $set: { lastMessageAt: new Date() } });
   return saved;
 }

@@ -7,7 +7,7 @@
 // - Si una carga falla → 500 { message: 'Error uploading credits CSV' } y el log no lleva el contenido del CSV.
 // Se usan el middleware de upload real (multer) y el handler real; solo se aíslan las dos cargas (BD).
 import express from 'express';
-import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const { upsertCredits, loadClientesCreditoFromCsv } = vi.hoisted(() => ({
   upsertCredits: vi.fn(),
@@ -60,6 +60,12 @@ afterAll(async () => {
 beforeEach(() => {
   upsertCredits.mockReset();
   loadClientesCreditoFromCsv.mockReset();
+});
+
+// vitest 4 (spec-39): sin restaurar, cada `vi.spyOn` del caso siguiente reusa el mismo espía y sus llamadas se
+// acumulan (los logs de un caso aparecían en otro). Solo se restauran los espías; los `vi.fn` se reinician arriba.
+afterEach(() => {
+  vi.restoreAllMocks();
 });
 
 describe('POST /api/credits/upload · 400 (sin cambio)', () => {
