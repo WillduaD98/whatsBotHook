@@ -5,33 +5,33 @@ import { describe, it, expect } from 'vitest';
 import { toConversationSnapshot, asksForInformation, isInBotFlow } from '../mappers/incomingMessage.mapper';
 
 // spec-08 (cambio declarado): el snapshot ya no lleva subscriptionOfferPending, aunque una conversación vieja en BD
-// todavía lo tenga.
+// todavía lo tenga. spec-43 (cambio declarado): lleva clienteVerificado (solo `true` cuenta; sin conversación, false).
 describe('toConversationSnapshot (P6)', () => {
   it('sin conversación → etapa "start", intención vacía, sin slots', () => {
-    expect(toConversationSnapshot({ conversation: null })).toStrictEqual({ stage: 'start', lastIntent: '', slots: undefined, attentionStatus: null });
-    expect(toConversationSnapshot({ conversation: undefined })).toStrictEqual({ stage: 'start', lastIntent: '', slots: undefined, attentionStatus: null });
+    expect(toConversationSnapshot({ conversation: null })).toStrictEqual({ stage: 'start', lastIntent: '', slots: undefined, attentionStatus: null, clienteVerificado: false });
+    expect(toConversationSnapshot({ conversation: undefined })).toStrictEqual({ stage: 'start', lastIntent: '', slots: undefined, attentionStatus: null, clienteVerificado: false });
   });
 
   it('con conversación → copia stage, lastIntent y slots; una oferta de suscripción vieja en BD se ignora', () => {
-    const conversation = { stage: 'CLIENTE:MENU', lastIntent: 'PAGOS', slots: { numeroCredito: '123' }, subscriptionOfferPending: true };
+    const conversation = { stage: 'CLIENTE:MENU', lastIntent: 'PAGOS', slots: { numeroCredito: '123' }, subscriptionOfferPending: true, clienteVerificado: true };
     expect(toConversationSnapshot({ conversation })).toStrictEqual({
-      stage: 'CLIENTE:MENU', lastIntent: 'PAGOS', slots: { numeroCredito: '123' }, attentionStatus: null
+      stage: 'CLIENTE:MENU', lastIntent: 'PAGOS', slots: { numeroCredito: '123' }, attentionStatus: null, clienteVerificado: true
     });
   });
 
   it('etapa vacía → "start"; slots que no son objeto → undefined', () => {
-    const conversation = { stage: '', lastIntent: '', slots: 'roto' };
-    expect(toConversationSnapshot({ conversation })).toStrictEqual({ stage: 'start', lastIntent: '', slots: undefined, attentionStatus: null });
+    const conversation = { stage: '', lastIntent: '', slots: 'roto', clienteVerificado: false };
+    expect(toConversationSnapshot({ conversation })).toStrictEqual({ stage: 'start', lastIntent: '', slots: undefined, attentionStatus: null, clienteVerificado: false });
   });
 
   // spec-14 A4a: la foto lleva el estado de la solicitud de atención personalizada (o null si no hay).
   it.each(['ASKING_NAME', 'WRITING', 'QUEUED'] as const)('con solicitud de atención en %s → attentionStatus %s', (status) => {
-    const conversation = { stage: 'ASESOR', lastIntent: 'ATENCION', slots: {}, attention: { status, reasonMessages: 1 } };
+    const conversation = { stage: 'ASESOR', lastIntent: 'ATENCION', slots: {}, attention: { status, reasonMessages: 1 }, clienteVerificado: false };
     expect(toConversationSnapshot({ conversation }).attentionStatus).toBe(status);
   });
 
   it('sin solicitud (attention null, como queda por default) → attentionStatus null', () => {
-    const conversation = { stage: 'start', lastIntent: '', slots: {}, attention: null };
+    const conversation = { stage: 'start', lastIntent: '', slots: {}, attention: null, clienteVerificado: false };
     expect(toConversationSnapshot({ conversation }).attentionStatus).toBeNull();
   });
 });

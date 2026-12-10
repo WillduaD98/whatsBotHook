@@ -18,7 +18,8 @@ export type ClienteMockedModule =
   | 'sleep'
   | 'paths'
   | 'renovacionCita'
-  | 'prospect';
+  | 'prospect'
+  | 'creditPhoneChange';
 
 /** Entrada de la fábrica de un módulo aislado: cuál es y sus exports reales (se conservan los que no se sustituyen). */
 export type ClienteMockedModuleInput = {
@@ -147,4 +148,11 @@ export type RenewalGuardrailCase = Pick<RenewalFlowInput, 'stage'> & {
 export type AttentionStartedInput = {
   status: 'ASKING_NAME' | 'ASKING_REASON';
   name: string | null;
+};
+
+/** Entrada de `discardProof` (spec-40): el comprobante, el body (vacío por omisión) y si va sin token. */
+export type DiscardProofInput = {
+  id: string;
+  body?: Record<string, unknown>;
+  withoutToken?: boolean;
 };

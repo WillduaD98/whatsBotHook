@@ -11,6 +11,8 @@
 //   original, mensaje de BD o "Error al escribir en la base de datos") y se conservan los conteos de lo escrito.
 // - Cualquier otro error (red, BD caída, o uno sin operaciones rechazadas) sube tal cual → 500 (§9).
 // El error parcial es un `MongoBulkWriteError` REAL del driver (helpers/bulkWriteFailure.ts).
+// spec-41 (cambio declarado): el resumen de la carga suma keptCoveredPayments (pagos ya cubiertos que se conservaron);
+// spec-42 (cambio declarado): y keptProgress (créditos a los que se les dejó el avance del sistema).
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { bulkWriteFailure } from './helpers/bulkWriteFailure.js';
 
@@ -31,7 +33,7 @@ beforeEach(() => {
 
 describe('upsertCredits · filas inválidas', () => {
   it('sin filas → resumen en ceros y no toca BD', async () => {
-    expect(await upsertCredits({ rows: [] })).toEqual({ recibidos: 0, insertados: 0, actualizados: 0, omitidos: 0, errores: [] });
+    expect(await upsertCredits({ rows: [] })).toEqual({ recibidos: 0, insertados: 0, actualizados: 0, omitidos: 0, keptCoveredPayments: 0, keptProgress: 0, errores: [] });
     expect(bulkWrite).not.toHaveBeenCalled();
   });
 
@@ -43,6 +45,7 @@ describe('upsertCredits · filas inválidas', () => {
       insertados: 0,
       actualizados: 0,
       omitidos: 2,
+      keptCoveredPayments: 0, keptProgress: 0,
       errores: [
         { fila: 0, motivo: 'clabe requerida' },
         { fila: 1, motivo: 'numeroCredito vacío o inválido' }
@@ -56,7 +59,7 @@ describe('upsertCredits · filas inválidas', () => {
 it('fila con teléfono inválido → omitida con "waId inválido" y no toca BD', async () => {
   const result = await upsertCredits({ rows: [{ numeroCredito: '2', nombre: 'Eva', clabe: 'C', referencia: 'R', waId: 'abc' }] });
   expect(result).toEqual({
-    recibidos: 1, insertados: 0, actualizados: 0, omitidos: 1, errores: [{ fila: 0, motivo: 'waId inválido (usa 52 + 10 dígitos)' }]
+    recibidos: 1, insertados: 0, actualizados: 0, omitidos: 1, keptCoveredPayments: 0, keptProgress: 0, errores: [{ fila: 0, motivo: 'waId inválido (usa 52 + 10 dígitos)' }]
   });
   expect(bulkWrite).not.toHaveBeenCalled();
 });
@@ -94,6 +97,7 @@ describe('upsertCredits · escritura', () => {
       insertados: 1,
       actualizados: 1,
       omitidos: 1,
+      keptCoveredPayments: 0, keptProgress: 0,
       errores: [{ fila: 1, motivo: 'clabe requerida' }]
     });
   });
@@ -129,6 +133,7 @@ describe('upsertCredits · BD rechaza algunas operaciones (MongoBulkWriteError)'
       insertados: 0,
       actualizados: 1,
       omitidos: 1,
+      keptCoveredPayments: 0, keptProgress: 0,
       errores: [{ fila: 0, motivo: 'Error al escribir en la base de datos' }]
     });
   });

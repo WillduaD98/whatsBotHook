@@ -3,10 +3,11 @@ import type { z } from "zod";
 import type { metaErrorResponseSchema } from "../schemas/metaErrorResponse.schema.js";
 import type { HOOK_IMAGE_FORMATS, PILOTO_PAYMENT_BUTTONS, PILOTO_TEMPLATES } from "../shared/pilotoTemplates.constants.js";
 import type { ConversationStage } from "./conversation.types.js";
+import type { CreditNumber } from "./credit.types.js";
 import type { InvalidDataCode } from "./domainError.types.js";
 import type { IncomingMessageContext } from "./incomingMessage.types.js";
 import type { ConversationSlots } from "./slots.types.js";
-import type { BusinessPhoneNumberId, IncomingContent, WaId, WhatsAppTemplateInput } from "./whatsapp.types.js";
+import type { BusinessPhoneNumberId, IncomingContent, WaId } from "./whatsapp.types.js";
 
 /** Nombre de una plantilla del piloto, tal como está dada de alta en Meta (`PILOTO_TEMPLATES`). */
 export type PilotoTemplateName = (typeof PILOTO_TEMPLATES)[number];
@@ -205,9 +206,13 @@ export type SendPilotoTemplateInput = {
   template: PilotoTemplateInput;
 };
 
-/** Entrada de `sendPilotoTemplateWithClient`: el cliente, sus datos del piloto ya resueltos y la plantilla con lo suyo. */
+/**
+ * Entrada de `sendPilotoTemplateWithClient`: el cliente, sus datos del piloto ya resueltos y la plantilla con lo suyo.
+ * Desde la Cartera lleva el crédito (spec-40); desde el panel del piloto, no.
+ */
 export type PilotoTemplateWithClientInput = SendPilotoTemplateInput & {
   client: PilotoClientData;
+  numeroCredito?: CreditNumber | undefined;
 };
 
 /**
@@ -217,12 +222,6 @@ export type PilotoTemplateWithClientInput = SendPilotoTemplateInput & {
 export type PilotoTemplateRequestInput = {
   waId: unknown;
   body: unknown;
-};
-
-/** Entrada de `sendToMeta`: el cliente y la plantilla ya armada. */
-export type MetaTemplateSendInput = {
-  waId: WaId;
-  template: WhatsAppTemplateInput;
 };
 
 /** Entrada de `isAutomaticReceipt`: lo necesario para decidir si una foto/PDF entrante se toma como comprobante. */

@@ -1,6 +1,8 @@
 // Types de los tests del embudo de crédito (spec-14 A1). Solo types (CLAUDE.md §2).
 import type { AttentionPendingRow } from '../../types/attention.types.js';
 import type { CreditContactRow } from '../../types/credit.types.js';
+import type { JsonBody } from './broadcastTest.types.js';
+import type { PanelJsonBody } from './panelRoutes.types.js';
 import type { FunnelLeadLean, FunnelLostReason, FunnelProspectStage, FunnelStage } from '../../types/funnel.types.js';
 import type { UpdateWithAggregationPipeline } from 'mongoose';
 import type { ConversationLean } from '../../types/conversation.types.js';
@@ -199,4 +201,20 @@ export type ProspectOfInput = {
 export type MarksOfInput = {
   text: string;
   key: string;
+};
+
+/** spec-44: el último mensaje del cliente (abre su ventana de 24 h), o `null` si nunca escribió. */
+export type LastMessageAtInput = {
+  at: Date | null;
+};
+
+/** spec-44: el body de un "Mover a…". */
+export type LostMoveInput = {
+  json: PanelJsonBody;
+};
+
+/** spec-44: lo que respondió "Mover a…": su status y el aviso tal como salió en el JSON. */
+export type LostMoveResult = {
+  status: number;
+  notice: JsonBody[string];
 };

@@ -188,11 +188,13 @@ describe('POST /api/funnel/:id/move · "Mover a…"', () => {
     funnelDb.leadByIdLean.mockResolvedValueOnce(before).mockResolvedValueOnce(leadAt({ stage: 'PERDIDO', lostReason: 'NO_CONTESTA', stageBeforeLost: 'CALIFICANDO' }));
     funnelDb.leadUpdateOne.mockResolvedValue({ acknowledged: true, matchedCount: 1, modifiedCount: 1, upsertedCount: 0 });
 
-    const json = { from: 'CALIFICANDO', to: 'PERDIDO', lostReason: 'NO_CONTESTA', username: 'otro-usuario', waId: '520000000000' };
+    const json = { from: 'CALIFICANDO', to: 'PERDIDO', lostReason: 'NO_CONTESTA' };
     const result = await funnelRequest({ method: 'POST', path: `/funnel/${LEAD_ID}/move`, json });
 
     expect(result.status).toBe(200);
     expect(JSON.parse(result.text).card).toMatchObject({ stage: 'PERDIDO', lostReason: 'NO_CONTESTA' });
+    // spec-44 (cambio declarado): toda respuesta de "Mover a…" lleva notice; en un movimiento sin aviso, null.
+    expect(JSON.parse(result.text)).toHaveProperty('notice', null);
     expect(funnelDb.leadUpdateOne.mock.calls).toStrictEqual([[
       { _id: before._id, stage: 'CALIFICANDO' },
       { $set: { stage: 'PERDIDO', stageEnteredAt: expect.any(Date), lostReason: 'NO_CONTESTA', stageBeforeLost: 'CALIFICANDO' } }
@@ -204,6 +206,13 @@ describe('POST /api/funnel/:id/move · "Mover a…"', () => {
 
   // spec-31 (cambio de dato aprobado por el Arquitecto): el destino de los dos 409 de concurrencia pasa de CITA_AGENDADA
   // a EN_ANALISIS, porque CITA_AGENDADA ya no se alcanza moviendo a mano; así siguen cuidando su propia regla.
+  // spec-44 (cambio declarado): antes el usuario y el teléfono del body se ignoraban; ahora el body estricto da 400.
+  it('el body trae username o waId (el actor sale del token) → 400 datos inválidos, sin escribir', async () => {
+    const json = { from: 'CALIFICANDO', to: 'PERDIDO', lostReason: 'NO_CONTESTA', username: 'otro-usuario', waId: '520000000000' };
+    const result = await funnelRequest({ method: 'POST', path: `/funnel/${LEAD_ID}/move`, json });
+    expect([result.status, funnelDb.leadUpdateOne.mock.calls, funnelDb.historyCreate.mock.calls]).toStrictEqual([400, [], []]);
+  });
+
   it('la etapa ya no es la que vio el panel → 409, sin escribir', async () => {
     funnelDb.leadByIdLean.mockResolvedValue(leadAt({ stage: 'SOLICITUD_COMPLETA' }));
     const result = await funnelRequest({ method: 'POST', path: `/funnel/${LEAD_ID}/move`, json: { from: 'CALIFICANDO', to: 'EN_ANALISIS' } });

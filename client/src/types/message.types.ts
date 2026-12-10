@@ -1,11 +1,19 @@
 // Types de los mensajes de un chat en el panel (historial, texto libre, plantillas), derivados del schema que revisa
 // la respuesta del servidor. Solo types (§25).
 import type { z } from 'zod';
-import type { messageDtoSchema, messageListSchema } from '../schemas/message.schema';
+import type { deliveryErrorSchema, messageDtoSchema, messageListSchema } from '../schemas/message.schema';
 import type { ApiAccessInput } from './api.types';
 
 /** Mensaje como lo manda el servidor (MessageDto, spec-08 D10). */
 export type MessageDto = z.output<typeof messageDtoSchema>;
+
+/** Por qué Meta no entregó un mensaje: su code y su título (spec-40). */
+export type DeliveryErrorDto = z.output<typeof deliveryErrorSchema>;
+
+/** Entrada de `notDeliveredText`: el error de Meta, o `null` si "failed" llegó sin uno legible. */
+export type NotDeliveredTextInput = {
+  error: DeliveryErrorDto | null;
+};
 
 /** Historial de un chat que manda `GET /api/messages/:waId`. */
 export type MessageListDto = z.output<typeof messageListSchema>;

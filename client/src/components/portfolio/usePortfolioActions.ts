@@ -1,8 +1,16 @@
-// Estado de los diálogos de la Cartera ("Pago físico", "Actualizar monto" y "Recordatorio"): cuál está abierto y de
-// qué renglón, el beneficio elegido para la plantilla de 2 días antes (spec-27), el envío y el texto de error del
-// servidor. Nada cambia en la lista hasta que el servidor confirma.
+// Estado de los diálogos de la Cartera ("Pago físico", "Actualizar monto", "Recordatorio" y "Teléfono", spec-41): cuál
+// está abierto y de qué renglón, el beneficio elegido para la plantilla de 2 días antes (spec-27), el envío y el texto
+// de error del servidor. Nada cambia en la lista hasta que el servidor confirma; si el recordatorio se rechaza por
+// algo que no es validación (502 de WhatsApp, 409 del piloto, spec-40), la lista se recarga para mostrar
+// "⚠ No entregado" y el diálogo sigue abierto con el texto del rechazo.
 import { useCallback, useState } from 'react';
-import { PORTFOLIO_ACTION_ERROR_MESSAGE, registerPhysicalPayment, sendPortfolioReminder, updatePortfolioAmount } from '../../lib/portfolio';
+import {
+  PORTFOLIO_ACTION_ERROR_MESSAGE,
+  registerPhysicalPayment,
+  sendPortfolioReminderFromDialog,
+  updateCreditPhone,
+  updatePortfolioAmount
+} from '../../lib/portfolio';
 import type {
   PilotoReminderBenefit,
   PilotoReminderBenefitInput,
@@ -49,7 +57,11 @@ export function usePortfolioActions(input: PortfolioActionsHookInput): Portfolio
       if (target) await run({ send: () => updatePortfolioAmount({ ...target, ...change }), onDone: done });
     },
     confirmReminder: async () => {
-      if (target) await run({ send: () => sendPortfolioReminder({ ...target, benefit }), onDone: done });
+      const request = target && { ...target, benefit, onRejectedAfterSend: onSaved };
+      if (request) await run({ send: () => sendPortfolioReminderFromDialog(request), onDone: done });
+    },
+    confirmPhone: async ({ phone }) => {
+      if (target) await run({ send: () => updateCreditPhone({ ...target, phone }), onDone: done });
     },
     benefit,
     chooseBenefit

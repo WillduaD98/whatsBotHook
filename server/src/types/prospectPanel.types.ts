@@ -38,8 +38,8 @@ export type ConfirmProspectVisitInput = {
   now: Date;
 };
 
-/** Entrada de `isConfirmWindowOpen`: el último mensaje del prospecto (si se sabe) y el momento actual. */
-export type ConfirmWindowInput = {
+/** Entrada de `isFreeTextWindowOpen`: el último mensaje del prospecto (si se sabe) y el momento actual. */
+export type FreeTextWindowInput = {
   lastUserInteractionAt: Date | null;
   now: Date;
 };

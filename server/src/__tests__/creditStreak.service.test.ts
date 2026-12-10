@@ -56,7 +56,7 @@ describe('cubrir un pago cambia la racha del perfil', () => {
   it('el CSV lo deja cubierto (misma fecha) → la racha no cambia', async () => {
     givenStreakProfile({ numeroCredito: NUMERO, racha: 5 });
     await registerPhysicalPayment({ ...PAY_DEC_14, amount: 500 });
-    expect(await writeCsvPayments({ payments: [{ numeroCredito: NUMERO, fila: 2, dueDay: '2026-12-14', amount: 500 }] })).toStrictEqual([]);
+    expect(await writeCsvPayments({ payments: [{ numeroCredito: NUMERO, fila: 2, dueDay: '2026-12-14', amount: 500, progress: null }] })).toStrictEqual({ errores: [], keptCoveredPayments: 0, keptProgress: 0 }); // spec-41/42: el resultado de la carga
     expect(streaksOf({ numeroCredito: NUMERO })).toStrictEqual([5]);
   });
 

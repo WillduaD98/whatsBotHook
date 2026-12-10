@@ -62,7 +62,7 @@ export const OUTSIDE_CHOSEN_CITY_FLAG = "UBICACION_FUERA_DE_CIUDAD" satisfies (t
 /**
  * Cómo va o cómo terminó el prospecto. `POR_CONFIRMAR`: mandó su solicitud completa y espera que el equipo confirme
  * la visita desde el panel; `CITA_CONFIRMADA`: el panel ya confirmó el día (spec-12); `BLOQUEADO`: se cerró porque se
- * bloqueó el contacto (spec-35).
+ * bloqueó el contacto (spec-35); `NO_CUMPLE_CONDICIONES`: el panel lo movió a Perdido con ese motivo (spec-44).
  */
 export const PROSPECT_OUTCOMES = [
   "EN_CURSO",
@@ -75,8 +75,31 @@ export const PROSPECT_OUTCOMES = [
   "PASO_A_PERSONA",
   "POR_CONFIRMAR",
   "CITA_CONFIRMADA",
-  "BLOQUEADO"
+  "BLOQUEADO",
+  "NO_CUMPLE_CONDICIONES"
 ] as const;
+
+/**
+ * Desenlace cuando el panel lo movió a Perdido por "No cumplió condiciones" (spec-44): la solicitud se cierra (sale de
+ * "Por confirmar") y, si el panel lo saca de Perdido, vuelve a como iba (`outcomeBeforeLost`).
+ */
+export const PROSPECT_NOT_ELIGIBLE = "NO_CUMPLE_CONDICIONES" satisfies (typeof PROSPECT_OUTCOMES)[number];
+
+/**
+ * Desenlaces cerrados (spec-43 y spec-44): si vuelve a escribir, recibe el texto de su cierre (uno cada 24 h) y sus
+ * medios no se guardan. Los del bot se reinician con la palabra de campaña o "Solicitud"; `NO_CUMPLE_CONDICIONES` no
+ * (solo el panel lo reactiva). `SALIO_VOY_A_EMPEZAR` es el "sin negocio" del embudo. No entran `PASO_A_PERSONA` ni
+ * `BLOQUEADO` (ese tiene su mensaje neutro, spec-35).
+ */
+export const PROSPECT_CLOSED_OUTCOMES = [
+  "SIN_COBERTURA_ESTADO",
+  "SIN_COBERTURA_CIUDAD",
+  "SIN_COBERTURA_ZONA",
+  "NO_ACEPTO_AVISO",
+  "ABRE_POCOS_DIAS",
+  "SALIO_VOY_A_EMPEZAR",
+  PROSPECT_NOT_ELIGIBLE
+] as const satisfies readonly (typeof PROSPECT_OUTCOMES)[number][];
 
 /** Desenlace de la solicitud que se cerró porque se bloqueó el contacto (spec-35): sale de "Por confirmar". */
 export const PROSPECT_BLOCKED = "BLOQUEADO" satisfies (typeof PROSPECT_OUTCOMES)[number];

@@ -1,8 +1,10 @@
-// Endpoints REST de la pantalla Cartera (spec-18 B1): la pestaña con sus conteos, "Pago físico", "Actualizar monto" y
-// "Recordatorio". Handlers delgados (§7): leen `req` con su mapper (Zod), toman el actor del token, delegan y
-// responden el DTO. Los `PortfolioError` (400/404/409) y cualquier falla llegan al errorHandler por `asyncHandler`.
+// Endpoints REST de la pantalla Cartera (spec-18 B1): la pestaña con sus conteos, "Pago físico", "Actualizar monto",
+// "Recordatorio" y la corrección del teléfono (spec-41). Handlers delgados (§7): leen `req` con su mapper (Zod),
+// toman el actor del token, delegan y responden el DTO. Los `PortfolioError` (400/404/409) y cualquier falla llegan
+// al errorHandler por `asyncHandler`.
 import type { Request, Response } from "express";
 import { panelActorOf } from "../mappers/authUser.mapper.js";
+import { toCreditPhoneBody } from "../mappers/creditPhone.mapper.js";
 import {
   toAmountUpdateBody,
   toPhysicalPaymentBody,
@@ -19,6 +21,7 @@ import {
   recordPhysicalPayment,
   sendPortfolioReminder
 } from "../services/portfolio.service.js";
+import { changeCreditPhone } from "../services/creditPhone.service.js";
 import type { PortfolioRowResponseInput } from "../types/portfolio.types.js";
 import { todayInMexico } from "../utils/fecha.js";
 
@@ -62,4 +65,15 @@ export async function portfolioReminderHandler(req: Request, res: Response) {
   const body = toPortfolioReminderBody({ body: req.body });
   await sendPortfolioReminder({ numeroCredito, ...body });
   return res.status(204).end();
+}
+
+/**
+ * PATCH /api/portfolio/:numeroCredito/phone   body: { waId } → el renglón con el teléfono nuevo (spec-41). 400 si no es
+ * un teléfono mexicano, 404 sin crédito activo, 409 si es de otro crédito activo. Quién lo cambió sale del token.
+ */
+export async function creditPhoneHandler(req: Request, res: Response) {
+  const numeroCredito = toPortfolioCreditNumber({ params: req.params });
+  const body = toCreditPhoneBody({ body: req.body });
+  await changeCreditPhone({ numeroCredito, ...body, username: panelActorOf({ authUser: req.authUser }), now: new Date() });
+  return respondRow({ res, numeroCredito });
 }

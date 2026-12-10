@@ -1,6 +1,8 @@
-// Un mensaje del historial: su adjunto, el texto renglón por renglón y la hora con las palomitas de entrega.
+// Un mensaje del historial: su adjunto, el texto renglón por renglón, por qué no se entregó si Meta lo marcó "failed"
+// ("⚠ No entregado · code: título", spec-44) y la hora con las palomitas de entrega.
 import React from 'react';
 import { messageTime } from '../../lib/chatDates';
+import { notDeliveredText } from '../../lib/message';
 import { splitLines } from '../../lib/text';
 import type { DeliveryTicksProps, MessageBubbleProps } from '../../types/chat.types';
 import { MessageAttachment } from './MessageAttachment';
@@ -16,8 +18,9 @@ const DeliveryTicks: React.FC<DeliveryTicksProps> = ({ status }) => (
 export const MessageBubble: React.FC<MessageBubbleProps> = (props) => {
   const { message } = props;
   const lines = splitLines({ text: message.text });
+  const outgoing = message.direction === 'outgoing';
   return (
-    <div className={`message ${message.direction === 'outgoing' ? 'outgoing' : 'incoming'}`}>
+    <div className={`message ${outgoing ? 'outgoing' : 'incoming'}`}>
       <div className="message-content">
         <MessageAttachment {...props} />
         {message.text && (
@@ -30,9 +33,12 @@ export const MessageBubble: React.FC<MessageBubbleProps> = (props) => {
             ))}
           </div>
         )}
+        {outgoing && message.status === 'failed' && (
+          <span className="message-delivery-error">{notDeliveredText({ error: message.deliveryError })}</span>
+        )}
         <span className="message-time">
           {messageTime({ date: message.createdAt })}
-          {message.direction === 'outgoing' && <DeliveryTicks status={message.status} />}
+          {outgoing && <DeliveryTicks status={message.status} />}
         </span>
       </div>
     </div>

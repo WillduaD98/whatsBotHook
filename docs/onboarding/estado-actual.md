@@ -185,3 +185,21 @@ Orden acordado con WD (2026-12-02): spec-06 ✅ → spec-07 ✅ → 1 (eliminar 
   - (4) spec-18 regla 1: un CSV con otra fecha cierra el pago abierto con `closedBy: CSV` y abre uno nuevo, así que una fecha vieja reabre un pago ya cubierto.
 
   Plan propuesto a WD; espera sus respuestas.
+- **WD (2026-12-10):**
+  - **Recordatorios:** quiere ver si el recordatorio que manda desde la Cartera llegó o no, porque nunca abre el chat.
+  - **Teléfono:** "okay", editable desde la tarjeta.
+  - **Pagos, saldo y Renovaciones:** "me parece bien la propuesta", con las columnas Pagos totales, Pagos realizados y Saldo, y Renovaciones con 2 pagos restantes o menos.
+  - **CSV que no regresa pagos ya cubiertos:** "me parece bien".
+  - **Nuevos pedidos:** reparar los pagos que borró el CSV sin mandar la confirmación; los comprobantes viejos pendientes, sin mandar mensajes; eliminar un comprobante sin el aviso de rechazo, con doble confirmación.
+  - **Hallazgo del Arquitecto:** "Pago físico" (`registerPhysicalPayment`) no le manda nada al cliente, así que sirve para reparar hoy.
+- **spec-40, spec-41 y spec-42 escritos y aprobados por WD (2026-12-10:** "1.- descartar. 2.- sí, 3.- ok"). En ese orden. spec-40 despachado a solo lectura. WD debe subir spec-39 en un commit propio.
+- **spec-39 subido por WD (commit d50e49f).** **spec-40 con OK DE EDICIÓN y textos aprobados.**
+- **spec-43 (horarios sin huecos y prospectos cerrados) escrito y aprobado por WD (2026-12-10).** El horario sale de `CLIENTE_CONTACT_HOURS`. Va después de spec-40.
+- **spec-42 suma "🔥 Racha N" en la Cartera** (aprobado por WD 2026-12-10).
+- **spec-40 PASA FINAL (2026-12-10).** Sigue spec-41. Hay un segundo flake (incomingMessage.funnel) junto al de app.webhook.
+- **spec-41:** WD decidió 1A (el 409 solo con otro nombre), 2A (lo editado a mano gana sobre el CSV) y aprobó los textos. spec-40 y spec-41 se suben en un solo commit.
+- **spec-41 PASA FINAL (2026-12-10).** WD sube spec-40 y spec-41 en un solo commit. Sigue spec-42 (con la racha en la Cartera).
+- **spec-44 (aviso por "No cumplió condiciones") escrito y aprobado por WD (2026-12-10).** Va después de spec-42 y spec-43. El texto del reporte de spec-42 lo eligió el Arquitecto (WD: "no sé").
+- **spec-42 PASA FINAL (2026-12-10).** spec-40, 41 y 42 pendientes del commit de WD. Sigue spec-43.
+- **spec-43 PASA FINAL (2026-12-10).** Sigue spec-44.
+- **spec-44 PASA FINAL (2026-12-10).** spec-40 a 44 tienen PASA y esperan el commit de WD. Cola vacía; lo siguiente que se recomienda es el disco de Render.

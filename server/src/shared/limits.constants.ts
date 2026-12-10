@@ -181,9 +181,10 @@ export const PROSPECT_PHOTOS_SWEEP_EVERY_SECONDS = 15;
 
 /**
  * Ventana de WhatsApp para escribirle sin plantilla: 24 horas desde su último mensaje (`lastUserInteractionAt`). Pasada
- * la ventana, el panel no puede confirmar la visita (C2 no saldría) hasta que vuelva a escribir.
+ * la ventana, el panel no puede confirmar la visita (C2 no saldría) ni mandar el aviso de "No cumplió condiciones"
+ * como texto (spec-44) hasta que vuelva a escribir.
  */
-export const PROSPECT_CONFIRM_WINDOW_MS = 24 * 60 * 60 * 1000;
+export const WHATSAPP_FREE_TEXT_WINDOW_MS = 24 * 60 * 60 * 1000;
 
 // --- Embudo de crédito (spec-14 tarea A) ---
 
@@ -206,6 +207,12 @@ export const MAX_FUNNEL_HISTORY_LISTED = 100;
  * plazo limita la marca de atención de un moroso desbloqueado a mano: como mucho un registro cada 24 h (WD 2026-12-10).
  */
 export const CONTACT_BLOCK_NEUTRAL_REPLY_INTERVAL_MS = 24 * 60 * 60 * 1000;
+
+/**
+ * Un prospecto que el bot cerró y vuelve a escribir recibe el texto de su cierre como máximo una vez en este plazo
+ * (spec-43: una ráfaga de fotos → un solo mensaje). Nombre propio: cambiarlo no mueve el del bloqueo.
+ */
+export const CLOSED_PROSPECT_REPLY_INTERVAL_MS = 24 * 60 * 60 * 1000;
 
 /** Caracteres de la nota interna opcional al bloquear o desbloquear (lo que entra del panel, §24). */
 export const CONTACT_BLOCK_NOTE_MAX_LENGTH = 500;
@@ -298,14 +305,36 @@ export const META_EVENTS_BACKOFF_BASE_MS = 60 * 1000;
  */
 export const META_ERROR_DETAIL_MAX_LENGTH = 300;
 
+/**
+ * Caracteres (code points) del título y del detalle de Meta que se guardan en el error de entrega de un mensaje
+ * (`Message.deliveryError`, spec-40: el webhook "failed" o el rechazo al enviar un recordatorio). Son textos de Meta
+ * sin tope propio; lo que pase se recorta con "…".
+ */
+export const MESSAGE_DELIVERY_ERROR_TEXT_MAX_LENGTH = 300;
+
 /** Días entre un pago semanal y el siguiente (spec-18, WD: "si alguien paga los lunes, siempre paga los lunes"). */
 export const WEEKLY_PAYMENT_INTERVAL_DAYS = 7;
 
 /** Largo máximo del texto de búsqueda de la Cartera (nombre o número de crédito) que entra por `q` (spec-18). */
 export const PORTFOLIO_SEARCH_MAX_LENGTH = 100;
 
+/**
+ * Largo máximo del teléfono que se escribe al corregirlo en la Cartera (spec-41): 52 o 521 + 10 dígitos, con espacios
+ * o guiones de sobra. Lo que pase se rechaza antes de normalizar.
+ */
+export const CREDIT_PHONE_INPUT_MAX_LENGTH = 25;
+
 /** Monto máximo que acepta la Cartera en "Pago físico" y "Actualizar monto" (spec-18): tope contra un dedo de más. */
 export const PORTFOLIO_AMOUNT_MAX = 1_000_000;
+
+/**
+ * Pagos restantes (Pagos totales − Pagos realizados) con los que un crédito entra a la pestaña "Renovaciones" de la
+ * Cartera (spec-42): con 2 o menos, ya toca ofrecerle la renovación (0 = ya pagó todo y sigue activo).
+ */
+export const RENEWAL_REMAINING_PAYMENTS = 2;
+
+/** Pagos totales mínimos de un crédito en la columna "Pagos totales" del CSV (spec-42): un crédito tiene al menos 1. */
+export const CREDIT_TOTAL_PAYMENTS_MIN = 1;
 
 /**
  * Intentos de escribir el pago de un crédito cuando otra escritura lo cambió entre la lectura y la escritura
@@ -403,3 +432,15 @@ export const AI_ROUTER_RATE_WINDOW_MS = 60 * 60 * 1000;
 
 /** Tokens máximos de la respuesta de la IA: solo devuelve `{"route": "..."}` (spec-23, decisión 1). */
 export const AI_ROUTER_MAX_OUTPUT_TOKENS = 256;
+
+/** Ventana del tope de envíos de texto libre desde el chat del panel (`POST /api/messages/send`): 1 minuto. */
+export const PANEL_SEND_TEXT_RATE_WINDOW_MS = 60 * 1000;
+
+/** Textos libres que se pueden mandar desde el chat del panel por IP en cada ventana (anti-abuso, §24). */
+export const PANEL_SEND_TEXT_RATE_MAX = 15;
+
+/** Ventana del tope de cargas del CSV de créditos (`POST /api/credits/upload`): 1 minuto. */
+export const CREDITS_UPLOAD_RATE_WINDOW_MS = 60 * 1000;
+
+/** Cargas del CSV de créditos por IP en cada ventana (cada carga escribe todo el catálogo; anti-abuso, §24). */
+export const CREDITS_UPLOAD_RATE_MAX = 5;

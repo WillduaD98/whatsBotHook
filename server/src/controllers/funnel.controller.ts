@@ -12,7 +12,7 @@ import {
   toFunnelMoveBody
 } from "../mappers/funnelDto.mapper.js";
 import { markAttended } from "../services/asesorQueue.service.js";
-import { moveFunnelStageByPanel } from "../services/funnel.service.js";
+import { moveFunnelLeadWithNotice } from "../services/lostNotice.service.js";
 import { getFunnelBoard } from "../services/funnelBoard.service.js";
 import { getFunnelConversationDetail, getFunnelLeadDetail } from "../services/funnelDetail.service.js";
 
@@ -45,16 +45,17 @@ export async function getFunnelConversationHandler(req: Request, res: Response) 
 }
 
 /**
- * POST /api/funnel/:id/move   body: { from, to, lostReason? } → mueve la etapa y responde la ficha ya movida. 400 si el
- * movimiento no está permitido, 404 si no existe, 409 si alguien la movió antes. Quién lo movió sale del token.
+ * POST /api/funnel/:id/move   body: { from, to, lostReason?, notify? } → mueve la etapa y responde la ficha ya movida
+ * con `notice` (el aviso de "No cumplió condiciones", spec-44; `null` en otro movimiento). 400 si el movimiento no
+ * está permitido, 404 si no existe, 409 si alguien la movió antes. Quién lo movió sale del token.
  */
 export async function moveFunnelLeadHandler(req: Request, res: Response) {
   const body = toFunnelMoveBody({ body: req.body });
   const username = panelActorOf({ authUser: req.authUser });
   const id = req.params.id ?? "";
-  await moveFunnelStageByPanel({ id, ...body, username });
+  const notice = await moveFunnelLeadWithNotice({ id, ...body, username });
   const detail = await getFunnelLeadDetail({ id });
-  return res.status(200).json(toFunnelLeadDetailDto({ detail, now: new Date() }));
+  return res.status(200).json({ ...toFunnelLeadDetailDto({ detail, now: new Date() }), notice });
 }
 
 /**

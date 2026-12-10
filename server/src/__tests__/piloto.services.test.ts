@@ -3,7 +3,6 @@
 // inventario). Corren reales pilotoRacha.flow, pilotoTemplates.service, clienteCredito.service, credit.service,
 // context.service y los mappers puros; solo se aísla la frontera: modelos, envío de WhatsApp, config, la pausa entre
 // mensajes y `findHookImage` (lee uploads/ del disco del server; aquí apunta a un archivo temporal real).
-import { AxiosError, AxiosHeaders } from 'axios';
 import fs from 'fs/promises';
 import os from 'os';
 import path from 'path';
@@ -11,12 +10,12 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 
 // Frontera aislada: setup/clientes.setup.ts (proyecto vitest "clientes", spec-03c).
 import * as harness from './helpers/clienteModuleMocks.js';
+import { metaRejection, metaRejectionWithBody, metaTimeout } from './helpers/metaRejection.js';
 import { explainStreak } from '../flows/pilotoRacha.flow.js';
 import { findClienteCreditoByWaId, findClienteWithCredit, loadClientesCreditoFromCsv } from '../services/clienteCredito.service.js';
 import { findCreditByNumber } from '../services/credit.service.js';
 import { sendPilotoTemplateToClient } from '../services/pilotoTemplates.service.js';
 import { bulkWriteFailure } from './helpers/bulkWriteFailure.js';
-import type { MetaRejectionBodyInput, MetaRejectionInput } from './helpers/clienteModule.types.js';
 import { CREDIT, PILOTO, STREAK_PREVIEW, STREAK_TEMPLATE } from './helpers/pilotoFixtures.js';
 import { SEND_OPTS, WAID } from './helpers/incomingMessageFixtures.js';
 import { parseJson } from './helpers/json.js';
@@ -52,22 +51,6 @@ const GANCHO_PREVIEW =
   '¿Listo para cargar tu siguiente Tanda?';
 const GANCHO_BYTES = Buffer.from('imagen-del-gancho');
 let ganchoDir = '';
-
-/** Rechazo real de axios con el cuerpo de error que manda Graph. */
-function metaRejection(input: MetaRejectionInput): AxiosError {
-  return metaRejectionWithBody({ data: { error: { code: input.code, message: input.message } } });
-}
-
-/** Rechazo real de axios con el cuerpo que arme el caso, aunque no tenga la forma de Graph. */
-function metaRejectionWithBody(input: MetaRejectionBodyInput): AxiosError {
-  return new AxiosError('Request failed with status code 400', 'ERR_BAD_REQUEST', undefined, undefined, {
-    data: input.data,
-    status: 400,
-    statusText: 'Bad Request',
-    headers: {},
-    config: { headers: new AxiosHeaders() }
-  });
-}
 
 beforeAll(async () => {
   ganchoDir = await fs.mkdtemp(path.join(os.tmpdir(), 'gancho-'));
@@ -215,7 +198,7 @@ describe('T5–T9 · sendPilotoTemplateToClient: envío y registro', () => {
 
   it('T8b · error de axios sin respuesta de Meta (red, timeout) sube tal cual (500)', async () => {
     withCatalog({ clientes: [PILOTO], credits: [CREDIT] });
-    const timeout = new AxiosError('timeout of 10000ms exceeded', 'ECONNABORTED');
+    const timeout = metaTimeout();
     clienteMocks.sendTemplate.mockRejectedValue(timeout);
     await expect(sendPilotoTemplateToClient({ waId: WAID, template: STREAK_TEMPLATE })).rejects.toBe(timeout);
     expect(savedMessages()).toEqual([]);

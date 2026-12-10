@@ -7,7 +7,9 @@ import type { OpenOnInput, PaidPhysicallyInput } from './creditPaymentTest.types
 export function openOn(input: OpenOnInput): CreditPaymentState {
   return {
     scheduledDay: input.dueDay, dueDay: input.dueDay, originalAmount: 750, currentAmount: null, amountUpdatedDay: null,
-    appliedTotal: 0, applications: [], amountChanges: [], history: [], shortfall: null, streakEffects: []
+    appliedTotal: 0, applications: [], amountChanges: [], history: [], shortfall: null, streakEffects: [],
+    // spec-42: sin avance cargado ni liquidado (como lo abre la app).
+    progressBase: null, settledAt: null
   };
 }
 

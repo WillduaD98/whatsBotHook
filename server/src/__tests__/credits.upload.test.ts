@@ -4,7 +4,8 @@
 //   obligatorias → 400 'Encabezados faltantes: …'. En los tres casos no se carga nada.
 // - CSV válido → las filas alineadas van, las mismas, a la carga del catálogo y a la del piloto; la respuesta (200)
 //   numera los errores por la fila real del CSV y suma al catálogo las filas rechazadas por formato.
-// - Si una carga falla → 500 { message: 'Error uploading credits CSV' } y el log no lleva el contenido del CSV.
+// - Si una carga falla → 500 { message: 'Error interno del servidor' } (spec-41, cambio declarado: asyncHandler y
+//   errorHandler) y el log no lleva el contenido del CSV.
 // Se usan el middleware de upload real (multer) y el handler real; solo se aíslan las dos cargas (BD).
 import express from 'express';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -15,8 +16,16 @@ const { upsertCredits, loadClientesCreditoFromCsv } = vi.hoisted(() => ({
 }));
 vi.mock('../services/credit.service.js', () => ({ upsertCredits, listCredits: vi.fn() }));
 vi.mock('../services/clienteCredito.service.js', () => ({ loadClientesCreditoFromCsv }));
+// spec-41: antes de cargar se leen (de la BD) los teléfonos corregidos a mano; aquí nadie los corrigió.
+vi.mock('../services/creditPhone.service.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../services/creditPhone.service.js')>()),
+  readEditedPhones: vi.fn(() => Promise.resolve(new Map()))
+}));
 
 import { uploadCredits } from '../controllers/credits.controller.js';
+import { readEditedPhones } from '../services/creditPhone.service.js';
+import { errorHandler } from '../middleware/errorHandler.js';
+import { asyncHandler } from '../utils/asyncHandler.js';
 import { creditsCsvUploadMiddleware } from '../routes/api/uploads.js';
 import type { HttpText } from './helpers/broadcastTest.types.js';
 import type { CsvUploadInput, RejectedUploadInput } from './helpers/credits.types.js';
@@ -49,7 +58,9 @@ function expectRejectedWithoutLoading(input: RejectedUploadInput): void {
 
 beforeAll(async () => {
   const app = express();
-  app.post('/api/credits/upload', creditsCsvUploadMiddleware, uploadCredits);
+  // Como la ruta real (spec-41): asyncHandler y errorHandler.
+  app.post('/api/credits/upload', creditsCsvUploadMiddleware, asyncHandler({ handler: uploadCredits }));
+  app.use(errorHandler);
   testServer = await startHttpTestServer({ handler: app });
 });
 
@@ -144,6 +155,26 @@ describe('POST /api/credits/upload · 200', () => {
   });
 });
 
+// spec-41 (WD 2A y "Huecos" H1): el CSV no pisa un teléfono corregido a mano. Las dos cargas reciben la fila con el
+// teléfono actual del crédito (el catálogo no lo cambia y el piloto cae en el perfil ya movido, sin duplicar); los
+// demás datos llegan del CSV.
+describe('POST /api/credits/upload · teléfono corregido a mano', () => {
+  it('la fila de un crédito corregido llega a las dos cargas con su teléfono actual; las demás, tal cual', async () => {
+    vi.mocked(readEditedPhones).mockResolvedValueOnce(new Map([['1', '525512345678']]));
+    const csv = 'NumeroWhatsapp,numeroCredito,nombre,clabe,referencia\n525500000000,1,Ana Nueva,C1,R1\n525511112222,2,Luis,C2,R2\n';
+    const summary = { recibidos: 2, insertados: 0, actualizados: 2, omitidos: 0, keptCoveredPayments: 0, errores: [] };
+    upsertCredits.mockResolvedValue(summary);
+    loadClientesCreditoFromCsv.mockResolvedValue(summary);
+    await uploadCsv({ csv });
+    const rows = [
+      { numeroWhatsapp: '525512345678', numeroCredito: '1', nombre: 'Ana Nueva', clabe: 'C1', referencia: 'R1', waId: '525512345678' },
+      { numeroWhatsapp: '525511112222', numeroCredito: '2', nombre: 'Luis', clabe: 'C2', referencia: 'R2' }
+    ];
+    expect(readEditedPhones).toHaveBeenCalledWith({ numerosCredito: ['1', '2'] });
+    expect([upsertCredits.mock.calls, loadClientesCreditoFromCsv.mock.calls]).toStrictEqual([[[{ rows }]], [[{ rows }]]]);
+  });
+});
+
 describe('POST /api/credits/upload · 500', () => {
   it('una carga falla → mensaje seguro y el log no lleva el contenido del CSV', async () => {
     upsertCredits.mockRejectedValue(new Error('connection lost'));
@@ -158,8 +189,9 @@ describe('POST /api/credits/upload · 500', () => {
     stderrWrite.mockRestore();
 
     expect(res.status).toBe(500);
-    expect(parseJson(res.text)).toStrictEqual({ message: 'Error uploading credits CSV' });
-    expect(logged.join('')).toContain('Error uploading credits CSV');
+    // spec-41 (cambio declarado): el 500 y su log salen del errorHandler ("error no controlado").
+    expect(parseJson(res.text)).toStrictEqual({ message: 'Error interno del servidor' });
+    expect(logged.join('')).toContain('error no controlado');
     expect(logged.join('')).not.toContain(CONTENT_MARKER);
   });
 });

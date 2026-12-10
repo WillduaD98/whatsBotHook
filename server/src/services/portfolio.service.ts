@@ -4,7 +4,7 @@
 // plantilla que elige el servidor por los días de atraso, mandada con `sendPaymentReminder`). Sin req/res: lo llama
 // portfolio.controller.
 import { PortfolioError } from "../errors/PortfolioErrores.js";
-import { amountDueOf } from "../mappers/creditPayment.mapper.js";
+import { amountDueOf } from "../mappers/creditPaymentAmount.mapper.js";
 import { portfolioReminderPlanFor, toPortfolioPage, toReminderFields } from "../mappers/portfolio.mapper.js";
 import { Credit } from "../models/Credit.js";
 import { CreditPayment } from "../models/CreditPayment.js";
@@ -21,6 +21,7 @@ import type {
   PortfolioPageLean,
   PortfolioReadInput,
   PortfolioReminderInput,
+  PortfolioReminderRowLean,
   PortfolioRowLean,
   PortfolioRowReadInput,
   PortfolioRowWithProofs
@@ -31,7 +32,7 @@ import { findClienteCreditoByWaId } from "./clienteCredito.service.js";
 import { changeAmountDue, registerPhysicalPayment } from "./creditPayment.service.js";
 import { sendPaymentReminder } from "./paymentReminder.service.js";
 import { sendPilotoTemplateWithClient } from "./pilotoTemplates.service.js";
-import { buildPortfolioPipeline, buildPortfolioRowStages } from "./portfolioPipeline.js";
+import { buildLastReminderStages, buildPortfolioPipeline, buildPortfolioRowStages, buildStreakStages } from "./portfolioPipeline.js";
 import { readPendingProofCounts } from "./proofLink.service.js";
 
 /**
@@ -46,12 +47,17 @@ export async function readPortfolioPage(input: PortfolioReadInput): Promise<Port
 }
 
 /**
- * El renglón de un crédito (con su crédito activo) y sus comprobantes por revisar (spec-37); si no tiene cartera o no
- * está activo → 404.
+ * El renglón de un crédito (con su crédito activo, su último recordatorio, spec-40, y su racha, spec-42) y sus
+ * comprobantes por revisar (spec-37); si no tiene cartera o no está activo → 404.
  */
 export async function readPortfolioRow(input: PortfolioRowReadInput): Promise<PortfolioRowWithProofs> {
   const [[row], proofCounts] = await Promise.all([
-    CreditPayment.aggregate<PortfolioRowLean>([{ $match: { numeroCredito: input.numeroCredito } }, ...buildPortfolioRowStages(input)]),
+    CreditPayment.aggregate<PortfolioReminderRowLean>([
+      { $match: { numeroCredito: input.numeroCredito } },
+      ...buildPortfolioRowStages(input),
+      ...buildLastReminderStages(),
+      ...buildStreakStages()
+    ]),
     readPendingProofCounts()
   ]);
   if (!row) throw new PortfolioError({ portfolioCode: "CARTERA_NO_ENCONTRADA" });
@@ -75,19 +81,23 @@ export async function hasLatePayment(input: LatePaymentLookupInput): Promise<boo
   return late !== undefined;
 }
 
-/** El desenlace de una escritura de la Cartera como error de dominio si no se guardó (404 sin cartera, 409 cambió). */
+/**
+ * El desenlace de una escritura de la Cartera como error de dominio si no se guardó (404 sin cartera, 409 cambió, 409
+ * ya liquidado, spec-42).
+ */
 function requireSaved(input: CreditPaymentOutcomeInput): void {
   const { outcome } = input;
   if (outcome.kind === "NOT_FOUND") throw new PortfolioError({ portfolioCode: "CARTERA_NO_ENCONTRADA" });
   if (outcome.kind === "DUE_DAY_CHANGED") throw new PortfolioError({ portfolioCode: "PAGO_YA_CAMBIO" });
+  if (outcome.kind === "SETTLED") throw new PortfolioError({ portfolioCode: "CREDITO_LIQUIDADO" });
 }
 
-/** "Pago físico" sobre el pago que vio el panel (404 sin cartera, 409 si el pago ya cambió). */
+/** "Pago físico" sobre el pago que vio el panel (404 sin cartera, 409 si el pago ya cambió o ya está liquidado). */
 export async function recordPhysicalPayment(input: PhysicalPaymentInput): Promise<void> {
   requireSaved({ outcome: await registerPhysicalPayment(input) });
 }
 
-/** "Actualizar monto" sobre el pago que vio el panel (404 sin cartera, 409 si el pago ya cambió). */
+/** "Actualizar monto" sobre el pago que vio el panel (404 sin cartera, 409 si cambió o ya está liquidado). */
 export async function recordAmountChange(input: AmountDueChangeInput): Promise<void> {
   requireSaved({ outcome: await changeAmountDue(input) });
 }
@@ -107,6 +117,7 @@ async function sendPilotoReminder(input: PilotoReminderSendInput): Promise<void>
   if (!cliente) throw new PortfolioError({ portfolioCode: "SIN_DATOS_PILOTO" });
   await sendPilotoTemplateWithClient({
     waId,
+    numeroCredito: credit.numeroCredito,
     client: { name: credit.nombre, streak: cliente.racha, level: cliente.nivel, limit: cliente.limite },
     template: {
       name: template,
@@ -117,17 +128,22 @@ async function sendPilotoReminder(input: PilotoReminderSendInput): Promise<void>
   });
 }
 
-/** Aviso genérico de atraso (spec-18, sin cambio): nombre, fecha, monto que toca, CLABE y referencia. */
+/**
+ * Aviso genérico de atraso (spec-18): nombre, fecha, monto que toca, CLABE y referencia; con su crédito, para que la
+ * tarjeta muestre su estado de entrega (spec-40).
+ */
 async function sendGenericReminder(input: GenericReminderSendInput): Promise<void> {
   const { credit, waId, payment, reminderKind } = input;
-  await sendPaymentReminder({ waId, kind: reminderKind, fields: toReminderFields({ credit, payment }) });
+  await sendPaymentReminder({ waId, kind: reminderKind, fields: toReminderFields({ credit, payment }), numeroCredito: credit.numeroCredito });
 }
 
 /**
- * "Recordatorio" (spec-18, spec-27): con el pago que vio el panel (409 si ya cambió) y su crédito activo (404 si no
- * hay; 409 si no tiene teléfono), decide por los días respecto del pago: faltan más de 2 → 409 "aún no toca"; de −2 al
- * día de pago → la plantilla del piloto; con atraso → el aviso genérico. Se guarda en el historial del chat. Una falla
- * de Meta sube (§9).
+ * "Recordatorio" (spec-18, spec-27): con el pago que vio el panel (409 si ya cambió o si el crédito ya está liquidado,
+ * spec-42: no tiene pago por cobrar) y su crédito activo (404 si no hay; 409 si no tiene teléfono), decide por los días
+ * respecto del pago: faltan más de 2 → 409 "aún no toca"; de −2 al
+ * día de pago → la plantilla del piloto; con atraso → el aviso genérico. Se guarda en el historial del chat con su
+ * crédito (spec-40). Un rechazo de Meta deja el mensaje "failed" y sale con su error (502 en el aviso genérico, el
+ * PilotoError de siempre en el piloto); otra falla de Meta sube (§9).
  */
 export async function sendPortfolioReminder(input: PortfolioReminderInput): Promise<void> {
   const [payment, credit] = await Promise.all([
@@ -135,6 +151,7 @@ export async function sendPortfolioReminder(input: PortfolioReminderInput): Prom
     Credit.findOne({ numeroCredito: input.numeroCredito, activo: true }).lean<CreditLean>()
   ]);
   if (!payment || !credit) throw new PortfolioError({ portfolioCode: "CARTERA_NO_ENCONTRADA" });
+  if (payment.settledAt) throw new PortfolioError({ portfolioCode: "CREDITO_LIQUIDADO" });
   if (payment.dueDay !== input.dueDay) throw new PortfolioError({ portfolioCode: "PAGO_YA_CAMBIO" });
   if (!credit.waId) throw new PortfolioError({ portfolioCode: "SIN_TELEFONO" });
   const plan = portfolioReminderPlanFor({ lateDays: daysBetween({ from: payment.dueDay, to: todayInMexico({ now: new Date() }) }) });

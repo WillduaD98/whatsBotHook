@@ -40,8 +40,9 @@ describe('toCreditFields (validación de una fila)', () => {
     expect(toCreditFields({ numeroCredito: ' CR-000.123 ', nombre: '  Ana ', clabe: ' 0121 ', referencia: ' R1 ' })).toEqual({
       ok: true,
       fields: { numeroCredito: '000123', nombre: 'Ana', clabe: '0121', referencia: 'R1' },
-      // spec-18: sin fecha ni monto, la fila se carga sin cartera.
-      payment: null
+      // spec-18: sin fecha ni monto, la fila se carga sin cartera. spec-42 (cambio declarado): sin las columnas de avance → progress null.
+      payment: null,
+      progress: null
     });
   });
 
@@ -76,7 +77,8 @@ describe('classifyCreditRows', () => {
       rowIndexByOperation: [0, 2],
       errores: [{ fila: 1, motivo: 'clabe requerida' }],
       // spec-18: el pago que toca de cada fila que lo trae, con su número y su fila.
-      payments: [{ dueDay: '2026-12-07', amount: 750, numeroCredito: '3', fila: 2 }]
+      // spec-42 (cambio declarado): sin las columnas de avance → progress null.
+      payments: [{ dueDay: '2026-12-07', amount: 750, numeroCredito: '3', fila: 2, progress: null }]
     });
   });
 

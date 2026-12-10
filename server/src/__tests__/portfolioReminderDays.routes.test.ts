@@ -16,6 +16,7 @@ const board = await vi.hoisted(async () => import('./helpers/creditPaymentMocks.
 vi.mock('../models/CreditPayment.js', () => board.fakeCreditPaymentModule);
 
 import { clienteMocks as m, savedMessages, withCatalog } from './helpers/clienteModuleMocks.js';
+import { metaRejection } from './helpers/metaRejection.js';
 import { CREDIT, PILOTO } from './helpers/pilotoFixtures.js';
 import { portfolioRequest } from './helpers/portfolioRoutesHarness.js';
 import type { CreditPaymentFixture, PaymentAtInput } from './helpers/portfolioTest.types.js';
@@ -126,5 +127,17 @@ describe('spec-27 · no se manda', () => {
     const result = await portfolioRequest({ method: 'POST', path: PATH, json: { dueDay: '2026-12-08' } });
     expect([result.status, JSON.parse(result.text)]).toStrictEqual([409, NO_AMOUNT]);
     expectNothingSent();
+  });
+});
+
+// spec-40 (punto 9): el recordatorio del piloto que Meta rechaza conserva su PilotoError 409 de siempre; desde la
+// Cartera además queda en el chat el mensaje "failed" con su error y su crédito.
+describe('spec-40 · Meta rechaza la plantilla del piloto desde la Cartera', () => {
+  it('→ el mismo 409 de siempre y el mensaje "failed" con su error y su numeroCredito', async () => {
+    db.foundLean.mockResolvedValue(paymentAt({ dueDay: '2026-12-08' }));
+    m.sendTemplate.mockRejectedValue(metaRejection({ code: 132001, message: 'template name does not exist' }));
+    const result = await portfolioRequest({ method: 'POST', path: PATH, json: { dueDay: '2026-12-08' } });
+    expect([result.status, JSON.parse(result.text).code]).toStrictEqual([409, 'META_PLANTILLA_NO_EXISTE']);
+    expect(savedMessages()).toMatchObject([{ waId: WAID, numeroCredito: NUMERO, status: 'failed', deliveryError: { code: 132001 } }]);
   });
 });

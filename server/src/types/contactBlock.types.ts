@@ -8,6 +8,7 @@ import type { ContactBlockChangeSchema } from "../models/ContactBlockChange.js";
 import type { contactBlockBodySchema, contactUnblockBodySchema } from "../schemas/contactBlock.schema.js";
 import type { CONTACT_BLOCK_ACTIONS, CONTACT_BLOCK_REASONS, CONTACT_BLOCK_SOURCES } from "../shared/contactBlock.constants.js";
 import type { ChangeActorDto, LiveActor } from "./changeActor.types.js";
+import type { ClaimableSinceInput } from "./claim.types.js";
 import type { SendOptions, WaId } from "./whatsapp.types.js";
 
 /** Motivo de bloqueo: cliente moroso o sospecha de fraude. */
@@ -71,11 +72,14 @@ export type ContactBlockActivateInput = {
  */
 export type ContactBlockAttentionInput = Omit<ContactBlockActivateInput, "note">;
 
-/** Entrada de `claimableSince`: qué fecha del bloqueo pone el tope de 24 h y el momento actual. */
-export type ContactBlockClaimFilterInput = {
-  field: keyof Pick<ContactBlockLean, "lastNeutralReplyAt" | "lastAttentionAt">;
-  now: Date;
-};
+/**
+ * Entrada de `claimableSince`: qué fecha del bloqueo pone el tope de 24 h y el momento actual (el intervalo lo pone
+ * el service; el filtro es el compartido de utils/claimWindow).
+ */
+export type ContactBlockClaimFilterInput = Omit<
+  ClaimableSinceInput<keyof Pick<ContactBlockLean, "lastNeutralReplyAt" | "lastAttentionAt">>,
+  "intervalMs"
+>;
 
 /** Entrada de `deactivateContactBlock`: a quién, la nota (`null` sin nota), quién lo desbloquea (del token) y cuándo. */
 export type ContactBlockDeactivateInput = {

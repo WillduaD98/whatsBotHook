@@ -63,12 +63,13 @@ describe('resolveRowWaId · el teléfono de la fila', () => {
 describe('toCreditFields · el crédito guarda su teléfono', () => {
   it('con teléfono → los 4 campos más waId (52 + 10 dígitos)', () => {
     expect(toCreditFields({ ...CREDIT_ROW, numeroWhatsapp: '', waId: '5215512345678' })).toStrictEqual({
-      ok: true, fields: { ...CREDIT_ROW, waId: '525512345678' }, payment: null
+      // spec-42 (cambio declarado): sin las columnas de avance → progress null.
+      ok: true, fields: { ...CREDIT_ROW, waId: '525512345678' }, payment: null, progress: null
     });
   });
 
   it('sin teléfono → solo los 4 campos (no se manda waId: no borra el guardado)', () => {
-    expect(toCreditFields(CREDIT_ROW)).toStrictEqual({ ok: true, fields: CREDIT_ROW, payment: null });
+    expect(toCreditFields(CREDIT_ROW)).toStrictEqual({ ok: true, fields: CREDIT_ROW, payment: null, progress: null }); // spec-42 (cambio declarado): sin las columnas de avance → progress null.
   });
 
   it.each([

@@ -4,6 +4,7 @@
 import type { InferSchemaType, Types } from "mongoose";
 import type { Credit } from "../models/Credit.js";
 import type { CreditPaymentCsvRow, CsvPayment, CsvPaymentWrite } from "./creditPayment.types.js";
+import type { CsvPaymentProgress } from "./creditProgress.types.js";
 import type { ListPage, PageQueryInput, PageWindow } from "./pagination.types.js";
 import type { WaId } from "./whatsapp.types.js";
 
@@ -62,10 +63,12 @@ export type RowWaIdOutcome = { ok: true; waId: WaId | null } | { ok: false; reas
 export type CreditUpsertFields = Required<CreditRow> & { waId?: WaId };
 
 /**
- * Resultado de validar una fila: los campos listos para escribir y su pago (spec-18; `null` si la fila no trae fecha ni
- * monto), o el motivo por el que se omite.
+ * Resultado de validar una fila: los campos listos para escribir, su pago (spec-18; `null` si la fila no trae fecha ni
+ * monto) y su avance (spec-42; `null` sin esas columnas), o el motivo por el que se omite.
  */
-export type CreditRowOutcome = { ok: true; fields: CreditUpsertFields; payment: CsvPayment | null } | { ok: false; reason: string };
+export type CreditRowOutcome =
+  | { ok: true; fields: CreditUpsertFields; payment: CsvPayment | null; progress: CsvPaymentProgress | null }
+  | { ok: false; reason: string };
 
 /**
  * Fila que no se cargó y por qué. `fila` es el índice de la fila en lo que recibió la carga (los campos son el
@@ -83,6 +86,26 @@ export type UpsertCreditsResult = {
   actualizados: number;
   omitidos: number;
   errores: UpsertCreditsError[];
+};
+
+/**
+ * Resumen de la carga del catálogo (no del piloto): el de siempre, cuántos créditos conservaron su pago porque el CSV
+ * traía la fecha de un pago ya cubierto (spec-41) y cuántos conservaron su avance porque el archivo traía menos pagos
+ * realizados de los que ya llevaba el sistema (spec-42, borde 3).
+ */
+export type CreditCatalogLoadResult = UpsertCreditsResult & {
+  keptCoveredPayments: number;
+  keptProgress: number;
+};
+
+/**
+ * Lo que dejó la escritura de los pagos del CSV: las filas que no se pudieron escribir, cuántas conservaron su pago
+ * (spec-41) y cuántas conservaron su avance porque el archivo traía menos pagos realizados (spec-42, borde 3).
+ */
+export type CsvPaymentsWriteResult = {
+  errores: UpsertCreditsError[];
+  keptCoveredPayments: number;
+  keptProgress: number;
 };
 
 /** Entrada de `upsertCredits` y de `classifyCreditRows`: las filas a cargar, en el orden del CSV. */

@@ -28,7 +28,7 @@ const PROOF_ID = new Types.ObjectId('64b7f0c2a1b2c3d4e5f60801');
 const ARRIVED = new Date('2026-12-07T16:00:00.000Z');
 const OPEN = {
   scheduledDay: '2026-12-07', dueDay: '2026-12-07', originalAmount: 750, currentAmount: null, amountUpdatedDay: null,
-  appliedTotal: 0, applications: [], amountChanges: [], history: [], shortfall: null, streakEffects: []
+  appliedTotal: 0, applications: [], amountChanges: [], history: [], shortfall: null, streakEffects: [], progressBase: null, settledAt: null
 };
 const PENDING_PROOF = { _id: PROOF_ID, waId: WAID, numeroCredito: NUMERO, createdAt: ARRIVED, status: 'pendiente' };
 const VALIDATE_300 = { proof: PENDING_PROOF, phoneCreditNumber: null, validatedAmount: 300, username: 'ana', now: NOW };

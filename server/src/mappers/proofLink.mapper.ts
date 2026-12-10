@@ -73,12 +73,16 @@ export function toPendingProofCounts(input: PendingProofCountsInput): PendingPro
   return { byCredit, portfolioTotal, unlinkedTotal };
 }
 
-/** Grupo del comprobante en la lista: 0 si está por revisar (va arriba), 1 si ya se revisó. */
+/**
+ * Grupo del comprobante en la lista: 0 si está por revisar (va arriba), 1 si ya se revisó y 2 si se descartó (al
+ * final, spec-40).
+ */
 function reviewGroupOf(input: ProofReviewGroupInput): number {
-  return input.proof.status === PAYMENT_PROOF_STATUS.PENDIENTE ? 0 : 1;
+  if (input.proof.status === PAYMENT_PROOF_STATUS.PENDIENTE) return 0;
+  return input.proof.status === PAYMENT_PROOF_STATUS.DESCARTADO ? 2 : 1;
 }
 
-/** Primero los por revisar y, dentro de cada grupo, los más nuevos primero. */
+/** Primero los por revisar, después los revisados y al final los descartados; en cada grupo, los más nuevos primero. */
 export function sortProofsForReview(input: ProofReviewOrderInput): PaymentProofLean[] {
   return [...input.proofs].sort(
     (a, b) => reviewGroupOf({ proof: a }) - reviewGroupOf({ proof: b }) || b.createdAt.getTime() - a.createdAt.getTime()

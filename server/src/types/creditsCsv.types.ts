@@ -1,7 +1,7 @@
 // Formas del CSV de Créditos (catálogo de Credit + columnas opcionales del piloto ClienteCredito) y las entradas
 // de su mapper. Solo types (§2).
 import type { ClienteCreditoCsvRow, ClienteCreditoLoadSummary } from "./clienteCredito.types.js";
-import type { CreditRowColumn, UpsertCreditsError, UpsertCreditsResult } from "./credit.types.js";
+import type { CreditCatalogLoadResult, CreditRowColumn, UpsertCreditsError, UpsertCreditsResult } from "./credit.types.js";
 import type { CreditPaymentCsvRow } from "./creditPayment.types.js";
 
 /** Cada columna conocida del CSV: las del Credit (obligatorias), las del piloto y las del pago (spec-18, opcionales). */
@@ -61,14 +61,26 @@ export type CreditsCsvHeaderOutcome =
 /** Resultado de leer el CSV completo: las filas preparadas, o el mensaje (400) de por qué no se puede cargar. */
 export type CreditsCsvReadOutcome = { ok: true; prepared: CreditsCsvPrepared } | { ok: false; message: string };
 
-/** Respuesta de `POST /api/credits/upload`: el resumen del catálogo más el del piloto. */
-export type CreditsCsvUploadSummary = UpsertCreditsResult & {
+/**
+ * Respuesta de `POST /api/credits/upload`: el resumen del catálogo (con los pagos ya cubiertos que se conservaron,
+ * spec-41) más el del piloto.
+ */
+export type CreditsCsvUploadSummary = CreditCatalogLoadResult & {
+  piloto: ClienteCreditoLoadSummary;
+};
+
+/** Entrada de `loadCreditsCsv`: las filas ya preparadas del CSV. */
+export type CreditsCsvLoadInput = {
+  rows: readonly CreditsCsvRow[];
+};
+
+/** Lo que regresó cada carga del CSV: la del catálogo (con su cartera) y la del piloto. */
+export type CreditsCsvLoadResults = {
+  credits: CreditCatalogLoadResult;
   piloto: ClienteCreditoLoadSummary;
 };
 
 /** Entrada de `toCreditsCsvUploadSummary`: las filas preparadas y lo que regresó cada carga. */
-export type CreditsCsvUploadSummaryInput = {
+export type CreditsCsvUploadSummaryInput = CreditsCsvLoadResults & {
   prepared: CreditsCsvPrepared;
-  credits: UpsertCreditsResult;
-  piloto: ClienteCreditoLoadSummary;
 };

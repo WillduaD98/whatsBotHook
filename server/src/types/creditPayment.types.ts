@@ -1,9 +1,11 @@
 // Types de la cartera del producto semanal (spec-18 B1): el pago que toca de cada crédito (`CreditPayment`), sus pagos
 // aplicados y cambios de monto, su historial, las entradas de sus transiciones puras y de sus escrituras (CSV,
-// comprobantes, pago físico, monto) y el efecto de cada pago en la racha (spec-33). Lo de la pantalla Cartera vive en
-// portfolio.types y las entradas de las piezas de la racha en creditStreak.types. Solo types (§2).
+// comprobantes, pago físico, monto), el efecto de cada pago en la racha (spec-33) y si el crédito ya se liquidó
+// (spec-42). Lo de la pantalla Cartera vive en portfolio.types, el avance del crédito en creditProgress.types y las
+// entradas de las piezas de la racha en creditStreak.types. Solo types (§2).
 import type { Types } from "mongoose";
 import type { CREDIT_PAYMENT_CLOSERS, CREDIT_PAYMENT_KINDS, CREDIT_STREAK_CHANGES } from "../shared/creditPayment.constants.js";
+import type { CreditPaymentProgress, CreditProgressBase, CsvPaymentProgress } from "./creditProgress.types.js";
 import type { CalendarDay } from "./date.types.js";
 
 /** Cómo se aplicó un pago: `PROOF` (comprobante validado) o `PHYSICAL` ("Pago físico"). */
@@ -79,18 +81,34 @@ export type CreditPaymentShortfall = {
   amount: number;
 };
 
-/** Todo el estado de la cartera de un crédito: el pago que toca, su historial y el faltante de un pago cerrado. */
+/**
+ * Todo el estado de la cartera de un crédito: el pago que toca, su historial, el faltante de un pago cerrado, la base
+ * de su avance (spec-42; `null` sin las columnas del CSV) y cuándo se liquidó (P6: cubrió su último pago; o `null`).
+ */
 export type CreditPaymentState = CreditPaymentCycle & {
   history: ClosedCreditPayment[];
   shortfall: CreditPaymentShortfall | null;
+  progressBase: CreditProgressBase | null;
+  settledAt: Date | null;
 };
 
-/** El documento de `CreditPayment` como sale de BD con `.lean()`; `revision` sube en cada escritura (§12). */
-export type CreditPaymentLean = CreditPaymentState & {
+/**
+ * El documento de `CreditPayment` como sale de BD con `.lean()`; `revision` sube en cada escritura (§12). Los campos de
+ * spec-42 faltan en los documentos de antes (por eso son opcionales); `progress` es el avance derivado guardado.
+ */
+export type CreditPaymentLean = Omit<CreditPaymentState, "progressBase" | "settledAt"> & {
   _id: Types.ObjectId;
   numeroCredito: string;
   revision: number;
   updatedAt: Date;
+  progressBase?: CreditProgressBase | null;
+  settledAt?: Date | null;
+  progress?: CreditPaymentProgress | null;
+};
+
+/** Entrada de las piezas puras que solo leen el estado de la cartera. */
+export type CreditPaymentStateOnlyInput = {
+  state: CreditPaymentState;
 };
 
 /** Entrada de `toCreditPaymentState`: el documento leído. */
@@ -112,16 +130,31 @@ export type CsvPayment = {
 /** Lectura de las columnas de pago de una fila: el pago (o `null` si no trae ninguna) o el motivo del rechazo. */
 export type CsvPaymentOutcome = { ok: true; payment: CsvPayment | null } | { ok: false; reason: string };
 
-/** Entrada de `readRowPayment`: las dos columnas de pago de la fila, como texto sin validar. */
+/**
+ * Entrada de `readRowPayment` y de `readRowProgress`: las columnas de pago (fecha y monto) y de avance (spec-42) de la
+ * fila, como texto sin validar.
+ */
 export type CreditPaymentCsvRow = {
   fechaPago?: string;
   monto?: string;
+  pagosTotales?: string;
+  pagosRealizados?: string;
+  saldo?: string;
 };
 
-/** Pago del CSV de un crédito ya validado, listo para escribir, con el índice de su fila (para los errores). */
+/** Lectura del pago y el avance de una fila (cada uno `null` si no trae sus columnas) o el motivo del rechazo. */
+export type CsvScheduleOutcome =
+  | { ok: true; payment: CsvPayment | null; progress: CsvPaymentProgress | null }
+  | { ok: false; reason: string };
+
+/**
+ * Pago del CSV de un crédito ya validado, listo para escribir, con su avance (spec-42; `null` sin esas columnas) y el
+ * índice de su fila (para los errores).
+ */
 export type CsvPaymentWrite = CsvPayment & {
   numeroCredito: string;
   fila: number;
+  progress: CsvPaymentProgress | null;
 };
 
 /** Entrada de `writeCsvPayments`: los pagos válidos del CSV. */
@@ -142,10 +175,72 @@ export type CsvPaymentApplyInput = {
   now: Date;
 };
 
+/**
+ * Entrada de la fecha y el monto de una fila del CSV (spec-42): lo de `applyCsvPayment`, la base nueva del avance
+ * (`null` si la fila no trae esas columnas: se queda la que había) y si el pago cubierto se conserva (spec-41).
+ */
+export type CsvDateApplyInput = CsvPaymentApplyInput & {
+  newBase: CreditProgressBase | null;
+  keptCoveredPayment: boolean;
+};
+
+/** Entrada del CSV sobre un crédito liquidado (spec-42): el estado y el pago del CSV. */
+export type SettledCsvInput = {
+  state: CreditPaymentState;
+  payment: CsvPayment;
+};
+
 /** Entrada de las transiciones que reciben el estado y el momento actual. */
 export type CreditPaymentStateInput = {
   state: CreditPaymentState;
   now: Date;
+};
+
+/**
+ * Entrada de `applyCsvRow` (spec-42): el estado actual (`null` si el crédito aún no tiene cartera), el pago del CSV, su
+ * avance (`null` si la fila no trae esas columnas) y ahora.
+ */
+export type CsvRowApplyInput = CsvPaymentApplyInput & {
+  progress: CsvPaymentProgress | null;
+};
+
+/**
+ * Lo que decidió la carga de una fila del CSV, para el reporte: se conservó el pago porque ya estaba cubierto
+ * (spec-41) y se conservó el avance porque el archivo traía menos pagos realizados (spec-42, borde 3).
+ */
+export type CsvRowNote = {
+  keptCoveredPayment: boolean;
+  keptProgress: boolean;
+};
+
+/** La carga de una fila del CSV: el estado nuevo (`null` si no hay nada que escribir) y lo que decidió. */
+export type CsvRowChange = {
+  next: CreditPaymentState | null;
+  note: CsvRowNote;
+};
+
+/** Entrada de `rebaseProgress`: el estado actual (`null` si aún no tiene cartera), el avance del CSV y ahora. */
+export type ProgressRebaseInput = {
+  state: CreditPaymentState | null;
+  progress: CsvPaymentProgress;
+  now: Date;
+};
+
+/** La base nueva del avance tras el CSV y si se conservó la que llevaba el sistema (borde 3). */
+export type ProgressRebase = {
+  base: CreditProgressBase;
+  kept: boolean;
+};
+
+/** Entrada del saldo derivado: el estado y la base del avance. */
+export type ProgressBalanceInput = CreditPaymentStateOnlyInput & {
+  base: CreditProgressBase;
+};
+
+/** Entrada del conteo de un pago cerrado en el avance: el pago cerrado y la base del avance. */
+export type ClosedProgressInput = {
+  closed: ClosedCreditPayment;
+  base: CreditProgressBase;
 };
 
 /**
@@ -249,18 +344,54 @@ export type ShortfallAddInput = {
  */
 export type CreditPaymentMutation = (state: CreditPaymentState) => CreditPaymentState | null;
 
-/** Entrada de `mutateCreditPayment`: el crédito, el día que vio el panel (si aplica) y el cambio. */
+/**
+ * Cambio que además dice lo que decidió (spec-42, P4): el estado nuevo (`null` = nada que escribir) y una nota que
+ * `mutateCreditPayment` devuelve tal cual (de la última vuelta, la que se guardó).
+ */
+export type CreditPaymentNotedMutation<TNote> = (state: CreditPaymentState) => {
+  next: CreditPaymentState | null;
+  note: TNote;
+};
+
+/**
+ * Entrada de `mutateCreditPayment`: el crédito, el día que vio el panel (si aplica), si un crédito liquidado se rechaza
+ * (spec-42, P6: "Pago físico" y "Actualizar monto") y el cambio.
+ */
 export type CreditPaymentMutateInput = {
   numeroCredito: string;
   expectedDueDay?: CalendarDay;
+  rejectSettled?: boolean;
   mutate: CreditPaymentMutation;
 };
 
-/** Desenlace de escribir un crédito: el documento como quedó, sin cartera, o el pago ya no es el que vio el panel. */
-export type CreditPaymentMutateOutcome =
-  | { kind: "SAVED"; payment: CreditPaymentLean }
+/** Entrada de `mutateCreditPaymentNoted`: lo mismo, con el cambio que devuelve su nota. */
+export type CreditPaymentNotedMutateInput<TNote> = Omit<CreditPaymentMutateInput, "mutate"> & {
+  mutate: CreditPaymentNotedMutation<TNote>;
+};
+
+/**
+ * Desenlace de escribir un crédito: el documento como quedó (`SAVED`), el mismo documento porque la transición no
+ * cambió nada y no se escribió (`UNCHANGED`, spec-41), las dos con la nota del cambio; sin cartera, el pago ya no es el
+ * que vio el panel, o el crédito ya está liquidado y la escritura lo pedía (spec-42).
+ */
+export type CreditPaymentNotedOutcome<TNote> =
+  | { kind: "SAVED"; payment: CreditPaymentLean; note: TNote }
+  | { kind: "UNCHANGED"; payment: CreditPaymentLean; note: TNote }
   | { kind: "NOT_FOUND" }
-  | { kind: "DUE_DAY_CHANGED" };
+  | { kind: "DUE_DAY_CHANGED" }
+  | { kind: "SETTLED" };
+
+/** Desenlace de `mutateCreditPayment` (el atajo sin nota). */
+export type CreditPaymentMutateOutcome = CreditPaymentNotedOutcome<null>;
+
+/**
+ * Entrada de la regla "pago ya cubierto" del CSV (spec-41): el pago que toca hoy con su historial y el pago que trae
+ * el CSV.
+ */
+export type CoveredCsvPaymentInput = {
+  state: CreditPaymentState;
+  payment: CsvPayment;
+};
 
 /** Entrada de `registerPhysicalPayment`: el crédito, el pago que vio, el día y monto pagados, y quién lo registró. */
 export type PhysicalPaymentInput = {
@@ -330,6 +461,30 @@ export type ProofReviewPortfolioInput = {
 
 /** Entrada de `findProofPaymentDay` (spec-19): el comprobante que se rechaza y el crédito de su teléfono. */
 export type ProofPaymentDayInput = Pick<ProofReviewPortfolioInput, "proof" | "phoneCreditNumber">;
+
+/**
+ * Entrada de la búsqueda del crédito al que se aplica un comprobante (spec-42, el 409 de un liquidado): el comprobante
+ * (su id y el número que mandó el cliente) y el crédito de su teléfono.
+ */
+export type ProofTargetInput = {
+  proof: Pick<ReviewedProof, "_id" | "numeroCredito">;
+  phoneCreditNumber: string | null;
+};
+
+/** Lo que se lee de la cartera que ya tiene aplicado un comprobante: solo su número de crédito. */
+export type ProofOwnerLean = Pick<CreditPaymentLean, "numeroCredito">;
+
+/** Lo que se lee de las carteras ligadas a un comprobante para el 409 de un liquidado (spec-42): número y fecha. */
+export type LinkedSettledPaymentLean = Pick<CreditPaymentLean, "numeroCredito" | "settledAt">;
+
+/** Lo que se lee de las carteras ligadas a un comprobante rechazado (spec-19): número y el día que toca. */
+export type LinkedDuePaymentLean = Pick<CreditPaymentLean, "numeroCredito" | "dueDay">;
+
+/** Entrada de `firstLinkedPayment`: los números en orden y las carteras leídas (en cualquier orden). */
+export type FirstLinkedPaymentInput<TPayment extends Pick<CreditPaymentLean, "numeroCredito">> = {
+  numbers: readonly string[];
+  payments: readonly TPayment[];
+};
 
 /** Entrada de `readDuePayments`: los números de crédito de una lista. */
 export type DuePaymentsInput = {

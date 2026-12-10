@@ -3,6 +3,7 @@
 import { Router } from "express";
 import {
   amountUpdateHandler,
+  creditPhoneHandler,
   getPortfolioHandler,
   physicalPaymentHandler,
   portfolioReminderHandler
@@ -17,3 +18,5 @@ portfolioRouter.get("/portfolio", requireAuth, asyncHandler({ handler: getPortfo
 portfolioRouter.post("/portfolio/:numeroCredito/physical-payment", requireAuth, asyncHandler({ handler: physicalPaymentHandler }));
 portfolioRouter.patch("/portfolio/:numeroCredito/amount", requireAuth, asyncHandler({ handler: amountUpdateHandler }));
 portfolioRouter.post("/portfolio/:numeroCredito/reminder", requireAuth, asyncHandler({ handler: portfolioReminderHandler }));
+// Corregir el teléfono del crédito (spec-41).
+portfolioRouter.patch("/portfolio/:numeroCredito/phone", requireAuth, asyncHandler({ handler: creditPhoneHandler }));

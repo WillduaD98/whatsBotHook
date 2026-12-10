@@ -12,21 +12,24 @@
 import { Types } from 'mongoose';
 import { describe, expect, it } from 'vitest';
 import {
-  amountDueOf,
   applyCsvPayment,
   applyPayment,
   linkedCreditNumbers,
   proofPaymentDay,
-  pendingOf,
   removeProofPayment,
   reviewProofPayment,
   toDuePaymentDto,
   updateAmount
 } from '../mappers/creditPayment.mapper.js';
+import { amountDueOf, pendingOf } from '../mappers/creditPaymentAmount.mapper.js';
 
 const NOW = new Date('2026-12-08T18:00:00.000Z');
 // spec-33: cada pago abierto empieza sin efectos en la racha (openCycle los deja en []).
-const EMPTY = { currentAmount: null, amountUpdatedDay: null, appliedTotal: 0, applications: [], amountChanges: [], history: [], shortfall: null, streakEffects: [] };
+// spec-42: sin avance cargado (progressBase) ni liquidado (settledAt).
+const EMPTY = {
+  currentAmount: null, amountUpdatedDay: null, appliedTotal: 0, applications: [], amountChanges: [], history: [], shortfall: null, streakEffects: [],
+  progressBase: null, settledAt: null
+};
 /** El pago que toca: lunes 07/12/2026, $750, sin nada aplicado. */
 const STATE = { ...EMPTY, scheduledDay: '2026-12-07', dueDay: '2026-12-07', originalAmount: 750 };
 const PROOF = { kind: 'PROOF' as const, proofId: 'p1', amount: 300, paidOn: '2026-12-07', onTime: true, by: 'ana', at: NOW };

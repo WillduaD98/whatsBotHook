@@ -10,11 +10,27 @@ export const PAYMENT_PROOF_STATUS = {
   /** Un asesor lo revisó y no lo aceptó. */
   RECHAZADO: "rechazado",
   /** El propio cliente pidió reenviarlo y ya mandó el nuevo; distinto de `rechazado`, que lo decide un asesor. */
-  REGRESADO_POR_CLIENTE: "regresado_por_cliente"
+  REGRESADO_POR_CLIENTE: "regresado_por_cliente",
+  /**
+   * Un asesor lo quitó de la revisión sin avisarle al cliente ni aplicar pago (spec-40: comprobantes viejos que ya no
+   * toca validar). Solo se llega desde `pendiente`, por `POST /api/payment-proofs/:id/discard`, y es final.
+   */
+  DESCARTADO: "descartado"
 } as const;
 
-/** Los 4 estados, en el orden en que se listan (enum del modelo y mensajes de error). */
+/** Los 5 estados, en el orden en que se listan (enum del modelo). */
 export const PAYMENT_PROOF_STATUSES = Object.values(PAYMENT_PROOF_STATUS);
+
+/**
+ * Los estados que acepta la revisión del asesor (`PATCH /api/payment-proofs/:id`), en el orden de su mensaje de error.
+ * Sin `descartado`: descartar tiene su ruta propia (spec-40).
+ */
+export const PAYMENT_PROOF_REVIEW_STATUSES = [
+  PAYMENT_PROOF_STATUS.PENDIENTE,
+  PAYMENT_PROOF_STATUS.VALIDADO,
+  PAYMENT_PROOF_STATUS.RECHAZADO,
+  PAYMENT_PROOF_STATUS.REGRESADO_POR_CLIENTE
+] as const;
 
 /**
  * Inicio del id del botón del aviso de comprobante rechazado (spec-19): sigue el id del comprobante,

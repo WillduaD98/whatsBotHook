@@ -14,6 +14,7 @@ import type {
   FUNNEL_BOT_LOST_REASONS,
   FUNNEL_LOADED_CLIENTS_COLUMN,
   FUNNEL_LOST_REASONS,
+  FUNNEL_NOT_ELIGIBLE_REASON,
   FUNNEL_PROSPECT_STAGES,
   FUNNEL_STAGES,
   FUNNEL_TABS
@@ -140,10 +141,13 @@ export type FunnelOutcomeInput = {
   outcome: ProspectOutcome;
 };
 
-/** Dónde queda un prospecto que ya existía en el acomodo inicial: la etapa y, si se perdió, el motivo y la etapa previa. */
+/**
+ * Dónde queda un prospecto que ya existía en el acomodo inicial: la etapa y, si se perdió, el motivo (uno del bot, o
+ * "No cumplió condiciones" si el panel cerró su solicitud, spec-44) y la etapa previa.
+ */
 export type FunnelPlacement = {
   stage: FunnelStage;
-  lostReason?: FunnelBotLostReason;
+  lostReason?: FunnelBotLostReason | typeof FUNNEL_NOT_ELIGIBLE_REASON;
   stageBeforeLost?: FunnelProspectStage;
 };
 

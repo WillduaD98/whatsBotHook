@@ -4,7 +4,7 @@ import type { InferSchemaType, Types } from "mongoose";
 import type { z } from "zod";
 import type { PaymentProofSchema } from "../models/PaymentProof.js";
 import type { paymentProofListQuerySchema } from "../schemas/paymentProof.schema.js";
-import type { PAYMENT_PROOF_STATUS } from "../shared/paymentProof.constants.js";
+import type { PAYMENT_PROOF_REVIEW_STATUSES, PAYMENT_PROOF_STATUS } from "../shared/paymentProof.constants.js";
 import type { CreditContact } from "./credit.types.js";
 import type { DuePaymentDto } from "./creditPayment.types.js";
 import type { CalendarDay } from "./date.types.js";
@@ -13,6 +13,9 @@ import type { ButtonId, WaId } from "./whatsapp.types.js";
 
 /** Uno de los estados de un comprobante. */
 export type PaymentProofStatus = (typeof PAYMENT_PROOF_STATUS)[keyof typeof PAYMENT_PROOF_STATUS];
+
+/** Uno de los estados que acepta la revisión del asesor: todos menos `descartado` (spec-40). */
+export type PaymentProofReviewStatus = (typeof PAYMENT_PROOF_REVIEW_STATUSES)[number];
 
 /** Comprobante tal como sale de BD con `.lean()`. */
 export type PaymentProofLean = InferSchemaType<typeof PaymentProofSchema> & { _id: Types.ObjectId };
@@ -57,8 +60,12 @@ export type PaymentProofListInput = PageWindow & {
 /** Resultado de leer el query del listado: la entrada válida, o el mensaje (400) de por qué no. */
 export type PaymentProofListRequestOutcome = { ok: true; input: PaymentProofListInput } | { ok: false; message: string };
 
-/** Códigos de error de los comprobantes del panel (spec-37): se pidió un crédito que no existe (404). */
-export type PaymentProofErrorCode = "CREDITO_NO_ENCONTRADO";
+/**
+ * Códigos de error de los comprobantes del panel: se pidió un crédito que no existe (404, spec-37); el comprobante
+ * no existe (404) o ya no está pendiente para descartarlo, o está descartado y se quiso revisar (409, spec-40); su
+ * crédito ya está liquidado y se quiso validar (409, spec-42).
+ */
+export type PaymentProofErrorCode = "CREDITO_NO_ENCONTRADO" | "COMPROBANTE_NO_ENCONTRADO" | "COMPROBANTE_NO_PENDIENTE" | "CREDITO_LIQUIDADO";
 
 /** Entrada de `PaymentProofError`: qué desenlace de error fue (de él salen el texto y el código HTTP). */
 export type PaymentProofErrorInput = {
@@ -80,7 +87,29 @@ export type PaymentProofReviewRequestInput = {
  */
 export type PaymentProofReviewInput =
   | { id: string; status: typeof PAYMENT_PROOF_STATUS.VALIDADO; monto: number }
-  | { id: string; status: Exclude<PaymentProofStatus, typeof PAYMENT_PROOF_STATUS.VALIDADO> };
+  | { id: string; status: Exclude<PaymentProofReviewStatus, typeof PAYMENT_PROOF_STATUS.VALIDADO> };
+
+/** Lo que el panel manda al descartar un comprobante (spec-40): el id de la ruta y el body crudo (debe venir vacío). */
+export type PaymentProofDiscardRequestInput = {
+  id: unknown;
+  body: unknown;
+};
+
+/** Los campos del descarte en el DTO (spec-40): quién y cuándo, o `null` los dos. */
+export type PaymentProofDiscardFields = Pick<PaymentProofDto, "discardedBy" | "discardedAt">;
+
+/** Descarte ya leído: el id del comprobante (spec-40). */
+export type PaymentProofDiscardInput = {
+  id: string;
+};
+
+/** Resultado de leer el descarte: la entrada válida, o el mensaje (400) de por qué no. */
+export type PaymentProofDiscardRequestOutcome = { ok: true; input: PaymentProofDiscardInput } | { ok: false; message: string };
+
+/** Entrada de `discardPaymentProof`: el comprobante y quién lo descarta (del token; spec-40). */
+export type PanelPaymentProofDiscardInput = PaymentProofDiscardInput & {
+  username: string;
+};
 
 /** Entrada de la revisión hacia la cartera (spec-18): el comprobante como estaba antes y la revisión. */
 export type ProofReviewApplyInput = {
@@ -146,7 +175,7 @@ export type PaymentProofReviewChangesInput = {
 export type PaymentProofReviewChanges =
   | { status: typeof PAYMENT_PROOF_STATUS.VALIDADO; monto: number }
   | { status: typeof PAYMENT_PROOF_STATUS.RECHAZADO; rejectedPaymentDay: CalendarDay | null }
-  | { status: Exclude<PaymentProofStatus, typeof PAYMENT_PROOF_STATUS.VALIDADO | typeof PAYMENT_PROOF_STATUS.RECHAZADO> };
+  | { status: Exclude<PaymentProofReviewStatus, typeof PAYMENT_PROOF_STATUS.VALIDADO | typeof PAYMENT_PROOF_STATUS.RECHAZADO> };
 
 /** Entrada del día del pago de un comprobante que se rechaza: la revisión que manda el panel. */
 export type RejectedPaymentDayInput = {
@@ -204,6 +233,10 @@ export type PaymentProofDto = {
   monto: number | null;
   /** Fecha de recepción en ISO (el panel la usa en el nombre de descarga). */
   createdAt: string;
+  /** Quién lo descartó (spec-40); `null` si no se ha descartado. */
+  discardedBy: string | null;
+  /** Cuándo se descartó, en ISO (spec-40); `null` si no se ha descartado. */
+  discardedAt: string | null;
   /** Nombre del titular según el CSV de créditos (spec-16); `null` si su teléfono no está ligado a un crédito. */
   creditName: string | null;
   /** Número del crédito ligado a su teléfono; el panel lo muestra si el cliente no mandó `numeroCredito`. */

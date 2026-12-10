@@ -5,20 +5,51 @@ import type { z } from "zod";
 import type { Message } from "../models/Message.js";
 import type { panelTextBodySchema } from "../schemas/panelMessage.schema.js";
 import type { GeoPoint } from "./coverage.types.js";
+import type { CreditNumber } from "./credit.types.js";
 import type { MESSAGE_DELIVERY_STATUSES, MESSAGE_TYPES } from "../shared/message.constants.js";
 import type { WaId, WhatsAppMessageId } from "./whatsapp.types.js";
-
-/** Mensaje tal como está guardado en Mongo (derivado del modelo). */
-export type MessageLean = InferSchemaType<typeof Message.schema> & {
-  _id: Types.ObjectId;
-};
 
 /** Datos de plantilla de un mensaje saliente (`Message.metadata`): nombre, variables, tipo de recordatorio… */
 export type OutgoingMessageMetadata = Record<string, unknown>;
 
 /**
+ * Mensaje tal como está guardado en Mongo (derivado del modelo). `metadata` es un objeto libre en el schema (Mongoose
+ * lo infiere como `any`); aquí se tipa con su forma real (spec-40).
+ */
+export type MessageLean = Omit<InferSchemaType<typeof Message.schema>, "metadata"> & {
+  _id: Types.ObjectId;
+  metadata?: OutgoingMessageMetadata | null;
+};
+
+/**
+ * Error de entrega que dio Meta (spec-40): el `code` y el `title` de Meta y su detalle (`error_data.details`, texto de
+ * Meta; `null` si no lo dio). Se guarda en `Message.deliveryError` solo con el estatus "failed"; nunca va a los logs.
+ */
+export type MessageDeliveryError = {
+  code: number;
+  title: string;
+  details: string | null;
+};
+
+/** El error de entrega como lo ve el panel (spec-40, spec-44): el code y el título de Meta, sin el detalle. */
+export type MessageDeliveryErrorDto = Pick<MessageDeliveryError, "code" | "title">;
+
+/** Entrada de `toDeliveryErrorDto`: el error de entrega guardado, si lo hay. */
+export type DeliveryErrorDtoInput = {
+  deliveryError: MessageDeliveryErrorDto | null | undefined;
+};
+
+/** Entrada de `toMessageDeliveryError`: el código y el título de Meta y su detalle, si lo dio (sin recortar). */
+export type MessageDeliveryErrorInput = {
+  code: number;
+  title: string;
+  details: string | undefined;
+};
+
+/**
  * Entrada de `saveOutgoingMessage`: a quién, el texto y, si los hay, el id que dio Meta (si no, se genera uno), el
- * tipo, el adjunto y los datos de plantilla.
+ * tipo, el adjunto y los datos de plantilla. `numeroCredito` solo en un recordatorio mandado desde la Cartera
+ * (spec-40); con `deliveryError` (Meta rechazó el envío) se guarda como "failed" con ese error; sin él, como "sent".
  */
 export type OutgoingMessageRecordInput = {
   waId: WaId;
@@ -29,6 +60,8 @@ export type OutgoingMessageRecordInput = {
   mimeType?: string;
   caption?: string;
   metadata?: OutgoingMessageMetadata;
+  numeroCredito?: CreditNumber | undefined;
+  deliveryError?: MessageDeliveryError | undefined;
 };
 
 /** Tipo de un mensaje del historial: uno de `MESSAGE_TYPES` (spec-39). */
@@ -66,7 +99,8 @@ export type MessageDtoInput = {
 /**
  * Mensaje como lo recibe el panel (spec-08 D10, campos aprobados por WD): `id` en texto y `createdAt` ISO, sin `_id`,
  * `__v`, `updatedAt` ni el id de Meta. Un opcional que no está en el documento (o es `null`, como `metadata`) no sale.
- * `location` siempre sale: las coordenadas de una ubicación que mandó el cliente, o `null` (spec-28).
+ * `location` siempre sale: las coordenadas de una ubicación que mandó el cliente, o `null` (spec-28). `deliveryError`
+ * también: el code y el título de Meta si no se entregó, o `null` (spec-44).
  */
 export type MessageDto = {
   id: string;
@@ -79,6 +113,7 @@ export type MessageDto = {
   caption?: string;
   metadata?: Record<string, unknown>;
   status?: string;
+  deliveryError: MessageDeliveryErrorDto | null;
   location: GeoPoint | null;
   createdAt: string;
 };

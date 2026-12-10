@@ -1,9 +1,11 @@
 // Acceso a datos del perfil de crédito del cliente (piloto de renovación): búsqueda por waId (sola o con su crédito
-// del catálogo), si un waId está en el reporte (embudo, spec-14) y carga de las columnas del piloto desde el CSV de
-// créditos.
+// del catálogo), si un waId está en el reporte (embudo, spec-14), si es cliente con crédito (spec-43) y carga de las
+// columnas del piloto desde el CSV de créditos.
 import { classifyPilotRows } from "../mappers/clienteCreditoCsv.mapper.js";
+import { isClientConversation } from "../mappers/closedProspect.mapper.js";
 import { ClienteCredito } from "../models/ClienteCredito.js";
 import type { BulkWriteSummary } from "../types/bulkWrite.types.js";
+import type { KnownClientInput } from "../types/closedProspect.types.js";
 import type {
   ClienteCreditoInput,
   ClienteCreditoLean,
@@ -16,7 +18,7 @@ import type {
 } from "../types/clienteCredito.types.js";
 import { runBulkWrite, toLoadSummary, toUpsertOperation } from "../utils/bulkWrite.js";
 import { normalizeTo } from "../utils/normalize.js";
-import { findCreditByNumber } from "./credit.service.js";
+import { existsCreditForWaId, findCreditByNumber } from "./credit.service.js";
 
 /** Filtro base por cliente: normaliza el waId para que "521…" y "52…" encuentren el mismo documento. */
 function clienteWaIdFilter(input: ClienteCreditoLookupInput): ClienteCreditoWaIdFilter {
@@ -35,6 +37,19 @@ export async function findClienteCreditoByWaId(input: ClienteCreditoLookupInput)
 export async function existsClienteCredito(input: ClienteCreditoLookupInput): Promise<boolean> {
   const found = await ClienteCredito.exists(clienteWaIdFilter(input));
   return found !== null;
+}
+
+/**
+ * Es cliente con crédito (spec-43): la conversación lo dice (verificado o a medio flujo de cliente o renovación), o su
+ * teléfono está en el reporte del Piloto (la señal del embudo) o en el catálogo de créditos (la de la purga). Es la
+ * única exclusión de cliente de la regla de prospectos cerrados: la usan la descarga de medios y E11b. Solo consulta
+ * la BD si la conversación no basta.
+ */
+export async function isKnownClient(input: KnownClientInput): Promise<boolean> {
+  const { waId, conversation } = input;
+  if (isClientConversation(conversation)) return true;
+  const [inPilot, withCredit] = await Promise.all([existsClienteCredito({ waId }), existsCreditForWaId({ waId })]);
+  return inPilot || withCredit;
 }
 
 /**

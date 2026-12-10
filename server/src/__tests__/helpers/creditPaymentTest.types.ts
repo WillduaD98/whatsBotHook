@@ -1,6 +1,6 @@
 // Types de los tests de la cartera del producto semanal (spec-18 B1). Solo types (CLAUDE.md §2).
 import type { Types } from 'mongoose';
-import type { CreditPaymentLean, CreditPaymentState, CreditStreakEffect } from '../../types/creditPayment.types.js';
+import type { ClosedCreditPayment, CreditPaymentLean, CreditPaymentState, CreditStreakEffect } from '../../types/creditPayment.types.js';
 
 /** Documento guardado en la BD falsa de `CreditPayment`. */
 export type CreditPaymentDocFixture = CreditPaymentLean;
@@ -146,7 +146,7 @@ export type ProofApplicationInput = {
 
 /** Entrada de `proofAt` (proofLink.mapper.test.ts): el estado del comprobante y cuándo llegó (ISO). */
 export type ProofAtInput = {
-  status: 'pendiente' | 'validado' | 'rechazado' | 'regresado_por_cliente';
+  status: 'pendiente' | 'validado' | 'rechazado' | 'regresado_por_cliente' | 'descartado';
   createdAt: string;
 };
 
@@ -162,4 +162,15 @@ export type ProofLeanInput = {
 /** Entrada de `listed` (paymentProofList.routes.test.ts): la respuesta de la lista. */
 export type ListedProofsInput = {
   text: string;
+};
+
+/** Entrada de `closedOn` (creditCsvCovered.mapper.test.ts): el día del pago cerrado y por qué se cerró. */
+export type ClosedOnInput = {
+  dueDay: string;
+  closedBy: 'PAYMENT' | 'CSV';
+};
+
+/** Entrada de `openOnDec14` (creditCsvCovered.mapper.test.ts): el historial del pago abierto. */
+export type OpenOnDec14Input = {
+  history: ClosedCreditPayment[];
 };

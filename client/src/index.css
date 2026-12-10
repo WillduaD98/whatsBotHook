@@ -540,6 +540,8 @@ body {
 
 .msg-ticks { margin-left: 3px; font-size: 11px; color: #667781; }
 .msg-ticks--read { color: #53bdeb; }
+/* Por qué Meta no entregó un mensaje saliente (spec-44): "⚠ No entregado · code: título". */
+.message-delivery-error { margin-top: 2px; font-size: 12px; color: #c0392b; }
 
 .date-separator {
   align-self: center;

@@ -50,6 +50,9 @@ export const incomingMocks = {
   findClienteCreditoByWaId: vi.fn(),
   // spec-14: si el teléfono está en el reporte del Piloto (activo o no), no entra al embudo.
   existsClienteCredito: vi.fn(),
+  // spec-43: "es cliente" (chat verificado o de cliente, perfil del piloto o Credit con ese teléfono); la regla de los
+  // prospectos cerrados no toca a los clientes. Se prueba aparte (clienteCreditoKnown.service.test.ts).
+  isKnownClient: vi.fn(),
   recordCampaignTouch: vi.fn(),
   // Con implementación propia: `mockReset` (en loadSubject) la restaura, así cada caso arranca con el catálogo sembrado.
   getActiveCampaignKeywords: vi.fn(() => Promise.resolve(SEEDED_CAMPAIGN_CATALOG)),
@@ -72,7 +75,7 @@ const MOCKED_EXPORTS: Record<MockedModuleGroup, readonly IncomingMockName[]> = {
   cliente: ['enterClienteMenu', 'handleClienteFlow'],
   faq: ['sendFaqMenu', 'handleFaqFlow'],
   prospect: ['enterProspectFlow', 'handleProspectFlow', 'handleProspectLocation'],
-  clienteCredito: ['findClienteCreditoByWaId', 'existsClienteCredito'],
+  clienteCredito: ['findClienteCreditoByWaId', 'existsClienteCredito', 'isKnownClient'],
   // spec-03: el registro de origen de campaña escribe en BD (CampaignTouch).
   campaignTouch: ['recordCampaignTouch'],
   // spec-06: el catálogo de palabras activas se lee de BD (CampaignKeyword) en cada mensaje.

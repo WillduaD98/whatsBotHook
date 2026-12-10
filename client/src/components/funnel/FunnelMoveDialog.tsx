@@ -1,15 +1,16 @@
 // Diálogo "Mover a…" (spec-14): el mismo para el botón y para el arrastre. Ofrece solo las etapas que el servidor
-// permite y los motivos de Perdido; nada se mueve hasta "Confirmar". Si el servidor lo rechaza, su texto sale aquí.
+// permite y los motivos de Perdido; nada se mueve hasta confirmar (con "No cumplió condiciones", hasta elegir si se
+// le avisa, spec-44). Si el servidor lo rechaza, su texto sale aquí.
 import React from 'react';
 import { cardTitle, FUNNEL_COLUMN_LABELS, FUNNEL_META_NOTICE } from '../../lib/funnelLabels';
 import type { FunnelMoveDialogProps } from '../../types/funnelBoardProps.types';
 import { Dialog } from '../ui/Dialog';
-import { DialogActions } from '../ui/DialogActions';
+import { FunnelMoveActions } from './FunnelMoveActions';
 import { FunnelMoveOptions } from './FunnelMoveOptions';
 
-/** Etapa actual, opciones, aviso de Meta, error y los botones Cancelar / Confirmar. */
+/** Etapa actual, opciones, aviso de Meta, error y los botones (con la pregunta del aviso, spec-44). */
 export const FunnelMoveDialog: React.FC<FunnelMoveDialogProps> = ({ move }) => {
-  const { pending, saving, error, choose, close, confirm } = move;
+  const { pending, error, choose, close } = move;
   const card = pending?.card;
 
   return (
@@ -24,14 +25,7 @@ export const FunnelMoveDialog: React.FC<FunnelMoveDialogProps> = ({ move }) => {
           <FunnelMoveOptions card={card} choice={pending.choice} choose={choose} />
           <p className="tw:m-0 tw:rounded-lg tw:bg-stale tw:px-3 tw:py-2.5 tw:text-xs tw:text-accent-light">{FUNNEL_META_NOTICE}</p>
           {error && <p role="alert" className="tw:m-0 tw:text-sm tw:text-danger">{error}</p>}
-          <DialogActions
-            confirmLabel="Confirmar"
-            savingLabel="Moviendo…"
-            saving={saving}
-            disabled={!pending.choice}
-            onCancel={close}
-            onConfirm={confirm}
-          />
+          <FunnelMoveActions move={move} />
         </div>
       )}
     </Dialog>

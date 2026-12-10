@@ -44,7 +44,8 @@ export const funnelDb = {
   referralUpdateOne: vi.fn(),
   // spec-14 H1: el prospecto (si ya lo fue) de quien escribe sin estar en el embudo. Solo lo aísla la escalera.
   prospectSourceLean: vi.fn(),
-  prospectFindOne: vi.fn((_filter: object, _projection: object) => ({ lean: funnelDb.prospectSourceLean }))
+  prospectFindOne: vi.fn((_filter: object, _projection: object) => ({ lean: funnelDb.prospectSourceLean })),
+  prospectClaimUpdateOne: vi.fn((_filter: object, _update: object) => Promise.resolve({ acknowledged: true, matchedCount: 1, modifiedCount: 1 }))
 };
 
 /** Módulo falso de models/FunnelLead.ts. */
@@ -68,7 +69,8 @@ export const fakeFunnelLeadModule = {
 export const fakeFunnelStageChangeModule = { FunnelStageChange: { create: funnelDb.historyCreate, find: funnelDb.historyFind } };
 
 /** Módulo falso de models/Prospect.ts para la escalera: solo la búsqueda del prospecto de quien entra al embudo. */
-export const fakeProspectSourceModule = { Prospect: { findOne: funnelDb.prospectFindOne } };
+/** spec-43: además, el reclamo del texto de cierre de un prospecto cerrado por el bot (`updateOne` condicional). */
+export const fakeProspectSourceModule = { Prospect: { findOne: funnelDb.prospectFindOne, updateOne: funnelDb.prospectClaimUpdateOne } };
 
 /** Módulo falso de models/AdReferral.ts. */
 export const fakeAdReferralModule = { AdReferral: { updateOne: funnelDb.referralUpdateOne } };
@@ -87,6 +89,7 @@ export function resetFunnelDb(): void {
   funnelDb.leadFind.mockImplementation((filter: FunnelLeadFindFilterFixture) => ({ lean: () => leadsAtStage({ filter }) }));
   funnelDb.prospectFindOne.mockImplementation(() => ({ lean: funnelDb.prospectSourceLean }));
   funnelDb.prospectSourceLean.mockResolvedValue(null);
+  funnelDb.prospectClaimUpdateOne.mockImplementation(() => Promise.resolve({ acknowledged: true, matchedCount: 1, modifiedCount: 1 }));
   funnelDb.leadExists.mockResolvedValue(null);
   // Como Mongo: el upsert que crea devuelve el `_id` creado (spec-17: va al historial como `leadId` del evento a Meta).
   funnelDb.leadUpdateOne.mockResolvedValue({ acknowledged: true, matchedCount: 0, modifiedCount: 0, upsertedCount: 1, upsertedId: new Types.ObjectId() });

@@ -1,6 +1,7 @@
 // Procesa un mensaje entrante de WhatsApp ya encolado (spec-02 Fase 2). Se lee como índice: clic del anuncio →
-// entender el mensaje → bajar la media → guardar conversación, entrada al embudo (spec-14) y mensaje → origen de
-// campaña → ubicación del prospecto (spec-28: ya guardada en el historial) → probar los grupos de la escalera en orden.
+// entender el mensaje → asegurar la conversación → decidir si sus medios se guardan (spec-43) y bajar la media →
+// entrada al embudo (spec-14) y guardar el mensaje → origen de campaña → ubicación del prospecto (spec-28: ya guardada
+// en el historial) → probar los grupos de la escalera en orden.
 // Lo llama webhookWorker; no conoce req/res. Si un colaborador lanza, la excepción sube al worker (reintenta).
 import { handleProspectLocation } from "../flows/prospect.flow.js";
 import { readCtwaClid } from "../mappers/adReferral.mapper.js";
@@ -13,7 +14,9 @@ import {
   toGeoPoint
 } from "../mappers/incomingMessage.mapper.js";
 import { readTextSignals } from "../mappers/incomingText.mapper.js";
+import { mediaStorageAllowed } from "../mappers/closedProspect.mapper.js";
 import type { CampaignTouchAttemptInput } from "../types/campaign.types.js";
+import type { MediaStorageReadInput } from "../types/closedProspect.types.js";
 import type {
   IncomingMessageContext,
   IncomingStep,
@@ -26,11 +29,14 @@ import { recordAdReferralSafely } from "./adReferral.service.js";
 import { resetUnknownCount } from "./attention.service.js";
 import { getActiveCampaignKeywords } from "./campaignKeyword.service.js";
 import { recordCampaignTouch } from "./campaignTouch.service.js";
+import { isKnownClient } from "./clienteCredito.service.js";
 import { saveIncomingMessage, upsertConversation } from "./context.service.js";
 import { registerFunnelEntrySafely } from "./funnel.service.js";
 import { downloadIncomingMedia } from "./incomingMedia.service.js";
+import { findProspectClosure } from "./prospect.service.js";
 import { activeFlowsStep } from "./incomingSteps/activeFlows.step.js";
 import { attentionStep } from "./incomingSteps/attention.step.js";
+import { closedProspectStep } from "./incomingSteps/closedProspect.step.js";
 import { intentsStep } from "./incomingSteps/intents.step.js";
 import { keywordsStep } from "./incomingSteps/keywords.step.js";
 import { menuShortcutsStep } from "./incomingSteps/menuShortcuts.step.js";
@@ -47,6 +53,7 @@ const INCOMING_STEPS: readonly IncomingStep[] = [
   specialButtonsStep, // E1–E6
   attentionStep, // E7: atención personalizada (spec-14 A4a)
   navigationStep, // E8–E11
+  closedProspectStep, // E11b: prospecto cerrado por el bot (spec-43)
   activeFlowsStep, // E12–E14
   keywordsStep, // E15–E18
   menuShortcutsStep, // E23–E28
@@ -91,6 +98,16 @@ async function runIncomingSteps(context: IncomingMessageContext): Promise<void> 
 }
 
 /**
+ * Si el adjunto o la ubicación del mensaje se guardan (spec-43, §18): se decide ANTES de descargar. Un cliente
+ * siempre (su comprobante no se pierde); si no, según su prospecto. Sin nada que guardar no se lee nada.
+ */
+async function readMediaStorageAllowed(input: MediaStorageReadInput): Promise<boolean> {
+  const { waId, conversation, carriesMedia } = input;
+  if (!carriesMedia || (await isKnownClient({ waId, conversation }))) return true;
+  return mediaStorageAllowed({ prospect: await findProspectClosure({ waId }) });
+}
+
+/**
  * La ubicación del prospecto en el paso de ubicación va a su flujo (P0, spec-11); devuelve `true` si la atendió.
  * Cualquier otra ubicación (o mensaje) sigue a la escalera (spec-12).
  */
@@ -102,8 +119,10 @@ async function handledAsProspectLocation(input: ProspectLocationAttemptInput): P
 
 /**
  * Procesa un mensaje entrante. Si vino de un anuncio, guarda su `ctwa_clid` (spec-14). El mensaje se entiende (P1–P5),
- * se baja la media, se asegura la conversación, quien no es cliente entra al embudo como NUEVO (spec-14) y se guarda el
- * mensaje (P6–P7); una ubicación queda como "📍 Ubicación compartida" con sus coordenadas (spec-28). Después, la
+ * se asegura la conversación, se baja la media solo si se puede guardar (spec-43: no de un prospecto cerrado por el
+ * bot ni de uno sin el aviso aceptado; entonces el mensaje queda solo con su tipo, sin archivo ni coordenadas), quien
+ * no es cliente entra al embudo como NUEVO (spec-14) y se guarda el mensaje (P6–P7); una ubicación queda como "📍
+ * Ubicación compartida" con sus coordenadas (spec-28). Después, la
  * ubicación del prospecto la atiende su flujo y, si no, la escalera decide la respuesta (E1–E35). Todo mensaje, la
  * ubicación incluida, sigue el mismo orden (WD, spec-28: "si, apruebo").
  */
@@ -113,11 +132,17 @@ export async function processIncomingMessage(params: ProcessIncomingMessageInput
   await recordAdReferralSafely({ waId, ctwaClid: readCtwaClid({ value: params.msg }), messageId });
 
   const content = readIncomingContent(message);
-  const location = message.location ? toGeoPoint(message.location) : undefined;
-  const mediaUrl = await downloadIncomingMedia({ waId, download: mediaDownloadFor({ message, type: content.type }) });
   const conversation = await upsertConversation({ waId });
-  await registerFunnelEntrySafely({ waId, clienteVerificado: conversation?.clienteVerificado === true, messageId });
-  await saveIncomingSafely({ record: buildIncomingMessageRecord({ waId, messageId, content, mediaUrl, location }), messageId });
+  const snapshot = toConversationSnapshot({ conversation });
+  const download = mediaDownloadFor({ message, type: content.type });
+  const carriesMedia = download !== null || message.location !== undefined;
+  const keepMedia = await readMediaStorageAllowed({ waId, conversation: snapshot, carriesMedia });
+  const location = keepMedia && message.location ? toGeoPoint(message.location) : undefined;
+  const mediaUrl = keepMedia ? await downloadIncomingMedia({ waId, download }) : undefined;
+  await registerFunnelEntrySafely({ waId, clienteVerificado: snapshot.clienteVerificado, messageId });
+  const savedContent = keepMedia ? content : { ...content, mimeType: undefined };
+  const record = buildIncomingMessageRecord({ waId, messageId, content: savedContent, mediaUrl, location });
+  await saveIncomingSafely({ record, messageId });
   const campaignCatalog = await getActiveCampaignKeywords();
   const signals = readTextSignals({ content, campaignCatalog });
   await recordCampaignTouchSafely({ waId, keyword: signals.campaignKeyword, messageId });
@@ -129,7 +154,7 @@ export async function processIncomingMessage(params: ProcessIncomingMessageInput
     message,
     content,
     mediaUrl,
-    conversation: toConversationSnapshot({ conversation }),
+    conversation: snapshot,
     signals
   });
 }

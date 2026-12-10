@@ -93,6 +93,8 @@ describe('spec-14 · entrada al embudo (NUEVO)', () => {
   it('cliente que también fue prospecto → no entra (ni se busca su prospecto)', async () => {
     const { run, m } = await withConversation({ conversation: {} });
     m.existsClienteCredito.mockResolvedValue(true);
+    // spec-43: el mismo hecho (es cliente del piloto) visto por la regla de los prospectos cerrados.
+    m.isKnownClient.mockResolvedValue(true);
     funnelDb.prospectSourceLean.mockResolvedValue({ waId: WAID, outcome: 'POR_CONFIRMAR', startedAt: new Date('2026-11-20T10:00:00.000Z') });
     await run(textMsg('Hola'));
     expect(funnelDb.prospectFindOne).not.toHaveBeenCalled();

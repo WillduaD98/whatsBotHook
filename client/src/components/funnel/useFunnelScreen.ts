@@ -1,7 +1,7 @@
 // Estado de la pantalla "Embudo": junta la pestaña abierta, el buscador, el filtro "N por confirmar" (spec-36), el
 // tablero, la ficha "Detalles del contacto" (y su pestaña en el celular), "Mover a…", "Atendido" y "Confirmar cita"
-// (spec-31). Al confirmar un movimiento se pone la ficha que regresó el servidor y se recarga el tablero; al marcar
-// "Atendido" o confirmar la cita, se recargan el tablero y la ficha abierta.
+// (spec-31). Al confirmar un movimiento (o un bloqueo, desde FunnelPanel) se pone la ficha que regresó el servidor y
+// se recarga el tablero; al marcar "Atendido" o confirmar la cita, se recargan el tablero y la ficha abierta.
 import { useCallback, useState } from 'react';
 import { contactTargetOf } from '../../lib/funnel';
 import type { ApiAccessInput } from '../../types/api.types';
@@ -34,14 +34,14 @@ export function useFunnelScreen(input: ApiAccessInput): FunnelScreenState {
   const { replace, reload: reloadLead } = lead;
   const { reload } = board;
 
-  const onMoved = useCallback(
-    (moved: FunnelLeadDetailInput) => {
-      replace(moved);
+  const applyLeadChange = useCallback(
+    (changed: FunnelLeadDetailInput) => {
+      replace(changed);
       void reload();
     },
     [replace, reload]
   );
-  const move = useFunnelMove({ authToken, onUnauthorized, onMoved });
+  const move = useFunnelMove({ authToken, onUnauthorized, onMoved: applyLeadChange });
   const reloadLeadAndBoard = useCallback(() => {
     reloadLead();
     void reload();
@@ -55,6 +55,7 @@ export function useFunnelScreen(input: ApiAccessInput): FunnelScreenState {
 
   return {
     ...filters,
+    applyLeadChange,
     tab,
     selectTab: (selected: FunnelTabInput) => setTab(selected.tab),
     board,

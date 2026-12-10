@@ -1,8 +1,9 @@
 // Barrido periódico de la racha (spec-33): cada `STREAK_SWEEP_EVERY_MINUTES` reintenta los efectos que quedaron sin
-// aplicar en el perfil y marca el reinicio automático de los pagos que ya empezaron su 3.er día hábil sin cubrir (solo los de
-// `CREDIT_STREAK_AUTO_RESET_START_DAY` en adelante). Es idempotente y seguro con varias instancias: la marca se escribe
-// con la concurrencia de la cartera (`revision`, solo una gana) y el perfil no aplica dos veces la misma clave. Si un
-// tic falla a la mitad, el siguiente lo completa. El log solo lleva conteos.
+// aplicar en el perfil y marca el reinicio automático de los pagos que ya empezaron su 3.er día hábil sin cubrir (solo
+// los de `CREDIT_STREAK_AUTO_RESET_START_DAY` en adelante, y nunca los de un crédito liquidado, spec-42). Es
+// idempotente y seguro con varias instancias: la marca se escribe con la concurrencia de la cartera (`revision`, solo
+// una gana) y el perfil no aplica dos veces la misma clave. Si un tic falla a la mitad, el siguiente lo completa. El
+// log solo lleva conteos.
 import cron from "node-cron";
 import { autoResetCutoffDay, markAutomaticReset } from "../mappers/creditStreak.mapper.js";
 import { CreditPayment } from "../models/CreditPayment.js";
@@ -25,11 +26,16 @@ let sweepRunning = false;
 
 /**
  * Marca el reinicio automático de los pagos que tocaban antes del corte y aún no lo tienen (hasta
- * `STREAK_SWEEP_BATCH_SIZE`, los más viejos primero); la escritura de la cartera aplica la racha. Regresa cuántos revisó.
+ * `STREAK_SWEEP_BATCH_SIZE`, los más viejos primero; un crédito liquidado no tiene pago por cubrir, spec-42); la
+ * escritura de la cartera aplica la racha. Regresa cuántos revisó.
  */
 async function resetLatePayments(input: NowInput): Promise<number> {
   const candidates = await CreditPayment.find(
-    { dueDay: { $gte: CREDIT_STREAK_AUTO_RESET_START_DAY, $lt: autoResetCutoffDay(input) }, "streakEffects.change": { $ne: "RESET" } },
+    {
+      dueDay: { $gte: CREDIT_STREAK_AUTO_RESET_START_DAY, $lt: autoResetCutoffDay(input) },
+      "streakEffects.change": { $ne: "RESET" },
+      settledAt: null
+    },
     { numeroCredito: 1 }
   )
     .sort({ dueDay: 1 })

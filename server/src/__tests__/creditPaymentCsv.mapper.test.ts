@@ -47,7 +47,8 @@ describe('readRowPayment · el pago que toca de la fila', () => {
 describe('toCreditFields · la fila completa con su pago', () => {
   it('con fecha y monto → los campos del crédito y su pago', () => {
     expect(toCreditFields({ ...CREDIT_ROW, fechaPago: '07/12/2026', monto: '$750.00' })).toStrictEqual({
-      ok: true, fields: CREDIT_ROW, payment: { dueDay: '2026-12-07', amount: 750 }
+      // spec-42 (cambio declarado): sin las columnas de avance → progress null.
+      ok: true, fields: CREDIT_ROW, payment: { dueDay: '2026-12-07', amount: 750 }, progress: null
     });
   });
 

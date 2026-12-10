@@ -182,15 +182,19 @@ describe('toCreditsCsvUploadSummary', () => {
   it('el catálogo suma las rechazadas por formato; el piloto solo regresa sus errores a la fila real', () => {
     const summary = toCreditsCsvUploadSummary({
       prepared: { rows: [{}, {}], originalRowIndexes: [0, 2], formatErrors: [{ fila: 1, motivo: EXTRA_COLUMN_REASON }] },
-      credits: { recibidos: 2, insertados: 2, actualizados: 0, omitidos: 0, errores: [] },
+      // spec-41: el catálogo trae cuántos créditos conservaron su pago ya cubierto; el reporte lo lleva tal cual.
+      credits: { recibidos: 2, insertados: 2, actualizados: 0, omitidos: 0, keptCoveredPayments: 2, keptProgress: 1, errores: [] },
       piloto: { recibidos: 2, insertados: 1, actualizados: 0, omitidos: 1, errores: [{ fila: 1, motivo: 'waId inválido' }] }
     });
 
-    expect(summary).toEqual({
+    expect(summary).toStrictEqual({
       recibidos: 3,
       insertados: 2,
       actualizados: 0,
       omitidos: 1,
+      keptCoveredPayments: 2,
+      // spec-42: los créditos a los que se les dejó el avance del sistema.
+      keptProgress: 1,
       errores: [{ fila: 1, motivo: EXTRA_COLUMN_REASON }],
       piloto: { recibidos: 2, insertados: 1, actualizados: 0, omitidos: 1, errores: [{ fila: 2, motivo: 'waId inválido' }] }
     });

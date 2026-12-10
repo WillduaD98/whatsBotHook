@@ -1,8 +1,9 @@
 // Modelo Mongoose de la cartera del producto semanal (`CreditPayment`, spec-18 B1): uno por crédito, con el pago que
 // toca (fecha y montos), lo aplicado (comprobantes y pagos físicos, con quién y cuándo), los cambios de monto, el
 // historial de pagos cerrados, el faltante de un pago cerrado al que le rechazaron un comprobante y el efecto de cada
-// pago en la racha (spec-33). El estado (vence hoy, atrasado, al corriente) no se guarda: se calcula al leer. Cada
-// escritura sube `revision` (concurrencia, §12), salvo la marca de "efecto aplicado" (ver creditStreak.service).
+// pago en la racha (spec-33), y el avance del crédito y si ya se liquidó (spec-42). El estado (vence hoy, atrasado, al
+// corriente) no se guarda: se calcula al leer. Cada escritura sube `revision` (concurrencia, §12), salvo la marca de
+// "efecto aplicado" (ver creditStreak.service).
 import mongoose from "mongoose";
 import { CREDIT_PAYMENT_CLOSERS, CREDIT_PAYMENT_KINDS, CREDIT_STREAK_CHANGES } from "../shared/creditPayment.constants.js";
 
@@ -60,6 +61,28 @@ const ClosedPaymentSchema = new mongoose.Schema(
   { _id: false }
 );
 
+/** Base del avance del crédito (spec-42): pagos totales, realizados y saldo del CSV, y cuándo se cargó. */
+const ProgressBaseSchema = new mongoose.Schema(
+  {
+    totalPayments: { type: Number, required: true },
+    paymentsMade: { type: Number, required: true },
+    balance: { type: Number, default: null },
+    loadedAt: { type: Date, required: true }
+  },
+  { _id: false }
+);
+
+/** Avance derivado del crédito (spec-42): totales, realizados, restantes y saldo (`null` si el CSV no lo trajo). */
+const ProgressSchema = new mongoose.Schema(
+  {
+    totalPayments: { type: Number, required: true },
+    paymentsMade: { type: Number, required: true },
+    remainingPayments: { type: Number, required: true },
+    balance: { type: Number, default: null }
+  },
+  { _id: false }
+);
+
 const CreditPaymentSchema = new mongoose.Schema(
   {
     // El mismo número del `Credit` (solo dígitos); uno por crédito.
@@ -79,6 +102,12 @@ const CreditPaymentSchema = new mongoose.Schema(
       type: new mongoose.Schema({ dueDay: { type: String, required: true }, amount: { type: Number, required: true } }, { _id: false }),
       default: null
     },
+    // Base del avance (spec-42): lo que trajo el CSV (o lo conservado) y cuándo; `null` sin esas columnas.
+    progressBase: { type: ProgressBaseSchema, default: null },
+    // El avance derivado de la base y los pagos, guardado en cada escritura para que la Cartera lo lea tal cual.
+    progress: { type: ProgressSchema, default: null },
+    // Cuándo cubrió su último pago (spec-42, P6): liquidado, sin pago por cobrar; `null` si no.
+    settledAt: { type: Date, default: null },
     revision: { type: Number, default: 0 }
   },
   { timestamps: true }

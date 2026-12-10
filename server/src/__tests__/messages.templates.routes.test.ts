@@ -7,7 +7,7 @@
 // - Plantilla del piloto (piloto-template) desde el panel.
 // - Las dos responden el mensaje guardado como MessageDto (spec-08 D10; spec-28: con `location: null`). Cualquier falla
 //   de BD o de Meta → 500 con un mensaje genérico.
-import { AxiosError, AxiosHeaders } from 'axios';
+// spec-40 punto 12 (cambio declarado): el controller pasa a asyncHandler; el 500 sale del errorHandler.
 import fs from 'fs';
 import path from 'path';
 import { describe, expect, it } from 'vitest';
@@ -15,6 +15,7 @@ import { clienteMocks as m, OUT_IDS, persistMessagesAs, savedMessages, tmpUpload
 import { MP4_BYTES, PANEL_WAID, SAVED_AT, SAVED_ID, SAVED_WAID, VIDEO_NAME, videoForm } from './helpers/messagesRoutesFixtures.js';
 import { CREDIT, PILOTO, STREAK, STREAK_PREVIEW } from './helpers/pilotoFixtures.js';
 import { parseJson } from './helpers/json.js';
+import { metaRejectionWithBody } from './helpers/metaRejection.js';
 import { panelRequest } from './helpers/panelRoutesHarness.js';
 
 describe('POST /api/chats/:waId/payment-proof-example · plantilla con el video de cómo hacer válido el comprobante', () => {
@@ -59,7 +60,7 @@ describe('POST /api/chats/:waId/payment-proof-example · plantilla con el video 
     expect(parseJson(result.text)).toStrictEqual({
       id: SAVED_ID, waId: SAVED_WAID, direction: 'outgoing', text: '📹 Video: cómo hacer válido tu comprobante de pago', type: 'template',
       mediaUrl: expect.stringMatching(/^\/uploads\/template\/\d+-[0-9a-f]+-como-pagar\.mp4$/), mimeType: 'video/mp4',
-      metadata: { template: 'ejemplo_comprobante_pago' }, status: 'sent', location: null, createdAt: '2026-12-03T18:30:00.000Z'
+      metadata: { template: 'ejemplo_comprobante_pago' }, status: 'sent', location: null, deliveryError: null, createdAt: '2026-12-03T18:30:00.000Z'
     });
   });
 
@@ -78,7 +79,7 @@ describe('POST /api/chats/:waId/payment-proof-example · plantilla con el video 
     m.uploadImageMedia.mockRejectedValue(new Error('Meta caído'));
     expect(await panelRequest({ method: 'POST', path: `/chats/${PANEL_WAID}/payment-proof-example`, form: videoForm({ filename: VIDEO_NAME }) })).toStrictEqual({
       status: 500,
-      text: JSON.stringify({ message: 'Error sending payment proof example template' })
+      text: JSON.stringify({ message: 'Error interno del servidor' })
     });
     expect(m.sendTemplateEjemploComprobantePago).not.toHaveBeenCalled();
     expect(m.messageCreate).not.toHaveBeenCalled();
@@ -94,7 +95,7 @@ describe('POST /api/chats/:waId/piloto-template · plantilla del piloto desde el
     expect(parseJson(result.text)).toStrictEqual({
       id: SAVED_ID, waId: SAVED_WAID, direction: 'outgoing', text: STREAK_PREVIEW, type: 'template',
       metadata: { template: 'streak_alert', variables: ['RUIZ LOPEZ ANA MARIA', '1,500', 'vie 30 oct', '4', '4'] }, status: 'sent',
-      location: null, createdAt: '2026-12-03T18:30:00.000Z'
+      location: null, deliveryError: null, createdAt: '2026-12-03T18:30:00.000Z'
     });
   });
   it('un campo que no es texto (monto número) → 400 DATOS_INVALIDOS sin enviar ni guardar (spec-12 ronda 4, WD)', async () => {
@@ -112,15 +113,7 @@ describe('POST /api/chats/:waId/piloto-template · plantilla del piloto desde el
     { label: 'error que no es objeto', data: { error: 'algo raro' } }
   ])('Meta rechaza con un cuerpo de forma rara ($label) → 500 genérico, sin guardar (5b, WD)', async ({ data }) => {
     withCatalog({ clientes: [PILOTO], credits: [CREDIT] });
-    m.sendTemplate.mockRejectedValue(
-      new AxiosError('Request failed with status code 400', 'ERR_BAD_REQUEST', undefined, undefined, {
-        data,
-        status: 400,
-        statusText: 'Bad Request',
-        headers: {},
-        config: { headers: new AxiosHeaders() }
-      })
-    );
+    m.sendTemplate.mockRejectedValue(metaRejectionWithBody({ data }));
     const result = await panelRequest({ method: 'POST', path: `/chats/${PANEL_WAID}/piloto-template`, json: { ...STREAK } });
     expect(result.status).toBe(500);
     expect(parseJson(result.text)).toStrictEqual({ message: 'Error interno del servidor' });

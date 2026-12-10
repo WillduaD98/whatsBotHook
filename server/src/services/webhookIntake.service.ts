@@ -2,6 +2,7 @@
 // de los mensajes salientes y encolar todos los mensajes entrantes del envío para que los procese el worker. Responder
 // rápido es del controller; aquí no se procesa ningún mensaje (eso es webhookWorker → incomingMessage.service, §7).
 import { WebhookEvent } from "../models/WebhookEvent.js";
+import { MESSAGE_FAILED_STATUS } from "../shared/message.constants.js";
 import type { InboundMessageEnvelope, InboundMessagesInput, WebhookStatusUpdatesInput } from "../types/webhook.types.js";
 import type { WaId } from "../types/whatsapp.types.js";
 import { createLogger } from "../utils/logger.js";
@@ -14,10 +15,14 @@ const log = createLogger("webhook");
 
 /**
  * Actualiza cada estatus de entrega, uno por uno y en orden. Si uno falla, se registra (sin teléfono ni wamid) y se
- * sigue con los demás: un estatus perdido no debe hacer que Meta reintente todo el POST.
+ * sigue con los demás: un estatus perdido no debe hacer que Meta reintente todo el POST. Un "failed" sin un error
+ * legible (spec-40: Meta cambió su forma o no lo mandó) se guarda sin error y se avisa en el log, nunca en silencio.
  */
 export async function applyStatusUpdates(input: WebhookStatusUpdatesInput): Promise<void> {
   for (const update of input.updates) {
+    if (update.status === MESSAGE_FAILED_STATUS && !update.error) {
+      log.warn("Meta mandó un estatus failed sin un error legible", { status: update.status });
+    }
     try {
       await updateMessageStatusByWamid(update);
     } catch (error) {

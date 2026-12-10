@@ -3,6 +3,7 @@
 // tarjeta arrastrada (en "Cita agendada", "Confirmar cita", spec-31) y el buscador con el filtro "N por confirmar"
 // (spec-36), que filtran en el panel lo que ya se cargó.
 import { funnelBoardSchema, funnelLeadDetailSchema } from '../schemas/funnel.schema';
+import { funnelMoveResultSchema } from '../schemas/lostNotice.schema';
 import type { ApiOutcome } from '../types/api.types';
 import type { DialogSubmitOutcome } from '../types/dialog.types';
 import type {
@@ -94,7 +95,7 @@ export async function moveFunnelLead(input: FunnelMoveRequestInput): Promise<Fun
     token: input.authToken
   });
   if (REJECTION_STATUSES.includes(response.status)) return { status: 'rejected', message: await readApiErrorMessage({ response }) };
-  return readSchemaResponse({ response, schema: funnelLeadDetailSchema, invalidMessage: FUNNEL_MOVE_ERROR_MESSAGE });
+  return readSchemaResponse({ response, schema: funnelMoveResultSchema, invalidMessage: FUNNEL_MOVE_ERROR_MESSAGE });
 }
 
 /**
@@ -113,10 +114,18 @@ export async function releaseAttention(input: FunnelAttendedRequestInput): Promi
   throw new Error(FUNNEL_ATTENDED_ERROR_MESSAGE);
 }
 
-/** Body de "Mover a…": la etapa en que se vio (el servidor revisa que no haya cambiado) y el motivo solo si hay. */
+/**
+ * Body de "Mover a…": la etapa en que se vio (el servidor revisa que no haya cambiado), el motivo solo si hay y
+ * `notify` solo si el diálogo preguntó si se le avisa ("No cumplió condiciones", spec-44).
+ */
 export function toMoveBody(input: FunnelMoveBodyInput): FunnelMoveBody {
-  const { from, choice } = input;
-  return choice.lostReason ? { from, to: choice.to, lostReason: choice.lostReason } : { from, to: choice.to };
+  const { from, choice, notify } = input;
+  return {
+    from,
+    to: choice.to,
+    ...(choice.lostReason ? { lostReason: choice.lostReason } : {}),
+    ...(notify === null ? {} : { notify })
+  };
 }
 
 /**
@@ -163,7 +172,7 @@ export async function loadDropConfirmation(input: FunnelDropConfirmationInput): 
   const { application } = contact.data;
   if (application?.canConfirm) return { status: 'ok', data: { kind: 'confirm', application } };
   const choice = { to: FUNNEL_VISIT_SCHEDULED_STAGE, lostReason: null };
-  const moved = await moveFunnelLead({ authToken, leadId: card.leadId, body: toMoveBody({ from: card.stage, choice }) });
+  const moved = await moveFunnelLead({ authToken, leadId: card.leadId, body: toMoveBody({ from: card.stage, choice, notify: null }) });
   return moved.status === 'ok' ? { status: 'ok', data: { kind: 'moved' } } : moved;
 }
 

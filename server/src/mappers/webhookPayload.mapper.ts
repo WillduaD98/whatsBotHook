@@ -1,7 +1,11 @@
 // Lectura del body del webhook de Meta (spec-06 E1b, spec-07), pura y tolerante: estatus de entrega de todos los
 // cambios, todos los mensajes entrantes a encolar (en orden) y la verificación de la suscripción. Sin `any` ni `as`:
-// el `unknown` se estrecha con utils/unknownReaders.ts. Las rarezas que fijó la caracterización se conservan.
+// el `unknown` se estrecha con utils/unknownReaders.ts. Las rarezas que fijó la caracterización se conservan. El error
+// de un estatus (spec-40) se valida con Zod (§17).
+import { metaStatusErrorSchema } from "../schemas/metaStatusError.schema.js";
+import type { MessageDeliveryError } from "../types/panelMessage.types.js";
 import type { UnknownValueInput } from "../types/unknownReaders.types.js";
+import { toMessageDeliveryError } from "./messageDelivery.mapper.js";
 import type { BusinessPhoneNumberId } from "../types/whatsapp.types.js";
 import type {
   InboundMessageEnvelope,
@@ -44,11 +48,24 @@ function readStatusText(input: UnknownValueInput): string {
   return String(input.value || "");
 }
 
-/** Un estatus del body → `{ wamid, status }`. */
+/**
+ * El primer error de un estatus (`errors[0]`, spec-40), validado con Zod (§17). `null` si no trae errores o si el
+ * primero no tiene la forma de Meta (`code` entero y `title`): no se lee a medias.
+ */
+function readStatusError(input: UnknownValueInput): MessageDeliveryError | null {
+  const [first] = readList({ value: readField({ source: input.value, key: "errors" }) }) ?? [];
+  const parsed = metaStatusErrorSchema.safeParse(first);
+  if (!parsed.success) return null;
+  const { code, title, error_data: errorData } = parsed.data;
+  return toMessageDeliveryError({ code, title, details: errorData?.details });
+}
+
+/** Un estatus del body → `{ wamid, status, error }`. */
 function toStatusUpdate(input: UnknownValueInput): WebhookStatusUpdate {
   return {
     wamid: readStatusText({ value: readField({ source: input.value, key: "id" }) }),
-    status: readStatusText({ value: readField({ source: input.value, key: "status" }) })
+    status: readStatusText({ value: readField({ source: input.value, key: "status" }) }),
+    error: readStatusError(input)
   };
 }
 

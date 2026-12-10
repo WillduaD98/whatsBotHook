@@ -1,7 +1,9 @@
-// Textos con que el bot responde a cada intención del texto libre (spec-14 A4a). Movidos tal cual de
-// router.service.buildReply (mismos textos, mismas faltas incluidas: los fijan los tests); `buildReply` solo los busca.
-// La atención personalizada no es intención de la tabla: la atiende su propio flujo.
+// Textos con que el bot responde a cada intención del texto libre (spec-14 A4a). Movidos de router.service.buildReply;
+// los fijan los tests y `buildReply` solo los busca. spec-43 cambió a propósito el de horarios (sin huecos, con el
+// horario aprobado) y corrigió "cobertura" en el de sucursales. La atención personalizada no es intención de la tabla:
+// la atiende su propio flujo.
 import type { Intent } from "../types/intent.types.js";
+import { CLIENTE_CONTACT_HOURS } from "./cliente.constants.js";
 
 /** Menú corto de preguntas frecuentes, que también cierra la respuesta a "gracias". */
 const FAQ_SHORT_MENU_TEXT =
@@ -27,13 +29,10 @@ const REQUIREMENTS_REPLY_TEXT =
   "• 🏠 *Comprobante de domicilio* del negocio \n" +
   "• 🧾 *Documento que valide que eres dueño de tu negocio. (ejemplo: Constancia de situación fiscal, contrato de renta del local a tu nombre, etc.) \n\n";
 
-/** Horarios genéricos (con los huecos de siempre). */
+/** Horario de atención (spec-43): el aprobado del teléfono de contacto (`CLIENTE_CONTACT_HOURS`) y sin sucursales. */
 const SCHEDULE_REPLY_TEXT =
-  "🕒 Horarios:\n" +
-  "• Lunes a viernes: [horario]\n" +
-  "• Sábado: [horario]\n" +
-  "• Domingo: [si/no]\n\n" +
-  "¿Qué sucursal/ciudad te queda cerca para confirmarte el horario exacto?";
+  `🕒 Te atendemos por WhatsApp ${CLIENTE_CONTACT_HOURS} ` +
+  "Somos 100% digitales y vamos a domicilio, así que no tenemos sucursales.";
 
 /** Cómo funciona: las dos modalidades. */
 const EXPLANATION_REPLY_TEXT =
@@ -59,7 +58,7 @@ const AMOUNTS_REPLY_TEXT =
 /** Sin sucursales: servicio digital y a domicilio. */
 const BRANCH_REPLY_TEXT =
   "Tanda Ya! Ofrece sus servicios de forma digital y a domicilio. \n" +
-  "Por lo cual no contamos con sucursales, pero sí ertura en diferentes zonas del país! \n\n";
+  "Por lo cual no contamos con sucursales, pero sí cobertura en diferentes zonas del país! \n\n";
 
 /** Quién es Tanda Ya y por qué se piden datos. */
 const TRUST_REPLY_TEXT =

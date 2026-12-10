@@ -56,6 +56,12 @@ export const FUNNEL_BOT_LOST_REASONS = ["SIN_COBERTURA", "SIN_NEGOCIO", "NO_ACEP
 export const FUNNEL_PANEL_LOST_REASONS = ["RECHAZADO_BURO", "NO_CUMPLE_CONDICIONES", "DESISTIO", "NO_CONTESTA"] as const;
 
 /**
+ * "No cumplió condiciones" (spec-44): el único motivo con el que el panel puede avisarle por WhatsApp al moverlo a
+ * Perdido; además cierra su solicitud, y sacarlo de Perdido la reabre.
+ */
+export const FUNNEL_NOT_ELIGIBLE_REASON = "NO_CUMPLE_CONDICIONES" satisfies (typeof FUNNEL_PANEL_LOST_REASONS)[number];
+
+/**
  * Motivos de perdido que solo pone el bloqueo (spec-35): cliente moroso o sospecha de fraude. Entran con el botón
  * "Bloquear" (o la detección de morosos), nunca con "Mover a…", y el bot no saca a nadie de ellos.
  */
@@ -78,6 +84,9 @@ export const FUNNEL_ACTOR_KINDS = [...LIVE_ACTOR_KINDS, "MIGRACION"] as const;
 
 /** Clase de quién mueve cuando es un usuario del panel (su nombre sale del token verificado). */
 export const PANEL_ACTOR_KIND = "PANEL" satisfies (typeof LIVE_ACTOR_KINDS)[number];
+
+/** Quién puede hacer un cambio que solo existe en el panel (la corrección del teléfono en la Cartera, spec-41). */
+export const PANEL_ACTOR_KINDS = [PANEL_ACTOR_KIND] as const;
 
 /** Quién mueve cuando es el bot (los movimientos automáticos del flujo de prospectos). */
 export const FUNNEL_BOT_ACTOR = { kind: "BOT" } as const;

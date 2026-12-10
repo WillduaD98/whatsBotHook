@@ -8,7 +8,8 @@ import {
   MESSAGE_DELIVERY_RANK,
   MESSAGE_DELIVERY_STATUSES,
   MESSAGE_FAILED_STATUS,
-  MESSAGE_READ_STATUS
+  MESSAGE_READ_STATUS,
+  MESSAGE_SENT_STATUS
 } from "../shared/message.constants.js";
 import type { ConversationStateUpdateInput } from "../types/conversation.types.js";
 import type { IncomingMessageRecord } from "../types/incomingMessage.types.js";
@@ -17,6 +18,7 @@ import type {
   DeliveryStatusInput,
   DeliveryStatusRankInput,
   DeliveryStatusTextInput,
+  MessageDeliveryStatus,
   OutgoingMessageRecordInput
 } from "../types/panelMessage.types.js";
 import type { WebhookStatusUpdate } from "../types/webhook.types.js";
@@ -86,7 +88,10 @@ function outgoingMessageIdOf(input: OutgoingMessageRecordInput): string {
   return messageId ? messageId : `out-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
 }
 
-/** Guarda un mensaje saliente (enviado) y sube su conversación al tope de la lista. */
+/**
+ * Guarda un mensaje saliente y sube su conversación al tope de la lista. Queda "sent"; si Meta rechazó el envío
+ * (`deliveryError`, spec-40), queda "failed" con ese error. Un recordatorio de la Cartera lleva su `numeroCredito`.
+ */
 export async function saveOutgoingMessage(input: OutgoingMessageRecordInput) {
   const waId = normalizeTo({ waId: input.waId });
   const saved = await Message.create(
@@ -94,7 +99,9 @@ export async function saveOutgoingMessage(input: OutgoingMessageRecordInput) {
       fields: {
         waId,
         direction: "outgoing",
-        status: "sent",
+        status: input.deliveryError ? MESSAGE_FAILED_STATUS : MESSAGE_SENT_STATUS,
+        deliveryError: input.deliveryError,
+        numeroCredito: input.numeroCredito,
         messageId: outgoingMessageIdOf(input),
         type: input.type || "text",
         mediaUrl: input.mediaUrl,
@@ -135,17 +142,25 @@ function replacesDeliveryStatus(input: DeliveryStatusChangeInput): boolean {
 }
 
 /**
- * Actualiza el estatus de entrega (sent/delivered/read/failed) de un saliente por su wamid. Devuelve el mensaje, o
- * `null` si no hay wamid, el estatus no es de entrega o el mensaje no existe.
+ * Los estatus guardados que el que llegó puede reemplazar (con la regla de `replacesDeliveryStatus`), más `null`:
+ * en la consulta, `null` cubre al mensaje sin estatus.
  */
-export async function updateMessageStatusByWamid(input: WebhookStatusUpdate) {
+function replaceableStatusesOf(input: DeliveryStatusInput): (MessageDeliveryStatus | null)[] {
+  const replaceable = MESSAGE_DELIVERY_STATUSES.filter((current) => replacesDeliveryStatus({ current, next: input.status }));
+  return [...replaceable, null];
+}
+
+/**
+ * Actualiza el estatus de entrega (sent/delivered/read/failed) de un saliente por su wamid, en una sola escritura
+ * atómica (§12): solo si el estatus guardado se puede reemplazar por el que llegó. Con "failed" guarda el error de
+ * Meta (spec-40); con cualquier otro lo borra (`null`). Sin wamid o con un estatus que no es de entrega, no escribe.
+ */
+export async function updateMessageStatusByWamid(input: WebhookStatusUpdate): Promise<void> {
   const statusInput = { status: input.status };
-  if (!input.wamid || !isDeliveryStatus(statusInput)) return null;
-  const message = await Message.findOne({ messageId: input.wamid });
-  if (!message) return null;
-  if (replacesDeliveryStatus({ current: message.status, next: statusInput.status })) {
-    message.status = statusInput.status;
-    await message.save();
-  }
-  return message;
+  if (!input.wamid || !isDeliveryStatus(statusInput)) return;
+  const next = statusInput.status;
+  await Message.updateOne(
+    { messageId: input.wamid, status: { $in: replaceableStatusesOf({ status: next }) } },
+    { $set: { status: next, deliveryError: next === MESSAGE_FAILED_STATUS ? input.error : null } }
+  );
 }

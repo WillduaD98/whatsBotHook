@@ -22,6 +22,8 @@ import { patchProof } from './helpers/paymentProofRoutesHarness.js';
 const { clienteMocks, OUT_IDS, savedMessages, testEnv } = harness;
 
 const PROOF_ID = '64b7f0c2a1b2c3d4e5f60801';
+/** spec-40 (cambio declarado): la revisión escribe por id solo si el comprobante no está descartado (es final). */
+const BY_ID = { _id: PROOF_ID, status: { $ne: 'descartado' } };
 const CREATED_AT = new Date('2026-11-30T15:00:00.000Z');
 const INVALID_STATUS = 'status debe ser uno de: pendiente, validado, rechazado, regresado_por_cliente';
 const INVALID_MONTO = 'monto es obligatorio al validar y debe ser un número mayor que 0';
@@ -65,14 +67,14 @@ describe('PATCH /api/payment-proofs/:id · 400 y 404', () => {
     const res = await patchProof({ id: PROOF_ID, body });
     expect(res.status).toBe(400);
     expect(parseJson(res.text)).toStrictEqual({ message });
-    expect(clienteMocks.paymentProofFindByIdAndUpdate).not.toHaveBeenCalled();
+    expect(clienteMocks.paymentProofWriteById).not.toHaveBeenCalled();
   });
 
   it('id que no es ObjectId → 404 sin tocar BD (antes 500; cambio declarado en E4)', async () => {
     const res = await patchProof({ id: 'no-es-un-id', body: { status: 'rechazado' } });
     expect(res.status).toBe(404);
     expect(parseJson(res.text)).toStrictEqual({ message: 'Comprobante no encontrado' });
-    expect(clienteMocks.paymentProofFindByIdAndUpdate).not.toHaveBeenCalled();
+    expect(clienteMocks.paymentProofWriteById).not.toHaveBeenCalled();
   });
 
   it('id válido que no existe → 404 y sin aviso', async () => {
@@ -84,11 +86,11 @@ describe('PATCH /api/payment-proofs/:id · 400 y 404', () => {
 
 describe('PATCH /api/payment-proofs/:id · revisión y aviso', () => {
   it('validar con monto → se guarda status + monto en una sola operación; sale de la espera y luego el aviso; 200 con el DTO', async () => {
-    clienteMocks.paymentProofFindByIdAndUpdate.mockResolvedValue(PROOF_LEAN);
+    clienteMocks.paymentProofWriteById.mockResolvedValue(PROOF_LEAN);
 
     const res = await patchProof({ id: PROOF_ID, body: { status: 'validado', monto: 1500, waId: 'no-se-usa' } });
 
-    expect(clienteMocks.paymentProofFindByIdAndUpdate).toHaveBeenCalledWith(PROOF_ID, { $set: { status: 'validado', monto: 1500 } });
+    expect(clienteMocks.paymentProofWriteById).toHaveBeenCalledWith(BY_ID, { $set: { status: 'validado', monto: 1500 } });
     expect(clienteMocks.conversationUpdateOne).toHaveBeenCalledWith(
       { waId: WAID, stage: 'CLIENTE:comprobante_pendiente' },
       { $set: { stage: 'start', lastIntent: 'SALUDO' }, $unset: { 'slots.cliente': '' } }
@@ -106,6 +108,9 @@ describe('PATCH /api/payment-proofs/:id · revisión y aviso', () => {
       status: 'validado',
       // spec-37 "Aprobado" 1 (cambio declarado): el panel muestra el monto del comprobante.
       monto: 1500,
+      // spec-40 (cambio declarado): quién y cuándo lo descartó; null si no se descartó.
+      discardedBy: null,
+      discardedAt: null,
       createdAt: '2026-11-30T15:00:00.000Z',
       creditName: null,
       creditNumber: null,
@@ -116,11 +121,11 @@ describe('PATCH /api/payment-proofs/:id · revisión y aviso', () => {
   // spec-19: el aviso del rechazo (texto, variantes y botón) se fija en paymentProofRejected.routes.test.ts.
   it('rechazar → se guarda el status y el día de su pago (aquí sin pago: null); el monto del body se ignora; un aviso', async () => {
     testEnv.CONTACTO_TEL = CONTACTO_TEL;
-    clienteMocks.paymentProofFindByIdAndUpdate.mockResolvedValue(PROOF_LEAN);
+    clienteMocks.paymentProofWriteById.mockResolvedValue(PROOF_LEAN);
 
     const res = await patchProof({ id: PROOF_ID, body: { status: 'rechazado', monto: 1500 } });
 
-    expect(clienteMocks.paymentProofFindByIdAndUpdate).toHaveBeenCalledWith(PROOF_ID, { $set: { status: 'rechazado', rejectedPaymentDay: null } });
+    expect(clienteMocks.paymentProofWriteById).toHaveBeenCalledWith(BY_ID, { $set: { status: 'rechazado', rejectedPaymentDay: null } });
     expect(clienteMocks.sendButtons).toHaveBeenCalledTimes(1);
     expect(clienteMocks.sendText).not.toHaveBeenCalled();
     expect(res.status).toBe(200);
@@ -132,10 +137,10 @@ describe('PATCH /api/payment-proofs/:id · revisión y aviso', () => {
     ['validar con monto', 'pendiente', { status: 'validado', monto: 750 }, { status: 'validado', monto: 750 }],
     ['rechazar uno ya validado', 'validado', { status: 'rechazado' }, { status: 'rechazado', rejectedPaymentDay: null }]
   ])('%s → solo $set del comprobante; nada se escribe en créditos', async (_label, previousStatus, body, set) => {
-    clienteMocks.paymentProofFindByIdAndUpdate.mockResolvedValue({ ...PROOF_LEAN, status: previousStatus });
+    clienteMocks.paymentProofWriteById.mockResolvedValue({ ...PROOF_LEAN, status: previousStatus });
     const res = await patchProof({ id: PROOF_ID, body });
     expect(res.status).toBe(200);
-    expect(clienteMocks.paymentProofFindByIdAndUpdate.mock.calls).toStrictEqual([[PROOF_ID, { $set: set }]]);
+    expect(clienteMocks.paymentProofWriteById.mock.calls).toStrictEqual([[BY_ID, { $set: set }]]);
     expect(clienteMocks.creditFindOne).not.toHaveBeenCalled();
     expect(clienteMocks.creditFind).not.toHaveBeenCalled();
   });
@@ -146,7 +151,7 @@ describe('PATCH /api/payment-proofs/:id · revisión y aviso', () => {
     ['regresarlo a pendiente', 'rechazado', { status: 'pendiente' }],
     ['marcarlo regresado_por_cliente', 'pendiente', { status: 'regresado_por_cliente' }]
   ])('%s → 200 sin aviso ni cambios a la conversación', async (_label, previousStatus, body) => {
-    clienteMocks.paymentProofFindByIdAndUpdate.mockResolvedValue({ ...PROOF_LEAN, status: previousStatus });
+    clienteMocks.paymentProofWriteById.mockResolvedValue({ ...PROOF_LEAN, status: previousStatus });
     const res = await patchProof({ id: PROOF_ID, body });
     expect(res.status).toBe(200);
     expect(clienteMocks.sendText).not.toHaveBeenCalled();
@@ -154,7 +159,7 @@ describe('PATCH /api/payment-proofs/:id · revisión y aviso', () => {
   });
 
   it('si el aviso falla (p. ej. pasaron 24 h) → se registra y la respuesta sigue siendo 200', async () => {
-    clienteMocks.paymentProofFindByIdAndUpdate.mockResolvedValue(PROOF_LEAN);
+    clienteMocks.paymentProofWriteById.mockResolvedValue(PROOF_LEAN);
     clienteMocks.sendButtons.mockRejectedValue(new Error('Meta 131047'));
     const stderrLines: string[] = [];
     vi.spyOn(process.stderr, 'write').mockImplementation((chunk: string | Uint8Array) => {
@@ -172,7 +177,7 @@ describe('PATCH /api/payment-proofs/:id · revisión y aviso', () => {
   });
 
   it('BD falla al guardar → 500 con el mensaje seguro y sin aviso', async () => {
-    clienteMocks.paymentProofFindByIdAndUpdate.mockRejectedValue(new Error('connection lost'));
+    clienteMocks.paymentProofWriteById.mockRejectedValue(new Error('connection lost'));
     const res = await patchProof({ id: PROOF_ID, body: { status: 'rechazado' } });
     expect(res.status).toBe(500);
     expect(parseJson(res.text)).toStrictEqual({ message: 'Error interno del servidor' });

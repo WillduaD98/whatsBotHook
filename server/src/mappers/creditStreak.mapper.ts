@@ -1,12 +1,12 @@
 // Reglas puras de la racha automática (spec-33), sin BD: qué efecto tiene en la racha cubrir un pago (+1 a tiempo o 1
 // día hábil tarde; si no, o si ya tuvo el reinicio automático, la racha queda en 1), deshacer un pago que había contado
 // (solo si es el último efecto del crédito: −1, o 0 si era un pago tarde que la reinició; si no, nada), el reinicio
-// automático de un pago al empezar su tercer día hábil sin cubrir y los efectos que faltan aplicar en el perfil. Cada
-// efecto lleva una clave única: el perfil la guarda y no aplica dos veces la misma.
+// automático de un pago al empezar su tercer día hábil sin cubrir (nunca en un crédito liquidado, spec-42) y los
+// efectos que faltan aplicar en el perfil. Cada efecto lleva una clave única: el perfil la guarda y no aplica dos veces
+// la misma.
 import { CREDIT_STREAK_AUTO_RESET_START_DAY } from "../shared/creditPayment.constants.js";
 import { STREAK_AUTO_RESET_LATE_BUSINESS_DAYS, STREAK_MAX_LATE_BUSINESS_DAYS } from "../shared/limits.constants.js";
 import type {
-  ClosedCreditPayment,
   CreditPaymentState,
   CreditPaymentStateInput,
   CreditStreakChange,
@@ -91,17 +91,17 @@ function undoChangeOf(input: StreakUndoChangeInput): CreditStreakChange {
 }
 
 /**
- * Un pago cerrado que contó en la racha y dejó de estar cubierto porque se deshizo un comprobante. Solo si es el último
- * efecto de racha del crédito se revierte lo que hizo (WD): un +1 resta 1 (`DECREMENT`, sin bajar de 0) y un pago que
- * reinició la racha la deja en 0 (`CANCEL`; WD: "se pasa a 0 si ya iba tarde"). Si después hubo un +1, un reinicio o
- * un pago tarde en un pago posterior, la racha no se mueve (`KEEP`, ya aplicado; WD: "no debería de deshacer un pago de
- * la semana 1 en semanas posteriores"). Si no contaba, queda igual.
+ * Un pago que contó en la racha y dejó de estar cubierto porque se deshizo un comprobante: uno cerrado, o el último de
+ * un crédito liquidado (spec-42, que no tiene pagos posteriores). Solo si es el último efecto de racha del crédito se
+ * revierte lo que hizo (WD): un +1 resta 1 (`DECREMENT`, sin bajar de 0) y un pago que reinició la racha la deja en 0
+ * (`CANCEL`; WD: "se pasa a 0 si ya iba tarde"). Si después hubo un +1, un reinicio o un pago tarde en un pago
+ * posterior, la racha no se mueve (`KEEP`, ya aplicado; WD: "no debería de deshacer un pago de la semana 1 en semanas
+ * posteriores"). Si no contaba, queda igual.
  */
-export function withStreakUndo(input: StreakUndoInput): ClosedCreditPayment {
-  const { state, index, cycle, now } = input;
+export function withStreakUndo<TCycle extends StreakCycle>(input: StreakUndoInput<TCycle>): TCycle {
+  const { cycle, later, now } = input;
   const counted = countingEffectOf({ cycle });
   if (!counted) return cycle;
-  const later: readonly StreakCycle[] = [...state.history.slice(index + 1), state];
   const hadLaterEffect = later.some((laterCycle) => streakEffectsOf({ cycle: laterCycle }).some((effect) => LATER_EFFECT_CHANGES.includes(effect.change)));
   const change = undoChangeOf({ counted, hadLaterEffect });
   const undo: CreditStreakEffect = { key: `${counted.key}:undo`, change, appliedAt: change === "KEEP" ? now : null };
@@ -120,11 +120,12 @@ export function autoResetCutoffDay(input: NowInput): CalendarDay {
 /**
  * El reinicio automático del pago que toca (WD: "al tercer día hábil"): si su día es de la fecha de arranque en
  * adelante, ya empezó su día hábil número `STREAK_AUTO_RESET_LATE_BUSINESS_DAYS` sin cubrir y no lo tuvo, queda marcado
- * (`RESET`, pendiente de aplicar). `null` si no toca. El pago que toca nunca está cubierto: al cubrirse se cierra.
+ * (`RESET`, pendiente de aplicar). `null` si no toca. El pago que toca solo está cubierto en un crédito liquidado
+ * (spec-42), que ya no tiene pago por cubrir: tampoco se reinicia.
  */
 export function markAutomaticReset(input: CreditPaymentStateInput): CreditPaymentState | null {
   const { state } = input;
-  if (state.dueDay < CREDIT_STREAK_AUTO_RESET_START_DAY || hasAutomaticReset({ cycle: state })) return null;
+  if (state.settledAt || state.dueDay < CREDIT_STREAK_AUTO_RESET_START_DAY || hasAutomaticReset({ cycle: state })) return null;
   if (state.dueDay >= autoResetCutoffDay(input)) return null;
   const reset: CreditStreakEffect = { key: `${state.dueDay}:reset`, change: "RESET", appliedAt: null };
   return { ...state, streakEffects: [...streakEffectsOf({ cycle: state }), reset] };

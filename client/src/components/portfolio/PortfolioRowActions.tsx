@@ -1,6 +1,7 @@
 // Botones de un renglón de la Cartera: "Comprobantes" (spec-37; ámbar con cuántos hay por revisar), "Actualizar monto"
-// (solo atrasados; ámbar si hoy falta), "Pago físico" y "Recordatorio" (en las 3 pestañas, si tiene teléfono;
-// deshabilitado con aviso si faltan más de 2 días, spec-27). Cada uno abre su diálogo; nada se manda sin confirmar.
+// (solo atrasados; ámbar si hoy falta), "Pago físico", "Teléfono" (corregirlo, spec-41) y "Recordatorio" (si tiene
+// teléfono; deshabilitado con aviso si faltan más de 2 días, spec-27). Un crédito liquidado (spec-42) no tiene pago por
+// cobrar: no lleva "Pago físico" ni "Recordatorio". Cada uno abre su diálogo; nada se manda sin confirmar.
 import React from 'react';
 import { BUTTON_BASE_CLASS, BUTTON_FILLED_CLASS } from '../../lib/buttons';
 import { portfolioRowName } from '../../lib/portfolio';
@@ -29,10 +30,15 @@ export const PortfolioRowActions: React.FC<PortfolioRowProps> = ({ row, actions,
         Actualizar monto
       </button>
     )}
-    <button type="button" onClick={() => actions.open({ kind: 'physical', row })} className={`${SECONDARY_CLASS} tw:border-line-strong tw:text-ink`}>
-      Pago físico
+    {row.tab !== 'settled' && (
+      <button type="button" onClick={() => actions.open({ kind: 'physical', row })} className={`${SECONDARY_CLASS} tw:border-line-strong tw:text-ink`}>
+        Pago físico
+      </button>
+    )}
+    <button type="button" onClick={() => actions.open({ kind: 'phone', row })} className={`${SECONDARY_CLASS} tw:border-line-strong tw:text-ink`}>
+      Teléfono
     </button>
-    {row.waId && <PortfolioReminderButton row={row} actions={actions} />}
+    {row.waId && row.tab !== 'settled' && <PortfolioReminderButton row={row} actions={actions} />}
   </div>
 );
 

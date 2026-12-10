@@ -1,16 +1,25 @@
 // Transformaciones puras de los comprobantes de pago (sin BD ni envío): lectura de lo que manda el panel (listado de un
-// crédito o de "Sin crédito ligado", spec-37, y revisión; con Zod, §17), cuándo y qué se le avisa al cliente, sus
-// mensajes y la salida al panel (lean → DTO).
+// crédito o de "Sin crédito ligado", spec-37, revisión y descarte, spec-40; con Zod, §17), cuándo y qué se le avisa al
+// cliente, sus mensajes y la salida al panel (lean → DTO).
+import { INVALID_DATA_MESSAGE } from "../errors/DomainError.js";
 import {
+  PAYMENT_PROOF_REVIEW_STATUSES,
   PAYMENT_PROOF_STATUS,
-  PAYMENT_PROOF_STATUSES,
   PROOF_REJECTED_ATTENTION_REASON,
   PROOF_REJECTED_BUTTON_PREFIX,
   PROOF_REJECTED_BUTTON_TITLE
 } from "../shared/paymentProof.constants.js";
-import { paymentProofListQuerySchema, paymentProofMontoSchema, paymentProofStatusSchema } from "../schemas/paymentProof.schema.js";
+import {
+  paymentProofDiscardBodySchema,
+  paymentProofListQuerySchema,
+  paymentProofMontoSchema,
+  paymentProofReviewStatusSchema
+} from "../schemas/paymentProof.schema.js";
 import type { ListPage } from "../types/pagination.types.js";
 import type {
+  PaymentProofDiscardFields,
+  PaymentProofDiscardRequestInput,
+  PaymentProofDiscardRequestOutcome,
   PaymentProofDto,
   PaymentProofDtoInput,
   PaymentProofIdInput,
@@ -35,8 +44,8 @@ import { normalizeCreditNumber } from "../utils/normalize.js";
 import { readPageWindow } from "../utils/pagination.js";
 import { isValidCreditNumber } from "./credit.mapper.js";
 
-/** Mensaje (400) cuando el estado no es uno de los del comprobante. */
-const INVALID_STATUS_MESSAGE = `status debe ser uno de: ${PAYMENT_PROOF_STATUSES.join(", ")}`;
+/** Mensaje (400) cuando el estado no es uno de los que acepta la revisión (sin `descartado`: mismo texto que antes). */
+const INVALID_STATUS_MESSAGE = `status debe ser uno de: ${PAYMENT_PROOF_REVIEW_STATUSES.join(", ")}`;
 
 /** Mensaje (400) cuando se valida sin un monto válido. */
 const INVALID_MONTO_MESSAGE = "monto es obligatorio al validar y debe ser un número mayor que 0";
@@ -69,13 +78,22 @@ export function toPaymentProofListInput(input: PaymentProofListQueryInput): Paym
  */
 export function toPaymentProofReviewInput(input: PaymentProofReviewRequestInput): PaymentProofReviewRequestOutcome {
   const id = String(input.id ?? "");
-  const status = paymentProofStatusSchema.safeParse(input.body.status);
+  const status = paymentProofReviewStatusSchema.safeParse(input.body.status);
   if (!status.success) return { ok: false, message: INVALID_STATUS_MESSAGE };
   if (status.data !== PAYMENT_PROOF_STATUS.VALIDADO) return { ok: true, input: { id, status: status.data } };
 
   const monto = paymentProofMontoSchema.safeParse(input.body.monto);
   if (!monto.success) return { ok: false, message: INVALID_MONTO_MESSAGE };
   return { ok: true, input: { id, status: status.data, monto: monto.data } };
+}
+
+/**
+ * Descarte del asesor (spec-40, Zod): el body debe venir vacío (cualquier campo → 400 con el texto de datos
+ * inválidos); quién descarta sale del token, nunca del body.
+ */
+export function toPaymentProofDiscardInput(input: PaymentProofDiscardRequestInput): PaymentProofDiscardRequestOutcome {
+  if (!paymentProofDiscardBodySchema.safeParse(input.body).success) return { ok: false, message: INVALID_DATA_MESSAGE };
+  return { ok: true, input: { id: String(input.id ?? "") } };
 }
 
 /**
@@ -137,9 +155,15 @@ export function toReviewChanges(input: PaymentProofReviewChangesInput): PaymentP
   return { status: review.status };
 }
 
+/** Quién y cuándo (ISO) descartó el comprobante (spec-40); `null` los dos si no se ha descartado. */
+function toDiscardFields(input: PaymentProofDtoInput): PaymentProofDiscardFields {
+  const { proof } = input;
+  return { discardedBy: proof.discardedBy ?? null, discardedAt: proof.discardedAt?.toISOString() ?? null };
+}
+
 /**
- * Comprobante para el panel: `_id` → `id`, fecha ISO, los campos de la lista (con el monto validado, spec-37) y el
- * crédito de su teléfono.
+ * Comprobante para el panel: `_id` → `id`, fechas ISO, los campos de la lista (con el monto validado, spec-37, y quién
+ * y cuándo lo descartó, spec-40) y el crédito de su teléfono.
  */
 export function toPaymentProofDto(input: PaymentProofDtoInput): PaymentProofDto {
   const { proof, creditContact } = input;
@@ -152,6 +176,7 @@ export function toPaymentProofDto(input: PaymentProofDtoInput): PaymentProofDto 
     status: proof.status,
     monto: proof.monto ?? null,
     createdAt: proof.createdAt.toISOString(),
+    ...toDiscardFields(input),
     creditName: creditContact?.creditName ?? null,
     creditNumber: creditContact?.creditNumber ?? null,
     duePayment: input.duePayment

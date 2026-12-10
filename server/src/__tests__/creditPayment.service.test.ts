@@ -24,7 +24,9 @@ const NOW = new Date('2026-12-08T18:00:00.000Z');
 /** Pago abierto del lunes 07/12/2026 por $750, sin nada aplicado. */
 const OPEN = {
   scheduledDay: '2026-12-07', dueDay: '2026-12-07', originalAmount: 750, currentAmount: null, amountUpdatedDay: null,
-  appliedTotal: 0, applications: [], amountChanges: [], history: [], shortfall: null, streakEffects: []
+  appliedTotal: 0, applications: [], amountChanges: [], history: [], shortfall: null, streakEffects: [],
+  // spec-42: sin avance cargado ni liquidado.
+  progressBase: null, settledAt: null
 };
 const PHYSICAL_300 = { kind: 'PHYSICAL' as const, proofId: null, amount: 300, paidOn: '2026-12-07', onTime: true, by: 'ana', at: NOW };
 
@@ -47,7 +49,8 @@ describe('mutateCreditPayment · concurrencia optimista', () => {
     const outcome = await mutateCreditPayment({ numeroCredito: NUMERO, mutate: (state) => ({ ...state, appliedTotal: 100 }) });
     expect(db.findOneAndUpdate.mock.calls).toStrictEqual([[
       { _id: savedId, revision: 0 },
-      { $set: { ...OPEN, appliedTotal: 100 }, $inc: { revision: 1 } },
+      // spec-42 (cambio declarado): la escritura guarda también el avance derivado (null sin avance cargado).
+      { $set: { ...OPEN, appliedTotal: 100, progress: null }, $inc: { revision: 1 } },
       { new: true }
     ]]);
     expect(outcome).toMatchObject({ kind: 'SAVED', payment: { appliedTotal: 100, revision: 1 } });
@@ -79,19 +82,23 @@ describe('mutateCreditPayment · concurrencia optimista', () => {
     expect(db.findOneAndUpdate).not.toHaveBeenCalled();
   });
 
-  it('la transición no cambia nada (null) → SAVED con lo leído, sin escribir', async () => {
+  // spec-41 (cambio declarado): una transición que no cambia nada ya no es SAVED sino UNCHANGED (mismo pago leído).
+  it('la transición no cambia nada (null) → UNCHANGED con lo leído, sin escribir', async () => {
     givenCreditPayment({ numeroCredito: NUMERO, state: OPEN });
-    expect(await mutateCreditPayment({ numeroCredito: NUMERO, mutate: () => null })).toMatchObject({ kind: 'SAVED', payment: { revision: 0 } });
+    expect(await mutateCreditPayment({ numeroCredito: NUMERO, mutate: () => null })).toMatchObject({ kind: 'UNCHANGED', payment: { revision: 0 } });
     expect(db.findOneAndUpdate).not.toHaveBeenCalled();
   });
 });
 
 describe('writeCsvPayments · "el CSV manda"', () => {
-  const ROW = { numeroCredito: NUMERO, fila: 2, dueDay: '2026-12-07', amount: 800 };
+  // spec-42: la fila del CSV trae su avance (null sin las columnas).
+  const ROW = { numeroCredito: NUMERO, fila: 2, dueDay: '2026-12-07', amount: 800, progress: null };
+  /** spec-41 (cambio declarado): el resultado es { errores, keptCoveredPayments } (antes, solo los errores). */
+  const NO_ERRORS = { errores: [], keptCoveredPayments: 0, keptProgress: 0 };
 
   it('crédito sin cartera → se crea con el día y el monto del CSV, nada aplicado', async () => {
-    expect(await writeCsvPayments({ payments: [ROW] })).toStrictEqual([]);
-    expect(db.create.mock.calls).toStrictEqual([[{ numeroCredito: NUMERO, ...OPEN, originalAmount: 800 }]]);
+    expect(await writeCsvPayments({ payments: [ROW] })).toStrictEqual(NO_ERRORS);
+    expect(db.create.mock.calls).toStrictEqual([[{ numeroCredito: NUMERO, ...OPEN, originalAmount: 800, progress: null }]]); // spec-42: + progress
   });
 
   it('la misma fecha → conserva lo aplicado, pisa el monto original y el actualizado vuelve a null', async () => {
@@ -131,15 +138,15 @@ describe('writeCsvPayments · "el CSV manda"', () => {
       givenCreditPayment({ numeroCredito: NUMERO, state: { ...OPEN, dueDay: '2026-11-30', scheduledDay: '2026-11-30' } });
       return Promise.reject(Object.assign(new Error('E11000'), { code: 11000 }));
     });
-    expect(await writeCsvPayments({ payments: [ROW] })).toStrictEqual([]);
+    expect(await writeCsvPayments({ payments: [ROW] })).toStrictEqual(NO_ERRORS);
     expect(storedPayment({ numeroCredito: NUMERO })).toMatchObject({ dueDay: '2026-12-07', originalAmount: 800, history: [{ dueDay: '2026-11-30', closedBy: 'CSV' }] });
   });
 
   // Sin fuente escrita, fijado como está hoy: el texto del motivo y que el warn solo lleva cuántos.
   it('falla al escribir una fila → esa fila sale en el reporte con su motivo; las demás se escriben; warn sin datos', async () => {
     db.findOne.mockImplementationOnce(() => ({ lean: () => Promise.reject(new Error('Mongo caído')) }));
-    const errors = await writeCsvPayments({ payments: [{ ...ROW, fila: 3 }, { ...ROW, numeroCredito: '000456', fila: 4 }] });
-    expect(errors).toStrictEqual([{ fila: 3, motivo: 'No se pudo cargar la fecha y el monto; vuelve a subir el CSV' }]);
+    const result = await writeCsvPayments({ payments: [{ ...ROW, fila: 3 }, { ...ROW, numeroCredito: '000456', fila: 4 }] });
+    expect(result).toStrictEqual({ errores: [{ fila: 3, motivo: 'No se pudo cargar la fecha y el monto; vuelve a subir el CSV' }], keptCoveredPayments: 0, keptProgress: 0 });
     expect(storedPayment({ numeroCredito: '000456' })).toMatchObject({ dueDay: '2026-12-07' });
     const lines = loggedLinesAt({ level: 'warn' });
     expect(lines).toMatchObject([{ module: 'creditPayment', count: 1 }]);

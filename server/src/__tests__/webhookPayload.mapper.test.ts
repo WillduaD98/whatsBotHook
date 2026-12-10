@@ -47,7 +47,8 @@ describe('isSubscriptionRequestValid', () => {
 });
 
 describe('readStatusUpdates', () => {
-  it('estatus de todas las entradas y cambios, en orden, como { wamid, status }', () => {
+  // spec-40 (cambio declarado): cada estatus lleva su error de Meta (`null` si no trae).
+  it('estatus de todas las entradas y cambios, en orden, como { wamid, status, error }', () => {
     const body = {
       entry: [
         { changes: [{ value: { statuses: [{ id: 'wamid.OUT-1', status: 'sent' }] } }, { value: { statuses: [{ id: 'wamid.OUT-2', status: 'delivered' }] } }] },
@@ -55,20 +56,44 @@ describe('readStatusUpdates', () => {
       ]
     };
     expect(readStatusUpdates({ body })).toStrictEqual([
-      { wamid: 'wamid.OUT-1', status: 'sent' },
-      { wamid: 'wamid.OUT-2', status: 'delivered' },
-      { wamid: 'wamid.OUT-3', status: 'read' }
+      { wamid: 'wamid.OUT-1', status: 'sent', error: null },
+      { wamid: 'wamid.OUT-2', status: 'delivered', error: null },
+      { wamid: 'wamid.OUT-3', status: 'read', error: null }
     ]);
   });
 
+  // spec-40 (Parte B 1 (b)): un "failed" trae `errors[]`; se guarda el primero (code, title y error_data.details),
+  // validado con Zod (§17). Con otra forma no se lee a medias: error null.
+  it('failed con errors → el primero: code, título y detalle', () => {
+    const errors = [
+      { code: 131026, title: 'Message undeliverable', message: 'Message undeliverable', error_data: { details: 'Receiver is incapable of receiving this message' } },
+      { code: 131000, title: 'Something went wrong' }
+    ];
+    const body = { entry: [{ changes: [{ value: { statuses: [{ id: 'wamid.OUT-1', status: 'failed', errors }] } }] }] };
+    expect(readStatusUpdates({ body })).toStrictEqual([{
+      wamid: 'wamid.OUT-1', status: 'failed', error: { code: 131026, title: 'Message undeliverable', details: 'Receiver is incapable of receiving this message' }
+    }]);
+  });
+
+  it.each([
+    { label: 'sin error_data', errors: [{ code: 131049, title: 'Ecosystem engagement' }], expected: { code: 131049, title: 'Ecosystem engagement', details: null } },
+    { label: 'code como texto', errors: [{ code: '131026', title: 'x' }], expected: null },
+    { label: 'sin title', errors: [{ code: 131026 }], expected: null },
+    { label: 'errors vacío', errors: [], expected: null },
+    { label: 'errors que no es lista', errors: { code: 131026, title: 'x' }, expected: null }
+  ])('failed con errors $label → error $expected', ({ errors, expected }) => {
+    const body = { entry: [{ changes: [{ value: { statuses: [{ id: 'wamid.OUT-1', status: 'failed', errors }] } }] }] };
+    expect(readStatusUpdates({ body })).toStrictEqual([{ wamid: 'wamid.OUT-1', status: 'failed', error: expected }]);
+  });
+
   it('estatus sin id ni status → textos vacíos', () => {
-    expect(readStatusUpdates({ body: { entry: [{ changes: [{ value: { statuses: [{}] } }] }] } })).toStrictEqual([{ wamid: '', status: '' }]);
+    expect(readStatusUpdates({ body: { entry: [{ changes: [{ value: { statuses: [{}] } }] }] } })).toStrictEqual([{ wamid: '', status: '', error: null }]);
   });
 
   it('statuses como texto "ab" → un estatus vacío por letra (rareza)', () => {
     expect(readStatusUpdates({ body: { entry: [{ changes: [{ value: { statuses: 'ab' } }] }] } })).toStrictEqual([
-      { wamid: '', status: '' },
-      { wamid: '', status: '' }
+      { wamid: '', status: '', error: null },
+      { wamid: '', status: '', error: null }
     ]);
   });
 

@@ -56,14 +56,16 @@ const BOT_LOST_REASON_BY_OUTCOME: Readonly<Record<ProspectOutcome, FunnelBotLost
   PASO_A_PERSONA: null,
   POR_CONFIRMAR: null,
   CITA_CONFIRMADA: null,
-  BLOQUEADO: null
+  BLOQUEADO: null,
+  NO_CUMPLE_CONDICIONES: null
 };
 
 /**
  * Dónde queda en el acomodo inicial un prospecto que ya existía, según cómo va o cómo terminó. Los perdidos estaban
  * calificando cuando salieron. Con asesor (`PASO_A_PERSONA`) la etapa no cambia: estaba calificando (WD, P2). Una
  * solicitud cerrada por un bloqueo (spec-35) tampoco dice en qué etapa iba: calificando. Casi nunca se usa, porque el
- * bloqueo mueve él mismo a la persona del embudo; el sello rojo sale del bloqueo, no de la etapa.
+ * bloqueo mueve él mismo a la persona del embudo; el sello rojo sale del bloqueo, no de la etapa. "No cumplió
+ * condiciones" (spec-44) lo pone el panel después de la solicitud completa: Perdido, desde "Solicitud completa".
  */
 const PLACEMENT_BY_OUTCOME: Readonly<Record<ProspectOutcome, FunnelPlacement>> = {
   EN_CURSO: { stage: FUNNEL_QUALIFYING_STAGE },
@@ -76,7 +78,8 @@ const PLACEMENT_BY_OUTCOME: Readonly<Record<ProspectOutcome, FunnelPlacement>> =
   SIN_COBERTURA_CIUDAD: { stage: FUNNEL_LOST_STAGE, lostReason: "SIN_COBERTURA", stageBeforeLost: FUNNEL_QUALIFYING_STAGE },
   SIN_COBERTURA_ZONA: { stage: FUNNEL_LOST_STAGE, lostReason: "SIN_COBERTURA", stageBeforeLost: FUNNEL_QUALIFYING_STAGE },
   NO_ACEPTO_AVISO: { stage: FUNNEL_LOST_STAGE, lostReason: "NO_ACEPTO_AVISO", stageBeforeLost: FUNNEL_QUALIFYING_STAGE },
-  ABRE_POCOS_DIAS: { stage: FUNNEL_LOST_STAGE, lostReason: "ABRE_POCOS_DIAS", stageBeforeLost: FUNNEL_QUALIFYING_STAGE }
+  ABRE_POCOS_DIAS: { stage: FUNNEL_LOST_STAGE, lostReason: "ABRE_POCOS_DIAS", stageBeforeLost: FUNNEL_QUALIFYING_STAGE },
+  NO_CUMPLE_CONDICIONES: { stage: FUNNEL_LOST_STAGE, lostReason: "NO_CUMPLE_CONDICIONES", stageBeforeLost: FUNNEL_SUBMITTED_STAGE }
 };
 
 /** La etapa como etapa del prospecto; `null` si es `PERDIDO`. */

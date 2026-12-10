@@ -13,7 +13,7 @@ function readIndexes(schema: { indexes(): ReadonlyArray<readonly [object, object
 }
 
 /** El único índice cuyas claves (y su orden) son exactamente `keys`. */
-function findIndex(entries: SchemaIndexEntry[], keys: Record<string, 1>): SchemaIndexEntry {
+function findIndex(entries: SchemaIndexEntry[], keys: Record<string, 1 | -1>): SchemaIndexEntry {
   const matches = entries.filter(
     (entry) => JSON.stringify(Object.entries(entry.keys)) === JSON.stringify(Object.entries(keys))
   );
@@ -38,8 +38,15 @@ describe('Message · índice de mediaUrl', () => {
     expect(compound.options.partialFilterExpression).toEqual({ messageId: { $exists: true, $ne: null } });
   });
 
-  it('no aparece ningún otro índice (los 3 previos + el de mediaUrl + el de pendientes de spec-14 A6b)', () => {
-    expect(indexes).toHaveLength(5);
+  // spec-40 (cambio declarado): + el del último recordatorio de cada crédito de la Cartera.
+  it('no aparece ningún otro índice (los 3 previos + mediaUrl + pendientes de spec-14 A6b + recordatorios de spec-40)', () => {
+    expect(indexes).toHaveLength(6);
+  });
+
+  // spec-40 (decisión 4): el último recordatorio de un crédito se lee por número y fecha, solo de los que lo llevan.
+  it('existe { numeroCredito: 1, createdAt: -1 } parcial (solo si existe numeroCredito) y NO unique', () => {
+    const index = findIndex(indexes, { numeroCredito: 1, createdAt: -1 });
+    expect([index.options.unique, index.options.partialFilterExpression]).toStrictEqual([undefined, { numeroCredito: { $exists: true } }]);
   });
 
   // spec-14 "Inventario A6" (1): los mensajes sin responder de la pestaña de atención leen por teléfono, dirección y fecha.

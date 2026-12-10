@@ -1,11 +1,13 @@
 // Cartera en el panel (spec-18 B1): las llamadas al servidor (la pestaña, "Pago físico", "Actualizar monto" y
-// "Recordatorio") con la respuesta revisada por su schema, y los textos de cada renglón y de sus diálogos.
+// "Recordatorio") con la respuesta revisada por su schema, y los textos de cada renglón (con el estado de entrega de
+// su último recordatorio, spec-40) y de sus diálogos.
 import { portfolioPageSchema, portfolioRowSchema } from '../schemas/portfolio.schema';
 import type { ApiOutcome } from '../types/api.types';
 import type { PaymentReminderField, PaymentReminderKind } from '../types/paymentReminder.types';
 import type {
   AmountTextInput,
   AmountUpdateRequestInput,
+  CreditPhoneRequestInput,
   PhysicalPaymentPreviewInput,
   PhysicalPaymentRequestInput,
   PortfolioPageDto,
@@ -13,23 +15,27 @@ import type {
   PilotoReminderTemplate,
   PortfolioReminderOutcome,
   PortfolioReminderRequestInput,
+  PortfolioReminderSendInput,
   PortfolioRowActionInput,
   PortfolioRowInput,
   PortfolioRowOutcome,
   PortfolioTabOption,
+  ReminderDeliveryStatus,
   ReminderKindName
 } from '../types/portfolio.types';
 import { apiFetch } from './api';
 import { readApiErrorMessage, readSchemaResponse } from './apiResponse';
-import { shortWeekDay } from './chatDates';
+import { shortDateTime, shortWeekDay } from './chatDates';
+import { notDeliveredText } from './message';
 import { formatPesos } from './pilotoPanel';
 import { PORTFOLIO_REMINDER_NOT_YET_MESSAGE } from './portfolioReminder';
 
-/** Las 3 pestañas, en orden. */
+/** Las 4 pestañas, en orden (Renovaciones se cruza con las otras, spec-42). */
 export const PORTFOLIO_TABS: readonly PortfolioTabOption[] = [
   { tab: 'today', label: 'Vence hoy' },
   { tab: 'late', label: 'Atrasados' },
-  { tab: 'current', label: 'Al corriente' }
+  { tab: 'current', label: 'Al corriente' },
+  { tab: 'renewals', label: 'Renovaciones' }
 ];
 
 /** Cómo se nombra cada dato del recordatorio en el diálogo ("su nombre", "la CLABE"…). */
@@ -75,6 +81,12 @@ export const PORTFOLIO_ACTION_ERROR_MESSAGE = 'No se pudo guardar; intenta de nu
 /** Respuestas del servidor que traen un texto para mostrar tal cual: datos inválidos, sin cartera, el pago cambió. */
 const REJECTION_STATUSES: readonly number[] = [400, 404, 409];
 
+/** Respuesta del servidor cuando WhatsApp no aceptó el recordatorio (spec-40): trae el code y el título de Meta. */
+const META_SEND_FAILED_STATUS = 502;
+
+/** Rechazo por datos inválidos: no se mandó nada, la Cartera no cambió y no hace falta recargarla (spec-40). */
+const VALIDATION_REJECTION_STATUS = 400;
+
 /** Pide una pestaña de la Cartera (con su página, la búsqueda y, si se pidió, solo los que tienen comprobantes por revisar). */
 export async function fetchPortfolio(input: PortfolioPageRequestInput): Promise<ApiOutcome<PortfolioPageDto>> {
   const params = new URLSearchParams({ tab: input.tab, page: String(input.page), q: input.q });
@@ -89,7 +101,7 @@ async function sendRowAction(input: PortfolioRowActionInput): Promise<PortfolioR
     path: `/api/portfolio/${encodeURIComponent(input.numeroCredito)}/${input.path}`,
     method: input.method,
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ dueDay: input.dueDay, ...input.body }),
+    body: JSON.stringify(input.body),
     token: input.authToken
   });
   if (REJECTION_STATUSES.includes(response.status)) return { status: 'rejected', message: await readApiErrorMessage({ response }) };
@@ -98,15 +110,28 @@ async function sendRowAction(input: PortfolioRowActionInput): Promise<PortfolioR
 
 /** "Pago físico": el día y el monto que pagó, sobre el pago que se ve en pantalla. */
 export function registerPhysicalPayment(input: PhysicalPaymentRequestInput): Promise<PortfolioRowOutcome> {
-  return sendRowAction({ ...input, path: 'physical-payment', method: 'POST', body: { paidOn: input.paidOn, amount: input.amount } });
+  const body = { dueDay: input.dueDay, paidOn: input.paidOn, amount: input.amount };
+  return sendRowAction({ ...input, path: 'physical-payment', method: 'POST', body });
 }
 
 /** "Actualizar monto": el monto nuevo del pago que se ve en pantalla. */
 export function updatePortfolioAmount(input: AmountUpdateRequestInput): Promise<PortfolioRowOutcome> {
-  return sendRowAction({ ...input, path: 'amount', method: 'PATCH', body: { amount: input.amount } });
+  return sendRowAction({ ...input, path: 'amount', method: 'PATCH', body: { dueDay: input.dueDay, amount: input.amount } });
 }
 
-/** "Recordatorio": el servidor elige la plantilla y la manda (con el beneficio, si se eligió). 204 → enviado; 401 → sesión vencida; rechazo → su texto. */
+/**
+ * "Teléfono" (spec-41): el número tal como se escribió; el servidor lo normaliza (52 o 521 + 10 dígitos) y responde el
+ * renglón con el teléfono nuevo, o el texto del rechazo (400 si no es válido, 409 si es de otro crédito activo).
+ */
+export function updateCreditPhone(input: CreditPhoneRequestInput): Promise<PortfolioRowOutcome> {
+  return sendRowAction({ ...input, path: 'phone', method: 'PATCH', body: { waId: input.phone.trim() } });
+}
+
+/**
+ * "Recordatorio": el servidor elige la plantilla y la manda (con el beneficio, si se eligió). 204 → enviado; 401 →
+ * sesión vencida; rechazo (400/404/409, o 502 si WhatsApp no lo aceptó, spec-40) → su texto, con `reloadList` si no
+ * fue de validación.
+ */
 export async function sendPortfolioReminder(input: PortfolioReminderRequestInput): Promise<PortfolioReminderOutcome> {
   const response = await apiFetch({
     path: `/api/portfolio/${encodeURIComponent(input.numeroCredito)}/reminder`,
@@ -117,8 +142,23 @@ export async function sendPortfolioReminder(input: PortfolioReminderRequestInput
   });
   if (response.status === 204) return { status: 'ok', data: null };
   if (response.status === 401) return { status: 'unauthorized' };
-  if (REJECTION_STATUSES.includes(response.status)) return { status: 'rejected', message: await readApiErrorMessage({ response }) };
+  if (response.status === META_SEND_FAILED_STATUS || REJECTION_STATUSES.includes(response.status)) {
+    const reloadList = response.status !== VALIDATION_REJECTION_STATUS;
+    return { status: 'rejected', message: await readApiErrorMessage({ response }), reloadList };
+  }
   throw new Error(await readApiErrorMessage({ response }));
+}
+
+/**
+ * "Recordatorio" desde su diálogo: lo manda y, si se rechazó por algo que no es validación (502 de WhatsApp, 409 del
+ * piloto, spec-40), avisa con `onRejectedAfterSend` para recargar la Cartera y que la tarjeta muestre
+ * "⚠ No entregado"; el diálogo sigue abierto con el texto del rechazo.
+ */
+export async function sendPortfolioReminderFromDialog(input: PortfolioReminderSendInput): Promise<PortfolioReminderOutcome> {
+  const { onRejectedAfterSend, ...request } = input;
+  const outcome = await sendPortfolioReminder(request);
+  if (outcome.status === 'rejected' && outcome.reloadList) onRejectedAfterSend();
+  return outcome;
 }
 
 /** El nombre del renglón: el del CSV o, si no trae, su teléfono. */
@@ -126,9 +166,10 @@ export function portfolioRowName(input: PortfolioRowInput): string {
   return input.row.creditName || input.row.waId || input.row.numeroCredito;
 }
 
-/** Atraso: "Vence hoy", "1 día", "8 días" o "—" (al corriente). */
+/** Atraso: "Vence hoy", "1 día", "8 días", "—" (al corriente) o "Liquidado" (ya cubrió su último pago, spec-42). */
 export function lateDaysLabel(input: PortfolioRowInput): string {
   const { tab, lateDays } = input.row;
+  if (tab === 'settled') return 'Liquidado';
   if (tab === 'today') return 'Vence hoy';
   if (tab === 'current') return '—';
   return lateDays === 1 ? '1 día' : `${lateDays} días`;
@@ -155,6 +196,28 @@ export function shortfallLabel(input: PortfolioRowInput): string | null {
   const { shortfall } = input.row;
   if (!shortfall) return null;
   return `⚠ Comprobante rechazado · faltan ${formatPesos({ monto: shortfall.amount })} del pago del ${shortWeekDay({ day: shortfall.dueDay })}`;
+}
+
+/** Texto de cada estatus de un recordatorio que sí salió (textos aprobados por WD, spec-40). */
+const REMINDER_DELIVERY_LABELS: Readonly<Record<Exclude<ReminderDeliveryStatus, 'failed'>, string>> = {
+  sent: 'Enviado',
+  delivered: 'Entregado',
+  read: 'Leído'
+};
+
+/**
+ * La línea del último recordatorio de la Cartera (spec-40, textos de WD): "Recordatorio · Entregado · 8 dic, 10:42" o
+ * "⚠ No entregado · 131026: Message undeliverable · 8 dic, 10:42". Un "failed" sin error de Meta legible queda sin el
+ * code. `null` si el crédito no tiene uno.
+ */
+export function lastReminderLabel(input: PortfolioRowInput): string | null {
+  const last = input.row.lastReminder;
+  if (!last) return null;
+  const when = shortDateTime({ date: last.at });
+  if (last.status === 'failed') {
+    return `${notDeliveredText({ error: last.error })} · ${when}`;
+  }
+  return last.status ? `Recordatorio · ${REMINDER_DELIVERY_LABELS[last.status]} · ${when}` : `Recordatorio · ${when}`;
 }
 
 /**

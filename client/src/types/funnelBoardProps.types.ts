@@ -126,7 +126,10 @@ export type FunnelConfirmVisitDialogProps = ApiAccessInput & {
   confirmVisit: FunnelConfirmVisitState;
 };
 
-/** Props del diálogo "Mover a…": el estado de mover. */
+/**
+ * Props del diálogo "Mover a…", de sus botones (Confirmar, o "Avisarle por WhatsApp" / "Mover sin avisar" con "No
+ * cumplió condiciones", spec-44) y del texto del aviso después de mover: el estado de mover.
+ */
 export type FunnelMoveDialogProps = {
   move: FunnelMoveState;
 };

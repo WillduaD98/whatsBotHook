@@ -4,11 +4,11 @@
 // (`toProspectApplicationFields`).
 import { ProspectPanelError } from "../errors/ProspectPanelErrores.js";
 import { prospectConfirmBodySchema } from "../schemas/prospectConfirm.schema.js";
-import { PROSPECT_CONFIRM_WINDOW_MS } from "../shared/limits.constants.js";
+import { WHATSAPP_FREE_TEXT_WINDOW_MS } from "../shared/limits.constants.js";
 import type {
   ConfirmedProspectDto,
   ConfirmedProspectDtoInput,
-  ConfirmWindowInput,
+  FreeTextWindowInput,
   OptionalDateInput,
   ProspectConfirmBody,
   ProspectApplicationFields,
@@ -27,12 +27,13 @@ export function toProspectConfirmBody(input: ProspectConfirmBodyInput): Prospect
 
 /**
  * Todavía se le puede escribir sin plantilla: su último mensaje fue hace menos de 24 horas. Sin último mensaje
- * conocido, no (WhatsApp no dejaría mandar C2).
+ * conocido, no (WhatsApp no dejaría mandar el texto). La usan "Cita confirmada" (C2) y el aviso de "No cumplió
+ * condiciones" (spec-44): una sola regla.
  */
-export function isConfirmWindowOpen(input: ConfirmWindowInput): boolean {
+export function isFreeTextWindowOpen(input: FreeTextWindowInput): boolean {
   const { lastUserInteractionAt, now } = input;
   if (!lastUserInteractionAt) return false;
-  return now.getTime() - lastUserInteractionAt.getTime() < PROSPECT_CONFIRM_WINDOW_MS;
+  return now.getTime() - lastUserInteractionAt.getTime() < WHATSAPP_FREE_TEXT_WINDOW_MS;
 }
 
 /** Fecha guardada → texto ISO para el panel; sin fecha → `null`. */

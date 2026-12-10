@@ -1,26 +1,24 @@
 // Envío de las plantillas del piloto a un cliente desde el panel: junta sus datos de BD, arma la
-// plantilla, la manda por Meta y la guarda en el historial del chat.
-import axios from "axios";
+// plantilla, la manda por Meta y la guarda en el historial del chat (y, si Meta la rechaza desde la Cartera, el
+// mensaje "failed" con su error, spec-40).
 import fs from "fs/promises";
 import { PilotoError } from "../errors/PilotoErrores.js";
 import { toPilotoErrorFromMeta } from "../mappers/metaTemplateError.mapper.js";
 import { buildPilotoTemplate } from "../mappers/pilotoTemplate.mapper.js";
-import { metaErrorResponseSchema } from "../schemas/metaErrorResponse.schema.js";
 import type { ClienteCreditoLookupInput } from "../types/clienteCredito.types.js";
-import type { UnknownValueInput } from "../types/unknownReaders.types.js";
+import type { RecordedTemplateSendInput } from "../types/metaSendError.types.js";
+import type { OutgoingMessageRecordInput } from "../types/panelMessage.types.js";
 import type {
   HookImage,
-  MetaTemplateSendInput,
   PilotoClientData,
-  PilotoMetaRejection,
   PilotoTemplateWithClientInput,
   SendPilotoTemplateInput
 } from "../types/piloto.types.js";
 import { createLogger } from "../utils/logger.js";
-import { toSchemaIssueFields } from "../utils/schemaIssues.js";
 import { findClienteWithCredit } from "./clienteCredito.service.js";
 import { saveOutgoingMessage } from "./context.service.js";
 import { findHookImage } from "./ganchoImagen.service.js";
+import { readGraphErrorBody, recordSendRejection } from "./metaSendRejection.service.js";
 import { markTeamMessage } from "./teamActivity.service.js";
 import { uploadImageMedia } from "./whatsappMediaUpload.service.js";
 import { sendTemplate } from "./whatsappTemplates.service.js";
@@ -51,37 +49,24 @@ async function uploadHookImage(input: HookImage): Promise<string> {
 }
 
 /**
- * El rechazo de Meta dentro del error del envío, o `null` si no lo hay: no es un error de axios, no hubo respuesta
- * (red, timeout) o el body no tiene la forma de un error de Graph. El body se valida con Zod (§17); si no cumple, se
- * deja rastro en el log solo con el código y la ruta de cada problema (sin el body: puede traer datos del cliente).
- */
-function readMetaRejection(input: UnknownValueInput): PilotoMetaRejection | null {
-  if (!axios.isAxiosError<unknown>(input.value)) return null;
-  const body = input.value.response?.data;
-  if (body === undefined) return null;
-  const parsed = metaErrorResponseSchema.safeParse(body);
-  if (!parsed.success) {
-    log.warn("Meta respondió un error con forma desconocida", { issues: toSchemaIssueFields({ error: parsed.error }) });
-    return null;
-  }
-  return toPilotoErrorFromMeta({ response: parsed.data });
-}
-
-/**
  * Si Meta rechaza la plantilla, el operador ve el motivo en el panel (PilotoError) y queda en el log (el logger
- * redacta teléfonos); sin respuesta de Meta, o con un body que no se reconoce, el error sube tal cual (500).
+ * redacta teléfonos). Desde la Cartera (con `numeroCredito`, spec-40) además queda en el chat el mensaje "failed" con
+ * el error de Meta; el PilotoError no cambia. Sin respuesta de Meta, o con un body que no se reconoce, el error sube
+ * tal cual (500) y no se guarda nada.
  */
-async function sendToMeta(input: MetaTemplateSendInput) {
+async function sendToMeta(input: RecordedTemplateSendInput) {
   try {
-    return await sendTemplate({ to: input.waId, template: input.template });
+    return await sendTemplate({ to: input.record.waId, template: input.template });
   } catch (err) {
-    const metaRejection = readMetaRejection({ value: err });
-    if (!metaRejection) throw err;
+    const response = readGraphErrorBody({ error: err });
+    const metaRejection = response ? toPilotoErrorFromMeta({ response }) : null;
+    if (!response || !metaRejection) throw err;
     log.warn("Meta rechazó la plantilla del piloto", {
       template: input.template.name,
       code: metaRejection.code,
       detail: metaRejection.detail
     });
+    if (input.record.numeroCredito) await recordSendRejection({ record: input.record, response });
     throw new PilotoError({ pilotoCode: metaRejection.code, metaDetail: metaRejection.detail });
   }
 }
@@ -97,17 +82,26 @@ export async function sendPilotoTemplateToClient(input: SendPilotoTemplateInput)
 
 /**
  * Manda una plantilla del piloto con los datos del cliente ya resueltos (la usan el panel del piloto y el
- * "Recordatorio" de la Cartera, spec-27) y la guarda en su chat. Valida y arma antes de subir la imagen o enviar,
- * para no gastar envíos con datos incompletos. Deja la hora del último mensaje del equipo (spec-34).
+ * "Recordatorio" de la Cartera, spec-27) y la guarda en su chat; desde la Cartera, con su crédito (spec-40). Valida y
+ * arma antes de subir la imagen o enviar, para no gastar envíos con datos incompletos. Deja la hora del último mensaje
+ * del equipo (spec-34).
  */
 export async function sendPilotoTemplateWithClient(input: PilotoTemplateWithClientInput) {
   const { waId, client, template } = input;
   const { bodyParams, headerText, preview } = buildPilotoTemplate({ client, template });
   const image = template.name === "prox_credito_gancho" ? await requireHookImage() : null;
   const headerImageId = image ? await uploadHookImage(image) : undefined;
+  const record = {
+    waId,
+    text: preview,
+    type: "template",
+    ...(image && { mediaUrl: image.url, mimeType: image.mimeType }),
+    metadata: { template: template.name, variables: bodyParams },
+    numeroCredito: input.numeroCredito
+  } satisfies OutgoingMessageRecordInput;
 
   const messageId = await sendToMeta({
-    waId,
+    record,
     template: {
       name: template.name,
       bodyParams,
@@ -117,14 +111,7 @@ export async function sendPilotoTemplateWithClient(input: PilotoTemplateWithClie
   });
 
   const [saved] = await Promise.all([
-    saveOutgoingMessage({
-      waId,
-      text: preview,
-      type: "template",
-      ...(messageId && { messageId }),
-      ...(image && { mediaUrl: image.url, mimeType: image.mimeType }),
-      metadata: { template: template.name, variables: bodyParams }
-    }),
+    saveOutgoingMessage({ ...record, ...(messageId && { messageId }) }),
     markTeamMessage({ waId, now: new Date() })
   ]);
   return saved;

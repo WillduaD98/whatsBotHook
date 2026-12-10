@@ -16,6 +16,7 @@ import {
   portfolioReminderPlanFor,
   reminderKindFor,
   toAmountUpdateBody,
+  toLastReminderDto,
   toPhysicalPaymentBody,
   toPortfolioCreditNumber,
   toPortfolioPage,
@@ -38,7 +39,9 @@ function rowAt(input: PaymentAtInput): PortfolioRowFixture {
     currentAmount: null, amountUpdatedDay: null, appliedTotal: 0, applications: [], amountChanges: [], history: [], shortfall: null,
     updatedAt: AT, ...input.overrides
   };
-  return { ...payment, creditName: 'Ana Ruiz', waId: '525512345678' };
+  // spec-40: el aggregate deja `lastReminder` en cada renglón (null si nunca se le mandó uno desde la Cartera).
+  // spec-42: y su racha del piloto (null sin un único perfil).
+  return { ...payment, creditName: 'Ana Ruiz', waId: '525512345678', lastReminder: null, streak: null };
 }
 
 describe('reminderKindFor · plantilla por días de atraso', () => {
@@ -109,7 +112,12 @@ describe('toPortfolioRowDto · el renglón con su estado contra hoy', () => {
       numeroCredito: '000123', creditName: 'Ana Ruiz', waId: '525512345678', tab: 'current', dueDay: '2026-12-09', lateDays: 0,
       originalAmount: 750, currentAmount: null, amountDue: 750, appliedTotal: 350.5, pending: 399.5, needsAmountUpdate: false,
       proofCount: 2, proofTotal: 300.5, physicalTotal: 50, lastAmountChange: null, shortfall, nextDueDay: '2026-12-16',
-      reminder: { kind: 'PILOTO', template: 'streak_alert', needsBenefit: false }
+      reminder: { kind: 'PILOTO', template: 'streak_alert', needsBenefit: false },
+      // spec-40 (cambio declarado): sin recordatorio mandado desde la Cartera → null.
+      lastReminder: null,
+      // spec-42 (cambio declarado): sin avance cargado y sin un único perfil del piloto → null.
+      progress: null,
+      streak: null
     });
   });
 
@@ -122,29 +130,83 @@ describe('toPortfolioRowDto · el renglón con su estado contra hoy', () => {
   });
 });
 
+// spec-40 (punto 3 y decisión 4): el último recordatorio de la Cartera en la tarjeta: su estatus y cuándo, o el code y
+// el título de Meta si no se entregó; el detalle de Meta nunca sale al panel.
+// spec-42 (punto 3, adición de la racha y Bordes 5): el renglón lleva su avance tal cual lo derivó la cartera ("Pago
+// X de Y · faltan $Z" lo arma el panel) y la racha del único perfil del piloto (null si no hay uno solo).
+describe('toPortfolioRowDto · avance y racha (spec-42)', () => {
+  it('con avance y un perfil → el avance tal cual y su racha (también 0)', () => {
+    const progress = { totalPayments: 8, paymentsMade: 5, remainingPayments: 3, balance: 1200 };
+    const row = { ...rowAt({ dueDay: '2026-12-09' }), progress, streak: 0 };
+    expect(toPortfolioRowDto({ row, today: TODAY, pendingProofs: 0 })).toMatchObject({ progress, streak: 0 });
+  });
+
+  it('sin avance ni perfil único → null y null', () => {
+    expect(toPortfolioRowDto({ row: rowAt({ dueDay: '2026-12-09' }), today: TODAY, pendingProofs: 0 })).toMatchObject({ progress: null, streak: null });
+  });
+});
+
+describe('toLastReminderDto · el estado del último recordatorio', () => {
+  const SENT_AT = new Date('2026-12-07T15:00:00.000Z');
+
+  it.each(['sent', 'delivered', 'read'] as const)('%s → su estatus y la fecha (ISO), sin error', (status) => {
+    expect(toLastReminderDto({ reminder: { status, deliveryError: null, createdAt: SENT_AT } })).toStrictEqual({
+      status, at: '2026-12-07T15:00:00.000Z', error: null
+    });
+  });
+
+  it('failed → el code y el título de Meta, sin el detalle', () => {
+    const deliveryError = { code: 131026, title: 'Message undeliverable', details: 'Receiver is incapable of receiving this message' };
+    expect(toLastReminderDto({ reminder: { status: 'failed', deliveryError, createdAt: SENT_AT } })).toStrictEqual({
+      status: 'failed', at: '2026-12-07T15:00:00.000Z', error: { code: 131026, title: 'Message undeliverable' }
+    });
+  });
+
+  // spec-40 punto 10 (los bordes de la tarjeta): un failed sin error legible y uno viejo sin estatus.
+  it.each([
+    { label: 'failed sin error legible', reminder: { status: 'failed' as const, deliveryError: null }, expected: { status: 'failed', error: null } },
+    { label: 'sin estatus', reminder: { status: null, deliveryError: null }, expected: { status: null, error: null } }
+  ])('$label → $expected', ({ reminder, expected }) => {
+    expect(toLastReminderDto({ reminder: { ...reminder, createdAt: SENT_AT } })).toStrictEqual({ ...expected, at: '2026-12-07T15:00:00.000Z' });
+  });
+
+  it('nunca se le mandó uno → null', () => {
+    expect(toLastReminderDto({ reminder: null })).toBeNull();
+  });
+});
+
 describe('toPortfolioPage / toPortfolioPageDto', () => {
   // spec-37 (cambio declarado): la página lleva los conteos de comprobantes por revisar, leídos aparte una sola vez.
   it('sin resultado del aggregate → página vacía, con los conteos de comprobantes tal cual', () => {
     const proofCounts = { byCredit: new Map(), portfolioTotal: 0, unlinkedTotal: 3 };
-    expect(toPortfolioPage({ facet: undefined, proofCounts })).toStrictEqual({ items: [], total: 0, tabCounts: [], latePending: 0, proofCounts });
+    expect(toPortfolioPage({ facet: undefined, proofCounts })).toStrictEqual({ items: [], total: 0, tabCounts: [], latePending: 0, renewalCount: 0, proofCounts }); // spec-42: + renewalCount
   });
 
   it('la página: conteos de las 3 pestañas (0 si no vinieron), lo pendiente redondeado y los comprobantes por revisar', () => {
     const query = { tab: 'late' as const, q: '', page: 2, pageSize: 10, skip: 10, withProofs: false };
     const proofCounts = { byCredit: new Map([['000123', 2], ['000456', 1]]), portfolioTotal: 3, unlinkedTotal: 4 };
-    const page = { items: [rowAt({ dueDay: '2026-12-07' })], total: 11, tabCounts: [{ _id: 'late' as const, count: 11 }], latePending: 1000.004, proofCounts };
+    const page = { items: [rowAt({ dueDay: '2026-12-07' })], total: 11, tabCounts: [{ _id: 'late' as const, count: 11 }], latePending: 1000.004, renewalCount: 3, proofCounts };
     const dto = toPortfolioPageDto({ query, page, today: TODAY });
     expect(dto).toMatchObject({
-      tab: 'late', total: 11, page: 2, pageSize: 10, tabCounts: { today: 0, late: 11, current: 0 }, latePending: 1000,
+      tab: 'late', total: 11, page: 2, pageSize: 10, tabCounts: { today: 0, late: 11, current: 0, renewals: 3 }, latePending: 1000, // spec-42: + Renovaciones (cruzada)
+     
       // (a) los totales son de toda la Cartera, no de la página: 000456 no está en la página y cuenta igual.
       pendingProofsTotal: 3, unlinkedPendingProofs: 4
     });
     expect(dto.items.map((item) => [item.numeroCredito, item.pendingProofs])).toStrictEqual([['000123', 2]]);
   });
 
+  // spec-42 (P6): un liquidado tiene la pestaña interna "settled": no cuenta en vence hoy / atrasados / al corriente.
+  it('los liquidados ("settled") no cuentan en las pestañas de fecha; Renovaciones va aparte', () => {
+    const query = { tab: 'renewals' as const, q: '', page: 1, pageSize: 10, skip: 0, withProofs: false };
+    const tabCounts = [{ _id: 'late' as const, count: 2 }, { _id: 'settled' as const, count: 4 }];
+    const page = { items: [], total: 0, tabCounts, latePending: 0, renewalCount: 5, proofCounts: { byCredit: new Map(), portfolioTotal: 0, unlinkedTotal: 0 } };
+    expect(toPortfolioPageDto({ query, page, today: TODAY }).tabCounts).toStrictEqual({ today: 0, late: 2, current: 0, renewals: 5 });
+  });
+
   it('un renglón sin comprobantes por revisar → 0', () => {
     const query = { tab: 'late' as const, q: '', page: 1, pageSize: 10, skip: 0, withProofs: false };
-    const page = { items: [rowAt({ dueDay: '2026-12-07' })], total: 1, tabCounts: [], latePending: 0, proofCounts: { byCredit: new Map(), portfolioTotal: 0, unlinkedTotal: 0 } };
+    const page = { items: [rowAt({ dueDay: '2026-12-07' })], total: 1, tabCounts: [], latePending: 0, renewalCount: 0, proofCounts: { byCredit: new Map(), portfolioTotal: 0, unlinkedTotal: 0 } };
     expect(toPortfolioPageDto({ query, page, today: TODAY }).items.map((item) => item.pendingProofs)).toStrictEqual([0]);
   });
 });

@@ -31,3 +31,4 @@ vi.mock('../../utils/sleep.js', async (orig) => harness.mockedModule({ module: '
 vi.mock('../../config/paths.js', async (orig) => harness.mockedModule({ module: 'paths', original: await orig<OriginalModule>() }));
 vi.mock('../../models/Prospect.js', async (orig) => harness.mockedModule({ module: 'prospect', original: await orig<OriginalModule>() }));
 vi.mock('../../models/RenovacionCita.js', async (orig) => harness.mockedModule({ module: 'renovacionCita', original: await orig<OriginalModule>() }));
+vi.mock('../../models/CreditPhoneChange.js', async (orig) => harness.mockedModule({ module: 'creditPhoneChange', original: await orig<OriginalModule>() }));

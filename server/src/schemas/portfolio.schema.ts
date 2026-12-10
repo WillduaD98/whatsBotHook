@@ -1,9 +1,10 @@
 // Schemas Zod de la frontera de la Cartera (spec-18 B1, §17): la consulta de `GET /api/portfolio` (con el filtro de
 // comprobantes por revisar, spec-37), el número de crédito de la ruta y los cuerpos de "Pago físico", "Actualizar
-// monto" y "Recordatorio". Solo pasan los campos listados (whitelist, §23); el actor nunca viene del cuerpo.
+// monto", "Recordatorio" y la corrección del teléfono (spec-41). Solo pasan los campos listados (whitelist, §23); el
+// actor nunca viene del cuerpo.
 import { z } from "zod";
 import { PORTFOLIO_TABS } from "../shared/creditPayment.constants.js";
-import { PORTFOLIO_AMOUNT_MAX, PORTFOLIO_SEARCH_MAX_LENGTH } from "../shared/limits.constants.js";
+import { CREDIT_PHONE_INPUT_MAX_LENGTH, PORTFOLIO_AMOUNT_MAX, PORTFOLIO_SEARCH_MAX_LENGTH } from "../shared/limits.constants.js";
 import { PILOTO_REMINDER_BENEFITS } from "../shared/portfolio.constants.js";
 
 /**
@@ -49,4 +50,12 @@ export const amountUpdateBodySchema = z.object({
 export const portfolioReminderBodySchema = z.object({
   dueDay: z.iso.date(),
   benefit: z.enum(PILOTO_REMINDER_BENEFITS).optional()
+});
+
+/**
+ * Corregir el teléfono (spec-41): el número tal como se escribió, con tope. Se normaliza y se valida como teléfono
+ * mexicano con la misma regla del CSV (`parseWaId`) en `toCreditPhoneBody`; cualquier otro campo → 400.
+ */
+export const creditPhoneBodySchema = z.strictObject({
+  waId: z.string().trim().min(1).max(CREDIT_PHONE_INPUT_MAX_LENGTH)
 });

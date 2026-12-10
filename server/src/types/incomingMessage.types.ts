@@ -97,7 +97,7 @@ export type IncomingMessageRecordInput = {
 /** Lo que se lee de la conversación guardada (derivado del modelo). */
 export type ConversationStateLean = Pick<
   InferSchemaType<typeof Conversation.schema>,
-  "stage" | "lastIntent" | "slots" | "attention"
+  "stage" | "lastIntent" | "slots" | "attention" | "clienteVerificado"
 >;
 
 /** Foto de la conversación al recibir el mensaje (con los defaults de siempre). */
@@ -108,6 +108,8 @@ export type ConversationSnapshot = {
   slots: ConversationSlots | undefined;
   /** Estado de la solicitud de atención personalizada (spec-14 A4a); `null` si no tiene una. */
   attentionStatus: AttentionStatus | null;
+  /** Ya se verificó como cliente con crédito (spec-43: la regla de prospectos cerrados no lo toca). */
+  clienteVerificado: boolean;
 };
 
 /** Texto, id y título del botón tocado (P1–P3). */

@@ -15,7 +15,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 const board = await vi.hoisted(async () => import('./helpers/creditPaymentMocks.js'));
 vi.mock('../models/CreditPayment.js', () => board.fakeCreditPaymentModule);
 
-import { clienteMocks as m } from './helpers/clienteModuleMocks.js';
+import { clienteMocks as m, savedMessages } from './helpers/clienteModuleMocks.js';
+import { metaRejectionWithBody, metaTimeout } from './helpers/metaRejection.js';
 import { PORTFOLIO_PANEL_USER, portfolioRequest } from './helpers/portfolioRoutesHarness.js';
 import type { CreditPaymentFixture, PaymentAtInput, PortfolioRowFixture } from './helpers/portfolioTest.types.js';
 
@@ -41,7 +42,9 @@ function paymentAt(input: PaymentAtInput): CreditPaymentFixture {
 
 /** El renglón leído del aggregate: el pago más el nombre y el teléfono del crédito activo. */
 function rowAt(input: PaymentAtInput): PortfolioRowFixture {
-  return { ...paymentAt(input), creditName: 'Ana Ruiz', waId: WAID };
+  // spec-40: el aggregate deja `lastReminder` en cada renglón (null si nunca se le mandó uno desde la Cartera).
+  // spec-42: y su racha del piloto (null sin un único perfil).
+  return { ...paymentAt(input), creditName: 'Ana Ruiz', waId: WAID, lastReminder: null, streak: null };
 }
 
 beforeEach(() => {
@@ -68,7 +71,7 @@ describe('las 4 rutas son privadas (requireAuth, §23)', () => {
 
 describe('GET /api/portfolio · la pestaña', () => {
   it('atrasados, buscando y en la página 2 → una consulta: pestaña, búsqueda literal, más días arriba, salto y tope', async () => {
-    db.aggregate.mockResolvedValue([{ items: [], total: [], tabCounts: [], latePending: [] }]);
+    db.aggregate.mockResolvedValue([{ items: [], total: [], tabCounts: [], renewalCount: [], latePending: [] }]);
     await portfolioRequest({ method: 'GET', path: '/portfolio?tab=late&q=A.n*&page=2&pageSize=10' });
     const [[pipeline]] = db.aggregate.mock.calls;
     expect(pipeline?.slice(0, 3)).toStrictEqual([
@@ -77,28 +80,28 @@ describe('GET /api/portfolio · la pestaña', () => {
       { $match: { 'credit.activo': true } }
     ]);
     const inTab = { $match: { tab: 'late', $or: [{ creditName: { $regex: 'A\\.n\\*', $options: 'i' } }, { numeroCredito: { $regex: 'A\\.n\\*' } }] } };
-    expect(pipeline?.at(-1)).toMatchObject({
-      // spec-21 "B corregida": ordena por largo y luego por texto (= numérico), y el largo no sale.
-      $facet: {
-        items: [
-          inTab,
-          { $addFields: { numeroCreditoLength: { $strLenCP: '$numeroCredito' } } },
-          { $sort: { dueDay: 1, numeroCreditoLength: 1, numeroCredito: 1 } },
-          { $skip: 10 },
-          { $limit: 10 },
-          { $project: { numeroCreditoLength: 0 } }
-        ],
-        total: [inTab, { $count: 'count' }]
-      }
-    });
+    // spec-21 "B corregida": ordena por largo y luego por texto (= numérico), y el largo no sale. Después del tope
+    // viene el último recordatorio de cada renglón (spec-40, portfolioPipeline.test.ts).
+    const items = [
+      inTab,
+      { $addFields: { numeroCreditoLength: { $strLenCP: '$numeroCredito' } } },
+      { $sort: { dueDay: 1, numeroCreditoLength: 1, numeroCredito: 1 } },
+      { $skip: 10 },
+      { $limit: 10 },
+      { $project: { numeroCreditoLength: 0 } }
+    ];
+    const facet = pipeline?.at(-1);
+    items.forEach((stage, index) => expect(facet).toHaveProperty(['$facet', 'items', index], stage));
+    expect(facet).toMatchObject({ $facet: { total: [inTab, { $count: 'count' }] } });
   });
 
   it('la respuesta: renglones con su estado, los conteos de las 3 pestañas (0 si no hay) y lo pendiente de los atrasados', async () => {
     db.aggregate.mockResolvedValue([{
-      items: [rowAt({ dueDay: '2026-12-07' })], total: [{ count: 1 }], tabCounts: [{ _id: 'late', count: 1 }], latePending: [{ total: 750 }]
+      items: [rowAt({ dueDay: '2026-12-07' })], total: [{ count: 1 }], tabCounts: [{ _id: 'late', count: 1 }], renewalCount: [{ count: 1 }], latePending: [{ total: 750 }]
     }]);
     const body = JSON.parse((await portfolioRequest({ method: 'GET', path: '/portfolio?tab=late' })).text);
-    expect(body).toMatchObject({ tab: 'late', total: 1, page: 1, pageSize: 20, tabCounts: { today: 0, late: 1, current: 0 }, latePending: 750 });
+    // spec-42: Renovaciones cuenta aparte y se cruza con las de fecha (el atrasado también cuenta ahí).
+    expect(body).toMatchObject({ tab: 'late', total: 1, page: 1, pageSize: 20, tabCounts: { today: 0, late: 1, current: 0, renewals: 1 }, latePending: 750 });
     expect(body.items[0]).toMatchObject({
       numeroCredito: NUMERO, creditName: 'Ana Ruiz', tab: 'late', lateDays: 1, needsAmountUpdate: true,
       reminder: { kind: 'GENERIC', reminderKind: 'atraso', template: 'pago_atrasado' }
@@ -231,6 +234,39 @@ describe('POST /api/portfolio/:numeroCredito/reminder · la plantilla la elige e
 // spec-37 ("Decisiones" 2 y 3, "Bordes" (a) y (b)): la página trae cuántos comprobantes por revisar le cuenta la regla
 // de la liga a cada renglón, el total de la Cartera y el de "Sin crédito ligado", con una sola lectura de los
 // pendientes; los totales no dependen de la búsqueda; `withProofs=true` deja solo los créditos que tienen alguno.
+// spec-40 (Parte B (a), "Decisiones con el inventario de Tests" 2, decisiones 3 y 4, punto 4; texto aprobado por WD):
+// el recordatorio de atraso que Meta rechaza responde 502 con su code y título y deja en el chat el mensaje "failed"
+// con el error y el crédito (para la tarjeta); sin respuesta de Meta, el 500 genérico y nada guardado.
+describe('POST /api/portfolio/:numeroCredito/reminder · Meta no lo acepta (spec-40)', () => {
+  it('Graph rechaza con code → 502 META_SEND_FAILED; queda "failed" con su error y su numeroCredito', async () => {
+    db.foundLean.mockResolvedValue(paymentAt({ dueDay: '2026-12-07' }));
+    m.creditFindOne.mockResolvedValue(CREDIT);
+    m.sendTemplate.mockRejectedValue(metaRejectionWithBody({ data: { error: { code: 131026, message: 'Message undeliverable' } } }));
+    const result = await portfolioRequest({ method: 'POST', path: `/portfolio/${NUMERO}/reminder`, json: { dueDay: '2026-12-07' } });
+    expect([result.status, JSON.parse(result.text)]).toStrictEqual([502, {
+      message: 'WhatsApp no aceptó el mensaje · 131026: Message undeliverable', code: 'META_SEND_FAILED', metaCode: 131026, metaTitle: 'Message undeliverable'
+    }]);
+    expect(savedMessages()).toMatchObject([{
+      waId: WAID, numeroCredito: NUMERO, status: 'failed', deliveryError: { code: 131026, title: 'Message undeliverable', details: null }
+    }]);
+  });
+
+  it('sin respuesta de Meta (timeout) → 500 genérico y no se guarda nada', async () => {
+    db.foundLean.mockResolvedValue(paymentAt({ dueDay: '2026-12-07' }));
+    m.creditFindOne.mockResolvedValue(CREDIT);
+    m.sendTemplate.mockRejectedValue(metaTimeout());
+    const result = await portfolioRequest({ method: 'POST', path: `/portfolio/${NUMERO}/reminder`, json: { dueDay: '2026-12-07' } });
+    expect([result.status, JSON.parse(result.text), savedMessages()]).toStrictEqual([500, { message: 'Error interno del servidor' }, []]);
+  });
+
+  it('mandado → el mensaje lleva el crédito (para el último recordatorio de la tarjeta)', async () => {
+    db.foundLean.mockResolvedValue(paymentAt({ dueDay: '2026-12-07' }));
+    m.creditFindOne.mockResolvedValue(CREDIT);
+    await portfolioRequest({ method: 'POST', path: `/portfolio/${NUMERO}/reminder`, json: { dueDay: '2026-12-07' } });
+    expect(savedMessages()).toMatchObject([{ waId: WAID, numeroCredito: NUMERO, type: 'template', status: 'sent' }]);
+  });
+});
+
 describe('GET /api/portfolio · los comprobantes por revisar', () => {
   /** Dos pendientes: uno del crédito activo de la página y uno de un teléfono sin crédito. */
   function givenPendingProofs(): void {
@@ -241,7 +277,7 @@ describe('GET /api/portfolio · los comprobantes por revisar', () => {
     ]);
     db.distinct.mockResolvedValue([NUMERO]);
     m.creditDistinct.mockResolvedValue([NUMERO]);
-    db.aggregate.mockResolvedValue([{ items: [rowAt({ dueDay: '2026-12-07' })], total: [{ count: 1 }], tabCounts: [{ _id: 'late', count: 1 }], latePending: [] }]);
+    db.aggregate.mockResolvedValue([{ items: [rowAt({ dueDay: '2026-12-07' })], total: [{ count: 1 }], tabCounts: [{ _id: 'late', count: 1 }], renewalCount: [], latePending: [] }]);
   }
 
   it('cada renglón con los suyos; el total de la Cartera y "Sin crédito ligado"; solo se leen los pendientes, una vez', async () => {
@@ -259,7 +295,7 @@ describe('GET /api/portfolio · los comprobantes por revisar', () => {
   });
 
   it('sin comprobantes por revisar → 0 en todo', async () => {
-    db.aggregate.mockResolvedValue([{ items: [rowAt({ dueDay: '2026-12-07' })], total: [{ count: 1 }], tabCounts: [], latePending: [] }]);
+    db.aggregate.mockResolvedValue([{ items: [rowAt({ dueDay: '2026-12-07' })], total: [{ count: 1 }], tabCounts: [], renewalCount: [], latePending: [] }]);
     const body = JSON.parse((await portfolioRequest({ method: 'GET', path: '/portfolio?tab=late' })).text);
     expect([body.items[0].pendingProofs, body.pendingProofsTotal, body.unlinkedPendingProofs]).toStrictEqual([0, 0, 0]);
   });

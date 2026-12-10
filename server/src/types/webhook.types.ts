@@ -1,5 +1,6 @@
 // Types de la entrada del webhook de Meta (spec-06 E1b, spec-07): el body crudo, los estatus de entrega, los mensajes
 // entrantes que se encolan y la verificación de la suscripción (GET). Solo types (§2).
+import type { MessageDeliveryError } from "./panelMessage.types.js";
 import type { UnknownRecord } from "./unknownReaders.types.js";
 import type { BusinessPhoneNumberId, WaId, WhatsAppMessageId } from "./whatsapp.types.js";
 
@@ -8,10 +9,14 @@ export type WebhookPayloadInput = {
   body: unknown;
 };
 
-/** Estatus de entrega de un mensaje saliente (`statuses[]`): su id de Meta (wamid) y el estatus, como texto. */
+/**
+ * Estatus de entrega de un mensaje saliente (`statuses[]`): su id de Meta (wamid), el estatus como texto y el primer
+ * error que trajo (`errors[0]`, validado con Zod; spec-40), o `null` si no trajo uno legible.
+ */
 export type WebhookStatusUpdate = {
   wamid: WhatsAppMessageId;
   status: string;
+  error: MessageDeliveryError | null;
 };
 
 /** Entrada de `applyStatusUpdates`: los estatus del body, en el orden en que llegaron. */

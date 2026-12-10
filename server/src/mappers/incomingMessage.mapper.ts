@@ -219,7 +219,8 @@ export function toConversationSnapshot(input: ConversationSnapshotInput): Conver
     stage: conversation?.stage || "start",
     lastIntent: conversation?.lastIntent || "",
     slots: readRecord({ value: conversation?.slots }),
-    attentionStatus: conversation?.attention?.status ?? null
+    attentionStatus: conversation?.attention?.status ?? null,
+    clienteVerificado: conversation?.clienteVerificado === true
   };
 }
 

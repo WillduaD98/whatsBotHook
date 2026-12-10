@@ -17,8 +17,11 @@
 // - DTO (spec-08 D10; EN ROJO hasta el paso del Implementador): la respuesta es el mensaje guardado como MessageDto
 //   (id, waId, direction, text, type, metadata, status, createdAt ISO; sin _id, __v, updatedAt ni messageId).
 // - Meta falla → 500 con mensaje genérico. (Lo que se escribe en el log no se fija: rareza r2, regla §22.)
+// spec-40 punto 12 (cambio declarado): el controller pasa a asyncHandler; el 500 sale del errorHandler.
 import { describe, expect, it } from 'vitest';
 import { clienteMocks as m, OUT_IDS, persistMessagesAs, savedMessages } from './helpers/clienteModuleMocks.js';
+import { loggedLinesAt } from './helpers/loggedLines.js';
+import { metaRejectionWithBody, metaTimeout } from './helpers/metaRejection.js';
 import { parseJson } from './helpers/json.js';
 import { panelRequest } from './helpers/panelRoutesHarness.js';
 import type { HttpText } from './helpers/broadcastTest.types.js';
@@ -120,7 +123,7 @@ describe('datos completos → manda la plantilla del tipo y guarda la vista prev
     const result = await postReminder({ body: { tipo: 'atraso', ...variables } });
     expect(parseJson(result.text)).toStrictEqual({
       id: '64b7f0c2a1b2c3d4e5f60911', waId: SAVED_WAID, direction: 'outgoing', text: PREVIEW_ATRASO, type: 'template',
-      metadata: { template: 'pago_atrasado', tipo: 'atraso', variables }, status: 'sent', location: null, createdAt: '2026-12-03T18:31:00.000Z'
+      metadata: { template: 'pago_atrasado', tipo: 'atraso', variables }, status: 'sent', location: null, deliveryError: null, createdAt: '2026-12-03T18:31:00.000Z'
     });
   });
 
@@ -198,8 +201,41 @@ describe('fallas', () => {
     m.sendTemplate.mockRejectedValue(new Error('Meta caído'));
     expect(await postReminder({ body: { tipo: 'atraso', clabe: CLABE, referencia: REFERENCIA } })).toStrictEqual({
       status: 500,
-      text: JSON.stringify({ message: 'Error sending payment reminder template' })
+      text: JSON.stringify({ message: 'Error interno del servidor' })
     });
+    expect(m.messageCreate).not.toHaveBeenCalled();
+  });
+
+  // spec-40 (Parte B (a), "Decisiones con el inventario de Tests" 2, decisión 3 y punto 4; texto aprobado por WD).
+  it('Meta lo rechaza (body de Graph con code) → 502 META_SEND_FAILED con su code y título; queda el mensaje "failed" con su error', async () => {
+    const graphError = {
+      code: 131026, message: 'Message undeliverable', error_user_title: 'No se pudo entregar', error_subcode: 2494010,
+      error_data: { details: 'Receiver is incapable of receiving this message' }
+    };
+    m.sendTemplate.mockRejectedValue(metaRejectionWithBody({ data: { error: graphError } }));
+    const result = await postReminder({ body: { tipo: 'atraso', clabe: CLABE, referencia: REFERENCIA } });
+    expect([result.status, parseJson(result.text)]).toStrictEqual([502, {
+      message: 'WhatsApp no aceptó el mensaje · 131026: No se pudo entregar', code: 'META_SEND_FAILED', metaCode: 131026, metaTitle: 'No se pudo entregar'
+    }]);
+    expect(savedMessages()).toEqual([expect.objectContaining({
+      waId: SAVED_WAID, type: 'template', status: 'failed',
+      deliveryError: { code: 131026, title: 'No se pudo entregar', details: 'Receiver is incapable of receiving this message' }
+    })]);
+    const warns = loggedLinesAt({ level: 'warn' });
+    expect(warns.map(({ metaCode, metaSubcode }) => ({ metaCode, metaSubcode }))).toStrictEqual([{ metaCode: 131026, metaSubcode: 2494010 }]);
+    expect(JSON.stringify(warns)).not.toMatch(/5512345678|Receiver is incapable|REF-0042/);
+  });
+
+  it('sin error_user_title → el título es el message de Graph', async () => {
+    m.sendTemplate.mockRejectedValue(metaRejectionWithBody({ data: { error: { code: 132001, message: 'Template name does not exist' } } }));
+    const result = await postReminder({ body: { tipo: 'atraso', clabe: CLABE, referencia: REFERENCIA } });
+    expect(parseJson(result.text)).toMatchObject({ metaCode: 132001, metaTitle: 'Template name does not exist' });
+  });
+
+  it('sin respuesta de Meta (timeout) → el 500 genérico de hoy y no se guarda nada (no se sabe si llegó)', async () => {
+    m.sendTemplate.mockRejectedValue(metaTimeout());
+    const result = await postReminder({ body: { tipo: 'atraso', clabe: CLABE, referencia: REFERENCIA } });
+    expect([result.status, result.text]).toStrictEqual([500, JSON.stringify({ message: 'Error interno del servidor' })]);
     expect(m.messageCreate).not.toHaveBeenCalled();
   });
 });

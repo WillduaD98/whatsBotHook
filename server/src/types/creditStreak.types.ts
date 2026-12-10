@@ -3,7 +3,6 @@
 // escrituras que los aplican. El efecto guardado en la cartera vive en creditPayment.types. Solo types (§2).
 import type { Types } from "mongoose";
 import type {
-  ClosedCreditPayment,
   CreditPaymentCycle,
   CreditPaymentLean,
   CreditPaymentState,
@@ -19,13 +18,12 @@ export type StreakCycleInput<TCycle extends StreakCycle> = {
 };
 
 /**
- * Entrada de `withStreakUndo`: el estado, la posición en el historial del pago cerrado al que se le quitó un
- * comprobante, ese pago ya sin el comprobante (y que dejó de estar cubierto) y ahora.
+ * Entrada de `withStreakUndo`: el pago al que se le quitó un comprobante (ya sin él y que dejó de estar cubierto: uno
+ * cerrado, o el que toca de un crédito liquidado, spec-42), los pagos posteriores a él y ahora.
  */
-export type StreakUndoInput = {
-  state: CreditPaymentState;
-  index: number;
-  cycle: ClosedCreditPayment;
+export type StreakUndoInput<TCycle extends StreakCycle> = {
+  cycle: TCycle;
+  later: readonly StreakCycle[];
   now: Date;
 };
 
@@ -38,9 +36,9 @@ export type StreakUndoChangeInput = {
   hadLaterEffect: boolean;
 };
 
-/** Entrada de `pendingStreakEffects`: la cartera (el pago que toca y el historial). */
+/** Entrada de `pendingStreakEffects`: lo que lee de la cartera (el pago que toca y el historial). */
 export type PendingStreakEffectsInput = {
-  state: CreditPaymentState;
+  state: StreakCycle & Pick<CreditPaymentState, "history">;
 };
 
 /** Un efecto que falta aplicar en el perfil: el efecto y si está en un pago cerrado (si no, en el que toca). */

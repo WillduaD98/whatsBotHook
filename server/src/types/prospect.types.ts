@@ -121,6 +121,15 @@ export type ProspectBlockCloseInput = {
   at: Date;
 };
 
+/**
+ * Entrada de `closableProspectFilter`: de quién es la solicitud y el momento del cierre (de ahí sale el "hoy" de la
+ * visita). La usan el cierre por bloqueo (spec-35) y el de "No cumplió condiciones" (spec-44).
+ */
+export type ClosableProspectFilterInput = {
+  waId: WaId;
+  at: Date;
+};
+
 /** Lo que se lee del prospecto que cerró el bloqueo: cómo iba antes de cerrarse. */
 export type ProspectOutcomeLean = Pick<ProspectLean, "outcome">;
 

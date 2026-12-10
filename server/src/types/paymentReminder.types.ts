@@ -3,6 +3,7 @@
 import type { z } from "zod";
 import type { paymentReminderBodySchema } from "../schemas/paymentReminder.schema.js";
 import type { PAYMENT_REMINDER_KINDS } from "../shared/paymentReminder.constants.js";
+import type { CreditNumber } from "./credit.types.js";
 import type { WaId } from "./whatsapp.types.js";
 
 /** Tipo de recordatorio (`antes`, `hoy`, `atraso`, `atraso2`, `atrasolargo`). */
@@ -26,11 +27,15 @@ export type PaymentReminderBodyInput = {
   body: unknown;
 };
 
-/** Entrada de `sendPaymentReminder`: a quién, de qué tipo y con qué datos (ya revisados los obligatorios). */
+/**
+ * Entrada de `sendPaymentReminder`: a quién, de qué tipo y con qué datos (ya revisados los obligatorios). Desde la
+ * Cartera lleva el crédito (spec-40: la tarjeta muestra el estado de su último recordatorio); desde el chat, no.
+ */
 export type PaymentReminderInput = {
   waId: WaId;
   kind: PaymentReminderKind;
   fields: PaymentReminderFields;
+  numeroCredito?: CreditNumber | undefined;
 };
 
 /** Lectura del POST: el recordatorio a mandar, o el mensaje del 400. */

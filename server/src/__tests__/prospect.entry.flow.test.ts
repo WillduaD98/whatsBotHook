@@ -54,7 +54,8 @@ function expectRestarted(): void {
   expect(prospectMocks.prospect.findOneAndUpdate).toHaveBeenCalledWith(
     { waId: PROSPECT_WAID },
     {
-      $set: { step: 'HAS_BUSINESS', outcome: 'EN_CURSO', flags: [], businessPhotos: [], startedAt: expect.any(Date) },
+      // spec-43 (cambio declarado): reiniciar limpia el tope de 24 h del texto de cierre.
+      $set: { step: 'HAS_BUSINESS', outcome: 'EN_CURSO', flags: [], businessPhotos: [], startedAt: expect.any(Date), closedReplyAt: null },
       $unset: {
         hasBusiness: '',
         businessAge: '',

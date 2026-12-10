@@ -1,7 +1,7 @@
 // Transformaciones puras de la pantalla Cartera (spec-18 B1): lectura de la consulta, la ruta y los cuerpos (Zod, §17),
 // el renglón para el panel con su estado calculado contra hoy (vence hoy / atrasado con sus días / al corriente, el aviso
-// "Actualizar monto", lo pendiente, sus comprobantes y los por revisar (spec-37), el siguiente pago) y la plantilla
-// sugerida del recordatorio.
+// "Actualizar monto", lo pendiente, sus comprobantes y los por revisar (spec-37), el siguiente pago, su avance y su
+// racha, spec-42), la plantilla sugerida del recordatorio y el estado de entrega del último que se mandó (spec-40).
 import { PortfolioError } from "../errors/PortfolioErrores.js";
 import {
   amountUpdateBodySchema,
@@ -15,6 +15,7 @@ import {
   PORTFOLIO_REMINDER_LONG_LATE_DAYS,
   PORTFOLIO_REMINDER_TWO_DAYS_LATE
 } from "../shared/limits.constants.js";
+import { PORTFOLIO_SETTLED_TAB } from "../shared/creditPayment.constants.js";
 import { PAYMENT_REMINDER_REQUIRED_FIELDS, PAYMENT_REMINDER_TEMPLATE_NAMES } from "../shared/paymentReminder.constants.js";
 import { PILOTO_REMINDER_BENEFIT_TEMPLATE, PILOTO_REMINDER_TEMPLATES_BY_DAYS_LEFT } from "../shared/portfolio.constants.js";
 import type {
@@ -23,6 +24,8 @@ import type {
   PhysicalPaymentBody,
   PortfolioBodyInput,
   PortfolioFacetInput,
+  PortfolioLastReminderDto,
+  PortfolioLastReminderInput,
   PortfolioPageDto,
   PortfolioPageLean,
   PortfolioPageDtoInput,
@@ -34,6 +37,7 @@ import type {
   PortfolioReminderPlan,
   PortfolioRowDto,
   PortfolioRowDtoInput,
+  PortfolioRowTab,
   PortfolioTab,
   ReminderFieldsInput,
   ReminderKindInput
@@ -44,7 +48,8 @@ import { formatMiles, round2 } from "../utils/money.js";
 import { normalizeCreditNumber } from "../utils/normalize.js";
 import { readPageWindow } from "../utils/pagination.js";
 import { isValidCreditNumber } from "./credit.mapper.js";
-import { amountDueOf, pendingOf } from "./creditPayment.mapper.js";
+import { amountDueOf, pendingOf } from "./creditPaymentAmount.mapper.js";
+import { toDeliveryErrorDto } from "./messageDelivery.mapper.js";
 
 /** Consulta de `GET /api/portfolio`; si no cumple el schema → 400 "Revisa los datos e intenta de nuevo.". */
 export function toPortfolioQuery(input: PortfolioQueryInput): PortfolioQuery {
@@ -119,8 +124,9 @@ export function toReminderFields(input: ReminderFieldsInput): PaymentReminderFie
   };
 }
 
-/** La pestaña de un pago frente a hoy. */
-function tabOf(input: PortfolioRowDtoInput): PortfolioTab {
+/** La pestaña de un pago frente a hoy; un crédito liquidado (spec-42) no tiene pestaña de fecha. */
+function tabOf(input: PortfolioRowDtoInput): PortfolioRowTab {
+  if (input.row.settledAt) return PORTFOLIO_SETTLED_TAB;
   if (input.row.dueDay === input.today) return "today";
   return input.row.dueDay < input.today ? "late" : "current";
 }
@@ -149,7 +155,9 @@ function reminderOf(input: ReminderKindInput): PortfolioReminderDto {
   }
 }
 
-/** Un renglón de la Cartera con su estado calculado contra hoy (hora de México). */
+/**
+ * Un renglón de la Cartera con su estado calculado contra hoy (hora de México), su avance y su racha (spec-42).
+ */
 export function toPortfolioRowDto(input: PortfolioRowDtoInput): PortfolioRowDto {
   const { row, today, pendingProofs } = input;
   const tab = tabOf(input);
@@ -162,6 +170,8 @@ export function toPortfolioRowDto(input: PortfolioRowDtoInput): PortfolioRowDto 
     creditName: row.creditName,
     waId: row.waId,
     tab,
+    progress: row.progress ?? null,
+    streak: row.streak,
     dueDay: row.dueDay,
     lateDays,
     originalAmount: row.originalAmount,
@@ -177,7 +187,22 @@ export function toPortfolioRowDto(input: PortfolioRowDtoInput): PortfolioRowDto 
     lastAmountChange: lastChange ? { ...lastChange, at: lastChange.at.toISOString() } : null,
     shortfall: row.shortfall,
     nextDueDay: nextWeeklyDueDay({ day: row.scheduledDay }).dueDay,
-    reminder: reminderOf({ lateDays: daysPast })
+    reminder: reminderOf({ lateDays: daysPast }),
+    lastReminder: toLastReminderDto({ reminder: row.lastReminder })
+  };
+}
+
+/**
+ * El último recordatorio de la Cartera para la tarjeta (spec-40): su estatus, su fecha ISO y, si Meta no lo entregó, el
+ * code y el título (el detalle de Meta no sale al panel). `null` si el crédito no tiene uno.
+ */
+export function toLastReminderDto(input: PortfolioLastReminderInput): PortfolioLastReminderDto | null {
+  const { reminder } = input;
+  if (!reminder) return null;
+  return {
+    status: reminder.status,
+    at: reminder.createdAt.toISOString(),
+    error: toDeliveryErrorDto({ deliveryError: reminder.deliveryError })
   };
 }
 
@@ -187,11 +212,12 @@ export function toPortfolioRowDto(input: PortfolioRowDtoInput): PortfolioRowDto 
  */
 export function toPortfolioPage(input: PortfolioFacetInput): PortfolioPageLean {
   const { facet, proofCounts } = input;
-  if (!facet) return { items: [], total: 0, tabCounts: [], latePending: 0, proofCounts };
+  if (!facet) return { items: [], total: 0, tabCounts: [], renewalCount: 0, latePending: 0, proofCounts };
   return {
     items: facet.items,
     total: facet.total[0]?.count ?? 0,
     tabCounts: facet.tabCounts,
+    renewalCount: facet.renewalCount[0]?.count ?? 0,
     latePending: facet.latePending[0]?.total ?? 0,
     proofCounts
   };
@@ -199,14 +225,15 @@ export function toPortfolioPage(input: PortfolioFacetInput): PortfolioPageLean {
 
 /**
  * Respuesta de `GET /api/portfolio`: la página como DTO (cada renglón con sus comprobantes por revisar), los conteos
- * de las 3 pestañas (0 si no hay), lo pendiente y los dos totales de comprobantes por revisar (spec-37).
+ * de las 4 pestañas (0 si no hay; los liquidados no cuentan en las de fecha, solo en Renovaciones, spec-42), lo
+ * pendiente y los dos totales de comprobantes por revisar (spec-37).
  */
 export function toPortfolioPageDto(input: PortfolioPageDtoInput): PortfolioPageDto {
   const { query, page, today } = input;
   const { byCredit, portfolioTotal, unlinkedTotal } = page.proofCounts;
-  const tabCounts: Record<PortfolioTab, number> = { today: 0, late: 0, current: 0 };
+  const tabCounts: Record<PortfolioTab, number> = { today: 0, late: 0, current: 0, renewals: page.renewalCount };
   page.tabCounts.forEach((row) => {
-    tabCounts[row._id] = row.count;
+    if (row._id !== PORTFOLIO_SETTLED_TAB) tabCounts[row._id] = row.count;
   });
   return {
     tab: query.tab,

@@ -27,6 +27,7 @@ import type {
   RecentAutoBlocks,
   RecentAutoBlocksInput
 } from "../types/contactBlock.types.js";
+import { claimableSinceFilter } from "../utils/claimWindow.js";
 import { isDuplicateKeyError } from "../utils/mongoErrors.js";
 import { normalizeTo, waIdListVariants, waIdVariants } from "../utils/normalize.js";
 import { buildAutoBlockNoticePipeline, CONTACT_BLOCK_SUMMARY_PROJECTION } from "./autoBlockNoticePipeline.js";
@@ -36,11 +37,9 @@ function byWaId(input: ContactBlockWaIdInput) {
   return { waId: { $in: waIdVariants({ waId: input.waId }) } };
 }
 
-/** Filtro del tope de 24 h: esa fecha nunca se puso o ya pasaron las 24 h (el mensaje neutro y la marca de atención). */
+/** Filtro del tope de 24 h (la regla compartida de utils/claimWindow) para el mensaje neutro y la marca de atención. */
 function claimableSince(input: ContactBlockClaimFilterInput) {
-  const { field, now } = input;
-  const due = new Date(now.getTime() - CONTACT_BLOCK_NEUTRAL_REPLY_INTERVAL_MS);
-  return { $or: [{ [field]: null }, { [field]: { $lte: due } }] };
+  return claimableSinceFilter({ ...input, intervalMs: CONTACT_BLOCK_NEUTRAL_REPLY_INTERVAL_MS });
 }
 
 /** Está bloqueado ahora (bloqueo activo, en cualquier formato del teléfono). */

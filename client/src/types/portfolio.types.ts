@@ -3,8 +3,13 @@
 // sus piezas. Solo types (§25); los valores viven en lib/portfolio.ts.
 import type { z } from 'zod';
 import type { PILOTO_REMINDER_BENEFITS, PILOTO_REMINDER_TEMPLATES } from '../lib/portfolioReminder';
-import type { portfolioPageSchema, portfolioRowSchema, portfolioTabSchema } from '../schemas/portfolio.schema';
-import type { AdminPanelProps, ApiAccessInput } from './api.types';
+import type {
+  portfolioPageSchema,
+  portfolioRowSchema,
+  portfolioTabSchema,
+  reminderDeliveryStatusSchema
+} from '../schemas/portfolio.schema';
+import type { AdminPanelProps, ApiAccessInput, ApiOutcome, ApiRejection } from './api.types';
 import type { DialogSubmitOutcome } from './dialog.types';
 import type { PaymentProofsDialogState } from './paymentProof.types';
 
@@ -13,6 +18,9 @@ export type PortfolioTab = z.output<typeof portfolioTabSchema>;
 
 /** Un renglón de la Cartera como lo manda el servidor. */
 export type PortfolioRowDto = z.output<typeof portfolioRowSchema>;
+
+/** Estatus de entrega de un recordatorio (sent, delivered, read o failed; spec-40). */
+export type ReminderDeliveryStatus = z.output<typeof reminderDeliveryStatusSchema>;
 
 /** Uno de los 2 beneficios fijos de la plantilla del piloto de 2 días antes (spec-27). */
 export type PilotoReminderBenefit = (typeof PILOTO_REMINDER_BENEFITS)[number];
@@ -61,10 +69,15 @@ export type PortfolioReminderRequestInput = PortfolioActionRequestInput & {
 };
 
 /** Entrada del envío de una acción de un renglón: la acción, su ruta (`amount`…), su método y su cuerpo. */
-export type PortfolioRowActionInput = PortfolioActionRequestInput & {
-  path: 'physical-payment' | 'amount';
+export type PortfolioRowActionInput = Pick<PortfolioActionRequestInput, 'authToken' | 'numeroCredito'> & {
+  path: 'physical-payment' | 'amount' | 'phone';
   method: 'POST' | 'PATCH';
   body: Readonly<Record<string, string | number>>;
+};
+
+/** Entrada de "Teléfono" (spec-41): el crédito y el teléfono tal como se escribió (lo normaliza el servidor). */
+export type CreditPhoneRequestInput = Pick<PortfolioActionRequestInput, 'authToken' | 'numeroCredito'> & {
+  phone: string;
 };
 
 /** Entrada de "Pago físico": la acción, el día en que pagó y cuánto. */
@@ -81,8 +94,20 @@ export type AmountUpdateRequestInput = PortfolioActionRequestInput & {
 /** Respuesta de "Pago físico" y "Actualizar monto": el renglón como quedó, sesión vencida o el texto del rechazo. */
 export type PortfolioRowOutcome = DialogSubmitOutcome<PortfolioRowDto>;
 
-/** Respuesta de "Recordatorio": enviado, sesión vencida o el texto del rechazo. */
-export type PortfolioReminderOutcome = DialogSubmitOutcome<null>;
+/**
+ * Respuesta de "Recordatorio": enviado, sesión vencida o el texto del rechazo. `reloadList` = el rechazo no fue de
+ * validación (400): pudo quedar guardado como "No entregado" (502 de WhatsApp o 409 del piloto, spec-40) y la
+ * Cartera se recarga para mostrarlo.
+ */
+export type PortfolioReminderOutcome = ApiOutcome<null> | (ApiRejection & { reloadList: boolean });
+
+/**
+ * Entrada del envío de "Recordatorio" desde su diálogo: lo del envío y qué hacer si se rechazó y la Cartera puede
+ * haber cambiado (recargar).
+ */
+export type PortfolioReminderSendInput = PortfolioReminderRequestInput & {
+  onRejectedAfterSend: () => void;
+};
 
 /** Entrada de los textos de un renglón. */
 export type PortfolioRowInput = {
@@ -105,7 +130,7 @@ export type AmountTextInput = {
 };
 
 /** Diálogo abierto de la Cartera: cuál y de qué renglón. */
-export type PortfolioDialogKind = 'physical' | 'amount' | 'reminder';
+export type PortfolioDialogKind = 'physical' | 'amount' | 'reminder' | 'phone';
 
 /** El diálogo abierto y su renglón. */
 export type PortfolioOpenDialog = PortfolioRowInput & {
@@ -160,6 +185,11 @@ export type AmountUpdateConfirmInput = {
   amount: number;
 };
 
+/** Entrada de "Teléfono" desde su diálogo: el teléfono tal como se escribió (spec-41). */
+export type PhoneUpdateConfirmInput = {
+  phone: string;
+};
+
 /** Entrada de `usePortfolioActions`: la sesión y qué hacer cuando una acción se guardó (recargar la lista). */
 export type PortfolioActionsHookInput = ApiAccessInput & {
   onSaved: () => void;
@@ -175,6 +205,7 @@ export type PortfolioActionsState = {
   confirmPhysical: (input: PhysicalPaymentConfirmInput) => Promise<void>;
   confirmAmount: (input: AmountUpdateConfirmInput) => Promise<void>;
   confirmReminder: () => Promise<void>;
+  confirmPhone: (input: PhoneUpdateConfirmInput) => Promise<void>;
   /** El beneficio elegido para la plantilla de 2 días antes (`null` si aún no se elige). */
   benefit: PilotoReminderBenefit | null;
   chooseBenefit: (input: PilotoReminderBenefitInput) => void;
@@ -214,6 +245,11 @@ export type PortfolioRowProps = PortfolioRowInput & {
 /** Props de una celda de texto del renglón. */
 export type PortfolioCellProps = PortfolioRowInput;
 
+/** Props de la línea del último recordatorio (spec-40): el renglón y las clases de acomodo de donde se pone. */
+export type PortfolioLastReminderProps = PortfolioRowInput & {
+  className: string;
+};
+
 /** Props del paginador. */
 export type PortfolioPagerProps = {
   list: PortfolioListState;
@@ -232,7 +268,7 @@ export type PortfolioDialogBodyProps = PortfolioRowInput & {
 /** Props de un campo de un diálogo: su etiqueta, su valor y cómo cambiarlo. */
 export type PortfolioFieldProps = {
   label: string;
-  type: 'date' | 'number';
+  type: 'date' | 'number' | 'tel';
   value: string;
   onChange: (input: AmountTextInput) => void;
 };

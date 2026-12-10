@@ -7,6 +7,7 @@ import { afterAll, beforeAll } from 'vitest';
 import { errorHandler } from '../../middleware/errorHandler.js';
 import { paymentProofRouter } from '../../routes/api/paymentProof.routes.js';
 import type { HttpText } from './broadcastTest.types.js';
+import type { DiscardProofInput } from './clienteModule.types.js';
 import { testEnv } from './clienteModuleMocks.js';
 import { startHttpTestServer, stopHttpTestServer } from './httpTestServer.js';
 import type { HttpPatchInput, HttpQueryInput, HttpTestServer } from './httpTestServer.types.js';
@@ -33,6 +34,18 @@ export async function patchProof(input: HttpPatchInput): Promise<HttpText> {
     method: 'PATCH',
     headers: { 'Content-Type': 'application/json', Authorization: authorization() },
     body: JSON.stringify(input.body)
+  });
+  return { status: res.status, text: await res.text() };
+}
+
+/** POST de "Descartar" (spec-40): body vacío por omisión; con `withoutToken`, sin el encabezado de sesión. */
+export async function discardProof(input: DiscardProofInput): Promise<HttpText> {
+  const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+  if (!input.withoutToken) headers.Authorization = authorization();
+  const res = await fetch(`${testServer.baseUrl}/api/payment-proofs/${input.id}/discard`, {
+    method: 'POST',
+    headers,
+    body: JSON.stringify(input.body ?? {})
   });
   return { status: res.status, text: await res.text() };
 }

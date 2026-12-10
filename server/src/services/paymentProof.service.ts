@@ -1,6 +1,7 @@
 // Acceso a datos de los comprobantes de pago que mandan los clientes por WhatsApp (`PaymentProof`): alta desde el bot
 // (y, solo tras "Reenviar comprobante", reemplazo del que estaba en revisión, spec-05 #11), listado del panel (los de
-// un crédito de la Cartera o "Sin crédito ligado", spec-37) y revisión del asesor con su aviso al cliente.
+// un crédito de la Cartera o "Sin crédito ligado", spec-37), revisión del asesor con su aviso al cliente y descarte
+// sin aviso ni pago (spec-40).
 import { isValidObjectId, type QueryFilter } from "mongoose";
 import { env } from "../config/env.js";
 import { PaymentProofError } from "../errors/PaymentProofErrores.js";
@@ -25,7 +26,9 @@ import type {
   PaymentProofListInput,
   PaymentProofCreditsInput,
   PaymentProofNotifyInput,
+  PaymentProofIdInput,
   PaymentProofReviewOutcome,
+  PanelPaymentProofDiscardInput,
   PanelPaymentProofReviewInput,
   ProofPhoneCreditInput,
   ProofReviewApplyInput,
@@ -40,7 +43,7 @@ import { normalizeTo } from "../utils/normalize.js";
 import { toSafeErrorFields } from "../utils/safeError.js";
 import { releasePendingReceipt } from "./clienteConversation.service.js";
 import { readCreditNamesByWaId } from "./credit.service.js";
-import { applyProofReviewSafely, findProofPaymentDay, readDuePayments } from "./creditPayment.service.js";
+import { applyProofReviewSafely, findProofPaymentDay, isProofTargetSettled, readDuePayments } from "./creditPayment.service.js";
 import { readScopedProofs } from "./proofLink.service.js";
 
 const log = createLogger("paymentProof");
@@ -135,23 +138,72 @@ async function notifyReviewResult(input: PaymentProofNotifyInput): Promise<void>
 }
 
 /**
+ * Una escritura condicionada al estado no encontró el comprobante: si existe, es que su estado ya no permitía el
+ * cambio → 409 `COMPROBANTE_NO_PENDIENTE` (spec-40). Si no existe, no hace nada y quien llama decide el 404.
+ */
+async function rejectIfProofExists(input: PaymentProofIdInput): Promise<void> {
+  const exists = await PaymentProof.exists({ _id: input.proofId });
+  if (exists) throw new PaymentProofError({ paymentProofCode: "COMPROBANTE_NO_PENDIENTE" });
+}
+
+/**
  * Guarda la revisión del asesor (una sola operación atómica que devuelve el estado anterior), la lleva a la cartera
  * (spec-18: aplica o deshace el monto; nunca hace fallar la revisión) y, si cambió a validado o rechazado, avisa al
  * cliente. Devuelve el comprobante con el crédito de su teléfono (spec-16) y su pago que toca. Un id que no es de un
- * comprobante da `found: false` (404).
+ * comprobante da `found: false` (404); un comprobante descartado no se revisa: es final (409, spec-40); validar uno de
+ * un crédito ya liquidado da 409 sin guardar nada (spec-42).
  */
 export async function reviewPaymentProof(input: PanelPaymentProofReviewInput): Promise<PaymentProofReviewOutcome> {
   if (!isValidObjectId(input.id)) return { found: false };
+  await rejectIfSettledTarget(input);
   const rejectedPaymentDay = await readRejectedPaymentDay({ review: input });
   const changes = toReviewChanges({ review: input, rejectedPaymentDay });
-  const previous = await PaymentProof.findByIdAndUpdate(input.id, { $set: changes }).lean<PaymentProofLean>();
-  if (!previous) return { found: false };
+  const previous = await PaymentProof.findOneAndUpdate(
+    { _id: input.id, status: { $ne: PAYMENT_PROOF_STATUS.DESCARTADO } },
+    { $set: changes }
+  ).lean<PaymentProofLean>();
+  if (!previous) {
+    await rejectIfProofExists({ proofId: input.id });
+    return { found: false };
+  }
 
   await applyReviewToPortfolio({ previous, review: input });
   const result = toReviewResult({ review: input, previousStatus: previous.status });
   if (result) await notifyReviewResult({ waId: previous.waId, result, proofId: input.id, paymentDay: rejectedPaymentDay });
   const [reviewed] = await withCreditContacts({ proofs: [{ ...previous, ...changes }] });
   return reviewed ? { found: true, ...reviewed } : { found: false };
+}
+
+/**
+ * Descarta un comprobante pendiente (spec-40): una sola escritura atómica condicionada a `pendiente` que deja
+ * `descartado`, quién (del token) y cuándo. No avisa al cliente, no toca la cartera ni la racha; el comprobante y su
+ * imagen se conservan. Devuelve el comprobante como lo ve el panel. No existe → 404; ya no está pendiente → 409.
+ */
+export async function discardPaymentProof(input: PanelPaymentProofDiscardInput): Promise<PaymentProofDtoInput> {
+  if (!isValidObjectId(input.id)) throw new PaymentProofError({ paymentProofCode: "COMPROBANTE_NO_ENCONTRADO" });
+  const discarded = await PaymentProof.findOneAndUpdate(
+    { _id: input.id, status: PAYMENT_PROOF_STATUS.PENDIENTE },
+    { $set: { status: PAYMENT_PROOF_STATUS.DESCARTADO, discardedBy: input.username, discardedAt: new Date() } },
+    { new: true }
+  ).lean<PaymentProofLean>();
+  if (!discarded) await rejectIfProofExists({ proofId: input.id });
+  const [withContact] = discarded ? await withCreditContacts({ proofs: [discarded] }) : [];
+  if (!withContact) throw new PaymentProofError({ paymentProofCode: "COMPROBANTE_NO_ENCONTRADO" });
+  return withContact;
+}
+
+/**
+ * Validar un comprobante cuyo crédito ya está liquidado da 409 ANTES de guardar (spec-42, P6): el comprobante sigue
+ * pendiente, para descartarlo o atenderlo en persona. Solo al validar (rechazar o regresar no aplica pagos). Un
+ * comprobante que no existe o está descartado sigue el camino de siempre (404 o 409 de spec-40). El crédito se elige
+ * con la misma regla que lo aplica (`isProofTargetSettled`).
+ */
+async function rejectIfSettledTarget(input: PanelPaymentProofReviewInput): Promise<void> {
+  if (input.status !== PAYMENT_PROOF_STATUS.VALIDADO) return;
+  const proof = await PaymentProof.findById(input.id).lean<PaymentProofLean>();
+  if (!proof || proof.status === PAYMENT_PROOF_STATUS.DESCARTADO) return;
+  const phoneCreditNumber = await readPhoneCreditNumber({ waId: proof.waId });
+  if (await isProofTargetSettled({ proof, phoneCreditNumber })) throw new PaymentProofError({ paymentProofCode: "CREDITO_LIQUIDADO" });
 }
 
 /** El número del crédito ligado al teléfono del comprobante (spec-16), o `null` si no tiene. */

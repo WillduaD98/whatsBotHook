@@ -97,3 +97,8 @@ export type SentToClientCalls = unknown[][][];
 
 /** Nombre de un colaborador falso de la escalera (una llave de `incomingMocks`). */
 export type IncomingMockName = keyof typeof incomingMocks;
+
+/** spec-43: el motivo con que quedó cerrado el prospecto del caso. */
+export type ClosedProspectGivenInput = {
+  outcome: string;
+};

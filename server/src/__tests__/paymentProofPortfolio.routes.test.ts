@@ -58,7 +58,7 @@ describe('GET /api/payment-proofs · la línea de contexto', () => {
 
 describe('PATCH /api/payment-proofs/:id · aplicar a la cartera', () => {
   it('validar → se aplica al pago que toca, a tiempo, con el usuario del token (no el del cuerpo); escritura condicionada', async () => {
-    clienteMocks.paymentProofFindByIdAndUpdate.mockResolvedValue(PROOF_LEAN);
+    clienteMocks.paymentProofWriteById.mockResolvedValue(PROOF_LEAN);
     board.creditPaymentDb.foundLean.mockResolvedValue(PAYMENT);
     board.creditPaymentDb.updatedLean.mockResolvedValue({ ...PAYMENT, revision: 5 });
 
@@ -75,7 +75,7 @@ describe('PATCH /api/payment-proofs/:id · aplicar a la cartera', () => {
   });
 
   it('rechazar uno pendiente → no aplica nada a la cartera', async () => {
-    clienteMocks.paymentProofFindByIdAndUpdate.mockResolvedValue(PROOF_LEAN);
+    clienteMocks.paymentProofWriteById.mockResolvedValue(PROOF_LEAN);
     board.creditPaymentDb.foundLean.mockResolvedValue(PAYMENT);
     const res = await patchProof({ id: PROOF_ID, body: { status: 'rechazado' } });
     expect(res.status).toBe(200);
@@ -83,19 +83,43 @@ describe('PATCH /api/payment-proofs/:id · aplicar a la cartera', () => {
   });
 
   it('sin crédito ligado (sin cartera) → se valida como hoy; nada se escribe en la cartera', async () => {
-    clienteMocks.paymentProofFindByIdAndUpdate.mockResolvedValue(PROOF_LEAN);
+    clienteMocks.paymentProofWriteById.mockResolvedValue(PROOF_LEAN);
     const res = await patchProof({ id: PROOF_ID, body: { status: 'validado', monto: 300 } });
     expect(res.status).toBe(200);
     expect(board.creditPaymentDb.findOneAndUpdate).not.toHaveBeenCalled();
   });
 
   it('falla la cartera → 200 igual; warn con el id del comprobante, sin teléfono ni monto', async () => {
-    clienteMocks.paymentProofFindByIdAndUpdate.mockResolvedValue(PROOF_LEAN);
+    clienteMocks.paymentProofWriteById.mockResolvedValue(PROOF_LEAN);
     board.creditPaymentDb.foundLean.mockRejectedValue(new Error('Mongo caído'));
     const res = await patchProof({ id: PROOF_ID, body: { status: 'validado', monto: 300 } });
     expect(res.status).toBe(200);
     const warns = loggedLinesAt({ level: 'warn' }).filter((line) => line.module === 'creditPayment');
     expect(warns).toMatchObject([{ proofId: PROOF_ID }]);
     expect(JSON.stringify(warns)).not.toContain('5512345678');
+  });
+});
+
+// spec-42 (P6 y "Precisiones para Tests" 2): validar un comprobante cuyo crédito (el primero ligado con cartera) ya
+// está liquidado → 409 CREDITO_LIQUIDADO ANTES de guardar: el comprobante sigue pendiente. Rechazarlo sí se permite.
+describe('PATCH /api/payment-proofs/:id · el crédito ya está liquidado (spec-42)', () => {
+  const SETTLED_AT = new Date('2026-12-07T18:00:00.000Z');
+
+  beforeEach(() => {
+    clienteMocks.paymentProofFindById.mockResolvedValue(PROOF_LEAN);
+    board.creditPaymentDb.manyLean.mockResolvedValue([{ numeroCredito: '000123', settledAt: SETTLED_AT }]);
+  });
+
+  it('validar → 409 "Este crédito ya está liquidado." y el comprobante no se guarda (sigue pendiente); no se avisa', async () => {
+    const res = await patchProof({ id: PROOF_ID, body: { status: 'validado', monto: 750 } });
+    expect([res.status, parseJson(res.text)]).toStrictEqual([409, { message: 'Este crédito ya está liquidado.', code: 'CREDITO_LIQUIDADO' }]);
+    expect([clienteMocks.paymentProofWriteById.mock.calls, clienteMocks.sendText.mock.calls, board.creditPaymentDb.findOneAndUpdate.mock.calls]).toStrictEqual([[], [], []]);
+  });
+
+  it('rechazar sí se permite: se guarda el rechazo', async () => {
+    clienteMocks.paymentProofWriteById.mockResolvedValue(PROOF_LEAN);
+    const res = await patchProof({ id: PROOF_ID, body: { status: 'rechazado' } });
+    expect(res.status).toBe(200);
+    expect(clienteMocks.paymentProofWriteById).toHaveBeenCalledTimes(1);
   });
 });

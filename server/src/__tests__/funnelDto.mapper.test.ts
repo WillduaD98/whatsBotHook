@@ -55,9 +55,15 @@ describe('toFunnelBoardQuery · la pestaña que pide el panel', () => {
 });
 
 describe('toFunnelMoveBody · body de "Mover a…"', () => {
-  it('solo from, to y lostReason; lo demás del body se ignora', () => {
-    const body = { from: 'CALIFICANDO', to: 'PERDIDO', lostReason: 'DESISTIO', username: 'otro', waId: '52' };
+  // spec-44 (cambio declarado): antes una llave de más se ignoraba; ahora el body es estricto y da 400.
+  it('from, to y lostReason → se aceptan tal cual', () => {
+    const body = { from: 'CALIFICANDO', to: 'PERDIDO', lostReason: 'DESISTIO' };
     expect(toFunnelMoveBody({ body })).toStrictEqual({ from: 'CALIFICANDO', to: 'PERDIDO', lostReason: 'DESISTIO' });
+  });
+
+  it.each([true, false])('a Perdido con No cumplió condiciones y notify %s → se acepta con su notify', (notify) => {
+    const body = { from: 'SOLICITUD_COMPLETA', to: 'PERDIDO', lostReason: 'NO_CUMPLE_CONDICIONES', notify };
+    expect(toFunnelMoveBody({ body })).toStrictEqual(body);
   });
 
   it.each([
@@ -65,7 +71,14 @@ describe('toFunnelMoveBody · body de "Mover a…"', () => {
     { from: 'CALIFICANDO' },
     { from: 'CALIFICANDO', to: 'CARTERA' },
     { from: 'CALIFICANDO', to: 'PERDIDO', lostReason: 'OTRO' },
-    'texto'
+    'texto',
+    // spec-44: el body es estricto (una llave de más) y notify solo va con Perdido + No cumplió condiciones.
+    { from: 'CALIFICANDO', to: 'PERDIDO', lostReason: 'DESISTIO', username: 'otro' },
+    { from: 'CALIFICANDO', to: 'PERDIDO', lostReason: 'DESISTIO', waId: '52' },
+    { from: 'CALIFICANDO', to: 'PERDIDO', lostReason: 'RECHAZADO_BURO', notify: true },
+    { from: 'CALIFICANDO', to: 'PERDIDO', lostReason: 'RECHAZADO_BURO', notify: false },
+    { from: 'CALIFICANDO', to: 'EN_ANALISIS', notify: true },
+    { from: 'SOLICITUD_COMPLETA', to: 'PERDIDO', lostReason: 'NO_CUMPLE_CONDICIONES', notify: 'si' }
   ])('body %j → 400 datos inválidos', (body) => {
     expect(() => toFunnelMoveBody({ body })).toThrow(expect.objectContaining(INVALID_DATA));
   });

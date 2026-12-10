@@ -1,13 +1,28 @@
 // Schemas de Zod de lo que manda el servidor a la pantalla "Cartera" (spec-18 B1): la pestaña con su página, los
-// conteos de las 3 pestañas, lo pendiente de los atrasados y los comprobantes por revisar (spec-37), y el renglón de
-// un crédito tras "Pago físico" o "Actualizar monto". Sus types salen con `z.output` en types/portfolio.types.ts. Sin
-// topes `.max()`: lo que manda el servidor no se limita (CLAUDE.md §4).
+// conteos de las 4 pestañas (con Renovaciones, spec-42), lo pendiente de los atrasados y los comprobantes por revisar
+// (spec-37), el último recordatorio (spec-40), el avance y la racha (spec-42) de cada renglón, y el renglón de un
+// crédito tras una acción. Sus types salen con `z.output` en types/portfolio.types.ts. Sin topes `.max()`: lo que
+// manda el servidor no se limita (CLAUDE.md §4).
 import { z } from 'zod';
 import { PAYMENT_REMINDER_REQUIRED_FIELDS } from '../lib/paymentReminder';
 import { PILOTO_REMINDER_TEMPLATES } from '../lib/portfolioReminder';
+import { deliveryErrorSchema } from './message.schema';
 
-/** Pestañas de la Cartera: vence hoy, atrasados y al corriente. */
-export const portfolioTabSchema = z.enum(['today', 'late', 'current']);
+/** Pestañas de la Cartera: vence hoy, atrasados, al corriente y Renovaciones (spec-42, se cruza con las otras). */
+export const portfolioTabSchema = z.enum(['today', 'late', 'current', 'renewals']);
+
+/** Pestaña de fecha de un renglón: vence hoy, atrasado, al corriente o liquidado (spec-42: solo en Renovaciones). */
+export const portfolioRowTabSchema = z.enum(['today', 'late', 'current', 'settled']);
+
+/**
+ * El avance del crédito (spec-42): pagos totales, realizados, restantes y el saldo (`null` si el CSV no lo trajo).
+ */
+export const portfolioProgressSchema = z.object({
+  totalPayments: z.number().int().positive(),
+  paymentsMade: z.number().int().nonnegative(),
+  remainingPayments: z.number().int().nonnegative(),
+  balance: z.number().nonnegative().nullable()
+});
 
 /** Avisos genéricos del recordatorio que elige el servidor por los días de atraso. */
 export const portfolioReminderKindSchema = z.enum(['antes', 'hoy', 'atraso', 'atraso2', 'atrasolargo']);
@@ -27,15 +42,32 @@ export const portfolioReminderSchema = z.discriminatedUnion('kind', [
   })
 ]);
 
+/** Estatus de entrega de un recordatorio, como los guarda el servidor (los de Meta). */
+export const reminderDeliveryStatusSchema = z.enum(['sent', 'delivered', 'read', 'failed']);
+
 /**
- * Un renglón de la Cartera: el crédito, su pago que toca, su estado calculado y lo de sus acciones. La plantilla
- * sugerida trae los datos que manda (los decide el servidor; aquí solo se revisa que sean nombres de dato conocidos).
+ * El último recordatorio mandado desde la Cartera (spec-40): su estatus (`null` si no tiene), cuándo (ISO) y, si Meta
+ * no lo entregó, su code y su título.
+ */
+export const portfolioLastReminderSchema = z.object({
+  status: reminderDeliveryStatusSchema.nullable(),
+  at: z.string(),
+  error: deliveryErrorSchema.nullable()
+});
+
+/**
+ * Un renglón de la Cartera: el crédito, su pago que toca, su estado calculado, lo de sus acciones, su último
+ * recordatorio (spec-40), su avance (`null` sin las columnas del CSV) y su racha (`null` sin exactamente un perfil del
+ * piloto, spec-42). La plantilla sugerida trae los datos que manda (los decide el servidor; aquí solo se revisa que
+ * sean nombres de dato conocidos).
  */
 export const portfolioRowSchema = z.object({
   numeroCredito: z.string(),
   creditName: z.string(),
   waId: z.string().nullable(),
-  tab: portfolioTabSchema,
+  tab: portfolioRowTabSchema,
+  progress: portfolioProgressSchema.nullable(),
+  streak: z.number().int().nonnegative().nullable(),
   dueDay: z.string(),
   lateDays: z.number(),
   originalAmount: z.number(),
@@ -51,7 +83,8 @@ export const portfolioRowSchema = z.object({
   lastAmountChange: z.object({ by: z.string(), at: z.string(), from: z.number(), to: z.number() }).nullable(),
   shortfall: z.object({ dueDay: z.string(), amount: z.number() }).nullable(),
   nextDueDay: z.string(),
-  reminder: portfolioReminderSchema
+  reminder: portfolioReminderSchema,
+  lastReminder: portfolioLastReminderSchema.nullable()
 });
 
 /**
@@ -64,7 +97,7 @@ export const portfolioPageSchema = z.object({
   total: z.number().int().nonnegative(),
   page: z.number().int().positive(),
   pageSize: z.number().int().positive(),
-  tabCounts: z.object({ today: z.number(), late: z.number(), current: z.number() }),
+  tabCounts: z.object({ today: z.number(), late: z.number(), current: z.number(), renewals: z.number() }),
   latePending: z.number(),
   pendingProofsTotal: z.number().int().nonnegative(),
   unlinkedPendingProofs: z.number().int().nonnegative()

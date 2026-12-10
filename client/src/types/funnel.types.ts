@@ -26,6 +26,7 @@ import type {
   prospectStepSchema
 } from '../schemas/funnel.schema';
 import type { ApiAccessInput, ApiOutcome, ApiRejection } from './api.types';
+import type { FunnelMoveConfirmInput, FunnelMoveResultDto } from './lostNotice.types';
 
 /** Una etapa del embudo (las del prospecto y Perdido). */
 export type FunnelStage = z.output<typeof funnelStageSchema>;
@@ -181,15 +182,19 @@ export type FunnelMoveChoice = {
   lostReason: FunnelLostReason | null;
 };
 
-/** Body de `POST /api/funnel/:id/move`: la etapa que se vio, a dónde va y el motivo si va a Perdido. */
+/**
+ * Body de `POST /api/funnel/:id/move`: la etapa que se vio, a dónde va, el motivo si va a Perdido y, solo con "No
+ * cumplió condiciones", si se le avisa por WhatsApp (spec-44).
+ */
 export type FunnelMoveBody = {
   from: FunnelStage;
   to: FunnelStage;
   lostReason?: FunnelLostReason;
+  notify?: boolean;
 };
 
-/** Resultado de mover: la ficha nueva, sesión vencida, o rechazado por el servidor con su mensaje. */
-export type FunnelMoveOutcome = ApiOutcome<FunnelLeadDetailDto> | ApiRejection;
+/** Resultado de mover: la ficha nueva con el aviso (spec-44), sesión vencida, o rechazado con su mensaje. */
+export type FunnelMoveOutcome = ApiOutcome<FunnelMoveResultDto> | ApiRejection;
 
 /** Entrada de `fetchFunnelBoard` y de `useFunnelBoard` (sin sesión): qué pestaña. */
 export type FunnelTabInput = {
@@ -205,8 +210,11 @@ export type FunnelMoveRequestInput = Pick<ApiAccessInput, 'authToken'> & {
   body: FunnelMoveBody;
 };
 
-/** Entrada de `toMoveBody`: la etapa en que se vio la tarjeta y a dónde se eligió moverla. */
-export type FunnelMoveBodyInput = {
+/**
+ * Entrada de `toMoveBody`: la etapa en que se vio la tarjeta, a dónde se eligió moverla y si se le avisa (`null` si
+ * el movimiento no pregunta, spec-44).
+ */
+export type FunnelMoveBodyInput = FunnelMoveConfirmInput & {
   from: FunnelStage;
   choice: FunnelMoveChoice;
 };
@@ -330,15 +338,20 @@ export type FunnelMoveHookInput = ApiAccessInput & {
   onMoved: (input: FunnelLeadDetailInput) => void;
 };
 
-/** Estado de "Mover a…": lo pendiente, si se está mandando, el error del servidor y las acciones del diálogo. */
+/**
+ * Estado de "Mover a…": lo pendiente, si se está mandando, el error del servidor, las acciones del diálogo y el texto
+ * del aviso de "No cumplió condiciones" del último movimiento (spec-44; `null` si no hay qué decir).
+ */
 export type FunnelMoveState = {
   pending: FunnelPendingMove | null;
   saving: boolean;
   error: string | null;
+  noticeText: string | null;
   open: (input: FunnelOpenMoveInput) => void;
   choose: (input: FunnelMoveChoiceInput) => void;
   close: () => void;
-  confirm: () => Promise<void>;
+  confirm: (input: FunnelMoveConfirmInput) => Promise<void>;
+  dismissNotice: () => void;
 };
 
 /**
@@ -414,10 +427,12 @@ export type FunnelDragState = {
 
 /**
  * Estado de la pantalla: pestaña, buscador, filtro "N por confirmar", tablero (ya filtrado), "Detalles del contacto"
- * abierto (su ficha y su pestaña en el celular), "Mover a…" y "Atendido".
+ * abierto (su ficha y su pestaña en el celular), "Mover a…" y "Atendido", y `applyLeadChange`: pone la ficha que
+ * regresó el servidor y recarga el tablero (al mover, al bloquear o desbloquear).
  */
 export type FunnelScreenState = FunnelTabInput &
   FunnelFiltersState & {
+    applyLeadChange: (input: FunnelLeadDetailInput) => void;
     attended: FunnelAttendedState;
     selectTab: (input: FunnelTabInput) => void;
     board: FunnelBoardState;

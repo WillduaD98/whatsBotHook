@@ -1,11 +1,13 @@
-// Lista de la Cartera en escritorio: una tabla con cliente, fecha de pago, atraso, monto, comprobante y acciones. En
-// el celular se esconde y se muestran tarjetas (PortfolioCards).
+// Lista de la Cartera en escritorio: una tabla con cliente, fecha de pago, atraso, monto, comprobante y acciones (con
+// el estado de entrega del último recordatorio, spec-40). En el celular se esconde y se muestran tarjetas
+// (PortfolioCards).
 import React from 'react';
 import { shortWeekDay } from '../../lib/chatDates';
 import { lateDaysLabel, proofLabel, reminderLabel } from '../../lib/portfolio';
 import type { PortfolioListProps, PortfolioRowProps } from '../../types/portfolio.types';
 import { PortfolioAmount } from './PortfolioAmount';
 import { PortfolioClient } from './PortfolioClient';
+import { PortfolioLastReminder } from './PortfolioLastReminder';
 import { PortfolioRowActions } from './PortfolioRowActions';
 
 /** Borde y espacio de cada celda. */
@@ -23,7 +25,8 @@ const PortfolioTableRow: React.FC<PortfolioRowProps> = ({ row, actions, proofs }
       <td className={`${CELL_CLASS} tw:text-sm ${row.proofCount + row.physicalTotal > 0 ? 'tw:text-success' : 'tw:text-muted'}`}>{proofLabel({ row })}</td>
       <td className={CELL_CLASS}>
         <PortfolioRowActions row={row} actions={actions} proofs={proofs} />
-        {row.waId && <span className="tw:mt-1 tw:block tw:text-right tw:text-xs tw:text-muted">{template}</span>}
+        {row.waId && row.tab !== 'settled' && <span className="tw:mt-1 tw:block tw:text-right tw:text-xs tw:text-muted">{template}</span>}
+        <PortfolioLastReminder row={row} className="tw:mt-1 tw:block tw:text-right" />
       </td>
     </tr>
   );

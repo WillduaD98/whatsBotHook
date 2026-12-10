@@ -18,6 +18,7 @@
 //   DTO lleva además `location` ({lat,lng} o null).
 // - Cualquier falla de BD o de Meta → 500 con un mensaje genérico. (Lo que se escribe en el log no se fija: rareza r2,
 //   regla §22 que el Implementador corrige al rehacer el archivo.)
+// spec-40 punto 12 (cambio declarado): el controller pasa a asyncHandler; el 500 sale del errorHandler.
 import { Types } from 'mongoose';
 import { describe, expect, it } from 'vitest';
 import { clienteMocks as m, OUT_IDS, persistMessagesAs, savedMessages } from './helpers/clienteModuleMocks.js';
@@ -60,11 +61,11 @@ describe('GET /api/messages/:waId · historial del chat', () => {
     const result = await panelRequest({ method: 'GET', path: `/messages/${PANEL_WAID}` });
     expect(result.status).toBe(200);
     expect(JSON.parse(result.text)).toStrictEqual([
-      { id: '64b7f0c2a1b2c3d4e5f60901', waId: PANEL_WAID, direction: 'incoming', text: 'Hola', type: 'text', location: null, createdAt: '2026-12-01T10:00:00.000Z' },
+      { id: '64b7f0c2a1b2c3d4e5f60901', waId: PANEL_WAID, direction: 'incoming', text: 'Hola', type: 'text', location: null, deliveryError: null, createdAt: '2026-12-01T10:00:00.000Z' },
       {
         id: '64b7f0c2a1b2c3d4e5f60902', waId: PANEL_WAID, direction: 'outgoing', text: '📹 Video', type: 'template',
         mediaUrl: '/uploads/template/v.mp4', mimeType: 'video/mp4', caption: 'mi pago', metadata: { template: 'ejemplo_comprobante_pago' },
-        status: 'read', location: null, createdAt: '2026-12-01T10:00:05.000Z'
+        status: 'read', location: null, deliveryError: null, createdAt: '2026-12-01T10:00:05.000Z'
       }
     ]);
     expect(m.messageFind).toHaveBeenCalledWith({ waId: PANEL_WAID });
@@ -83,7 +84,7 @@ describe('GET /api/messages/:waId · historial del chat', () => {
     }]);
     const result = await panelRequest({ method: 'GET', path: `/messages/${PANEL_WAID}` });
     expect(JSON.parse(result.text)).toStrictEqual([
-      { id: '64b7f0c2a1b2c3d4e5f60903', waId: PANEL_WAID, direction: 'outgoing', text: 'Hola', type: 'text', status: 'sent', location: null, createdAt: '2026-12-01T10:01:00.000Z' }
+      { id: '64b7f0c2a1b2c3d4e5f60903', waId: PANEL_WAID, direction: 'outgoing', text: 'Hola', type: 'text', status: 'sent', location: null, deliveryError: null, createdAt: '2026-12-01T10:01:00.000Z' }
     ]);
   });
 
@@ -91,7 +92,7 @@ describe('GET /api/messages/:waId · historial del chat', () => {
     m.messageSort.mockRejectedValue(new Error('Mongo caído'));
     expect(await panelRequest({ method: 'GET', path: `/messages/${PANEL_WAID}` })).toStrictEqual({
       status: 500,
-      text: JSON.stringify({ message: 'Error fetching messages' })
+      text: JSON.stringify({ message: 'Error interno del servidor' })
     });
   });
 });
@@ -124,7 +125,7 @@ describe('POST /api/messages/send · el asesor escribe desde el panel', () => {
     // saveOutgoingMessage guarda metadata null: en null o ausente NO sale (WD 2026-12-03).
     expect(parseJson(result.text)).toStrictEqual({
       id: SAVED_ID, waId: SAVED_WAID, direction: 'outgoing', text: 'Ya quedó tu pago', type: 'text', status: 'sent',
-      location: null, createdAt: '2026-12-03T18:30:00.000Z'
+      location: null, deliveryError: null, createdAt: '2026-12-03T18:30:00.000Z'
     });
   });
 
@@ -164,7 +165,7 @@ describe('POST /api/messages/send · el asesor escribe desde el panel', () => {
     m.sendText.mockRejectedValue(new Error('Meta caído'));
     expect(await panelRequest({ method: 'POST', path: '/messages/send', json: { waId: PANEL_WAID, text: 'Hola' } })).toStrictEqual({
       status: 500,
-      text: JSON.stringify({ message: 'Error sending message' })
+      text: JSON.stringify({ message: 'Error interno del servidor' })
     });
     expect(m.messageCreate).not.toHaveBeenCalled();
   });

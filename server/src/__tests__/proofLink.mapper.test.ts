@@ -143,4 +143,15 @@ describe('el orden de la lista (d)', () => {
       ['rechazado', '2026-11-20T10:00:00.000Z']
     ]);
   });
+
+  // spec-40 (Parte A 3): los descartados se ven al final de la lista, aunque sean los más nuevos.
+  it('los descartados al final, los más nuevos primero', () => {
+    const newDiscarded = proofAt({ status: 'descartado', createdAt: '2026-12-10T10:00:00.000Z' });
+    const oldDiscarded = proofAt({ status: 'descartado', createdAt: '2026-11-01T10:00:00.000Z' });
+    const pending = proofAt({ status: 'pendiente', createdAt: '2026-12-01T10:00:00.000Z' });
+    const validated = proofAt({ status: 'validado', createdAt: '2026-11-15T10:00:00.000Z' });
+    const sorted = sortProofsForReview({ proofs: [oldDiscarded, newDiscarded, validated, pending] });
+    expect(sorted.map((proof) => proof.status)).toStrictEqual(['pendiente', 'validado', 'descartado', 'descartado']);
+    expect(sorted.slice(2).map((proof) => proof.createdAt.toISOString())).toStrictEqual(['2026-12-10T10:00:00.000Z', '2026-11-01T10:00:00.000Z']);
+  });
 });

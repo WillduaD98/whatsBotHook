@@ -64,12 +64,28 @@ const PROTECTED: PurgeExclusionCase[] = [
       givenContactBlock({ waId: PURGE_WAID, reason: 'CLIENTE_MOROSO', source: 'AUTO' });
       setLead({ stage: 'PERDIDO', lostReason: 'CLIENTE_MOROSO', stageBeforeLost: 'CALIFICANDO' });
     }
+  },
+  {
+    // spec-44 (R2): la etapa de donde venía lo protege, aunque su solicitud ya esté cerrada por el panel.
+    label: 'No cumplió condiciones desde EN_ANALISIS con la solicitud cerrada (spec-44)',
+    seed: () => {
+      setLead({ stage: 'PERDIDO', lostReason: 'NO_CUMPLE_CONDICIONES', stageBeforeLost: 'EN_ANALISIS' });
+      setOutcome({ outcome: 'NO_CUMPLE_CONDICIONES' });
+    }
   }
 ];
 
 const NOT_PROTECTED: PurgeExclusionCase[] = [
   { label: 'Perdido desde SOLICITUD_COMPLETA', seed: () => setLead({ stage: 'PERDIDO', lostReason: 'NO_CONTESTA', stageBeforeLost: 'SOLICITUD_COMPLETA' }) },
   { label: 'No cumplió condiciones desde SOLICITUD_COMPLETA (spec-38)', seed: () => setLead({ stage: 'PERDIDO', lostReason: 'NO_CUMPLE_CONDICIONES', stageBeforeLost: 'SOLICITUD_COMPLETA' }) },
+  {
+    // spec-44 (R2): cerrar la solicitud por "No cumplió condiciones" la saca de "Por confirmar", que la protegía.
+    label: 'No cumplió condiciones desde SOLICITUD_COMPLETA con la solicitud cerrada (spec-44)',
+    seed: () => {
+      setLead({ stage: 'PERDIDO', lostReason: 'NO_CUMPLE_CONDICIONES', stageBeforeLost: 'SOLICITUD_COMPLETA' });
+      setOutcome({ outcome: 'NO_CUMPLE_CONDICIONES' });
+    }
+  },
   { label: 'Perdido por el bot desde CALIFICANDO', seed: () => setLead({ stage: 'PERDIDO', lostReason: 'SIN_COBERTURA', stageBeforeLost: 'CALIFICANDO' }) },
   { label: 'solicitud que salió sin terminar', seed: () => setOutcome({ outcome: 'SALIO_VOY_A_EMPEZAR' }) },
   { label: 'otra persona tiene crédito', seed: () => purgeDb.clienteCreditos.push({ waId: '525599990000' }) },

@@ -94,6 +94,8 @@ export const funnelBoardDb = {
   // spec-36: "N por confirmar" de la pestaña de atención (`Prospect.countDocuments`) y de los clientes cargados
   // (aggregate sobre ClienteCredito que cruza con los prospectos).
   prospectCountDocuments: vi.fn((_filter: object) => Promise.resolve(0)),
+  // spec-44: "No cumplió condiciones" cierra la solicitud y sacarlo de ahí la reabre (escrituras condicionales).
+  prospectUpdateOne: vi.fn((_filter: object, _update: object[], _options: object) => Promise.resolve({ acknowledged: true, matchedCount: 0, modifiedCount: 0 })),
   loadedAwaitingCountAggregate: vi.fn((_pipeline: AggregateStageFixture[]) => Promise.resolve<FunnelCountRowFixture[]>([]))
 };
 
@@ -104,6 +106,7 @@ export const fakeProspectModule = {
     findOne: funnelBoardDb.prospectFindOne,
     findOneAndUpdate: funnelBoardDb.prospectFindOneAndUpdate,
     countDocuments: funnelBoardDb.prospectCountDocuments,
+    updateOne: funnelBoardDb.prospectUpdateOne,
     collection: { name: PROSPECTS_COLLECTION }
   }
 };
@@ -165,7 +168,7 @@ export function resetFunnelBoardDb(): void {
   funnelBoardDb.metaEventSort.mockClear();
   funnelBoardDb.prospectClosedLean.mockReset();
   funnelBoardDb.prospectClosedLean.mockResolvedValue(null);
-  for (const write of [funnelBoardDb.prospectFindOneAndUpdate, funnelBoardDb.metaEventUpdateMany, funnelBoardDb.messageCreate]) write.mockClear();
+  for (const write of [funnelBoardDb.prospectFindOneAndUpdate, funnelBoardDb.metaEventUpdateMany, funnelBoardDb.messageCreate, funnelBoardDb.prospectUpdateOne]) write.mockClear();
   funnelBoardDb.sendText.mockReset();
   funnelBoardDb.sendText.mockResolvedValue('wamid.NEUTRO');
   funnelBoardDb.prospectCountDocuments.mockReset();

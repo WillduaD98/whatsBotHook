@@ -3,11 +3,11 @@
 // chat, spec-14 A5b) toma el lugar del tablero. Desde aquí se mueve de etapa (botón o arrastre), se marca
 // "Atendido", se confirma la cita (spec-31) y se bloquea o desbloquea al contacto (spec-35). Bajo el encabezado, el
 // aviso de la limpieza de prospectos (spec-34) y el de morosos detectados por el sistema (spec-35); junto a las
-// pestañas, el contador "N por confirmar" que filtra el tablero (spec-36). Solo arma las piezas; el estado vive en
+// pestañas, el contador "N por confirmar" que filtra el tablero (spec-36). Arriba de todo, el texto del aviso de "No
+// cumplió condiciones" del último movimiento (spec-44). Solo arma las piezas; el estado vive en
 // useFunnelScreen y useContactBlock. Diseño nuevo (Tailwind, `tw:`).
-import React, { useCallback } from 'react';
+import React from 'react';
 import '../../styles/funnel.css';
-import type { FunnelLeadDetailInput } from '../../types/funnel.types';
 import type { FunnelPanelProps } from '../../types/funnelBoardProps.types';
 import { AutoBlockNotice } from './AutoBlockNotice';
 import { ContactBlockDialog } from './ContactBlockDialog';
@@ -17,6 +17,7 @@ import { FunnelConfirmVisitDialog } from './FunnelConfirmVisitDialog';
 import { FunnelContactView } from './FunnelContactView';
 import { FunnelHeader } from './FunnelHeader';
 import { FunnelMoveDialog } from './FunnelMoveDialog';
+import { FunnelMoveNotice } from './FunnelMoveNotice';
 import { FunnelPendingConfirmFilter } from './FunnelPendingConfirmFilter';
 import { FunnelPurgeNotice } from './FunnelPurgeNotice';
 import { FunnelTabs } from './FunnelTabs';
@@ -30,20 +31,12 @@ export const FunnelPanel: React.FC<FunnelPanelProps> = ({ onNavigate, authToken,
   const screen = useFunnelScreen({ authToken, onUnauthorized });
   const purgePreview = useFunnelPurgePreview({ authToken, onUnauthorized });
   const autoBlockNotice = useAutoBlockNotice({ authToken, onUnauthorized });
-  const { board, move, lead } = screen;
-  const { replace } = lead;
-  const { reload } = board;
-  const onBlockChanged = useCallback(
-    (changed: FunnelLeadDetailInput) => {
-      replace(changed);
-      void reload();
-    },
-    [replace, reload]
-  );
-  const contactBlock = useContactBlock({ authToken, onUnauthorized, onDone: onBlockChanged });
+  const { board, move } = screen;
+  const contactBlock = useContactBlock({ authToken, onUnauthorized, onDone: screen.applyLeadChange });
 
   return (
     <div className="stats-panel dark-screen tw:gap-6 tw:bg-bg tw:p-4 tw:font-sans tw:text-ink tw:md:p-8">
+      <FunnelMoveNotice move={move} />
       {screen.contactOpen ? (
         <FunnelContactView screen={screen} contactBlock={contactBlock} authToken={authToken} onUnauthorized={onUnauthorized} />
       ) : (

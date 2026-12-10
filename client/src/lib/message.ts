@@ -1,5 +1,6 @@
 // Mensajes de un chat en el panel: llamadas al servidor (historial, texto libre y video de ejemplo del comprobante)
-// con la respuesta revisada por su schema (spec-08), y el orden sin repetidos del historial.
+// con la respuesta revisada por su schema (spec-08), el orden sin repetidos del historial y el texto de un mensaje que
+// Meta no entregó (spec-40, spec-44).
 import { messageDtoSchema, messageListSchema } from '../schemas/message.schema';
 import { apiFetch } from './api';
 import type { ApiOutcome } from '../types/api.types';
@@ -11,6 +12,7 @@ import type {
   MessageInput,
   MessageListDto,
   MessageMergeInput,
+  NotDeliveredTextInput,
   ProofVideoRequestInput
 } from '../types/message.types';
 import { readSchemaResponse } from './apiResponse';
@@ -50,6 +52,15 @@ export async function sendProofVideo(input: ProofVideoRequestInput): Promise<Api
     body
   });
   return readSchemaResponse({ response, schema: messageDtoSchema, invalidMessage: SENT_MESSAGE_ERROR_MESSAGE });
+}
+
+/**
+ * "⚠ No entregado · 131047: Re-engagement message" (texto de WD, spec-40): el mismo en la burbuja del chat (spec-44)
+ * y en el último recordatorio de la Cartera. Sin error de Meta legible, solo "⚠ No entregado".
+ */
+export function notDeliveredText(input: NotDeliveredTextInput): string {
+  const { error } = input;
+  return error ? `⚠ No entregado · ${error.code}: ${error.title}` : '⚠ No entregado';
 }
 
 /**

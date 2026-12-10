@@ -78,6 +78,10 @@ export const clienteMocks = {
   prospectFindOne: vi.fn(),
   clienteCreditoFindOne: vi.fn(),
   clienteCreditoBulkWrite: vi.fn(),
+  // spec-41: corregir el teléfono de un crédito escribe el crédito, su perfil del piloto y el registro de quién y cuándo.
+  creditUpdateOne: vi.fn((_filter: FakeFilter, _update: FakeFilter) => Promise.resolve({ acknowledged: true, matchedCount: 1, modifiedCount: 1 })),
+  clienteCreditoUpdateOne: vi.fn((_filter: FakeFilter, _update: FakeFilter) => Promise.resolve({ acknowledged: true, matchedCount: 0, modifiedCount: 0 })),
+  creditPhoneChangeCreate: vi.fn((doc: FakeFilter) => Promise.resolve(doc)),
   paymentProofCreate: vi.fn(),
   paymentProofFindOneAndUpdate: vi.fn(),
   // Listado del panel (spec-05 E4): `find(filter).sort().skip().limit().lean()` y `countDocuments(filter)`.
@@ -87,8 +91,10 @@ export const clienteMocks = {
   paymentProofLimit: vi.fn((_count: number) => undefined),
   paymentProofLean: vi.fn(),
   paymentProofCountDocuments: vi.fn(),
-  // Revisión del asesor (spec-05 E4): `findByIdAndUpdate(id, update).lean()` devuelve el documento ANTERIOR.
-  paymentProofFindByIdAndUpdate: vi.fn(),
+  // Revisión del asesor (spec-05 E4) y "Descartar" (spec-40): `findOneAndUpdate({ _id, status… }, update).lean()`
+  // condicionada a su estado. La revisión devuelve el documento ANTERIOR; descartar, el nuevo (`new: true`).
+  paymentProofWriteById: vi.fn((_filter: FakeFilter, _update: FakeFilter, _options?: FakeFilter): Promise<object | null> => Promise.resolve(null)),
+  paymentProofExists: vi.fn((_filter: FakeFilter): Promise<object | null> => Promise.resolve(null)),
   // spec-19: el comprobante leído antes de rechazarlo (`findById().lean()`) y el rechazado del botón (`findOne().lean()`).
   paymentProofFindById: vi.fn((_id: string): Promise<object | null> => Promise.resolve(null)),
   paymentProofFindOne: vi.fn((_filter: FakeFilter): Promise<object | null> => Promise.resolve(null)),
@@ -139,13 +145,20 @@ function paymentProofOverrides(): Record<string, unknown> {
   return {
     PaymentProof: {
       create: m.paymentProofCreate,
-      findOneAndUpdate: m.paymentProofFindOneAndUpdate,
+      // spec-40: la revisión y "Descartar" escriben por su `_id` exacto (condicionadas a su estado) y leen con
+      // `.lean()`; el alta de un comprobante nuevo regresa el pendiente anterior (filtro por `waId` y `_id: { $ne }`)
+      // sin `.lean()`.
+      findOneAndUpdate: (filter: FakeFilter, update: FakeFilter, options?: FakeFilter) =>
+        typeof filter._id === 'string'
+          ? { lean: () => (options === undefined ? m.paymentProofWriteById(filter, update) : m.paymentProofWriteById(filter, update, options)) }
+          : m.paymentProofFindOneAndUpdate(filter, update, options),
+      // spec-40: si la escritura condicionada no escribió, ¿existe? (409 si sí, 404 si no).
+      exists: m.paymentProofExists,
       find: (filter: FakeFilter) => {
         m.paymentProofFind(filter);
         return paymentProofQuery();
       },
       countDocuments: m.paymentProofCountDocuments,
-      findByIdAndUpdate: (id: string, update: FakeFilter) => ({ lean: () => m.paymentProofFindByIdAndUpdate(id, update) }),
       findById: (id: string) => ({ lean: () => m.paymentProofFindById(id) }),
       findOne: (filter: FakeFilter) => ({ lean: () => m.paymentProofFindOne(filter) })
     }
@@ -212,16 +225,19 @@ const MODULE_OVERRIDES: Record<ClienteMockedModule, () => Record<string, unknown
           lean: () => clienteMocks.creditPhonesLean(filter)
         };
       },
-      distinct: (field: string, filter: FakeFilter) => clienteMocks.creditDistinct(field, filter)
+      distinct: (field: string, filter: FakeFilter) => clienteMocks.creditDistinct(field, filter),
+      updateOne: clienteMocks.creditUpdateOne
     }
   }),
   renovacionCita: renovacionCitaOverrides,
   clienteCredito: () => ({
     ClienteCredito: {
       findOne: (filter: FakeFilter) => ({ lean: () => clienteMocks.clienteCreditoFindOne(filter) }),
-      bulkWrite: clienteMocks.clienteCreditoBulkWrite
+      bulkWrite: clienteMocks.clienteCreditoBulkWrite,
+      updateOne: clienteMocks.clienteCreditoUpdateOne
     }
   }),
+  creditPhoneChange: () => ({ CreditPhoneChange: { create: clienteMocks.creditPhoneChangeCreate } }),
   paymentProof: paymentProofOverrides,
   gancho: () => ({ findHookImage: clienteMocks.findHookImage }),
   sleep: () => ({ sleep: clienteMocks.sleep }),
@@ -268,13 +284,18 @@ export function resetClienteMocks(): void {
   m.prospectUpdateOne.mockResolvedValue({ acknowledged: true, matchedCount: 0, modifiedCount: 0 });
   m.prospectFindOne.mockResolvedValue(null);
   m.clienteCreditoBulkWrite.mockResolvedValue({ upsertedCount: 0, modifiedCount: 0 });
+  m.creditUpdateOne.mockClear();
+  m.clienteCreditoUpdateOne.mockReset();
+  m.clienteCreditoUpdateOne.mockResolvedValue({ acknowledged: true, matchedCount: 0, modifiedCount: 0 });
+  m.creditPhoneChangeCreate.mockClear();
   m.paymentProofCreate.mockImplementation((doc: FakeFilter) => Promise.resolve(doc));
   m.paymentProofFindOneAndUpdate.mockResolvedValue(null);
   m.creditPhonesLean.mockResolvedValue([]);
   m.creditDistinct.mockResolvedValue([]);
   m.paymentProofLean.mockResolvedValue([]);
   m.paymentProofCountDocuments.mockResolvedValue(0);
-  m.paymentProofFindByIdAndUpdate.mockResolvedValue(null);
+  m.paymentProofWriteById.mockResolvedValue(null);
+  m.paymentProofExists.mockResolvedValue(null);
   m.paymentProofFindById.mockResolvedValue(null);
   m.paymentProofFindOne.mockResolvedValue(null);
   m.findHookImage.mockResolvedValue(null);

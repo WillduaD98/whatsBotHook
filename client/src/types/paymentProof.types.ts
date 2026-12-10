@@ -23,9 +23,41 @@ export type PaymentProofListRequestInput = Pick<ApiAccessInput, 'authToken'> & {
   page: number;
 };
 
-/** Entrada de `duePaymentContext`: el comprobante (por su pago que toca). */
-export type DuePaymentContextInput = {
+/** Entrada de lo que se calcula o se hace con un comprobante (su línea de descarte, pedir descartarlo). */
+export type PaymentProofInput = {
   proof: PaymentProofDto;
+};
+
+/** Entrada de `duePaymentContext`: el comprobante (por su pago que toca). */
+export type DuePaymentContextInput = PaymentProofInput;
+
+/** Entrada de `discardPaymentProof` (spec-40): la sesión y qué comprobante. */
+export type PaymentProofDiscardRequestInput = Pick<ApiAccessInput, 'authToken'> & {
+  id: string;
+};
+
+/**
+ * Estado del descarte (spec-40): cuál espera la doble confirmación (`null` si ninguno), si se está mandando, el texto
+ * del error del servidor, pedir descartar uno, confirmarlo y cancelar.
+ */
+export type PaymentProofDiscard = {
+  discarding: PaymentProofDto | null;
+  saving: boolean;
+  error: string | null;
+  askDiscard: (input: PaymentProofInput) => void;
+  confirmDiscard: () => Promise<void>;
+  cancelDiscard: () => void;
+};
+
+/** Props de la doble confirmación de "Descartar": el estado del descarte. */
+export type PaymentProofDiscardConfirmProps = {
+  discard: PaymentProofDiscard;
+};
+
+/** Props de los botones de un comprobante: el comprobante, la revisión y el descarte. */
+export type PaymentProofActionsProps = PaymentProofInput & {
+  review: PaymentProofReview;
+  discard: PaymentProofDiscard;
 };
 
 /** Cambio de estado que pide el asesor para un comprobante. */
@@ -119,17 +151,25 @@ export type PaymentProofsBodyProps = ApiAccessInput & {
   onReviewed: () => void;
 };
 
-/** Props de la lista de comprobantes ya cargada: la lista, la revisión, la sesión y si se muestra de quién es. */
+/**
+ * Props de la lista de comprobantes ya cargada: la lista, la revisión, el descarte, la sesión y si se muestra de
+ * quién es.
+ */
 export type PaymentProofListProps = ApiAccessInput & {
   list: PaymentProofList;
   review: PaymentProofReview;
+  discard: PaymentProofDiscard;
   showOwner: boolean;
 };
 
-/** Props de un comprobante de la lista: el comprobante, la sesión, la revisión y si se muestra de quién es. */
+/**
+ * Props de un comprobante de la lista: el comprobante, la sesión, la revisión, el descarte y si se muestra de quién
+ * es.
+ */
 export type PaymentProofItemProps = ApiAccessInput & {
   proof: PaymentProofDto;
   review: PaymentProofReview;
+  discard: PaymentProofDiscard;
   showOwner: boolean;
 };
 

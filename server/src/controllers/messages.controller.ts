@@ -1,67 +1,50 @@
 // Endpoints REST de los mensajes de un chat en el panel: historial, texto libre, recordatorio de pago y video de
 // ejemplo del comprobante. Handlers delgados (§7): leen `req` con su mapper, delegan al service y responden el
-// MessageDto (spec-08 D10). Los errores se loguean sin datos del cliente ni la respuesta de Meta (§22). El consejo
-// semanal se eliminó (spec-08).
+// MessageDto (spec-08 D10). No traducen errores (§9): las rutas los registran con `asyncHandler`, así un DomainError
+// sale del errorHandler con su status (el rechazo de WhatsApp como 502 `META_SEND_FAILED`, spec-40) y cualquier otra
+// falla como su 500 genérico, logueado sin datos del cliente ni la respuesta de Meta (§22). El consejo semanal se
+// eliminó (spec-08).
 import type { Request, Response } from "express";
 import { toMessageDto } from "../mappers/messageDto.mapper.js";
 import { toPanelTextRequest, toPaymentProofExampleRequest } from "../mappers/panelMessage.mapper.js";
 import { toPaymentReminderRequest } from "../mappers/paymentReminder.mapper.js";
-import { listChatMessages, sendPanelText, sendPaymentProofExample as sendPaymentProofExampleTemplate } from "../services/panelMessages.service.js";
+import {
+  listChatMessages,
+  sendPanelText,
+  sendPaymentProofExample as sendPaymentProofExampleTemplate
+} from "../services/panelMessages.service.js";
 import { sendPaymentReminder as sendPaymentReminderTemplate } from "../services/paymentReminder.service.js";
-import { createLogger } from "../utils/logger.js";
-import { toSafeErrorFields } from "../utils/safeError.js";
-
-const log = createLogger("messages");
 
 /** GET /api/messages/:waId: historial del chat, del más viejo al más nuevo. */
-export const getMessages = async (req: Request, res: Response) => {
-  try {
-    const messages = await listChatMessages({ waId: req.params.waId ?? "" });
-    return res.status(200).json(messages.map((message) => toMessageDto({ message })));
-  } catch (error) {
-    log.error("Error fetching messages", { error: toSafeErrorFields(error) });
-    return res.status(500).json({ message: "Error fetching messages" });
-  }
-};
+export async function getMessages(req: Request, res: Response) {
+  const messages = await listChatMessages({ waId: req.params.waId ?? "" });
+  return res.status(200).json(messages.map((message) => toMessageDto({ message })));
+}
 
 /** POST /api/messages/send   body: { waId, text }. 400 si falta alguno. */
-export const sendMessage = async (req: Request, res: Response) => {
-  try {
-    const request = toPanelTextRequest({ body: req.body });
-    if (!request.ok) return res.status(400).json({ message: request.message });
-    return res.status(200).json(toMessageDto({ message: await sendPanelText(request.request) }));
-  } catch (error) {
-    log.error("Error sending message", { error: toSafeErrorFields(error) });
-    return res.status(500).json({ message: "Error sending message" });
-  }
-};
+export async function sendMessage(req: Request, res: Response) {
+  const request = toPanelTextRequest({ body: req.body });
+  if (!request.ok) return res.status(400).json({ message: request.message });
+  return res.status(200).json(toMessageDto({ message: await sendPanelText(request.request) }));
+}
 
 /**
  * POST /api/chats/:waId/payment-proof-example   (FormData con `headerVideo`, ya validado por
  * templateVideoUploadMiddleware). Manda la plantilla ejemplo_comprobante_pago con ese video.
  */
-export const sendPaymentProofExample = async (req: Request, res: Response) => {
-  try {
-    const request = toPaymentProofExampleRequest({ waId: req.params.waId, file: req.file });
-    if (!request.ok) return res.status(400).json({ message: request.message });
-    return res.status(200).json(toMessageDto({ message: await sendPaymentProofExampleTemplate(request.request) }));
-  } catch (error) {
-    log.error("Error sending ejemplo_comprobante_pago template", { error: toSafeErrorFields(error) });
-    return res.status(500).json({ message: "Error sending payment proof example template" });
-  }
-};
+export async function sendPaymentProofExample(req: Request, res: Response) {
+  const request = toPaymentProofExampleRequest({ waId: req.params.waId, file: req.file });
+  if (!request.ok) return res.status(400).json({ message: request.message });
+  return res.status(200).json(toMessageDto({ message: await sendPaymentProofExampleTemplate(request.request) }));
+}
 
 /**
  * POST /api/chats/:waId/payment-reminder   body: { tipo?, nombre?, fecha?, monto?, clabe?, referencia? }. 400 si
- * el tipo no existe o faltan los datos de su tipo.
+ * el tipo no existe o faltan los datos de su tipo. Si WhatsApp no aceptó el mensaje, el errorHandler responde 502
+ * `META_SEND_FAILED` con el code y el título de Meta, igual que en la Cartera (spec-40).
  */
-export const sendPaymentReminder = async (req: Request, res: Response) => {
-  try {
-    const request = toPaymentReminderRequest({ waId: req.params.waId, body: req.body });
-    if (!request.ok) return res.status(400).json({ message: request.message });
-    return res.status(200).json(toMessageDto({ message: await sendPaymentReminderTemplate(request.request) }));
-  } catch (error) {
-    log.error("Error sending payment reminder template", { error: toSafeErrorFields(error) });
-    return res.status(500).json({ message: "Error sending payment reminder template" });
-  }
-};
+export async function sendPaymentReminder(req: Request, res: Response) {
+  const request = toPaymentReminderRequest({ waId: req.params.waId, body: req.body });
+  if (!request.ok) return res.status(400).json({ message: request.message });
+  return res.status(200).json(toMessageDto({ message: await sendPaymentReminderTemplate(request.request) }));
+}

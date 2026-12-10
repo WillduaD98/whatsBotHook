@@ -4,7 +4,7 @@
 import { isValidObjectId } from "mongoose";
 import { ProspectPanelError } from "../errors/ProspectPanelErrores.js";
 import { isAllowedProspectTransition } from "../mappers/prospect.mapper.js";
-import { isConfirmWindowOpen } from "../mappers/prospectPanel.mapper.js";
+import { isFreeTextWindowOpen } from "../mappers/prospectPanel.mapper.js";
 import { Conversation } from "../models/Conversation.js";
 import { Prospect } from "../models/Prospect.js";
 import { CONVERSATION_START_INTENT, CONVERSATION_START_STAGE } from "../shared/conversation.constants.js";
@@ -24,8 +24,11 @@ const CONFIRM_TRANSITION: ProspectTransitionInput = { from: "AWAITING_VISIT", to
 /** Reversa de "Cita confirmada" cuando C2 no salió: de terminado a esperar la visita otra vez (en la tabla). */
 const REVERT_CONFIRM_TRANSITION: ProspectTransitionInput = { from: "DONE", to: "AWAITING_VISIT" };
 
-/** Hora del último mensaje del prospecto (abre su ventana de 24 h), o `null` si no tiene conversación. */
-async function findLastUserInteraction(input: ProspectLookupInput): Promise<Date | null> {
+/**
+ * Hora del último mensaje del prospecto (abre su ventana de 24 h), o `null` si no tiene conversación. La usan "Cita
+ * confirmada" y el aviso de "No cumplió condiciones" (spec-44).
+ */
+export async function findLastUserInteraction(input: ProspectLookupInput): Promise<Date | null> {
   const conversation = await Conversation.findOne({ waId: input.waId }, { waId: 1, lastUserInteractionAt: 1 }).lean<ConversationWindowLean>();
   return conversation?.lastUserInteractionAt ?? null;
 }
@@ -49,7 +52,7 @@ export async function confirmProspectVisit(input: ConfirmProspectVisitInput): Pr
   const prospect = await findProspectByIdOrThrow({ id });
   if (prospect.outcome !== PROSPECT_AWAITING_CONFIRMATION) throw new ProspectPanelError({ prospectPanelCode: "YA_ATENDIDA" });
   const lastUserInteractionAt = await findLastUserInteraction({ waId: prospect.waId });
-  if (!isConfirmWindowOpen({ lastUserInteractionAt, now })) throw new ProspectPanelError({ prospectPanelCode: "VENTANA_CERRADA" });
+  if (!isFreeTextWindowOpen({ lastUserInteractionAt, now })) throw new ProspectPanelError({ prospectPanelCode: "VENTANA_CERRADA" });
   if (!isAllowedProspectTransition(CONFIRM_TRANSITION)) throw new Error("Transición de prospecto no permitida al confirmar");
   const confirmed = await Prospect.findOneAndUpdate(
     { _id: prospect._id, step: CONFIRM_TRANSITION.from, outcome: PROSPECT_AWAITING_CONFIRMATION },

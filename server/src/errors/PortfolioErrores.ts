@@ -13,12 +13,18 @@ const PORTFOLIO_ERROR_MESSAGES: Readonly<Record<PortfolioErrorCode, string>> = {
   RECORDATORIO_AUN_NO: "Aún no toca: se puede mandar desde 2 días antes",
   SIN_DATOS_PILOTO: "No se puede mandar: a este cliente le falta nivel y límite. Cárgalos en el CSV de Créditos",
   SIN_MONTO_POR_COBRAR: "Este pago ya no tiene monto por cobrar; revisa la Cartera",
-  FALTA_BENEFICIO_RECORDATORIO: "Elige el beneficio de la plantilla de 2 días antes"
+  FALTA_BENEFICIO_RECORDATORIO: "Elige el beneficio de la plantilla de 2 días antes",
+  CREDITO_NO_ENCONTRADO: "Este crédito ya no está activo. Recarga la cartera.",
+  TELEFONO_INVALIDO: "Escribe el teléfono con 52 + 10 dígitos.",
+  TELEFONO_EN_USO: "Ese teléfono ya está ligado a otro crédito activo.",
+  CREDITO_LIQUIDADO: "Este crédito ya está liquidado."
 };
 
 /**
- * Código HTTP de cada error: forma inválida o falta elegir el beneficio → 400, sin cartera → 404, el pago cambió, sin
- * teléfono, aún no toca, faltan datos del piloto o no hay monto por cobrar → 409 (spec-27).
+ * Código HTTP de cada error: forma inválida, falta elegir el beneficio o un teléfono que no es 52 + 10 dígitos
+ * (spec-41) → 400; sin cartera o sin crédito activo → 404; el pago cambió, sin teléfono, aún no toca, faltan datos del
+ * piloto, no hay monto por cobrar (spec-27), el teléfono ya es de otro crédito (spec-41) o el crédito ya está
+ * liquidado (spec-42) → 409.
  */
 const PORTFOLIO_ERROR_STATUS: Readonly<Record<PortfolioErrorCode, DomainErrorStatus>> = {
   [INVALID_DATA_CODE]: INVALID_DATA_STATUS,
@@ -28,7 +34,11 @@ const PORTFOLIO_ERROR_STATUS: Readonly<Record<PortfolioErrorCode, DomainErrorSta
   RECORDATORIO_AUN_NO: 409,
   SIN_DATOS_PILOTO: 409,
   SIN_MONTO_POR_COBRAR: 409,
-  FALTA_BENEFICIO_RECORDATORIO: 400
+  FALTA_BENEFICIO_RECORDATORIO: 400,
+  CREDITO_NO_ENCONTRADO: 404,
+  TELEFONO_INVALIDO: 400,
+  TELEFONO_EN_USO: 409,
+  CREDITO_LIQUIDADO: 409
 };
 
 /** Error de la Cartera: mensaje seguro y su código de dominio. */

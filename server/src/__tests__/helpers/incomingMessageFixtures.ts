@@ -81,6 +81,7 @@ export async function loadSubject(m: IncomingMocks, conversation: ConversationFi
   m.handleProspectLocation.mockResolvedValue(false);
   m.findClienteCreditoByWaId.mockResolvedValue(null);
   m.existsClienteCredito.mockResolvedValue(false);
+  m.isKnownClient.mockResolvedValue(false);
   // spec-14 A4a: en la cola el bot se calla (los escapes los decide handleQueueEscapes); cada "no entendí" es el 1.º.
   m.handleQueueEscapes.mockReturnValue({ handled: true });
   m.registerUnknownMessage.mockResolvedValue(1);

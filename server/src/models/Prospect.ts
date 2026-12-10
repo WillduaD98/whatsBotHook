@@ -1,8 +1,9 @@
 // Prospecto que llega por una palabra de campaña (spec-11 y spec-12): en qué paso del flujo va, sus respuestas del
 // filtro, el estado y la ciudad que eligió, la ubicación de su negocio y su clasificación, el estimado de la
 // calculadora, lo que cuenta de su negocio, sus fotos, su nombre y su comprobante de domicilio, y la visita que
-// confirma el panel. Un documento por teléfono, aparte de `Conversation` (ahí solo queda la marca de que va en este
-// flujo).
+// confirma el panel, cuándo se le contestó su cierre por última vez (spec-43) y cómo iba antes de "No cumplió
+// condiciones" (spec-44). Un documento por teléfono, aparte de `Conversation` (ahí solo queda la marca de que va en
+// este flujo).
 import mongoose from "mongoose";
 import { COVERAGE_KINDS_BY_PRIORITY } from "../shared/coverage.constants.js";
 import {
@@ -47,6 +48,8 @@ export const ProspectSchema = new mongoose.Schema(
     waId: { type: String, required: true, unique: true, trim: true },
     step: { type: String, enum: PROSPECT_STEPS, required: true },
     outcome: { type: String, enum: PROSPECT_OUTCOMES, required: true },
+    // Cómo iba antes de que el panel lo moviera a Perdido por "No cumplió condiciones" (spec-44): al sacarlo, vuelve.
+    outcomeBeforeLost: { type: String, enum: PROSPECT_OUTCOMES },
     hasBusiness: { type: Boolean },
     businessAge: { type: String, enum: BUSINESS_AGES },
     isMainActivity: { type: Boolean },
@@ -55,6 +58,8 @@ export const ProspectSchema = new mongoose.Schema(
     otherStateText: { type: String },
     otherCityText: { type: String },
     privacyAcceptedAt: { type: Date },
+    // Última vez que recibió el texto de su cierre al volver a escribir (spec-43): uno cada 24 h; al reiniciar, null.
+    closedReplyAt: { type: Date },
     // Ubicación del negocio que mandó por WhatsApp (no es de Google: no aplica la regla de 30 días).
     location: { type: GeoPointSchema },
     coverageKind: { type: String, enum: COVERAGE_KINDS_BY_PRIORITY },

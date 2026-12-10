@@ -5,7 +5,7 @@
 //   Sin búsqueda, sin filtro. El mismo filtro se usa para la página y para el total.
 // - Paginación (igual que hoy): más recientes primero; página ≥ 1, tamaño entre 1 y 100 (20 por defecto).
 // - Respuesta (D-a, 2c-1): cada crédito con exactamente id (string), numeroCredito, nombre, clabe, referencia y
-//   activo; sin _id, __v ni fechas. Si BD falla → 500 { message: 'Error listing credits' }.
+//   activo; sin _id, __v ni fechas. Si BD falla → 500 { message: 'Error interno del servidor' } (spec-41).
 // Se monta el handler real en un express() efímero; solo se aísla el modelo Credit (la BD). La autenticación de la
 // ruta (requireAuth) no es la pieza bajo prueba aquí.
 import express from 'express';
@@ -36,6 +36,8 @@ const { find, countDocuments, sort, skip, limit, lean } = vi.hoisted(() => {
 vi.mock('../models/Credit.js', () => ({ Credit: { find, countDocuments } }));
 
 import { listCredits } from '../controllers/credits.controller.js';
+import { errorHandler } from '../middleware/errorHandler.js';
+import { asyncHandler } from '../utils/asyncHandler.js';
 import { parseJson } from './helpers/json.js';
 import { startHttpTestServer, stopHttpTestServer } from './helpers/httpTestServer.js';
 import type { HttpTestServer } from './helpers/httpTestServer.types.js';
@@ -62,7 +64,9 @@ async function filterFor(input: TextInput): Promise<QueryFilter<CreditLean>> {
 
 beforeAll(async () => {
   const app = express();
-  app.get('/api/credits', listCredits);
+  // Como la ruta real (spec-41): asyncHandler y errorHandler.
+  app.get('/api/credits', asyncHandler({ handler: listCredits }));
+  app.use(errorHandler);
   testServer = await startHttpTestServer({ handler: app });
 });
 
@@ -192,6 +196,7 @@ describe('GET /api/credits · respuesta (DTO, D-a)', () => {
     stderrWrite.mockRestore();
 
     expect(res.status).toBe(500);
-    expect(parseJson(res.text)).toStrictEqual({ message: 'Error listing credits' });
+    // spec-41 (cambio declarado): el 500 sale del errorHandler.
+    expect(parseJson(res.text)).toStrictEqual({ message: 'Error interno del servidor' });
   });
 });

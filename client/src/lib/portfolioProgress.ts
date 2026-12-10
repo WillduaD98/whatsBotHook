@@ -1,0 +1,27 @@
+// Textos del avance y la racha de un renglón de la Cartera (spec-42): "Pago 6 de 8 · faltan $1,200.00" (el pago que
+// toca = realizados + 1; sin saldo en el CSV, sin "faltan"), "Liquidado · 8 de 8" cuando ya no le faltan pagos, y
+// "🔥 Racha 3" con la racha del perfil del piloto. Sin avance o sin perfil, no se muestra nada.
+import type { PortfolioRowInput } from '../types/portfolio.types';
+import { formatPesos } from './pilotoPanel';
+
+/** En qué pago va y cuánto falta, o `null` si el crédito no tiene avance (CSV sin esas columnas). */
+export function progressLabel(input: PortfolioRowInput): string | null {
+  const { progress } = input.row;
+  if (!progress) return null;
+  const { totalPayments, paymentsMade, remainingPayments, balance } = progress;
+  if (remainingPayments === 0) return `Liquidado · ${paymentsMade} de ${totalPayments}`;
+  const payment = `Pago ${paymentsMade + 1} de ${totalPayments}`;
+  return balance === null ? payment : `${payment} · faltan ${formatPesos({ monto: balance })}`;
+}
+
+/** "🔥 Racha {n}" (también con 0), o `null` sin perfil del piloto (sin racha no hay 0). */
+export function streakLabel(input: PortfolioRowInput): string | null {
+  const { streak } = input.row;
+  return streak === null ? null : `🔥 Racha ${streak}`;
+}
+
+/** El avance y la racha en una línea ("Pago 6 de 8 · faltan $1,200.00 · 🔥 Racha 3"), o `null` si no hay ninguno. */
+export function progressLine(input: PortfolioRowInput): string | null {
+  const parts = [progressLabel(input), streakLabel(input)].filter((part) => part !== null);
+  return parts.length > 0 ? parts.join(' · ') : null;
+}

@@ -10,18 +10,29 @@ import type {
   physicalPaymentBodySchema,
   portfolioReminderBodySchema
 } from "../schemas/portfolio.schema.js";
-import type { PORTFOLIO_TABS } from "../shared/creditPayment.constants.js";
+import type { PORTFOLIO_RENEWALS_TAB, PORTFOLIO_SETTLED_TAB, PORTFOLIO_TABS } from "../shared/creditPayment.constants.js";
 import type { PILOTO_REMINDER_BENEFITS, PILOTO_REMINDER_TEMPLATES_BY_DAYS_LEFT } from "../shared/portfolio.constants.js";
 import type { CreditLean } from "./credit.types.js";
 import type { CreditPaymentApplication, CreditPaymentLean, CreditPaymentMutateOutcome, CreditPaymentShortfall } from "./creditPayment.types.js";
+import type { CreditPaymentProgress } from "./creditProgress.types.js";
 import type { CalendarDay } from "./date.types.js";
 import type { InvalidDataCode } from "./domainError.types.js";
+import type { MessageDeliveryError, MessageDeliveryErrorDto, MessageDeliveryStatus } from "./panelMessage.types.js";
 import type { PaymentReminderField, PaymentReminderKind } from "./paymentReminder.types.js";
 import type { PendingProofCounts } from "./proofLink.types.js";
 import type { WaId } from "./whatsapp.types.js";
 
-/** Pestaña de la Cartera: `today` (vence hoy), `late` (atrasados) o `current` (al corriente). */
+/**
+ * Pestaña que pide el panel: `today` (vence hoy), `late` (atrasados), `current` (al corriente) o `renewals`
+ * (Renovaciones, spec-42, que se cruza con las otras tres).
+ */
 export type PortfolioTab = (typeof PORTFOLIO_TABS)[number];
+
+/**
+ * La pestaña de fecha de un renglón: vence hoy, atrasado, al corriente o `settled` (liquidado, spec-42: no tiene pago
+ * por cobrar y solo sale en Renovaciones). Renovaciones no es de un renglón: se cruza.
+ */
+export type PortfolioRowTab = Exclude<PortfolioTab, typeof PORTFOLIO_RENEWALS_TAB> | typeof PORTFOLIO_SETTLED_TAB;
 
 /** Parámetros crudos de `GET /api/portfolio`, antes de validarlos (frontera, §17). */
 export type PortfolioQueryInput = {
@@ -70,9 +81,12 @@ export type PortfolioPipelineInput = PortfolioReadInput & {
 /** Entrada del filtro de comprobantes por revisar del pipeline: los créditos que se dejan (`null` = todos). */
 export type PortfolioCreditsFilterInput = Pick<PortfolioPipelineInput, "onlyCredits">;
 
-/** Un renglón de la Cartera y cuántos comprobantes por revisar le cuentan (spec-37). */
+/**
+ * Un renglón de la Cartera (con su último recordatorio, spec-40) y cuántos comprobantes por revisar le cuentan
+ * (spec-37).
+ */
 export type PortfolioRowWithProofs = {
-  row: PortfolioRowLean;
+  row: PortfolioReminderRowLean;
   pendingProofs: number;
 };
 
@@ -87,17 +101,55 @@ export type PortfolioRowLean = CreditPaymentLean & {
   waId: WaId | null;
 };
 
-/** Conteo de una pestaña como sale del aggregate. */
+/**
+ * El último recordatorio mandado desde la Cartera a un crédito, como sale del `$lookup` (spec-40): su estatus de
+ * entrega (`null` si no tiene), su error de Meta (`null` si no falló) y cuándo se mandó.
+ */
+export type PortfolioLastReminderLean = {
+  status: MessageDeliveryStatus | null;
+  deliveryError: MessageDeliveryError | null;
+  createdAt: Date;
+};
+
+/**
+ * Un renglón de la página o de una acción, con su último recordatorio de la Cartera (spec-40; `null` si no tiene) y la
+ * racha del perfil del piloto (spec-42; `null` si no hay exactamente un perfil con su número y su teléfono).
+ */
+export type PortfolioReminderRowLean = PortfolioRowLean & {
+  lastReminder: PortfolioLastReminderLean | null;
+  streak: number | null;
+};
+
+/** Entrada de `toLastReminderDto`: el último recordatorio del renglón, si tiene. */
+export type PortfolioLastReminderInput = {
+  reminder: PortfolioLastReminderLean | null;
+};
+
+/**
+ * Último recordatorio de la Cartera para la tarjeta (spec-40): su estatus, cuándo (ISO) y, si Meta no lo entregó, el
+ * code y el título de Meta (sin el detalle).
+ */
+export type PortfolioLastReminderDto = {
+  status: MessageDeliveryStatus | null;
+  at: string;
+  error: MessageDeliveryErrorDto | null;
+};
+
+/** Conteo de una pestaña de fecha como sale del aggregate (incluye la interna de los liquidados). */
 export type PortfolioTabCountRow = {
-  _id: PortfolioTab;
+  _id: PortfolioRowTab;
   count: number;
 };
 
-/** Lo que devuelve el `$facet` de la Cartera, antes de aplanarlo. */
+/**
+ * Lo que devuelve el `$facet` de la Cartera, antes de aplanarlo (la página, con su último recordatorio, spec-40, y su
+ * racha, spec-42), con el conteo de Renovaciones aparte (se cruza con las de fecha).
+ */
 export type PortfolioFacetLean = {
-  items: PortfolioRowLean[];
+  items: PortfolioReminderRowLean[];
   total: { count: number }[];
   tabCounts: PortfolioTabCountRow[];
+  renewalCount: { count: number }[];
   latePending: { total: number }[];
 };
 
@@ -111,13 +163,15 @@ export type PortfolioFacetInput = {
 };
 
 /**
- * Resultado de la lectura de la Cartera: la página, su total, los conteos, lo pendiente de los atrasados y los
- * comprobantes por revisar (spec-37).
+ * Resultado de la lectura de la Cartera: la página (con el último recordatorio y la racha de cada renglón, spec-40 y
+ * spec-42), su total, los conteos (el de Renovaciones aparte), lo pendiente de los atrasados y los comprobantes por
+ * revisar (spec-37).
  */
 export type PortfolioPageLean = {
-  items: PortfolioRowLean[];
+  items: PortfolioReminderRowLean[];
   total: number;
   tabCounts: PortfolioTabCountRow[];
+  renewalCount: number;
   latePending: number;
   proofCounts: PendingProofCounts;
 };
@@ -234,12 +288,19 @@ export type PortfolioAmountChangeDto = {
   to: number;
 };
 
-/** Un renglón de la Cartera para el panel (spec-18): el crédito, su pago, su estado calculado y lo de sus acciones. */
+/**
+ * Un renglón de la Cartera para el panel (spec-18): el crédito, su pago, su estado calculado (con `settled` si ya se
+ * liquidó, spec-42), lo de sus acciones, su avance y su racha (spec-42).
+ */
 export type PortfolioRowDto = {
   numeroCredito: string;
   creditName: string;
   waId: string | null;
-  tab: PortfolioTab;
+  tab: PortfolioRowTab;
+  /** El avance del crédito (spec-42): `null` si el CSV no trajo "Pagos totales" y "Pagos realizados". */
+  progress: CreditPaymentProgress | null;
+  /** La racha del perfil del piloto (spec-42): `null` si no hay exactamente un perfil con su número y su teléfono. */
+  streak: number | null;
   dueDay: CalendarDay;
   lateDays: number;
   originalAmount: number;
@@ -257,11 +318,14 @@ export type PortfolioRowDto = {
   shortfall: CreditPaymentShortfall | null;
   nextDueDay: CalendarDay;
   reminder: PortfolioReminderDto;
+  /** El último recordatorio mandado desde la Cartera y su estado de entrega (spec-40); `null` si no tiene. */
+  lastReminder: PortfolioLastReminderDto | null;
 };
 
 /**
- * Respuesta de `GET /api/portfolio`: la pestaña, su página, los conteos de las 3, lo pendiente de los atrasados y los
- * comprobantes por revisar (spec-37: los de la Cartera y los de "Sin crédito ligado"; no dependen de la búsqueda).
+ * Respuesta de `GET /api/portfolio`: la pestaña, su página, los conteos de las 4 (Renovaciones se cruza con las de
+ * fecha, spec-42), lo pendiente de los atrasados y los comprobantes por revisar (spec-37: los de la Cartera y los de
+ * "Sin crédito ligado"; no dependen de la búsqueda).
  */
 export type PortfolioPageDto = {
   tab: PortfolioTab;
@@ -283,8 +347,9 @@ export type PortfolioPageDtoInput = {
 };
 
 /**
- * Códigos de error de la Cartera (400 datos inválidos o falta elegir el beneficio, 404 sin cartera, 409 el pago
- * cambió, sin teléfono, aún no toca el recordatorio, faltan los datos del piloto o no hay monto por cobrar).
+ * Códigos de error de la Cartera (400 datos inválidos, falta elegir el beneficio o teléfono inválido; 404 sin cartera o
+ * sin crédito activo; 409 el pago cambió, sin teléfono, aún no toca el recordatorio, faltan los datos del piloto, no
+ * hay monto por cobrar, el teléfono ya es de otro crédito o el crédito ya está liquidado, spec-42).
  */
 export type PortfolioErrorCode =
   | InvalidDataCode
@@ -294,7 +359,11 @@ export type PortfolioErrorCode =
   | "RECORDATORIO_AUN_NO"
   | "SIN_DATOS_PILOTO"
   | "SIN_MONTO_POR_COBRAR"
-  | "FALTA_BENEFICIO_RECORDATORIO";
+  | "FALTA_BENEFICIO_RECORDATORIO"
+  | "CREDITO_NO_ENCONTRADO"
+  | "TELEFONO_INVALIDO"
+  | "TELEFONO_EN_USO"
+  | "CREDITO_LIQUIDADO";
 
 /** Entrada del constructor de `PortfolioError`. */
 export type PortfolioErrorInput = {

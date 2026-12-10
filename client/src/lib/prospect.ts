@@ -16,7 +16,7 @@ import type {
 } from '../types/prospect.types';
 import { apiFetch } from './api';
 import { readApiErrorMessage, readSchemaResponse } from './apiResponse';
-import { PROSPECT_CONFIRM_WINDOW_MS } from './limits';
+import { WHATSAPP_FREE_TEXT_WINDOW_MS } from './limits';
 
 /** Mensaje si la confirmación llega con una forma inesperada. */
 export const CONFIRM_VISIT_ERROR_MESSAGE = 'Error al confirmar la cita';
@@ -102,7 +102,7 @@ export function todayInMexico(input: NowDateInput): string {
 /** Milisegundos que quedan de las 24 horas desde su último mensaje; 0 si ya pasaron o no se sabe. */
 export function remainingWindowMs(input: RemainingWindowInput): number {
   if (!input.lastUserInteractionAt) return 0;
-  const deadline = new Date(input.lastUserInteractionAt).getTime() + PROSPECT_CONFIRM_WINDOW_MS;
+  const deadline = new Date(input.lastUserInteractionAt).getTime() + WHATSAPP_FREE_TEXT_WINDOW_MS;
   return Math.max(0, deadline - input.now.getTime());
 }
 

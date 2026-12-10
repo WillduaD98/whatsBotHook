@@ -1,5 +1,6 @@
-// Valores fijos del catálogo de créditos: columnas obligatorias, encabezados reconocidos del CSV y largo del número
-// de crédito. Los límites del listado paginado viven en shared/pagination.constants.ts.
+// Valores fijos del catálogo de créditos: columnas obligatorias, encabezados reconocidos del CSV (con los de avance,
+// spec-42), motivos de rechazo de una fila y largo del número de crédito. Los límites del listado paginado viven en
+// shared/pagination.constants.ts.
 import type { CreditRowColumn } from "../types/credit.types.js";
 import type { CreditsCsvColumn } from "../types/creditsCsv.types.js";
 
@@ -41,8 +42,24 @@ export const CREDITS_CSV_COLUMN_BY_HEADER: Readonly<Partial<Record<string, Credi
   renovaciones: "renovaciones",
   fechadepago: "fechaPago",
   fechapago: "fechaPago",
-  monto: "monto"
+  monto: "monto",
+  pagostotales: "pagosTotales",
+  pagosrealizados: "pagosRealizados",
+  saldo: "saldo"
 };
+
+/** Motivos de rechazo de una fila por su avance (spec-42, "Pagos totales", "Pagos realizados" y "Saldo"). */
+export const CREDIT_PROGRESS_REASONS = {
+  madeOverTotal: "Pagos realizados mayor que Pagos totales",
+  totalInvalid: "Pagos totales inválido (usa un número entero ≥ 1)",
+  madeInvalid: "Pagos realizados inválido (usa un número entero ≥ 0)",
+  pairMissing: "Pagos totales y Pagos realizados van juntos",
+  balanceInvalid: "Saldo inválido (usa un monto ≥ 0)",
+  /** "Saldo" sin "Pagos totales" ni "Pagos realizados": sin ellos no hay avance donde guardarlo. */
+  balanceAlone: "Saldo necesita Pagos totales y Pagos realizados",
+  /** Sin fecha y monto no hay pago donde guardar el avance (P1). */
+  paymentMissing: "Pagos totales y Pagos realizados necesitan Fecha de pago y Monto"
+} as const;
 
 /** Motivos de rechazo de una fila por su pago (textos de spec-18, "Formato del CSV"). */
 export const CREDIT_PAYMENT_REASONS = {

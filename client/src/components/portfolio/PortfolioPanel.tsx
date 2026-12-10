@@ -7,6 +7,7 @@ import '../../styles/funnel.css';
 import { formatPesos } from '../../lib/pilotoPanel';
 import type { AdminPanelProps } from '../../types/api.types';
 import { PortfolioAmountDialog } from './PortfolioAmountDialog';
+import { PortfolioPhoneDialog } from './PortfolioPhoneDialog';
 import { PortfolioCards } from './PortfolioCards';
 import { PortfolioHeader } from './PortfolioHeader';
 import { PortfolioPager } from './PortfolioPager';
@@ -49,6 +50,7 @@ export const PortfolioPanel: React.FC<AdminPanelProps> = ({ onNavigate, authToke
       <PortfolioPager list={list} />
       <PortfolioPhysicalDialog actions={actions} />
       <PortfolioAmountDialog actions={actions} />
+      <PortfolioPhoneDialog actions={actions} />
       <PortfolioReminderDialog actions={actions} />
       <PaymentProofsDialog proofs={proofs} authToken={authToken} onUnauthorized={onUnauthorized} onReviewed={reloadList} />
     </div>

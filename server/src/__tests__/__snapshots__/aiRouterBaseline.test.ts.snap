@@ -38,14 +38,7 @@ exports[`buildReply · los textos de hoy de las intenciones informativas > EXPLI
 "
 `;
 
-exports[`buildReply · los textos de hoy de las intenciones informativas > HORARIOS → su texto de hoy 1`] = `
-"🕒 Horarios:
-• Lunes a viernes: [horario]
-• Sábado: [horario]
-• Domingo: [si/no]
-
-¿Qué sucursal/ciudad te queda cerca para confirmarte el horario exacto?"
-`;
+exports[`buildReply · los textos de hoy de las intenciones informativas > HORARIOS → su texto de hoy 1`] = `"🕒 Te atendemos por WhatsApp de lunes a viernes de 8:30 a.m. a 5:30 p.m. Somos 100% digitales y vamos a domicilio, así que no tenemos sucursales."`;
 
 exports[`buildReply · los textos de hoy de las intenciones informativas > MONTOS_PLAZOS → su texto de hoy 1`] = `
 "💰 *Montos iniciales*
@@ -75,7 +68,7 @@ exports[`buildReply · los textos de hoy de las intenciones informativas > REQUI
 
 exports[`buildReply · los textos de hoy de las intenciones informativas > SUCURSAL → su texto de hoy 1`] = `
 "Tanda Ya! Ofrece sus servicios de forma digital y a domicilio. 
-Por lo cual no contamos con sucursales, pero sí ertura en diferentes zonas del país! 
+Por lo cual no contamos con sucursales, pero sí cobertura en diferentes zonas del país! 
 
 "
 `;

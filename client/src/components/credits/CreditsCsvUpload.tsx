@@ -1,6 +1,7 @@
-// Sección "Cargar CSV" del panel de créditos: elegir el archivo, subirlo y ver el resumen de la carga (catálogo y
-// columnas del piloto).
+// Sección "Cargar CSV" del panel de créditos: elegir el archivo, subirlo y ver el resumen de la carga (catálogo, con
+// los avisos de pagos ya cubiertos y de avances que se conservaron, spec-41 y spec-42, y columnas del piloto).
 import React from 'react';
+import { keptCoveredPaymentsNotice, keptProgressNotice } from '../../lib/credit';
 import type {
   CreditLoadSummaryViewProps,
   CreditsCsvUploadProps,
@@ -21,17 +22,26 @@ const CreditLoadSummaryView: React.FC<CreditLoadSummaryViewProps> = ({ summary, 
   </>
 );
 
-/** Resumen del catálogo y, si el CSV traía filas del piloto, también el del piloto. */
-const CreditUploadSummaryView: React.FC<CreditUploadSummaryViewProps> = ({ summary }) => (
-  <div className="stats-subtitle" style={{ marginTop: '12px' }}>
-    <CreditLoadSummaryView summary={summary} prefix="" />
-    {summary.piloto.recibidos > 0 && (
-      <div style={{ marginTop: '8px' }}>
-        <CreditLoadSummaryView summary={summary.piloto} prefix="Piloto → " />
-      </div>
-    )}
-  </div>
-);
+/**
+ * Resumen del catálogo, los avisos de los créditos que conservaron su pago (spec-41) o su avance (spec-42), solo si
+ * hay, y, si el CSV traía filas del piloto, también el del piloto.
+ */
+const CreditUploadSummaryView: React.FC<CreditUploadSummaryViewProps> = ({ summary }) => {
+  const keptNotice = keptCoveredPaymentsNotice({ summary });
+  const progressNotice = keptProgressNotice({ summary });
+  return (
+    <div className="stats-subtitle" style={{ marginTop: '12px' }}>
+      <CreditLoadSummaryView summary={summary} prefix="" />
+      {keptNotice && <div style={{ marginTop: '8px' }}>{keptNotice}</div>}
+      {progressNotice && <div style={{ marginTop: '8px' }}>{progressNotice}</div>}
+      {summary.piloto.recibidos > 0 && (
+        <div style={{ marginTop: '8px' }}>
+          <CreditLoadSummaryView summary={summary.piloto} prefix="Piloto → " />
+        </div>
+      )}
+    </div>
+  );
+};
 
 /** Selector del CSV, botón de subir, error y resumen de la última carga. */
 export const CreditsCsvUpload: React.FC<CreditsCsvUploadProps> = ({ upload }) => (

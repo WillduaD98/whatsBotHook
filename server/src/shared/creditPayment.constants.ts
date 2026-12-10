@@ -1,9 +1,12 @@
-// Valores fijos de la cartera del producto semanal (spec-18 B1): las pestañas de la pantalla Cartera, cómo se cumplió
-// un pago (comprobante o pago físico), por qué se cerró un pago (cubierto o reemplazado por el CSV) y lo que un pago le
-// hace a la racha (spec-33).
+// Valores fijos de la cartera del producto semanal (spec-18 B1): las pestañas de la pantalla Cartera (con Renovaciones,
+// spec-42), cómo se cumplió un pago (comprobante o pago físico), por qué se cerró un pago (cubierto o reemplazado por
+// el CSV) y lo que un pago le hace a la racha (spec-33).
 
-/** Pestañas de la Cartera: vence hoy, atrasados y al corriente. */
-export const PORTFOLIO_TABS = ["today", "late", "current"] as const;
+/**
+ * Pestañas de la Cartera que pide el panel: vence hoy, atrasados, al corriente y Renovaciones (spec-42). Renovaciones
+ * se cruza con las otras tres: un crédito sale en su pestaña de fecha y, si le faltan pocos pagos, también ahí.
+ */
+export const PORTFOLIO_TABS = ["today", "late", "current", "renewals"] as const;
 
 /**
  * Pestaña "Atrasados": el pago que toca ya pasó de fecha. También es la regla de la detección de morosos (spec-35).
@@ -15,6 +18,15 @@ export const PORTFOLIO_TODAY_TAB = "today" satisfies (typeof PORTFOLIO_TABS)[num
 
 /** Pestaña "Al corriente": el pago que toca todavía no vence. */
 export const PORTFOLIO_CURRENT_TAB = "current" satisfies (typeof PORTFOLIO_TABS)[number];
+
+/** Pestaña "Renovaciones" (spec-42): créditos activos con `RENEWAL_REMAINING_PAYMENTS` pagos restantes o menos. */
+export const PORTFOLIO_RENEWALS_TAB = "renewals" satisfies (typeof PORTFOLIO_TABS)[number];
+
+/**
+ * Pestaña interna de un crédito liquidado (spec-42, P6): ya cubrió su último pago, así que no está en vence hoy,
+ * atrasados ni al corriente (ni cuenta como moroso); solo sale en Renovaciones. El panel no la pide.
+ */
+export const PORTFOLIO_SETTLED_TAB = "settled";
 
 /** Cómo se aplicó un pago: comprobante validado en el panel, o "Pago físico" registrado por el equipo. */
 export const CREDIT_PAYMENT_KINDS = ["PROOF", "PHYSICAL"] as const;

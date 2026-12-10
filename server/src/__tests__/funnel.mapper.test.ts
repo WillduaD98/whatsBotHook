@@ -196,6 +196,14 @@ describe('funnelPlacementForOutcome · dónde queda un prospecto que ya existía
   ] as const)('%s → %j', (outcome, expected) => {
     expect(funnelPlacementForOutcome({ outcome })).toStrictEqual(expected);
   });
+
+  // spec-44 (decisión del Arquitecto): la solicitud cerrada por "No cumplió condiciones" va a Perdido con ese motivo,
+  // desde Solicitud completa (una solicitud entregada que no cumplió).
+  it('NO_CUMPLE_CONDICIONES → Perdido con ese motivo, desde SOLICITUD_COMPLETA', () => {
+    expect(funnelPlacementForOutcome({ outcome: 'NO_CUMPLE_CONDICIONES' })).toStrictEqual({
+      stage: 'PERDIDO', lostReason: 'NO_CUMPLE_CONDICIONES', stageBeforeLost: 'SOLICITUD_COMPLETA'
+    });
+  });
 });
 
 // spec-14 "Corrección después del NO PASA de A1", H1 (aplica las reglas 2 y 3 de WD): quien entra al embudo sin haber

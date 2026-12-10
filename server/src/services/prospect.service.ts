@@ -1,21 +1,26 @@
 // Acceso a datos del prospecto (spec-11 y spec-12): leerlo, empezar (o volver a empezar) el flujo, avanzar o terminar
-// un paso, cerrarlo porque pasó con una persona o porque se bloqueó el contacto (spec-35) y guardar sus fotos. Cada escritura es una sola operación atómica (§12) y solo avanza si el prospecto sigue
-// en el paso que se contestó: si llegan dos mensajes casi juntos, el segundo no pisa al primero.
+// un paso, cerrarlo porque pasó con una persona o porque se bloqueó el contacto (spec-35), guardar sus fotos y apartar
+// la respuesta de 24 h a un cerrado por el bot (spec-43). Cada escritura es una sola operación atómica (§12) y solo
+// avanza si el prospecto sigue en el paso que se contestó: si llegan dos mensajes casi juntos, el segundo no pisa al
+// primero.
 import type { QueryFilter } from "mongoose";
 import { isAllowedProspectTransition } from "../mappers/prospect.mapper.js";
 import { Prospect } from "../models/Prospect.js";
-import { PROSPECT_PHOTO_COUNT } from "../shared/limits.constants.js";
+import { CLOSED_PROSPECT_REPLY_INTERVAL_MS, PROSPECT_PHOTO_COUNT } from "../shared/limits.constants.js";
 import {
   PROSPECT_AWAITING_CONFIRMATION,
   PROSPECT_BLOCKED,
+  PROSPECT_CLOSED_OUTCOMES,
   PROSPECT_FIRST_STEP,
   PROSPECT_HANDED_TO_PERSON,
   PROSPECT_IN_PROGRESS,
   PROSPECT_VISIT_CONFIRMED,
   REPEATED_PHOTO_FLAG
 } from "../shared/prospect.constants.js";
+import type { ClosedReplyClaimInput, ProspectClosureLean } from "../types/closedProspect.types.js";
 import type {
   ProspectAdvanceInput,
+  ClosableProspectFilterInput,
   ProspectBlockCloseInput,
   ProspectFinishInput,
   ProspectLean,
@@ -23,6 +28,7 @@ import type {
   ProspectOutcome,
   ProspectOutcomeLean
 } from "../types/prospect.types.js";
+import { claimableSinceFilter } from "../utils/claimWindow.js";
 import { todayInMexico } from "../utils/fecha.js";
 import type {
   AddProspectPhotoInput,
@@ -71,6 +77,25 @@ export async function findProspect(input: ProspectLookupInput): Promise<Prospect
   return Prospect.findOne({ waId: input.waId }).lean<ProspectLean>();
 }
 
+/** Solo el desenlace y el aviso del prospecto (spec-43: si es un cerrado y si sus medios se guardan), o `null`. */
+export async function findProspectClosure(input: ProspectLookupInput): Promise<ProspectClosureLean | null> {
+  return Prospect.findOne({ waId: input.waId }, { outcome: 1, privacyAcceptedAt: 1 }).lean<ProspectClosureLean>();
+}
+
+/**
+ * Aparta la respuesta a un prospecto cerrado por el bot (spec-43): solo si sigue cerrado y no la recibió en las
+ * últimas 24 h, en una sola escritura condicional (una ráfaga de fotos → una sola respuesta). `true` si le toca.
+ */
+export async function claimClosedReply(input: ClosedReplyClaimInput): Promise<boolean> {
+  const { waId, now } = input;
+  const window = claimableSinceFilter({ field: "closedReplyAt", now, intervalMs: CLOSED_PROSPECT_REPLY_INTERVAL_MS });
+  const result = await Prospect.updateOne(
+    { waId, outcome: { $in: [...PROSPECT_CLOSED_OUTCOMES] }, ...window },
+    { $set: { closedReplyAt: now } }
+  );
+  return result.modifiedCount === 1;
+}
+
 /**
  * Empieza el flujo desde el primer paso: lo crea si no existe o borra las respuestas y marcas de la vez anterior (el
  * prospecto que terminó o salió vuelve a empezar desde la bienvenida, spec-11).
@@ -79,7 +104,14 @@ export async function restartProspect(input: ProspectLookupInput): Promise<Prosp
   const restarted = await Prospect.findOneAndUpdate(
     { waId: input.waId },
     {
-      $set: { step: PROSPECT_FIRST_STEP, outcome: PROSPECT_IN_PROGRESS, flags: [], businessPhotos: [], startedAt: new Date() },
+      $set: {
+        step: PROSPECT_FIRST_STEP,
+        outcome: PROSPECT_IN_PROGRESS,
+        flags: [],
+        businessPhotos: [],
+        startedAt: new Date(),
+        closedReplyAt: null
+      },
       $unset: PROSPECT_ANSWERS_RESET
     },
     { upsert: true, new: true }
@@ -115,20 +147,29 @@ export async function closeProspectForPerson(input: ProspectLookupInput): Promis
 }
 
 /**
- * Cierra la solicitud porque se bloqueó el contacto (spec-35): la que va en curso, la que espera confirmar la visita o
- * la que tiene una visita confirmada que todavía no pasa (una visita que ya pasó queda como estaba). Sale de "Por
- * confirmar" y de los barridos. Una sola escritura condicional (§12). Devuelve cómo iba antes, o `null` si no cerró nada.
+ * Filtro de una solicitud que todavía se puede cerrar: la que va en curso, la que espera confirmar la visita o la que
+ * tiene una visita confirmada que todavía no pasa (una visita que ya pasó queda como estaba). Lo usan el cierre por
+ * bloqueo (spec-35) y el de "No cumplió condiciones" (spec-44), cada uno en su escritura condicional.
+ */
+export function closableProspectFilter(input: ClosableProspectFilterInput): QueryFilter<ProspectLean> {
+  return {
+    waId: input.waId,
+    $or: [
+      { outcome: { $in: [PROSPECT_IN_PROGRESS, PROSPECT_AWAITING_CONFIRMATION] } },
+      { outcome: PROSPECT_VISIT_CONFIRMED, visitDate: { $gte: todayInMexico({ now: input.at }) } }
+    ]
+  };
+}
+
+/**
+ * Cierra la solicitud porque se bloqueó el contacto (spec-35), si todavía se puede cerrar (`closableProspectFilter`).
+ * Sale de "Por confirmar" y de los barridos. Una sola escritura condicional (§12). Devuelve cómo iba antes, o `null` si
+ * no cerró nada.
  */
 export async function closeProspectForBlock(input: ProspectBlockCloseInput): Promise<ProspectOutcome | null> {
   const { waId, at } = input;
   const previous = await Prospect.findOneAndUpdate(
-    {
-      waId,
-      $or: [
-        { outcome: { $in: [PROSPECT_IN_PROGRESS, PROSPECT_AWAITING_CONFIRMATION] } },
-        { outcome: PROSPECT_VISIT_CONFIRMED, visitDate: { $gte: todayInMexico({ now: at }) } }
-      ]
-    },
+    closableProspectFilter({ waId, at }),
     { $set: { step: "DONE", outcome: PROSPECT_BLOCKED, finishedAt: at } },
     { new: false, projection: { outcome: 1 } }
   ).lean<ProspectOutcomeLean>();

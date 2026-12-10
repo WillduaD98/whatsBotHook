@@ -1,38 +1,27 @@
 // Types del catálogo de créditos en el panel: lo que responde el servidor al listar y al cargar el CSV, y las props
 // de las piezas del panel de créditos. Solo types (§25); lo común a los paneles vive en types/api.types.ts.
-import type { AdminPanelProps, ApiAccessInput, ListPage } from './api.types';
+import type { z } from 'zod';
+import type { creditDtoSchema, creditListSchema, creditLoadSummarySchema, creditUploadSummarySchema } from '../schemas/credit.schema';
+import type { AdminPanelProps, ApiAccessInput } from './api.types';
 
 /** Crédito tal como lo manda `GET /api/credits`: los campos de la tabla más su `id`. */
-export type CreditDto = {
-  id: string;
-  numeroCredito: string;
-  nombre: string;
-  clabe: string;
-  referencia: string;
-  activo: boolean;
-};
+export type CreditDto = z.output<typeof creditDtoSchema>;
 
 /** Respuesta de `GET /api/credits`: una página de créditos y el total de coincidencias. */
-export type CreditListDto = ListPage<CreditDto>;
-
-/** Fila del CSV que no se cargó: su número de fila de datos y el motivo. */
-export type CreditUploadError = {
-  fila: number;
-  motivo: string;
-};
+export type CreditListDto = z.output<typeof creditListSchema>;
 
 /** Resumen de una carga (catálogo o piloto): cuántas filas llegaron, se crearon, se actualizaron y se omitieron. */
-export type CreditLoadSummary = {
-  recibidos: number;
-  insertados: number;
-  actualizados: number;
-  omitidos: number;
-  errores: CreditUploadError[];
-};
+export type CreditLoadSummary = z.output<typeof creditLoadSummarySchema>;
 
-/** Respuesta de `POST /api/credits/upload`: el resumen del catálogo más el de las columnas del piloto. */
-export type CreditUploadSummary = CreditLoadSummary & {
-  piloto: CreditLoadSummary;
+/**
+ * Respuesta de `POST /api/credits/upload`: el resumen del catálogo (con cuántos créditos conservaron su pago porque el
+ * CSV traía la fecha de uno ya cubierto, spec-41) más el de las columnas del piloto.
+ */
+export type CreditUploadSummary = z.output<typeof creditUploadSummarySchema>;
+
+/** Entrada del aviso de pagos conservados: el resumen de la carga. */
+export type CreditUploadSummaryInput = {
+  summary: CreditUploadSummary;
 };
 
 /** Entrada de la búsqueda del panel: el número de crédito escrito (vacío = los últimos cargados). */

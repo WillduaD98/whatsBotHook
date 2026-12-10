@@ -9,7 +9,13 @@ import { moveFunnelStageByBotSafely } from "../services/funnel.service.js";
 import { findProspect, restartProspect } from "../services/prospect.service.js";
 import { upcomingVisitDay } from "../mappers/prospect.mapper.js";
 import { FUNNEL_BOT_ACTOR, FUNNEL_QUALIFYING_STAGE } from "../shared/funnel.constants.js";
-import { PROSPECT_AWAITING_CONFIRMATION, PROSPECT_IN_PROGRESS, PROSPECT_INTENT, PROSPECT_STAGE } from "../shared/prospect.constants.js";
+import {
+  PROSPECT_AWAITING_CONFIRMATION,
+  PROSPECT_IN_PROGRESS,
+  PROSPECT_INTENT,
+  PROSPECT_NOT_ELIGIBLE,
+  PROSPECT_STAGE
+} from "../shared/prospect.constants.js";
 import { PROSPECT_WELCOME_TEXT } from "../shared/prospectMessages.constants.js";
 import type { FlowStepResult } from "../types/flow.types.js";
 import type {
@@ -23,6 +29,7 @@ import type {
 } from "../types/prospect.types.js";
 import { formatSpanishDay } from "../utils/fecha.js";
 import { sendTextAndLog } from "./_shared.js";
+import { replyAsClosedProspect } from "./closedProspect.flow.js";
 import { answeredAsBlocked, blockedAsLateClient } from "./contactBlock.flow.js";
 import { addressProofStep, businessDescriptionStep, fullNameStep, openDaysStep, photosStep } from "./prospectApplication.flow.js";
 import { amountStep, resultStep, termStep } from "./prospectCalculator.flow.js";
@@ -77,6 +84,7 @@ async function resentUpcomingVisit(input: ResendVisitInput): Promise<boolean> {
 /**
  * Entrada por palabra de campaña, "información" o pedir persona sin ser cliente:
  * - contacto bloqueado (spec-35) → el mensaje neutro (uno cada 24 h) y nada más, antes incluso de reenviar C2;
+ * - "No cumplió condiciones" (spec-44) → su motivo (uno cada 24 h); no se reinicia: solo el panel lo reactiva;
  * - visita confirmada que no ha pasado → C2 otra vez;
  * - a la mitad → se le repite la pregunta en la que va;
  * - solicitud POR_CONFIRMAR → C-espera (nunca se reinicia: se borraría la solicitud);
@@ -89,6 +97,10 @@ export async function enterProspectFlow(input: EnterProspectFlowInput): Promise<
   const { waId, opts } = input;
   if (await answeredAsBlocked({ waId, opts })) return;
   const current = await findProspect({ waId });
+  if (current?.outcome === PROSPECT_NOT_ELIGIBLE) {
+    await replyAsClosedProspect({ waId, opts, outcome: current.outcome, sentMedia: false });
+    return;
+  }
   if (await resentUpcomingVisit({ waId, opts, prospect: current })) return;
   if (current && (current.outcome === PROSPECT_IN_PROGRESS || current.outcome === PROSPECT_AWAITING_CONFIRMATION)) {
     await markInProspectFlow({ waId });

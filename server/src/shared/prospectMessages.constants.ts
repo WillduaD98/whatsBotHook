@@ -97,6 +97,22 @@ export const PRIVACY_NOTICE_BUTTONS: readonly MenuButton[] = [
 /** "No acepto" de T-AVISO: termina. */
 export const PRIVACY_REJECTED_TEXT = "Sin tu autorización no podemos continuar. Si cambias de opinión, escríbenos.";
 
+/**
+ * Aviso de "No cumplió condiciones" (spec-44, texto aprobado por WD): lo manda el panel al moverlo a Perdido (si así
+ * lo elige) y es el que recibe si vuelve a escribir (spec-43).
+ */
+export const NOT_ELIGIBLE_TEXT =
+  "Gracias por tu interés en Tanda Ya! 🙏 Revisamos tu solicitud y por el momento no podemos ofrecerte un crédito. " +
+  "Si más adelante cambia la situación de tu negocio, escríbenos y con gusto la revisamos de nuevo.";
+
+/**
+ * Quien no aceptó el aviso y vuelve con fotos, documentos o ubicación (spec-43, precisión de WD): no se guardan y se
+ * le pide no mandarlos.
+ */
+export const PRIVACY_REJECTED_MEDIA_TEXT =
+  "Por favor no nos mandes fotos ni documentos 🙏. Sin tu autorización del aviso de privacidad no podemos hacer tu " +
+  "proceso, por eso no los guardamos. Si cambias de opinión, escribe *Solicitud*.";
+
 /** T7: pide la ubicación del negocio (mensaje de WhatsApp con el botón "Enviar ubicación"). */
 export const LOCATION_REQUEST_TEXT =
   "📍 Compártenos la ubicación de tu negocio para revisar si llegamos hasta ahí. Toca el botón de abajo.";

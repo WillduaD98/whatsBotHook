@@ -1,4 +1,5 @@
-// Pestañas de la Cartera (Vence hoy, Atrasados, Al corriente), cada una con cuántos créditos tiene.
+// Pestañas de la Cartera (Vence hoy, Atrasados, Al corriente y Renovaciones, spec-42), cada una con cuántos créditos
+// tiene.
 import React from 'react';
 import { BUTTON_BASE_CLASS } from '../../lib/buttons';
 import { PORTFOLIO_TABS } from '../../lib/portfolio';

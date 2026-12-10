@@ -21,6 +21,8 @@ import './helpers/clienteQuietReset.js';
 
 const { clienteMocks, testEnv } = harness;
 const PROOF_ID = '64b7f0c2a1b2c3d4e5f60801';
+/** spec-40 (cambio declarado): la revisión escribe por id solo si el comprobante no está descartado (es final). */
+const BY_ID = { _id: PROOF_ID, status: { $ne: 'descartado' } };
 const BUTTON = [{ id: `PROOF_REJECTED:${PROOF_ID}`, title: 'Atención personal' }];
 const PROOF_LEAN = {
   _id: new Types.ObjectId(PROOF_ID), waId: '5215512345678', numeroCredito: '000123', mediaUrl: '/uploads/x.jpg', mimeType: 'image/jpeg',
@@ -38,7 +40,7 @@ beforeEach(() => {
 /** El comprobante pendiente se lee antes de rechazarlo y el rechazo devuelve el estado anterior. */
 function givenPendingProof(): void {
   clienteMocks.paymentProofFindById.mockResolvedValue(PROOF_LEAN);
-  clienteMocks.paymentProofFindByIdAndUpdate.mockResolvedValue(PROOF_LEAN);
+  clienteMocks.paymentProofWriteById.mockResolvedValue(PROOF_LEAN);
 }
 
 describe('rechazar → el aviso con el botón de Atención personalizada', () => {
@@ -55,10 +57,10 @@ describe('rechazar → el aviso con el botón de Atención personalizada', () =>
     const res = await patchProof({ id: PROOF_ID, body: { status: 'rechazado' } });
 
     expect(res.status).toBe(200);
-    expect(clienteMocks.paymentProofFindByIdAndUpdate).toHaveBeenCalledWith(PROOF_ID, { $set: { status: 'rechazado', rejectedPaymentDay: dueDay } });
+    expect(clienteMocks.paymentProofWriteById).toHaveBeenCalledWith(BY_ID, { $set: { status: 'rechazado', rejectedPaymentDay: dueDay } });
     expect(clienteMocks.sendButtons.mock.calls).toStrictEqual([[{ to: WAID, bodyText: text, buttons: BUTTON, senderPhoneNumberId: undefined }]]);
     expect(clienteMocks.sendText).not.toHaveBeenCalled();
-    expect(clienteMocks.paymentProofFindById.mock.invocationCallOrder[0]).toBeLessThan(clienteMocks.paymentProofFindByIdAndUpdate.mock.invocationCallOrder[0] ?? 0);
+    expect(clienteMocks.paymentProofFindById.mock.invocationCallOrder[0]).toBeLessThan(clienteMocks.paymentProofWriteById.mock.invocationCallOrder[0] ?? 0);
   });
 
   it('primero sale de la revisión; después el aviso', async () => {
@@ -79,15 +81,15 @@ describe('rechazar → el aviso con el botón de Atención personalizada', () =>
     expect(board.creditPaymentDb.findOne.mock.calls[0]?.[0]).toStrictEqual({
       $or: [{ 'applications.proofId': PROOF_ID }, { 'history.applications.proofId': PROOF_ID }]
     });
-    expect(clienteMocks.paymentProofFindByIdAndUpdate).toHaveBeenCalledWith(PROOF_ID, { $set: { status: 'rechazado', rejectedPaymentDay: '2026-11-30' } });
+    expect(clienteMocks.paymentProofWriteById).toHaveBeenCalledWith(BY_ID, { $set: { status: 'rechazado', rejectedPaymentDay: '2026-11-30' } });
   });
 
   it('ya estaba rechazado → conserva el día guardado y no se vuelve a avisar', async () => {
     const rejected = { ...PROOF_LEAN, status: 'rechazado', rejectedPaymentDay: '2026-11-30' };
     clienteMocks.paymentProofFindById.mockResolvedValue(rejected);
-    clienteMocks.paymentProofFindByIdAndUpdate.mockResolvedValue(rejected);
+    clienteMocks.paymentProofWriteById.mockResolvedValue(rejected);
     await patchProof({ id: PROOF_ID, body: { status: 'rechazado' } });
-    expect(clienteMocks.paymentProofFindByIdAndUpdate).toHaveBeenCalledWith(PROOF_ID, { $set: { status: 'rechazado', rejectedPaymentDay: '2026-11-30' } });
+    expect(clienteMocks.paymentProofWriteById).toHaveBeenCalledWith(BY_ID, { $set: { status: 'rechazado', rejectedPaymentDay: '2026-11-30' } });
     expect(clienteMocks.sendButtons).not.toHaveBeenCalled();
   });
 });
@@ -99,7 +101,7 @@ describe('rechazar · fallas', () => {
     board.creditPaymentDb.manyLean.mockRejectedValueOnce(new Error('Mongo caído'));
     const res = await patchProof({ id: PROOF_ID, body: { status: 'rechazado' } });
     expect(res.status).toBe(200);
-    expect(clienteMocks.paymentProofFindByIdAndUpdate).toHaveBeenCalledWith(PROOF_ID, { $set: { status: 'rechazado', rejectedPaymentDay: null } });
+    expect(clienteMocks.paymentProofWriteById).toHaveBeenCalledWith(BY_ID, { $set: { status: 'rechazado', rejectedPaymentDay: null } });
     expect(clienteMocks.sendButtons.mock.calls[0]?.[0]?.bodyText).toContain(WITHOUT_DAY);
     const warns = loggedLinesAt({ level: 'warn' });
     expect(warns).toMatchObject([{ proofId: PROOF_ID }]);
@@ -112,7 +114,7 @@ describe('rechazar · fallas', () => {
     clienteMocks.creditAggregate.mockRejectedValueOnce(new Error('Mongo caído'));
     const res = await patchProof({ id: PROOF_ID, body: { status: 'rechazado' } });
     expect(res.status).toBe(200);
-    expect(clienteMocks.paymentProofFindByIdAndUpdate).toHaveBeenCalledWith(PROOF_ID, { $set: { status: 'rechazado', rejectedPaymentDay: null } });
+    expect(clienteMocks.paymentProofWriteById).toHaveBeenCalledWith(BY_ID, { $set: { status: 'rechazado', rejectedPaymentDay: null } });
   });
 
   it('el aviso no sale (fuera de las 24 h) → 200; se registra sin el teléfono', async () => {

@@ -13,6 +13,9 @@ export const MESSAGE_DELIVERY_STATUSES = ["sent", "delivered", "read", "failed"]
 /** Estatus que pone un error de entrega: no reemplaza a "leído" (el cliente ya lo vio). */
 export const MESSAGE_FAILED_STATUS = "failed";
 
+/** Estatus con que se guarda un saliente que Meta aceptó: el primero del avance normal. */
+export const MESSAGE_SENT_STATUS = "sent";
+
 /** Estatus "leído": el último del avance normal. */
 export const MESSAGE_READ_STATUS = "read";
 

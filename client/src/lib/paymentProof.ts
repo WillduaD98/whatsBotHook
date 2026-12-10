@@ -1,15 +1,17 @@
 // Comprobantes de pago en el panel (spec-37: se ven y se revisan en la Cartera): textos de sus estados, las llamadas
-// al servidor (la lista de un crédito o de "Sin crédito ligado", y la revisión) leídas con sus schemas de Zod (§17), y
-// la línea de contexto del pago que toca al validar.
+// al servidor (la lista de un crédito o de "Sin crédito ligado", la revisión y el descarte, spec-40) leídas con sus
+// schemas de Zod (§17), la línea de contexto del pago que toca al validar y la de un descartado.
 import { apiFetch } from './api';
 import { readSchemaResponse } from './apiResponse';
-import { shortWeekDay } from './chatDates';
+import { shortDateTime, shortWeekDay } from './chatDates';
 import { formatPesos } from './pilotoPanel';
 import { paymentProofListSchema, paymentProofSchema } from '../schemas/paymentProof.schema';
 import type { ApiOutcome } from '../types/api.types';
 import type {
   DuePaymentContextInput,
+  PaymentProofDiscardRequestInput,
   PaymentProofDto,
+  PaymentProofInput,
   PaymentProofListDto,
   PaymentProofListRequestInput,
   PaymentProofReviewRequestInput,
@@ -22,11 +24,22 @@ export const PAYMENT_PROOF_STATUS_LABELS: Readonly<Record<PaymentProofStatus, st
   pendiente: 'Pendiente',
   validado: 'Validado',
   rechazado: 'Rechazado',
-  regresado_por_cliente: 'Regresado por cliente'
+  regresado_por_cliente: 'Regresado por cliente',
+  descartado: 'Descartado'
 };
 
-/** Estados que el asesor puede poner ('regresado_por_cliente' solo lo pone el cliente). */
+/**
+ * Estados que el asesor puede poner con "Marcar …" ('regresado_por_cliente' solo lo pone el cliente; 'descartado' tiene
+ * su botón con doble confirmación, spec-40).
+ */
 export const PAYMENT_PROOF_MANUAL_STATUSES: readonly PaymentProofStatus[] = ['pendiente', 'validado', 'rechazado'];
+
+/** Pregunta de la doble confirmación de "Descartar" (texto aprobado por WD, spec-40). */
+export const PAYMENT_PROOF_DISCARD_QUESTION =
+  '¿Descartar este comprobante? El cliente no recibirá ningún mensaje y no se aplicará ningún pago.';
+
+/** Mensaje si el descarte falla sin texto del servidor. */
+export const PAYMENT_PROOF_DISCARD_ERROR_MESSAGE = 'No se pudo descartar el comprobante';
 
 /** Mensaje si la lista falla o el servidor responde algo con forma inesperada. */
 export const PAYMENT_PROOF_LIST_ERROR_MESSAGE = 'Error al cargar comprobantes';
@@ -56,6 +69,26 @@ export async function reviewPaymentProof(input: PaymentProofReviewRequestInput):
     token: input.authToken
   });
   return readSchemaResponse({ response, schema: paymentProofSchema, invalidMessage: PAYMENT_PROOF_UPDATE_ERROR_MESSAGE });
+}
+
+/**
+ * Descarta un comprobante pendiente (spec-40): sin body; quién lo descarta sale de la sesión. El 409 (ya no estaba
+ * pendiente) llega con el texto del servidor.
+ */
+export async function discardPaymentProof(input: PaymentProofDiscardRequestInput): Promise<ApiOutcome<PaymentProofDto>> {
+  const response = await apiFetch({
+    path: `/api/payment-proofs/${encodeURIComponent(input.id)}/discard`,
+    method: 'POST',
+    token: input.authToken
+  });
+  return readSchemaResponse({ response, schema: paymentProofSchema, invalidMessage: PAYMENT_PROOF_DISCARD_ERROR_MESSAGE });
+}
+
+/** Línea de un descartado (texto aprobado por WD, spec-40): "Descartado · {quién} · {fecha}". */
+export function discardedLine(input: PaymentProofInput): string {
+  const { proof } = input;
+  const when = proof.discardedAt ? shortDateTime({ date: proof.discardedAt }) : '—';
+  return `Descartado · ${proof.discardedBy ?? '—'} · ${when}`;
 }
 
 /**

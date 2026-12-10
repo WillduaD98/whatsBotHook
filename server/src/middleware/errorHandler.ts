@@ -1,19 +1,24 @@
-// Traducción central de errores de la API: un DomainError sale con su status y mensaje seguro;
-// cualquier otro error es falla nuestra → se loguean aquí solo campos seguros (sin token, headers ni waId completo)
-// y al cliente solo le llega un 500 genérico.
+// Traducción central de errores de la API: un DomainError sale con su status y mensaje seguro (el rechazo de Meta,
+// además con su code y título, spec-40); cualquier otro error es falla nuestra → se loguean aquí solo campos seguros
+// (sin token, headers ni waId completo) y al cliente solo le llega un 500 genérico.
 import type { ErrorRequestHandler } from "express";
 import { DomainError } from "../errors/DomainError.js";
+import { MetaSendError } from "../errors/MetaErrores.js";
 import { createLogger } from "../utils/logger.js";
 import { toSafeErrorFields } from "../utils/safeError.js";
 
 const log = createLogger("api");
 
 /**
- * Último middleware de la app: `DomainError` → su status con `{ message, code }`; cualquier otro error →
- * 500 genérico. El 500 se loguea solo con campos seguros; el `path` pasa por la redacción del logger
- * (el `waId` de `/api/media/<waId>-…` sale enmascarado). Nunca el error crudo (trae token/headers de Meta).
+ * Último middleware de la app: `MetaSendError` → 502 con `{ message, code, metaCode, metaTitle }` (spec-40); otro
+ * `DomainError` → su status con `{ message, code }`; cualquier otro error → 500 genérico. El 500 se loguea solo con
+ * campos seguros; el `path` pasa por la redacción del logger (el `waId` de `/api/media/<waId>-…` sale enmascarado).
+ * Nunca el error crudo (trae token/headers de Meta).
  */
 export const errorHandler: ErrorRequestHandler = (err, req, res, _next) => {
+  if (err instanceof MetaSendError) {
+    return res.status(err.status).json({ message: err.message, code: err.code, metaCode: err.metaCode, metaTitle: err.metaTitle });
+  }
   if (err instanceof DomainError) {
     return res.status(err.status).json({ message: err.message, code: err.code });
   }

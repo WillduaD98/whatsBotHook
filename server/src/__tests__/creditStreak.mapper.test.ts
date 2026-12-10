@@ -124,6 +124,12 @@ describe('markAutomaticReset · al tercer día hábil sin cubrir (WD, opción C)
     expect(markAutomaticReset({ state: openOn({ dueDay }), now: new Date(`${today}T18:00:00.000Z`) })?.streakEffects).toStrictEqual([{ key: `${dueDay}:reset`, change: 'RESET', appliedAt: null }]);
   });
 
+  // spec-42 (P6): un crédito liquidado ya no tiene pago por cubrir; el barrido no le marca RESET.
+  it('liquidado (lun 14/12 cubierto, hoy jue 17: 3 hábiles) → no se reinicia (null)', () => {
+    const state = { ...openOn({ dueDay: '2026-12-14' }), settledAt: new Date('2026-12-14T18:00:00.000Z') };
+    expect(markAutomaticReset({ state, now: new Date('2026-12-17T18:00:00.000Z') })).toBeNull();
+  });
+
   it('ya tuvo su reinicio → no otra vez (null)', () => {
     const state = { ...openOn({ dueDay: '2026-12-14' }), streakEffects: [{ key: '2026-12-14:reset', change: 'RESET' as const, appliedAt: AT }] };
     expect(markAutomaticReset({ state, now: new Date('2026-12-18T18:00:00.000Z') })).toBeNull();

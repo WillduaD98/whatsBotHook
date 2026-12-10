@@ -37,9 +37,9 @@ export const STATS_DEFAULT_RANGE_DAYS = 30;
 
 /**
  * Ventana de WhatsApp para escribirle a un prospecto sin plantilla: 24 horas desde su último mensaje. Igual que
- * `PROSPECT_CONFIRM_WINDOW_MS` del servidor (que es quien decide; aquí solo se muestra cuánto queda).
+ * `WHATSAPP_FREE_TEXT_WINDOW_MS` del servidor (que es quien decide; aquí solo se muestra cuánto queda).
  */
-export const PROSPECT_CONFIRM_WINDOW_MS = 24 * 60 * 60 * 1000;
+export const WHATSAPP_FREE_TEXT_WINDOW_MS = 24 * 60 * 60 * 1000;
 
 /** Cada cuánto se actualiza "cuánto le queda" en la pantalla de solicitudes (un minuto). */
 export const PROSPECT_COUNTDOWN_REFRESH_MS = 60 * 1000;
