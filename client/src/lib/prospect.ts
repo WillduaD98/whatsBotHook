@@ -1,7 +1,8 @@
-// Solicitudes por confirmar en el panel (spec-12; desde spec-36 viven en el embudo): "Cita confirmada" con la
-// respuesta revisada por su schema, el día de hoy en México (mínimo del selector, sin librería), cuánto queda de las
-// 24 horas y los textos de la solicitud en la ficha del embudo.
-import { confirmedProspectSchema, prospectNotifyFailedSchema } from '../schemas/prospect.schema';
+// Solicitudes por confirmar en el panel (spec-12; desde spec-36 viven en el embudo): "Cita confirmada" y "Reagendar"
+// (spec-45) con la respuesta revisada por su schema, el día de hoy en México (mínimo del selector, sin librería),
+// cuánto queda de las 24 horas y los textos de la solicitud en la ficha del embudo.
+import { visitWithNoticeSchema } from '../schemas/panelNotice.schema';
+import { prospectNotifyFailedSchema } from '../schemas/prospect.schema';
 import type { ApiErrorMessageInput } from '../types/api.types';
 import type {
   ConfirmVisitOutcome,
@@ -12,7 +13,8 @@ import type {
   OpenDaysInput,
   ProspectFlag,
   RemainingMsInput,
-  RemainingWindowInput
+  RemainingWindowInput,
+  VisitDayPostInput
 } from '../types/prospect.types';
 import { apiFetch } from './api';
 import { readApiErrorMessage, readSchemaResponse } from './apiResponse';
@@ -20,6 +22,9 @@ import { WHATSAPP_FREE_TEXT_WINDOW_MS } from './limits';
 
 /** Mensaje si la confirmación llega con una forma inesperada. */
 export const CONFIRM_VISIT_ERROR_MESSAGE = 'Error al confirmar la cita';
+
+/** Mensaje si "Reagendar" falla sin texto del servidor o llega con una forma inesperada. */
+export const RESCHEDULE_VISIT_ERROR_MESSAGE = 'Error al reagendar la cita';
 
 /** Aviso cuando ya pasaron las 24 horas (texto de spec-12). */
 export const WINDOW_CLOSED_TEXT = 'Pasaron 24 horas desde su último mensaje: WhatsApp no deja escribirle. Espera a que vuelva a escribir.';
@@ -82,16 +87,32 @@ async function isNotifyFailed(input: ApiErrorMessageInput): Promise<boolean> {
  * salió y la solicitud volvió a pendiente, el aviso para reintentar. Otro error → se lanza con el mensaje genérico.
  */
 export async function confirmProspectVisit(input: ConfirmVisitRequestInput): Promise<ConfirmVisitOutcome> {
-  const response = await apiFetch({
-    path: `/api/prospects/${encodeURIComponent(input.id)}/confirm`,
+  const response = await postVisitDay({ ...input, action: 'confirm' });
+  if (REJECTION_STATUSES.includes(response.status)) return { status: 'rejected', message: await readApiErrorMessage({ response }) };
+  if (await isNotifyFailed({ response })) return { status: 'rejected', message: VISIT_NOTICE_FAILED_TEXT };
+  return readSchemaResponse({ response, schema: visitWithNoticeSchema, invalidMessage: CONFIRM_VISIT_ERROR_MESSAGE });
+}
+
+/** Manda el día de la visita a "Cita confirmada" (`confirm`) o a "Reagendar" (`reschedule`, spec-45). */
+async function postVisitDay(input: VisitDayPostInput): Promise<Response> {
+  return apiFetch({
+    path: `/api/prospects/${encodeURIComponent(input.id)}/${input.action}`,
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ visitDate: input.visitDate }),
     token: input.authToken
   });
+}
+
+/**
+ * "Reagendar" con el día nuevo (spec-45). Si el servidor lo rechaza (día pasado, el mismo día, no existe, la cita ya
+ * cambió), devuelve su mensaje para mostrarlo; si no, la solicitud con el día nuevo y cómo le fue al aviso. Otro
+ * error → se lanza con el mensaje genérico.
+ */
+export async function rescheduleProspectVisit(input: ConfirmVisitRequestInput): Promise<ConfirmVisitOutcome> {
+  const response = await postVisitDay({ ...input, action: 'reschedule' });
   if (REJECTION_STATUSES.includes(response.status)) return { status: 'rejected', message: await readApiErrorMessage({ response }) };
-  if (await isNotifyFailed({ response })) return { status: 'rejected', message: VISIT_NOTICE_FAILED_TEXT };
-  return readSchemaResponse({ response, schema: confirmedProspectSchema, invalidMessage: CONFIRM_VISIT_ERROR_MESSAGE });
+  return readSchemaResponse({ response, schema: visitWithNoticeSchema, invalidMessage: RESCHEDULE_VISIT_ERROR_MESSAGE });
 }
 
 /** Hoy en México (`YYYY-MM-DD`): el día más temprano que se puede elegir para la visita. */

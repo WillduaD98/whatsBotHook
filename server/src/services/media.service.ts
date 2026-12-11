@@ -1,20 +1,25 @@
-// Descarga de media entrante de WhatsApp (Graph API de Meta) y guardado en el directorio privado del server; y el
-// borrado de los archivos de una persona que se borra por inactividad (spec-34).
+// Descarga de media entrante de WhatsApp (Graph API de Meta) y guardado en el directorio privado del server, con su
+// peso, tiempo máximo y corte por el tope diario del número (spec-48); y el borrado de los archivos de una persona que
+// se borra por inactividad (spec-34).
 import axios from "axios";
 import fs from "fs";
 import path from "path";
-import type { Readable } from "stream";
+import { Transform, type Readable } from "stream";
 import { pipeline } from "stream/promises";
 import { env } from "../config/env.js";
 import { privateMediaPath, uploadsPath } from "../config/paths.js";
 import { MediaError } from "../errors/MediaErrores.js";
 import { metaMediaUrlResponseSchema } from "../schemas/metaMediaUrl.schema.js";
-import { MAX_MEDIA_REDIRECTS } from "../shared/limits.constants.js";
+import { MAX_MEDIA_REDIRECTS, MEDIA_DOWNLOAD_TIMEOUT_MS, MEDIA_URL_TIMEOUT_MS } from "../shared/limits.constants.js";
 import type {
+  ByteLimit,
+  ByteLimitInput,
   DownloadFailureLogInput,
   MediaDownloadInput,
+  MediaDownloadOutcome,
   MediaFilesDeleteInput,
   MediaUrlRequestInput,
+  MetaMediaInfo,
   RedirectGuard,
   RedirectGuardInput,
   StreamToFileInput
@@ -26,19 +31,23 @@ import { toSafeErrorFields } from "../utils/safeError.js";
 
 const log = createLogger("media");
 
+/** Descarga que no se pudo hacer (origen fuera de la allowlist, rechazo, red, tiempo, escritura). */
+const DOWNLOAD_FAILED: MediaDownloadOutcome = { status: "FAILED" };
+
 /**
- * Pide a Graph la URL temporal de descarga de un media de WhatsApp. `null` si Meta falla o si la
- * respuesta no trae `url` como string (se valida con Zod, §17). El error se loguea solo con campos seguros (sin token
- * ni headers).
+ * Pide a Graph la URL temporal de descarga de un media de WhatsApp y el peso que anuncia (spec-48), con tiempo máximo
+ * (`MEDIA_URL_TIMEOUT_MS`). `null` si Meta falla o tarda, o si la respuesta no trae `url` como string (Zod, §17). El
+ * error se loguea solo con campos seguros (sin token ni headers).
  */
-export async function getMediaUrl(input: MediaUrlRequestInput): Promise<string | null> {
+export async function getMediaUrl(input: MediaUrlRequestInput): Promise<MetaMediaInfo | null> {
   try {
     const url = `https://graph.facebook.com/${env.GRAPH_VERSION}/${input.mediaId}`;
     const response = await axios.get<unknown>(url, {
-      headers: { Authorization: `Bearer ${env.WHATSAPP_TOKEN}` }
+      headers: { Authorization: `Bearer ${env.WHATSAPP_TOKEN}` },
+      timeout: MEDIA_URL_TIMEOUT_MS
     });
     const parsed = metaMediaUrlResponseSchema.safeParse(response.data);
-    return parsed.success ? parsed.data.url : null;
+    return parsed.success ? { url: parsed.data.url, fileSize: parsed.data.file_size } : null;
   } catch (error) {
     log.error("Error al obtener URL del media", { error: toSafeErrorFields(error) });
     return null;
@@ -54,17 +63,20 @@ export async function getMediaUrl(input: MediaUrlRequestInput): Promise<string |
  * Solo descarga si el origen de `mediaUrl` está en `allowedOrigins` (default: servidor de media de Meta); si no,
  * no hace la petición, así que el token no sale (spec-00 F6b, §24). Lo mismo vale para cada redirect (F6b2):
  * un destino fuera de la allowlist se aborta antes de pedirlo. `allowedOrigins` se pasa solo en tests.
- * Cualquier fallo (rechazo, red, escritura) → `null`, sin archivo a medias y con log de campos seguros.
+ * Con `maxBytes` (spec-48) la descarga se corta en cuanto se pasa (`OVER_QUOTA`), y toda la descarga tiene un tiempo
+ * máximo (`MEDIA_DOWNLOAD_TIMEOUT_MS`). Cualquier otro fallo (rechazo, red, tiempo, escritura) → `FAILED`. En los dos
+ * casos no queda archivo a medias; el log lleva solo campos seguros.
  */
-export async function downloadMedia(input: MediaDownloadInput): Promise<string | null> {
+export async function downloadMedia(input: MediaDownloadInput): Promise<MediaDownloadOutcome> {
   const { mediaUrl, filename } = input;
   const allowedOrigins = input.allowedOrigins ?? META_MEDIA_ORIGINS;
   if (!isAllowedMediaUrl(mediaUrl, allowedOrigins)) {
     log.warn("Descarga de media rechazada: origen fuera de la allowlist", { host: readUrlHost(mediaUrl) });
-    return null;
+    return DOWNLOAD_FAILED;
   }
 
   const redirectGuard = createRedirectGuard({ allowedOrigins });
+  const byteLimit = createByteLimit({ maxBytes: input.maxBytes });
   try {
     const response = await axios.request<Readable>({
       method: "GET",
@@ -72,14 +84,36 @@ export async function downloadMedia(input: MediaDownloadInput): Promise<string |
       responseType: "stream",
       headers: { Authorization: `Bearer ${env.WHATSAPP_TOKEN}` },
       maxRedirects: MAX_MEDIA_REDIRECTS,
-      beforeRedirect: redirectGuard.beforeRedirect
+      beforeRedirect: redirectGuard.beforeRedirect,
+      signal: AbortSignal.timeout(MEDIA_DOWNLOAD_TIMEOUT_MS)
     });
-    await writeStreamToFile({ source: response.data, filePath: path.join(privateMediaPath, filename) });
-    return buildUploadsMediaUrl(filename);
+    const filePath = path.join(privateMediaPath, filename);
+    await writeStreamToFile({ source: response.data, byteLimit: byteLimit.stream, filePath });
+    return { status: "DOWNLOADED", mediaUrl: buildUploadsMediaUrl(filename), bytes: byteLimit.bytes() };
   } catch (error) {
+    if (byteLimit.exceeded()) return { status: "OVER_QUOTA" };
     logDownloadFailure({ error, rejectedRedirectHost: redirectGuard.rejectedHost() });
-    return null;
+    return DOWNLOAD_FAILED;
   }
+}
+
+/**
+ * Cuenta los bytes que pasan hacia el disco y, si se pasan de `maxBytes`, corta el flujo con error (spec-48): el
+ * archivo a medias lo borra `writeStreamToFile`. Sin `maxBytes` solo cuenta.
+ */
+function createByteLimit(input: ByteLimitInput): ByteLimit {
+  const { maxBytes } = input;
+  let bytes = 0;
+  let exceeded = false;
+  const stream = new Transform({
+    transform(chunk: Buffer, _encoding, callback) {
+      bytes += chunk.length;
+      if (maxBytes === undefined || bytes <= maxBytes) return callback(null, chunk);
+      exceeded = true;
+      return callback(new MediaError({ mediaCode: "MEDIA_DAILY_QUOTA" }));
+    }
+  });
+  return { stream, bytes: () => bytes, exceeded: () => exceeded };
 }
 
 /**
@@ -112,14 +146,15 @@ function logDownloadFailure(input: DownloadFailureLogInput): void {
 }
 
 /**
- * Escribe el stream completo en `filePath` (crea el directorio si falta) y espera a que termine (R23).
- * Si la escritura falla, borra el archivo parcial y relanza el error original para que el llamador lo loguee.
+ * Escribe el stream completo en `filePath`, pasando por el contador de bytes (crea el directorio si falta), y espera a
+ * que termine (R23). Si la escritura falla o el contador corta (spec-48), borra el archivo parcial y relanza el error
+ * original para que el llamador lo maneje.
  */
 async function writeStreamToFile(input: StreamToFileInput): Promise<void> {
-  const { source, filePath } = input;
+  const { source, byteLimit, filePath } = input;
   try {
     await fs.promises.mkdir(path.dirname(filePath), { recursive: true });
-    await pipeline(source, fs.createWriteStream(filePath));
+    await pipeline(source, byteLimit, fs.createWriteStream(filePath));
   } catch (error) {
     await fs.promises.rm(filePath, { force: true });
     throw error;

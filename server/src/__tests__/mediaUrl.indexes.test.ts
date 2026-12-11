@@ -38,9 +38,16 @@ describe('Message · índice de mediaUrl', () => {
     expect(compound.options.partialFilterExpression).toEqual({ messageId: { $exists: true, $ne: null } });
   });
 
-  // spec-40 (cambio declarado): + el del último recordatorio de cada crédito de la Cartera.
-  it('no aparece ningún otro índice (los 3 previos + mediaUrl + pendientes de spec-14 A6b + recordatorios de spec-40)', () => {
-    expect(indexes).toHaveLength(6);
+  // spec-40 (cambio declarado): + el del último recordatorio de cada crédito de la Cartera. spec-49 (M7): + el del chat
+  // por páginas.
+  it('no aparece ningún otro índice (los 3 previos + mediaUrl + pendientes de spec-14 A6b + recordatorios de spec-40 + chat por páginas de spec-49)', () => {
+    expect(indexes).toHaveLength(7);
+  });
+
+  // spec-49 M7: el chat se lee por páginas, los más recientes de un teléfono en el orden (createdAt, _id).
+  it('existe { waId: 1, createdAt: -1, _id: -1 } (en ese orden) y NO unique ni parcial', () => {
+    const index = findIndex(indexes, { waId: 1, createdAt: -1, _id: -1 });
+    expect([index.options.unique, index.options.partialFilterExpression]).toStrictEqual([undefined, undefined]);
   });
 
   // spec-40 (decisión 4): el último recordatorio de un crédito se lee por número y fecha, solo de los que lo llevan.

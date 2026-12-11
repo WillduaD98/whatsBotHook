@@ -203,3 +203,21 @@ Orden acordado con WD (2026-12-02): spec-06 ✅ → spec-07 ✅ → 1 (eliminar 
 - **spec-42 PASA FINAL (2026-12-10).** spec-40, 41 y 42 pendientes del commit de WD. Sigue spec-43.
 - **spec-43 PASA FINAL (2026-12-10).** Sigue spec-44.
 - **spec-44 PASA FINAL (2026-12-10).** spec-40 a 44 tienen PASA y esperan el commit de WD. Cola vacía; lo siguiente que se recomienda es el disco de Render.
+- **spec-45 (regresar una cita y Reagendar) escrito como propuesta (2026-12-10)**, a partir del bug que reportó WD. Espera la aprobación de WD.
+- **spec-45 aprobado por WD (2026-12-10).** Va al inventario y a la foto.
+- **spec-45: OK DE EDICIÓN (2026-12-10).** Script de datos atorados → spec-45b.
+- **spec-46 (monto y frecuencia al colocar) aprobado por WD (2026-12-10).** En cola después de spec-45.
+- **spec-45 PASA FINAL (2026-12-10).** Siguen spec-45b (el script) y luego spec-46.
+- **spec-45b PASA FINAL (2026-12-10).** Sigue spec-46.
+- **spec-46: OK DE EDICIÓN (2026-12-10).**
+- **spec-46 PASA FINAL (2026-12-10).** spec-45, 45b y 46 esperan el commit de WD. Cola vacía; lo siguiente que se recomienda es el disco de Render.
+- spec-45b: WD decidió no correrlo; se queda en el código.
+- **spec-47 (auditoría de seguridad, solo lectura): plan escrito (2026-12-10).** Pendiente de enseñárselo a WD.
+- **spec-47 aprobado por WD con el agregado 14 y despachado al Revisor (2026-12-10).**
+- **spec-47: el reporte de la auditoría llegó (2026-12-10):** 4 altos, 8 medios, 14 bajos. Pendiente de que WD decida.
+- **spec-48 (arreglos de seguridad 1: A4, A3, M4 y M6): plan escrito (2026-12-10).**
+- 2026-12-10 spec-48 APROBADO por WD (A4 + A3 + M4 + tope diario de 300 MB por número); despachado: inventario del Implementador y foto del Revisor. Pendiente de WD: el texto del aviso con RATE_LIMITED.
+- 2026-12-10 spec-48 PASA (A4 + A3 + M4 + tope diario de 300 MB por número). 4632/4632. Pendiente: el texto de WD para el 429 de plantillas; deploy de servidor y panel juntos; WD revisa TRUST_PROXY=1 en Render.
+- 2026-12-10 spec-48 PASA FINAL: WD aprobó el texto del 429 de plantillas. Listo para deploy (servidor y panel juntos; TRUST_PROXY=1).
+- 2026-12-11 spec-49 APROBADO por WD (sesión fija de 1 h; botón que cierra las sesiones de todos; chat como WhatsApp, de 50 en 50; tope del bot de 20 mensajes por minuto por número). Despachado.
+- 2026-12-11 spec-49 PASA FINAL (sesión fija de 1 h + botón que cierra las sesiones de todos; chat de 50 en 50; estadísticas con tope de 500; tope del bot de 20 mensajes por minuto). 4680/4680. Deploy junto con spec-48.

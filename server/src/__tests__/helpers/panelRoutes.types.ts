@@ -40,3 +40,47 @@ export type PaymentReminderPostInput = {
 export type VideoFormInput = {
   filename: string;
 };
+
+/** Entrada de `bearerFor`: otro usuario del panel (spec-48: dos usuarios distintos no comparten el doble clic). */
+export type PanelUserInput = {
+  username: string;
+};
+
+/** Entrada de `chatMessages` (messages.chatPage.routes.test.ts): del mensaje `from` al `to` (incluidos) de ese chat. */
+export type ChatMessagesRangeInput = {
+  from: number;
+  to: number;
+  waId: string;
+  /** Todos con la misma fecha (desempate por id); si no, uno por segundo. */
+  sameInstant?: boolean;
+};
+
+/** Entrada de `chatPage` (messages.chatPage.routes.test.ts): la consulta tal como la manda el panel (`?before=…`). */
+export type ChatPageQueryInput = {
+  query: string;
+};
+
+/** Entrada de `expectedPage` (messages.chatPage.routes.test.ts): los mensajes `from`..`to` del chat y `hasMore`. */
+export type ExpectedChatPageInput = {
+  from: number;
+  to: number;
+  hasMore: boolean;
+  sameInstant?: boolean;
+};
+
+/** Entrada de `createdAtOf` (messages.chatPage.routes.test.ts): el número del mensaje y si todos van en el mismo instante. */
+export type ChatMessageAtInput = {
+  index: number;
+  sameInstant: boolean | undefined;
+};
+
+/** Entrada de `chatMessageId` (messages.chatPage.routes.test.ts): el número del mensaje y su chat. */
+export type ChatMessageIdInput = {
+  index: number;
+  waId: string;
+};
+
+/** Entrada de `cursor` (messages.chatPage.routes.test.ts): el número del mensaje del chat del panel. */
+export type ChatCursorInput = {
+  index: number;
+};

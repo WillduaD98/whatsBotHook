@@ -84,7 +84,9 @@ describe('GET /api/funnel/conversation/:conversationId · la ficha', () => {
       // spec-31: sin solicitud de prospecto, `application` en null.
       application: null,
       // spec-35 (cambio declarado): nunca se bloqueó → historial del bloqueo vacío.
-      blockHistory: []
+      blockHistory: [],
+      // spec-46 (cambio declarado): sin tarjeta, nunca se colocó → sin monto ni frecuencia.
+      placed: null
     });
     expect(funnelBoardDb.metaEventFind).not.toHaveBeenCalled();
     expect(funnelBoardDb.conversation.findById).toHaveBeenCalledWith(CONVERSATION_ID, { waId: 1 });

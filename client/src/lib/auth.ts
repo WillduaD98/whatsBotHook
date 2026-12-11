@@ -1,8 +1,29 @@
 // Login del panel (spec-06 E3): la llamada al servidor, la validación en runtime de su respuesta (§1, §17) sin `as`
-// y los mensajes que ve el usuario (los mismos de antes).
+// y los mensajes que ve el usuario (los mismos de antes). También "Cerrar todas las sesiones" (spec-49).
 import { apiFetch } from './api';
-import type { LoginOutcome, LoginRequestInput, LoginResponse } from '../types/auth.types';
-import { isRecord } from './apiResponse';
+import type { ApiOutcome } from '../types/api.types';
+import type { LoginOutcome, LoginRequestInput, LoginResponse, LogoutAllRequestInput } from '../types/auth.types';
+import { isRecord, readApiErrorMessage } from './apiResponse';
+
+/** Textos de "Cerrar todas las sesiones" (spec-49); la pregunta la aprobó WD. */
+export const LOGOUT_ALL_TEXTS = {
+  button: 'Cerrar todas las sesiones',
+  question: '¿Cerrar la sesión en todas las computadoras y celulares? Tendrás que volver a entrar.',
+  confirm: 'Cerrar todas',
+  saving: 'Cerrando…',
+  failed: 'No se pudieron cerrar las sesiones'
+} as const;
+
+/**
+ * Cierra las sesiones de todos los usuarios del panel, la propia incluida. 204 → hecho; 401 → sesión vencida; otro
+ * error → se lanza con el mensaje del servidor (p. ej. el 429 "Vas muy rápido…").
+ */
+export async function requestLogoutAll(input: LogoutAllRequestInput): Promise<ApiOutcome<null>> {
+  const response = await apiFetch({ path: '/api/auth/logout-all', method: 'POST', token: input.authToken });
+  if (response.status === 204) return { status: 'ok', data: null };
+  if (response.status === 401) return { status: 'unauthorized' };
+  throw new Error(await readApiErrorMessage({ response }));
+}
 
 /** Mensajes del login, tal como estaban. */
 export const LOGIN_MESSAGES = {

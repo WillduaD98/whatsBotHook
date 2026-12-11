@@ -52,7 +52,12 @@ import { toCoverageDetailDto } from "./funnelCoverage.mapper.js";
 import { creditContactOf } from "./credit.mapper.js";
 import { toMetaEventDto } from "./metaEvents.mapper.js";
 import { allowedManualMoves, isStaleInStage, movedByForColumn } from "./funnel.mapper.js";
-import { toFunnelApplicationDto, toFunnelProspectAnswersDto, toPendingConfirmationDto } from "./funnelDetail.mapper.js";
+import {
+  toFunnelApplicationDto,
+  toFunnelPlacedDto,
+  toFunnelProspectAnswersDto,
+  toPendingConfirmationDto
+} from "./funnelDetail.mapper.js";
 
 /** Query de la lista del tablero; si no cumple el schema → 400 "Revisa los datos e intenta de nuevo." (sin detalles). */
 export function toFunnelBoardQuery(input: FunnelBoardQueryInput): FunnelBoardQuery {
@@ -295,9 +300,10 @@ export function toFunnelStageChangeDto(input: FunnelStageChangeDtoInput): Funnel
 
 /**
  * Respuesta de la ficha: la tarjeta, su historial (lo más reciente primero), "Datos del prospecto" y su solicitud
- * (spec-31, con la hora de su último mensaje para el aviso de 24 h; los dos `null` si nunca fue prospecto), su
- * conversación para el chat (`null` si no ha escrito; con el sello si está bloqueada), sus eventos a Meta (spec-17
- * C1b; `[]` si no hay) y sus bloqueos y desbloqueos (spec-35; `[]` si nunca se bloqueó).
+ * (spec-31, con la hora de su último mensaje para el aviso de 24 h; los dos `null` si nunca fue prospecto), el monto y
+ * la frecuencia de cuando se colocó (spec-46; `null` si nunca), su conversación para el chat (`null` si no ha
+ * escrito; con el sello si está bloqueada), sus eventos a Meta (spec-17 C1b; `[]` si no hay) y sus bloqueos y
+ * desbloqueos (spec-35; `[]` si nunca se bloqueó).
  */
 export function toFunnelLeadDetailDto(input: FunnelLeadDetailDtoInput): FunnelLeadDetailDto {
   const { detail, now } = input;
@@ -307,7 +313,14 @@ export function toFunnelLeadDetailDto(input: FunnelLeadDetailDtoInput): FunnelLe
     card: toFunnelCardDto({ card: detail.card, now, withPendingMessages: true }),
     history: detail.history.map((change) => toFunnelStageChangeDto({ change })),
     answers: answers ? toFunnelProspectAnswersDto({ answers }) : null,
-    application: application ? toFunnelApplicationDto({ application, lastUserInteractionAt: conversation?.lastUserInteractionAt }) : null,
+    application: application
+      ? toFunnelApplicationDto({
+          application,
+          lastUserInteractionAt: conversation?.lastUserInteractionAt,
+          leadStage: detail.card.lead?.stage ?? null
+        })
+      : null,
+    placed: toFunnelPlacedDto({ lead: detail.card.lead }),
     conversation: conversation ? toConversationDto({ conversation, creditContact, block }) : null,
     metaEvents: detail.metaEvents.map((event) => toMetaEventDto({ event })),
     blockHistory: detail.blockHistory.map((change) => toContactBlockChangeDto({ change }))

@@ -26,7 +26,10 @@ import type {
   prospectStepSchema
 } from '../schemas/funnel.schema';
 import type { ApiAccessInput, ApiOutcome, ApiRejection } from './api.types';
-import type { FunnelMoveConfirmInput, FunnelMoveResultDto } from './lostNotice.types';
+import type { FunnelMoveConfirmInput, FunnelMoveResultDto, PanelNoticeState } from './panelNotice.types';
+import type { VisitConfirmedInput } from './prospect.types';
+import type { FunnelPlacedBody, FunnelPlacedDraft } from './funnelPlaced.types';
+import type { FunnelRescheduleState } from './visitReschedule.types';
 
 /** Una etapa del embudo (las del prospecto y Perdido). */
 export type FunnelStage = z.output<typeof funnelStageSchema>;
@@ -183,10 +186,11 @@ export type FunnelMoveChoice = {
 };
 
 /**
- * Body de `POST /api/funnel/:id/move`: la etapa que se vio, a dónde va, el motivo si va a Perdido y, solo con "No
- * cumplió condiciones", si se le avisa por WhatsApp (spec-44).
+ * Body de `POST /api/funnel/:id/move`: la etapa que se vio, a dónde va, el motivo si va a Perdido, solo con "No
+ * cumplió condiciones" si se le avisa por WhatsApp (spec-44) y solo con Crédito colocado el monto y la frecuencia
+ * (spec-46).
  */
-export type FunnelMoveBody = {
+export type FunnelMoveBody = FunnelPlacedBody & {
   from: FunnelStage;
   to: FunnelStage;
   lostReason?: FunnelLostReason;
@@ -211,12 +215,13 @@ export type FunnelMoveRequestInput = Pick<ApiAccessInput, 'authToken'> & {
 };
 
 /**
- * Entrada de `toMoveBody`: la etapa en que se vio la tarjeta, a dónde se eligió moverla y si se le avisa (`null` si
- * el movimiento no pregunta, spec-44).
+ * Entrada de `toMoveBody`: la etapa en que se vio la tarjeta, a dónde se eligió moverla, si se le avisa (`null` si
+ * el movimiento no pregunta, spec-44) y el monto y la frecuencia capturados (solo cuentan con Crédito colocado).
  */
 export type FunnelMoveBodyInput = FunnelMoveConfirmInput & {
   from: FunnelStage;
   choice: FunnelMoveChoice;
+  placed: FunnelPlacedDraft;
 };
 
 /** Entrada de las funciones sobre una tarjeta (título, búsqueda, abrir su ficha o su "Mover a…"). */
@@ -326,6 +331,8 @@ export type FunnelMoveChoiceInput = {
 /** Lo que está por moverse: la tarjeta y lo elegido (al arrastrar ya viene la etapa; con el botón, todavía no). */
 export type FunnelPendingMove = FunnelCardInput & {
   choice: FunnelMoveChoice | null;
+  /** Monto y frecuencia que se van capturando para Crédito colocado (spec-46); empiezan vacíos. */
+  placed: FunnelPlacedDraft;
 };
 
 /** Entrada de `open`: la tarjeta y, si se arrastró, la etapa de la columna donde se soltó. */
@@ -349,6 +356,7 @@ export type FunnelMoveState = {
   noticeText: string | null;
   open: (input: FunnelOpenMoveInput) => void;
   choose: (input: FunnelMoveChoiceInput) => void;
+  setPlaced: (input: FunnelPlacedDraft) => void;
   close: () => void;
   confirm: (input: FunnelMoveConfirmInput) => Promise<void>;
   dismissNotice: () => void;
@@ -402,14 +410,17 @@ export type FunnelConfirmVisitHookInput = ApiAccessInput & {
   onConfirmed: () => void;
 };
 
-/** Estado de "Confirmar cita": lo pendiente, el texto del servidor si no se puede, y abrir, cerrar y terminar. */
-export type FunnelConfirmVisitState = {
+/**
+ * Estado de "Confirmar cita": lo pendiente, el texto del servidor si no se puede, abrir, cerrar y terminar, y el texto
+ * de cómo le fue a C2 (spec-48).
+ */
+export type FunnelConfirmVisitState = PanelNoticeState & {
   pending: FunnelConfirmVisitPending | null;
   error: string | null;
   open: (input: FunnelConfirmVisitOpenInput) => void;
   openFromDrop: (input: FunnelCardInput) => void;
   close: () => void;
-  done: () => Promise<void>;
+  done: (input: VisitConfirmedInput) => Promise<void>;
 };
 
 /**
@@ -444,6 +455,7 @@ export type FunnelScreenState = FunnelTabInput &
     selectPane: (input: FunnelContactPaneInput) => void;
     move: FunnelMoveState;
     confirmVisit: FunnelConfirmVisitState;
+    reschedule: FunnelRescheduleState;
   };
 
 /** Entrada de `onChange` del buscador: lo escrito. */

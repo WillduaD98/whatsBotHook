@@ -15,6 +15,8 @@ import { Message } from "../models/Message.js";
 import { MetaConversionEvent } from "../models/MetaConversionEvent.js";
 import { Prospect } from "../models/Prospect.js";
 import { ProspectArchive } from "../models/ProspectArchive.js";
+import { ProspectVisitChange } from "../models/ProspectVisitChange.js";
+import { ClienteVerificationAttempt } from "../models/ClienteVerificationAttempt.js";
 import { PROSPECT_PURGE_CLAIM_LEASE_MS, PROSPECT_PURGE_INACTIVE_MS, PROSPECT_PURGE_NOTICE_MS } from "../shared/limits.constants.js";
 import { META_EVENT_PENDING_STATUS } from "../shared/metaEvents.constants.js";
 import type { CampaignTouchKeywordsLean } from "../types/campaign.types.js";
@@ -94,9 +96,10 @@ async function writeArchive(input: PurgePersonDataInput): Promise<void> {
 }
 
 /**
- * Borra sus archivos y sus datos (mensajes, solicitud, tarjeta e historial del embudo, campaña, anuncio y eventos a Meta
- * ya terminados) y al final su conversación, solo si sigue inactiva con el mismo filtro del reclamo (si a media corrida
- * le escribió el equipo o la tomó un asesor, se queda). `true` si la conversación se borró.
+ * Borra sus archivos y sus datos (mensajes, solicitud y sus cambios de día, tarjeta e historial del embudo, campaña,
+ * anuncio y eventos a Meta ya terminados) y al final su conversación, solo si sigue inactiva con el mismo filtro del
+ * reclamo (si a media corrida le escribió el equipo o la tomó un asesor, se queda). `true` si la conversación se
+ * borró.
  */
 async function deletePersonData(input: PurgePersonDataInput): Promise<boolean> {
   const { conversation, cutoff } = input;
@@ -112,6 +115,8 @@ async function deletePersonData(input: PurgePersonDataInput): Promise<boolean> {
     Prospect.deleteMany({ waId }),
     FunnelLead.deleteMany({ waId }),
     FunnelStageChange.deleteMany({ waId }),
+    ProspectVisitChange.deleteMany({ waId }),
+    ClienteVerificationAttempt.deleteMany({ waId }),
     CampaignTouch.deleteMany({ waId }),
     AdReferral.deleteMany({ waId }),
     MetaConversionEvent.deleteMany({ waId, status: { $ne: META_EVENT_PENDING_STATUS } })

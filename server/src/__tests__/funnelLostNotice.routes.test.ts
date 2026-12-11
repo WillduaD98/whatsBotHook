@@ -11,7 +11,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { funnelBoardDb } from './helpers/funnelBoardDbMocks.js';
 import { funnelDb } from './helpers/funnelDbMocks.js';
 import { LEAD_ID, LEAD_WAID, leadAt } from './helpers/funnelFixtures.js';
-import { funnelRequest } from './helpers/funnelRoutesHarness.js';
+import { bearerFor, funnelRequest } from './helpers/funnelRoutesHarness.js';
 import type { LastMessageAtInput, LostMoveInput, LostMoveResult } from './helpers/funnelTest.types.js';
 import { parseJson } from './helpers/json.js';
 import { loggedLinesAt } from './helpers/loggedLines.js';
@@ -169,15 +169,24 @@ describe('el movimiento va primero', () => {
     expect([result.status, funnelBoardDb.prospectUpdateOne.mock.calls, funnelBoardDb.sendText.mock.calls]).toStrictEqual([409, [], []]);
   });
 
-  it('doble clic: el segundo pierde la escritura condicional → 409 y UN solo aviso', async () => {
+  it('dos usuarios a la vez: el segundo pierde la escritura condicional → 409 y UN solo aviso', async () => {
     const before = leadAt({ stage: 'SOLICITUD_COMPLETA' });
     funnelDb.leadByIdLean.mockResolvedValueOnce(before)
       .mockResolvedValueOnce(leadAt({ stage: 'PERDIDO', lostReason: 'NO_CUMPLE_CONDICIONES', stageBeforeLost: 'SOLICITUD_COMPLETA' }))
       .mockResolvedValueOnce(before);
     funnelDb.leadUpdateOne.mockResolvedValueOnce(MOVED_UPDATE).mockResolvedValueOnce(LOST_UPDATE);
     const first = await moveWith({ json: { ...NOT_ELIGIBLE_MOVE, notify: true } });
-    const second = await funnelRequest({ method: 'POST', path: MOVE_PATH, json: { ...NOT_ELIGIBLE_MOVE, notify: true } });
+    const authorization = bearerFor({ username: 'otro-usuario' });
+    const second = await funnelRequest({ method: 'POST', path: MOVE_PATH, json: { ...NOT_ELIGIBLE_MOVE, notify: true }, authorization });
     expect([first.status, second.status, funnelBoardDb.sendText.mock.calls.length]).toStrictEqual([200, 409, 1]);
+  });
+
+  it('spec-48 (cambio declarado, M4.1): doble clic del mismo usuario → el segundo se corta antes con 429; un solo aviso', async () => {
+    givenMovableLead();
+    const first = await moveWith({ json: { ...NOT_ELIGIBLE_MOVE, notify: true } });
+    const second = await funnelRequest({ method: 'POST', path: MOVE_PATH, json: { ...NOT_ELIGIBLE_MOVE, notify: true } });
+    expect([first.status, second.status, JSON.parse(second.text)]).toStrictEqual([200, 429, { message: 'Vas muy rápido. Espera 10 segundos y vuelve a intentar.', code: 'DEMASIADOS_INTENTOS', retryAfterSeconds: 10 }]);
+    expect(funnelBoardDb.sendText).toHaveBeenCalledTimes(1);
   });
 
   it('la solicitud se cierra con el motivo: escritura condicional (solo si se puede cerrar), guarda cómo iba y limpia el tope de 24 h', async () => {

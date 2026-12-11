@@ -2,7 +2,7 @@
 import type { AttentionPendingRow } from '../../types/attention.types.js';
 import type { CreditContactRow } from '../../types/credit.types.js';
 import type { JsonBody } from './broadcastTest.types.js';
-import type { PanelJsonBody } from './panelRoutes.types.js';
+import type { PanelJsonBody, PanelRequestInput } from './panelRoutes.types.js';
 import type { FunnelLeadLean, FunnelLostReason, FunnelProspectStage, FunnelStage } from '../../types/funnel.types.js';
 import type { UpdateWithAggregationPipeline } from 'mongoose';
 import type { ConversationLean } from '../../types/conversation.types.js';
@@ -217,4 +217,30 @@ export type LostMoveInput = {
 export type LostMoveResult = {
   status: number;
   notice: JsonBody[string];
+};
+
+/** spec-45: la etapa a la que queda la tarjeta después de moverla desde "Cita agendada". */
+export type ScheduledLeadMoveInput = {
+  stage: FunnelStage;
+};
+
+/** Entrada de `rejectedFlags` (panelRateLimit.routes.test.ts, spec-48): las peticiones al panel, en orden. */
+export type PanelCallsInput = {
+  calls: PanelRequestInput[];
+};
+
+/** Entrada de `leadIdOf`/`moveCall`/`unblockCall`: el número de tarjeta (un id distinto por número). */
+export type LeadIndexInput = {
+  index: number;
+};
+
+/** Entrada de `tooFast`/`tooManyTemplates`: los segundos que faltan en el 429. */
+export type WaitSecondsInput = {
+  seconds: number;
+};
+
+/** Entrada de `reminderCall`: a qué WhatsApp y qué usuario del panel lo manda. */
+export type ReminderCallInput = {
+  waId: string;
+  username: string;
 };

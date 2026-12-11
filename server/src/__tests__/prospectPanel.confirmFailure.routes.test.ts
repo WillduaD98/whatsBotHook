@@ -111,11 +111,15 @@ describe('POST /api/prospects/:id/confirm · C2 no sale', () => {
 
   it('después de la reversa, un reintento sí confirma: 200, C2 sale y se suelta la conversación una vez', async () => {
     givenConfirmationWins();
+    // Su último mensaje fue hace 1 h: el reintento 10 s después sigue dentro de la ventana de 24 h.
+    givenConfirmable({ prospect: AWAITING_VISIT, lastUserInteractionAt: new Date(Date.parse(NOW_FRIDAY_NOON_MX) - 60 * 60 * 1000) });
     panelProspectDb.sendText.mockRejectedValueOnce(new Error('Meta no respondió'));
     panelProspectDb.prospect.updateOne.mockResolvedValue({ acknowledged: true, matchedCount: 1, modifiedCount: 1 });
     const first = await confirmRequest({ id: PROSPECT_ID, body: { visitDate: '2026-12-10' } });
     expect(first.status).toBe(502);
 
+    // spec-48 (decisión del Arquitecto): el clic que falla sí gasta el doble clic; el reintento llega 10 s después.
+    vi.setSystemTime(Date.now() + 10_000);
     const retry = await confirmRequest({ id: PROSPECT_ID, body: { visitDate: '2026-12-10' } });
 
     expect(retry.status).toBe(200);

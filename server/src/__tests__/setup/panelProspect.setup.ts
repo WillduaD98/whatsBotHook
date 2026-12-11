@@ -7,6 +7,7 @@ import type { ContextServiceModule, WhatsappServiceModule } from '../helpers/pan
 
 const fakes = await vi.hoisted(async () => import('../helpers/panelProspectDbMocks.js'));
 vi.mock('../../models/Prospect.js', () => fakes.fakeProspectModule);
+vi.mock('../../models/ProspectVisitChange.js', () => fakes.fakeProspectVisitChangeModule);
 vi.mock('../../models/Conversation.js', () => fakes.fakeConversationModule);
 vi.mock('../../models/CampaignTouch.js', () => fakes.fakeCampaignTouchModule);
 vi.mock('../../models/CampaignKeyword.js', () => fakes.fakeCampaignKeywordModule);

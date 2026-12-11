@@ -1,19 +1,14 @@
 // Tests puros de los mappers del flujo de cliente (spec-05 E3/E4): mappers/cliente.mapper.ts (lectura de
-// slots.cliente y de la respuesta "¿Tu nombre es …?") y mappers/clienteMessages.mapper.ts (mensajes armados con
+// slots.cliente) y mappers/clienteMessages.mapper.ts (mensajes armados con
 // datos), más withoutSlot (utils/slots.ts) y toSendPilotoTemplateInput (mappers/pilotoRequest.mapper.ts). Sin BD.
 // Reglas:
-// - slots.cliente: solo se conservan los campos conocidos con su tipo; la marca de reenvío solo si es `true` (#11).
-// - Nombre: botón Sí/No, o escrito "sí"/"no" (sin acentos ni mayúsculas; #7); un botón con otro id no cuenta.
-// - Avisos: desde el 2º intento llevan el teléfono si existe; el tope (#6) da teléfono y horario si existe.
+// - slots.cliente: solo se conservan el crédito, el propósito y la marca de reenvío (solo si es `true`, #11); spec-48
+//   quitó los intentos y el nombre (los intentos van en Mongo y el nombre ya no se muestra).
+// - Aviso de intento fallido: el mismo si no existe o es de otro teléfono (spec-48); desde el 2º intento lleva el
+//   teléfono si existe; el tope (#6) da teléfono y horario si existe.
 import { describe, expect, it } from 'vitest';
-import { clearReplacesPending, mergeClienteSlots, readClienteSlots, toNameAnswer } from '../mappers/cliente.mapper.js';
-import {
-  buildConfirmNameQuestion,
-  buildMaxAttemptsMessage,
-  buildMismatchMessage,
-  buildNotFoundMessage,
-  buildPaymentDataMessages
-} from '../mappers/clienteMessages.mapper.js';
+import { clearReplacesPending, mergeClienteSlots, readClienteSlots } from '../mappers/cliente.mapper.js';
+import { buildMaxAttemptsMessage, buildNotFoundMessage, buildPaymentDataMessages } from '../mappers/clienteMessages.mapper.js';
 import { isHookImageMimeType, toSendPilotoTemplateInput } from '../mappers/pilotoRequest.mapper.js';
 import { withoutSlot } from '../utils/slots.js';
 
@@ -23,8 +18,13 @@ const WAID_TEST = '525512345678';
 
 describe('readClienteSlots', () => {
   it('conserva los campos conocidos con su tipo', () => {
-    const cliente = { attempts: 2, numeroCredito: '000123', nombre: 'Ana', purpose: 'comprobante', replacesPending: true };
+    const cliente = { numeroCredito: '000123', purpose: 'comprobante', replacesPending: true };
     expect(readClienteSlots({ slots: { otro: 1, cliente } })).toEqual(cliente);
+  });
+
+  it('spec-48: los intentos y el nombre de una conversación vieja ya no se leen', () => {
+    const cliente = { attempts: 2, numeroCredito: '000123', nombre: 'Ana', purpose: 'datos_pago' };
+    expect(readClienteSlots({ slots: { cliente } })).toEqual({ numeroCredito: '000123', purpose: 'datos_pago' });
   });
 
   it('descarta lo desconocido o con otro tipo (datos viejos o dañados)', () => {
@@ -39,17 +39,16 @@ describe('readClienteSlots', () => {
 
 describe('clearReplacesPending / mergeClienteSlots / withoutSlot', () => {
   it('quita solo la marca de reenvío', () => {
-    expect(clearReplacesPending({ attempts: 0, numeroCredito: '000123', purpose: 'comprobante', replacesPending: true })).toEqual({
-      attempts: 0,
+    expect(clearReplacesPending({ numeroCredito: '000123', purpose: 'comprobante', replacesPending: true })).toEqual({
       numeroCredito: '000123',
       purpose: 'comprobante'
     });
   });
 
   it('reemplaza slots.cliente y conserva los slots de otros flujos', () => {
-    expect(mergeClienteSlots({ baseSlots: { renovacion: { paso: 1 }, cliente: { attempts: 3 } }, cliente: { attempts: 0 } })).toEqual({
+    expect(mergeClienteSlots({ baseSlots: { renovacion: { paso: 1 }, cliente: { numeroCredito: '000123' } }, cliente: { purpose: 'comprobante' } })).toEqual({
       renovacion: { paso: 1 },
-      cliente: { attempts: 0 }
+      cliente: { purpose: 'comprobante' }
     });
   });
 
@@ -58,33 +57,13 @@ describe('clearReplacesPending / mergeClienteSlots / withoutSlot', () => {
   });
 });
 
-describe('toNameAnswer (rareza #7)', () => {
-  it.each([
-    [{ type: 'interactive', text: 'Sí', interactiveBtnId: 'CLIENTE_NOMBRE_SI' }, 'SI'],
-    [{ type: 'interactive', text: 'No', interactiveBtnId: 'CLIENTE_NOMBRE_NO' }, 'NO'],
-    [{ type: 'text', text: 'sí', interactiveBtnId: undefined }, 'SI'],
-    [{ type: 'text', text: ' SI ', interactiveBtnId: undefined }, 'SI'],
-    [{ type: 'text', text: 'No', interactiveBtnId: undefined }, 'NO'],
-    [{ type: 'text', text: 'sí soy yo', interactiveBtnId: undefined }, null],
-    [{ type: 'text', text: 'nop', interactiveBtnId: undefined }, null],
-    [{ type: 'interactive', text: 'sí', interactiveBtnId: 'OTRO' }, null]
-  ])('%j → %j', (input, expected) => {
-    expect(toNameAnswer(input)).toBe(expected);
-  });
-});
-
 describe('mensajes del flujo de cliente', () => {
-  it('pregunta de nombre', () => {
-    expect(buildConfirmNameQuestion({ text: 'Ana M.' })).toBe('¿Tu nombre es Ana M.?');
-  });
-
   it.each([
-    [1, TEL, 'No encontramos ese número, verifícalo.', 'Ese número no corresponde, verifícalo.'],
-    [2, '', 'No encontramos ese número, verifícalo.', 'Ese número no corresponde, verifícalo.'],
-    [2, TEL, `No encontramos ese número, verifícalo o comunícate al ${TEL}.`, `Ese número no corresponde, verifícalo o comunícate al ${TEL}.`]
-  ])('intento %i, tel %j → avisos', (attempts, contactTel, notFound, mismatch) => {
-    expect(buildNotFoundMessage({ attempts, contactTel })).toBe(notFound);
-    expect(buildMismatchMessage({ attempts, contactTel })).toBe(mismatch);
+    [1, TEL, 'No encontramos ese número, verifícalo.'],
+    [2, '', 'No encontramos ese número, verifícalo.'],
+    [2, TEL, `No encontramos ese número, verifícalo o comunícate al ${TEL}.`]
+  ])('intento %i, tel %j → %j', (attempts, contactTel, expected) => {
+    expect(buildNotFoundMessage({ attempts, contactTel })).toBe(expected);
   });
 
   it.each([

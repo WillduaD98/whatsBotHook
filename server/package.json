@@ -20,6 +20,7 @@
     "migrate:last-message": "npx tsx src/scripts/backfill-last-message.ts",
     "migrate:funnel": "npx tsx src/scripts/backfill-funnel-stages.ts",
     "migrate:asesor": "npx tsx src/scripts/release-stale-asesor.ts",
+    "migrate:stuck-visits": "npx tsx src/scripts/undo-stuck-visits.ts",
     "report:unknown": "npx tsx src/scripts/unknown-messages-report.ts"
   },
   "nodemonConfig": {

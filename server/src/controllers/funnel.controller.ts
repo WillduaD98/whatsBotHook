@@ -12,9 +12,9 @@ import {
   toFunnelMoveBody
 } from "../mappers/funnelDto.mapper.js";
 import { markAttended } from "../services/asesorQueue.service.js";
-import { moveFunnelLeadWithNotice } from "../services/lostNotice.service.js";
 import { getFunnelBoard } from "../services/funnelBoard.service.js";
 import { getFunnelConversationDetail, getFunnelLeadDetail } from "../services/funnelDetail.service.js";
+import { moveFunnelLeadWithNotice } from "../services/panelNotice.service.js";
 
 /**
  * GET /api/funnel?tab=prospectos|perdidos|clientes|asesor → `{ tab, tabCounts, columns }`: cada columna con su conteo,

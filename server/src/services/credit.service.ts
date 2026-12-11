@@ -1,6 +1,6 @@
-// Acceso a datos del catálogo de créditos (`Credit`): búsqueda de un crédito activo, carga masiva desde el CSV (con
-// su pago que toca, spec-18), listado paginado del panel, el crédito de varios teléfonos a la vez (spec-16) y si un
-// teléfono tiene crédito (spec-43).
+// Acceso a datos del catálogo de créditos (`Credit`): búsqueda de un crédito activo (también solo si es del WhatsApp
+// que escribe, spec-48), carga masiva desde el CSV (con su pago que toca, spec-18), listado paginado del panel, el
+// crédito de varios teléfonos a la vez (spec-16) y si un teléfono tiene crédito (spec-43).
 import { classifyCreditRows, toCreditContactsByWaId, toCreditSearchFilter } from "../mappers/credit.mapper.js";
 import { Credit } from "../models/Credit.js";
 import type { BulkWriteSummary } from "../types/bulkWrite.types.js";
@@ -11,6 +11,7 @@ import type {
   CreditLean,
   CreditListInput,
   CreditListResult,
+  CreditForPhoneInput,
   CreditRowsClassification,
   FindCreditByNumberInput,
   CreditCatalogLoadResult,
@@ -27,6 +28,17 @@ export async function findCreditByNumber(input: FindCreditByNumberInput): Promis
   const numeroCredito = normalizeCreditNumber({ text: input.numeroCredito });
   if (!numeroCredito) return null;
   return Credit.findOne({ numeroCredito, activo: true }).lean<CreditLean>();
+}
+
+/**
+ * Crédito activo por su número solo si está registrado al mismo WhatsApp que escribe (spec-48; el 52 y el 521 cuentan
+ * igual, `waIdVariants`). `null` si el número no existe o es de otro teléfono: el llamador no distingue los dos casos.
+ */
+export async function findCreditForPhone(input: CreditForPhoneInput): Promise<CreditLean | null> {
+  const numeroCredito = normalizeCreditNumber({ text: input.numeroCredito });
+  if (!numeroCredito) return null;
+  const waId = { $in: waIdVariants({ waId: input.waId }) };
+  return Credit.findOne({ numeroCredito, activo: true, waId }).lean<CreditLean>();
 }
 
 /** Escribe las filas válidas de una vez: crea o actualiza cada crédito por su número. */

@@ -262,22 +262,30 @@ export const metaEventDtoSchema = z.object({
 });
 
 /**
- * La solicitud en la ficha (spec-31): sus campos (salen de su schema, sin repetirlos) y si se puede confirmar la
- * cita (solo cuando está por confirmar).
+ * La solicitud en la ficha (spec-31): sus campos (salen de su schema, sin repetirlos), si se puede confirmar la
+ * cita (solo cuando está por confirmar) y si se puede reagendar (spec-45: cita confirmada y en "Cita agendada").
  */
-export const funnelApplicationSchema = prospectApplicationFieldsSchema.extend({ canConfirm: z.boolean() });
+export const funnelApplicationSchema = prospectApplicationFieldsSchema.extend({ canConfirm: z.boolean(), canReschedule: z.boolean() });
+
+/** Frecuencia de pago capturada al pasar a Crédito colocado (spec-46). */
+export const placedFrequencySchema = z.enum(['SEMANAL', 'DIARIO']);
+
+/** Monto autorizado (pesos enteros) y frecuencia como salen en la ficha (spec-46). */
+export const funnelPlacedSchema = z.object({ amount: z.number(), frequency: placedFrequencySchema });
 
 /**
  * Respuesta de la ficha (`GET /api/funnel/:id`, `GET /api/funnel/conversation/:conversationId`) y de `POST
  * /api/funnel/:id/move`: la tarjeta, su historial, "Datos del prospecto" y su solicitud (los dos null si nunca fue
- * prospecto), su conversación para el chat (null si no ha escrito), sus eventos a Meta y sus bloqueos y desbloqueos
- * (spec-35; los dos siempre vienen, `[]` si no hay). También es la respuesta de "Bloquear" y "Desbloquear".
+ * prospecto), el monto y la frecuencia de cuando se colocó (spec-46; null si nunca), su conversación para el chat
+ * (null si no ha escrito), sus eventos a Meta y sus bloqueos y desbloqueos (spec-35; los dos siempre vienen, `[]` si
+ * no hay). También es la respuesta de "Bloquear" y "Desbloquear".
  */
 export const funnelLeadDetailSchema = z.object({
   card: funnelCardSchema,
   history: z.array(funnelStageChangeSchema),
   answers: funnelProspectAnswersSchema.nullable(),
   application: funnelApplicationSchema.nullable(),
+  placed: funnelPlacedSchema.nullable(),
   conversation: conversationDtoSchema.nullable(),
   metaEvents: z.array(metaEventDtoSchema),
   blockHistory: z.array(contactBlockChangeSchema)

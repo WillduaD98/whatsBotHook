@@ -1,7 +1,7 @@
 // Types de los mensajes de un chat en el panel (historial, texto libre, plantillas), derivados del schema que revisa
 // la respuesta del servidor. Solo types (§25).
 import type { z } from 'zod';
-import type { deliveryErrorSchema, messageDtoSchema, messageListSchema } from '../schemas/message.schema';
+import type { deliveryErrorSchema, messageDtoSchema, messagePageSchema } from '../schemas/message.schema';
 import type { ApiAccessInput } from './api.types';
 
 /** Mensaje como lo manda el servidor (MessageDto, spec-08 D10). */
@@ -15,8 +15,13 @@ export type NotDeliveredTextInput = {
   error: DeliveryErrorDto | null;
 };
 
-/** Historial de un chat que manda `GET /api/messages/:waId`. */
-export type MessageListDto = z.output<typeof messageListSchema>;
+/** Una página del chat que manda `GET /api/messages/:waId` (spec-49). */
+export type MessagePageDto = z.output<typeof messagePageSchema>;
+
+/** Entrada de `fetchChatPage`: el chat y el id del mensaje más viejo que ya se tiene (`null`: la página más reciente). */
+export type ChatPageRequestInput = ChatRequestInput & {
+  before: string | null;
+};
 
 /** Entrada de las llamadas de un chat: la sesión y de quién es. */
 export type ChatRequestInput = Pick<ApiAccessInput, 'authToken'> & {
@@ -36,9 +41,11 @@ export type ProofVideoRequestInput = ChatRequestInput & {
 /**
  * Qué se muestra arriba del texto de un mensaje: foto, plantilla con video (ejemplo_comprobante_pago), plantilla con
  * imagen (consejo_semanal_v1, mensajes viejos), documento, la etiqueta del recordatorio de pago, la ubicación que
- * mandó el cliente con su link al mapa (spec-28), o nada.
+ * mandó el cliente con su link al mapa (spec-28), la nota de un archivo que no se guardó por el tope diario del número
+ * (spec-48), o nada.
  */
 export type MessageAttachmentKind =
+  | 'mediaRejected'
   | 'image'
   | 'templateVideo'
   | 'templateImage'

@@ -15,6 +15,8 @@ export const PHONE_NUMBER_ID = 'test-inbound-phone-number-id';
 export const MESSAGE_ID = 'wamid.INBOUND-1';
 /** URL temporal de descarga que "da" Meta en los casos de foto/documento. */
 export const MEDIA_URL = 'https://lookaside.fbsbx.com/whatsapp_business/attachments/?mid=1';
+/** Peso del archivo que baja la descarga falsa (spec-48: se guarda junto al mensaje). */
+export const MEDIA_BYTES = 2048;
 /** Opciones de envío que cada respuesta y cada flujo deben recibir (responder desde el número que recibió). */
 export const SEND_OPTS = { senderPhoneNumberId: PHONE_NUMBER_ID };
 
@@ -70,8 +72,12 @@ export async function loadSubject(m: IncomingMocks, conversation: ConversationFi
 
   m.sendText.mockResolvedValue('wamid-out-text');
   m.sendButtons.mockResolvedValue('wamid-out-buttons');
-  m.getMediaUrl.mockResolvedValue(MEDIA_URL);
-  m.downloadMedia.mockImplementation(async (input: MediaDownloadInput) => `/uploads/${input.filename}`);
+  // spec-48: Meta da la URL (sin anunciar el peso) y la descarga guarda el archivo con su peso; el número no ha
+  // recibido archivos hoy (le quedan los 300 MB completos).
+  m.getMediaUrl.mockResolvedValue({ url: MEDIA_URL, fileSize: null });
+  m.downloadMedia.mockImplementation(async (input: MediaDownloadInput) => ({ status: 'DOWNLOADED', mediaUrl: `/uploads/${input.filename}`, bytes: MEDIA_BYTES }));
+  m.remainingInboundMediaBytes.mockResolvedValue(300 * 1024 * 1024);
+  m.notifyMediaQuotaReached.mockResolvedValue(undefined);
   m.upsertConversation.mockResolvedValue(conversation);
   m.receiveLinkedReceipt.mockResolvedValue(false);
   for (const flow of [m.answerAttentionQuestion, m.handleRenewalFlow, m.handleClienteFlow, m.handleFaqFlow, m.handleProspectFlow]) {

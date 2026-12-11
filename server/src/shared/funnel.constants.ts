@@ -38,6 +38,9 @@ export const FUNNEL_VISIT_SCHEDULED_STAGE = "CITA_AGENDADA" satisfies (typeof FU
 /** Ya tiene su crédito: aparece en la pestaña "Clientes". */
 export const FUNNEL_PLACED_STAGE = "CREDITO_COLOCADO" satisfies (typeof FUNNEL_PROSPECT_STAGES)[number];
 
+/** Frecuencia de pago del crédito que se captura al pasar a Crédito colocado (spec-46): "Semanal" o "Diario". */
+export const PLACED_FREQUENCIES = ["SEMANAL", "DIARIO"] as const;
+
 /**
  * Primera etapa que el bot ya no mueve (WD 2026-12-07, P1): de aquí en adelante solo se mueve a mano desde el panel.
  */

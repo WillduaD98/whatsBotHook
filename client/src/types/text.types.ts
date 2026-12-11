@@ -1,5 +1,18 @@
 // Types de las funciones de texto y fecha del panel (client/src/lib/text.ts y chatDates.ts). Solo types (§25).
 
+/** Entrada de `calendarDayParts`: el día (`YYYY-MM-DD`) y si las partes van cortas ("lun", "nov") o largas. */
+export type CalendarDayPartsInput = {
+  day: string;
+  width: 'short' | 'long';
+};
+
+/** Las partes de un día en español: día de la semana, número del día y mes. */
+export type CalendarDayParts = {
+  weekday: string;
+  day: string;
+  month: string;
+};
+
 /** Entrada de una función que recibe un texto. */
 export type TextInput = {
   text: string;

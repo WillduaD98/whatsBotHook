@@ -17,7 +17,8 @@ import type {
   FUNNEL_NOT_ELIGIBLE_REASON,
   FUNNEL_PROSPECT_STAGES,
   FUNNEL_STAGES,
-  FUNNEL_TABS
+  FUNNEL_TABS,
+  PLACED_FREQUENCIES
 } from "../shared/funnel.constants.js";
 import type { LiveActor } from "./changeActor.types.js";
 import type { InvalidDataCode } from "./domainError.types.js";
@@ -38,6 +39,15 @@ export type FunnelBlockLostReason = (typeof FUNNEL_BLOCK_LOST_REASONS)[number];
 
 /** Cualquier motivo de perdido (los del bot, los del panel y los del bloqueo). */
 export type FunnelLostReason = (typeof FUNNEL_LOST_REASONS)[number];
+
+/** Frecuencia de pago capturada al pasar a Crédito colocado (spec-46). */
+export type PlacedFrequency = (typeof PLACED_FREQUENCIES)[number];
+
+/** Lo capturado al pasar a Crédito colocado (spec-46): monto autorizado en pesos enteros y frecuencia de pago. */
+export type FunnelPlacedData = {
+  placedAmount: number;
+  placedFrequency: PlacedFrequency;
+};
 
 /**
  * Quién hizo un cambio de etapa: el de hoy (el bot o un usuario del panel con su nombre del token verificado, §14) o
@@ -99,12 +109,16 @@ export type FunnelBotMoveCheckInput = {
   to: FunnelStage;
 };
 
-/** Entrada de `toFunnelStageUpdate`: dónde está, a qué etapa va, el motivo si es a `PERDIDO` y el momento. */
+/**
+ * Entrada de `toFunnelStageUpdate`: dónde está, a qué etapa va, el motivo si es a `PERDIDO`, el momento y, solo en
+ * "Mover a…" a Crédito colocado, el monto y la frecuencia (spec-46; el schema del body ya exigió los dos).
+ */
 export type FunnelStageUpdateInput = {
   lead: FunnelLeadPosition;
   to: FunnelStage;
   lostReason: FunnelLostReason | undefined;
   now: Date;
+  placed?: FunnelPlacedData | undefined;
 };
 
 /** Entrada de `loseFunnelLeadForBlock` (spec-35): a quién, el motivo del bloqueo, quién bloquea y cuándo. */
@@ -122,8 +136,8 @@ export type FunnelBlockLossUpdateInput = {
   now: Date;
 };
 
-/** Campos de la persona que cambian al moverla de etapa. */
-export type FunnelLeadStageFields = {
+/** Campos de la persona que cambian al moverla de etapa (con el monto y la frecuencia al colocar, spec-46). */
+export type FunnelLeadStageFields = Partial<FunnelPlacedData> & {
   stage: FunnelStage;
   stageEnteredAt: Date;
   lostReason?: FunnelLostReason;
@@ -267,6 +281,19 @@ export type FunnelPanelMoveInput = FunnelLeadIdInput &
   FunnelMoveBody & {
     username: string;
   };
+
+/**
+ * Entrada de `syncProspectWithPanelMove`: la persona como estaba antes del movimiento (teléfono, etapa y motivo), a
+ * qué etapa se movió y con qué motivo.
+ */
+export type FunnelProspectSyncInput = {
+  lead: Pick<FunnelLeadLean, "waId" | "stage" | "lostReason">;
+  to: FunnelStage;
+  lostReason: FunnelLostReason | undefined;
+};
+
+/** Entrada de `placedDataOf` (spec-46): el monto y la frecuencia del body de "Mover a…", si vinieron. */
+export type FunnelPlacedBodyInput = Pick<FunnelMoveBody, "placedAmount" | "placedFrequency">;
 
 /** Entrada de `toFunnelMoveBody`: el body crudo. */
 export type FunnelMoveBodyInput = {

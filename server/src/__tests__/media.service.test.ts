@@ -1,9 +1,11 @@
 // Tests de downloadMedia (spec-00-F1 T4): la media nueva de cliente se escribe en privateMediaPath (fuera de
 // `public/`) y se devuelve la llave lógica `/uploads/<archivo>`. Sin mocks de axios ni de la pieza: la
 // "Graph API de Meta" es un servidor HTTP local real que sirve bytes; los directorios son tmp dirs reales.
+// spec-48 (M6): con `maxBytes` la descarga se corta en cuanto se pasa (OVER_QUOTA, sin archivo a medias; justo el tope
+// sí entra) y toda la descarga tiene un tiempo máximo de 60 s (una conexión colgada → FAILED, sin archivo).
 import fs from 'fs';
 import path from 'path';
-import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { startHttpTestServer, stopHttpTestServer } from './helpers/httpTestServer.js';
 import type { HttpTestServer } from './helpers/httpTestServer.types.js';
 
@@ -35,12 +37,14 @@ const FILENAME = '5210000000000-1700000000000-1234567890.jpeg';
 let metaServer: HttpTestServer;
 let mediaUrl = '';
 /** Resultado de la única descarga del archivo; cada caso lo inspecciona sin depender de otro caso (R11). */
-let downloadResult: string | null = null;
+let downloadResult: unknown = null;
 
 beforeAll(async () => {
   metaServer = await startHttpTestServer({
-    handler: (_req, res) => {
+    handler: (req, res) => {
       res.writeHead(200, { 'Content-Type': 'image/jpeg' });
+      // Conexión colgada: manda la cabecera y nunca el cuerpo.
+      if (String(req.url).endsWith('/colgada')) return;
       res.end(MEDIA_BYTES);
     }
   });
@@ -56,7 +60,7 @@ afterAll(async () => {
 
 describe('downloadMedia — destino privado (spec-00-F1 T4)', () => {
   it('devuelve la llave lógica /uploads/<archivo>, no la ruta física', () => {
-    expect(downloadResult).toBe(`/uploads/${FILENAME}`);
+    expect(downloadResult).toStrictEqual({ status: 'DOWNLOADED', mediaUrl: `/uploads/${FILENAME}`, bytes: 10 });
   });
 
   it('escribe el archivo con los bytes de Meta en privateMediaPath (creando el directorio si faltaba)', () => {
@@ -66,5 +70,36 @@ describe('downloadMedia — destino privado (spec-00-F1 T4)', () => {
 
   it('no escribe nada bajo public/uploads (criterio 1: ninguna media nueva de cliente bajo public/)', () => {
     expect(fs.existsSync(path.join(uploadsPath, FILENAME))).toBe(false);
+  });
+});
+
+describe('downloadMedia — tope de bytes y tiempo máximo (spec-48 M6)', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it('justo el tope (los 10 bytes con maxBytes 10) → se guarda', async () => {
+    const filename = '5210000000000-1700000000000-tope-justo.jpeg';
+    const origin = new URL(mediaUrl).origin;
+    expect(await downloadMedia({ mediaUrl, filename, allowedOrigins: [origin], maxBytes: 10 })).toStrictEqual({ status: 'DOWNLOADED', mediaUrl: `/uploads/${filename}`, bytes: 10 });
+  });
+
+  it('se pasa del tope a media descarga (maxBytes 9) → OVER_QUOTA y no queda archivo a medias', async () => {
+    const filename = '5210000000000-1700000000000-tope-pasado.jpeg';
+    vi.spyOn(process.stderr, 'write').mockImplementation(() => true);
+    expect(await downloadMedia({ mediaUrl, filename, allowedOrigins: [new URL(mediaUrl).origin], maxBytes: 9 })).toStrictEqual({ status: 'OVER_QUOTA' });
+    expect(fs.existsSync(path.join(privateMediaPath, filename))).toBe(false);
+  });
+
+  it('conexión colgada → la descarga sale con 60 s de tiempo máximo y, al vencer, FAILED sin archivo', async () => {
+    const filename = '5210000000000-1700000000000-colgada.jpeg';
+    const realTimeout = AbortSignal.timeout.bind(AbortSignal);
+    // El tiempo que pide la descarga se registra y se acorta a 50 ms para no esperar el minuto real.
+    const timeoutSpy = vi.spyOn(AbortSignal, 'timeout').mockImplementation(() => realTimeout(50));
+    vi.spyOn(process.stderr, 'write').mockImplementation(() => true);
+    const hanging = `${new URL(mediaUrl).origin}/media/colgada`;
+    expect(await downloadMedia({ mediaUrl: hanging, filename, allowedOrigins: [new URL(mediaUrl).origin] })).toStrictEqual({ status: 'FAILED' });
+    expect(timeoutSpy.mock.calls).toStrictEqual([[60_000]]);
+    expect(fs.existsSync(path.join(privateMediaPath, filename))).toBe(false);
   });
 });

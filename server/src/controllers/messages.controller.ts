@@ -5,20 +5,23 @@
 // falla como su 500 genérico, logueado sin datos del cliente ni la respuesta de Meta (§22). El consejo semanal se
 // eliminó (spec-08).
 import type { Request, Response } from "express";
-import { toMessageDto } from "../mappers/messageDto.mapper.js";
-import { toPanelTextRequest, toPaymentProofExampleRequest } from "../mappers/panelMessage.mapper.js";
+import { toChatPageDto, toMessageDto } from "../mappers/messageDto.mapper.js";
+import { toChatPageInput, toPanelTextRequest, toPaymentProofExampleRequest } from "../mappers/panelMessage.mapper.js";
 import { toPaymentReminderRequest } from "../mappers/paymentReminder.mapper.js";
 import {
-  listChatMessages,
+  listChatPage,
   sendPanelText,
   sendPaymentProofExample as sendPaymentProofExampleTemplate
 } from "../services/panelMessages.service.js";
 import { sendPaymentReminder as sendPaymentReminderTemplate } from "../services/paymentReminder.service.js";
 
-/** GET /api/messages/:waId: historial del chat, del más viejo al más nuevo. */
+/**
+ * GET /api/messages/:waId?before=<id>&limit=: una página del chat (spec-49), `{ messages, hasMore }`, del más viejo
+ * al más nuevo. Consulta mal formada → 400.
+ */
 export async function getMessages(req: Request, res: Response) {
-  const messages = await listChatMessages({ waId: req.params.waId ?? "" });
-  return res.status(200).json(messages.map((message) => toMessageDto({ message })));
+  const page = await listChatPage(toChatPageInput({ waId: req.params.waId, query: req.query }));
+  return res.status(200).json(toChatPageDto({ page }));
 }
 
 /** POST /api/messages/send   body: { waId, text }. 400 si falta alguno. */

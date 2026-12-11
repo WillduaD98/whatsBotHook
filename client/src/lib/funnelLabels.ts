@@ -101,6 +101,9 @@ export const FUNNEL_APPLICATION_FLAGS_LABEL = 'Marcas:';
 /** La etapa "Cita agendada": avanzar a ella solo se hace confirmando la cita (spec-31). */
 export const FUNNEL_VISIT_SCHEDULED_STAGE: FunnelStage = 'CITA_AGENDADA';
 
+/** La etapa "Crédito colocado": moverla ahí pide el monto autorizado y la frecuencia (spec-46). */
+export const FUNNEL_PLACED_STAGE: FunnelStage = 'CREDITO_COLOCADO';
+
 /**
  * Los 7 motivos de Perdido de "Mover a…", en el orden del diálogo (los del schema, sin repetir la lista). Los del
  * bloqueo no van: solo los pone "Bloquear" (spec-35).

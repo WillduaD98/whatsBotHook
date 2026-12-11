@@ -6,6 +6,7 @@ import type { AttentionStatus } from "./attention.types.js";
 import type { ConversationIntent, ConversationStage } from "./conversation.types.js";
 import type { GeoPoint } from "./coverage.types.js";
 import type { FlowStepResult } from "./flow.types.js";
+import type { InboundMediaRejection } from "./panelMessage.types.js";
 import type { ConversationSlots } from "./slots.types.js";
 import type {
   BusinessPhoneNumberId,
@@ -77,21 +78,80 @@ export type IncomingMessageRecord = {
   type: IncomingContent["type"];
   messageId?: WhatsAppMessageId;
   mediaUrl?: string;
+  mediaBytes?: number;
+  mediaRejected?: InboundMediaRejection;
   mimeType?: string;
   caption?: string;
   location?: GeoPoint;
 };
 
 /**
- * Entrada de `buildIncomingMessageRecord`: el mensaje ya entendido más su id de Meta, la URL del adjunto guardado y,
- * si fue una ubicación, su punto (spec-28).
+ * Entrada de `buildIncomingMessageRecord`: el mensaje ya entendido más su id de Meta, la URL del adjunto guardado,
+ * su peso o por qué no se guardó (spec-48) y, si fue una ubicación, su punto (spec-28).
  */
 export type IncomingMessageRecordInput = {
   waId: WaId;
   messageId: WhatsAppMessageId | undefined;
   content: IncomingContent;
   mediaUrl: string | undefined;
+  mediaBytes?: number | undefined;
+  mediaRejected?: InboundMediaRejection | undefined;
   location: GeoPoint | undefined;
+};
+
+/**
+ * Cómo quedó el archivo de un mensaje entrante (spec-48): guardado (su llave y su peso), no guardado por el tope
+ * diario del número (`mediaRejected`), o sin archivo (no había, Meta no dio URL o la descarga falló: todo `undefined`).
+ */
+export type IncomingMediaResult = {
+  mediaUrl: string | undefined;
+  mediaBytes: number | undefined;
+  mediaRejected: InboundMediaRejection | undefined;
+};
+
+/** Entrada de `fetchIncomingMedia`: de quién es, el adjunto por bajar y los bytes que caben en su tope diario. */
+export type IncomingMediaFetchInput = {
+  waId: WaId;
+  download: IncomingMediaDownload;
+  maxBytes: number;
+};
+
+/** Entrada de la suma del tope diario de archivos y del reclamo de su aviso: el número y el momento actual. */
+export type InboundMediaQuotaInput = {
+  waId: WaId;
+  now: Date;
+};
+
+/** Fila de la suma de bytes guardados de un número en las últimas 24 h (spec-48). */
+export type InboundMediaBytesRow = {
+  total: number;
+};
+
+/** Cómo salió un aviso automático del bot: mandado (con el id de Meta, si lo dio) o no (Meta falló). */
+export type BotNoticeSend = { sent: true; messageId: WhatsAppMessageId | undefined } | { sent: false };
+
+/**
+ * Entrada de `sendBotNoticeSafely`: a quién, el texto aprobado y qué escribir en el log si Meta falla (sin datos del
+ * cliente).
+ */
+export type BotNoticeInput = InboundNoticeTarget & {
+  text: string;
+  failureLog: string;
+};
+
+/**
+ * A quién va un aviso automático del bot y desde qué número del negocio: el mismo al que escribió el cliente (como el
+ * resto de las respuestas del bot), así sale por su chat y dentro de su ventana de 24 h. `undefined` = número por
+ * defecto (el webhook no trajo uno).
+ */
+export type InboundNoticeTarget = {
+  waId: WaId;
+  senderPhoneNumberId: BusinessPhoneNumberId | undefined;
+};
+
+/** Entrada de `handleInboundLimitReached` (spec-49): a quién avisar y si es el primer rechazo de la ventana. */
+export type InboundLimitReachedInput = InboundNoticeTarget & {
+  firstDenied: boolean;
 };
 
 /** Lo que se lee de la conversación guardada (derivado del modelo). */
@@ -153,9 +213,11 @@ export type MediaFilenameInput = {
   timestamp: number;
 };
 
-/** Entrada de `downloadIncomingMedia`: de quién es el mensaje y el adjunto por bajar (`null` = no hay). */
-export type DownloadIncomingMediaInput = {
-  waId: WaId;
+/**
+ * Entrada de `downloadIncomingMedia`: de quién es el mensaje, a qué número del negocio escribió (para el aviso del
+ * tope) y el adjunto por bajar (`null` = no hay).
+ */
+export type DownloadIncomingMediaInput = InboundNoticeTarget & {
   download: IncomingMediaDownload | null;
 };
 

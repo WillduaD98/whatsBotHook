@@ -3,10 +3,10 @@
 import type { InferSchemaType, Types } from "mongoose";
 import type { z } from "zod";
 import type { Message } from "../models/Message.js";
-import type { panelTextBodySchema } from "../schemas/panelMessage.schema.js";
+import type { chatPageQuerySchema, panelTextBodySchema } from "../schemas/panelMessage.schema.js";
 import type { GeoPoint } from "./coverage.types.js";
 import type { CreditNumber } from "./credit.types.js";
-import type { MESSAGE_DELIVERY_STATUSES, MESSAGE_TYPES } from "../shared/message.constants.js";
+import type { INBOUND_MEDIA_REJECTIONS, MESSAGE_DELIVERY_STATUSES, MESSAGE_TYPES } from "../shared/message.constants.js";
 import type { WaId, WhatsAppMessageId } from "./whatsapp.types.js";
 
 /** Datos de plantilla de un mensaje saliente (`Message.metadata`): nombre, variables, tipo de recordatorio… */
@@ -67,6 +67,9 @@ export type OutgoingMessageRecordInput = {
 /** Tipo de un mensaje del historial: uno de `MESSAGE_TYPES` (spec-39). */
 export type MessageType = (typeof MESSAGE_TYPES)[number];
 
+/** Por qué no se guardó el archivo de un mensaje entrante: uno de `INBOUND_MEDIA_REJECTIONS` (spec-48). */
+export type InboundMediaRejection = (typeof INBOUND_MEDIA_REJECTIONS)[number];
+
 /** Estatus de entrega de un mensaje saliente: uno de `MESSAGE_DELIVERY_STATUSES`. */
 export type MessageDeliveryStatus = (typeof MESSAGE_DELIVERY_STATUSES)[number];
 
@@ -111,6 +114,7 @@ export type MessageDto = {
   mediaUrl?: string;
   mimeType?: string;
   caption?: string;
+  mediaRejected?: InboundMediaRejection;
   metadata?: Record<string, unknown>;
   status?: string;
   deliveryError: MessageDeliveryErrorDto | null;
@@ -118,9 +122,52 @@ export type MessageDto = {
   createdAt: string;
 };
 
-/** Entrada de `listChatMessages`: el chat (tal como llega en la ruta, sin normalizar). */
-export type ChatMessagesInput = {
+/**
+ * Entrada de `listChatPage` (spec-49): el chat (tal como llega en la ruta, sin normalizar, como antes), el id del
+ * mensaje más viejo que ya tiene el panel (`null`: la página más reciente) y cuántos traer.
+ */
+export type ChatPageInput = {
   waId: WaId;
+  before: string | null;
+  limit: number;
+};
+
+/** Entrada de `toChatPageInput`: el `waId` de la ruta y la consulta cruda (`req.query`). */
+export type ChatPageRequestInput = {
+  waId: string | undefined;
+  query: unknown;
+};
+
+/** Consulta de la página ya validada (Zod). */
+export type ChatPageQuery = z.output<typeof chatPageQuerySchema>;
+
+/** Dónde quedó el mensaje `before`: su fecha y su id (el desempate cuando dos tienen la misma fecha). */
+export type ChatCursorLean = {
+  _id: Types.ObjectId;
+  createdAt: Date;
+};
+
+/** Entrada de `olderThanFilter`: el chat y el cursor desde donde se piden los anteriores. */
+export type ChatOlderFilterInput = {
+  waId: WaId;
+  cursor: ChatCursorLean;
+};
+
+/** Una página del chat: sus mensajes del más viejo al más nuevo y si quedan anteriores. */
+export type ChatPage = {
+  messages: MessageLean[];
+  hasMore: boolean;
+};
+
+/** Entrada de `toChatPageDto`: la página leída de la base. */
+export type ChatPageDtoInput = {
+  page: ChatPage;
+};
+
+/** La página como la recibe el panel (spec-49): `{ messages, hasMore }`. */
+export type ChatPageDto = {
+  messages: MessageDto[];
+  hasMore: boolean;
 };
 
 /** Entrada de `toPanelTextRequest`: el body crudo del POST de texto libre. */

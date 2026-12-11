@@ -1,15 +1,11 @@
+// Usuarios del login del panel: la lista AUTH_USERS (más el usuario original AUTH_USERNAME) leída una vez al arrancar
+// y la revisión de usuario y password con bcrypt + pepper. Los formatos (usuario permitido, hash bcrypt) viven en
+// utils/authFormat.ts, con la misma regla que el schema del login (spec-48).
 import crypto from "node:crypto";
 import bcrypt from "bcrypt";
 import { env } from "../config/env.js";
-
-// Caracteres permitidos en un nombre de usuario (letras, números, punto, guion y guion bajo; máximo 64).
-// Se exporta para que el controlador de login y la lista AUTH_USERS usen exactamente la misma regla.
-export const USERNAME_PATTERN = /^[A-Za-z0-9._-]{1,64}$/;
-
-// Forma de un hash bcrypt válido: empieza con "$2a$", "$2b$" o "$2y$", luego el costo en 2 dígitos,
-// otro "$" y 53 caracteres. Sirve para detectar al arrancar un hash mal copiado en AUTH_USERS,
-// en lugar de descubrirlo cuando alguien no pueda entrar.
-const BCRYPT_HASH_PATTERN = /^\$2[aby]\$\d{2}\$[./A-Za-z0-9]{53}$/;
+import type { AuthUsersParseInput } from "../types/auth.types.js";
+import { isBcryptHash, isValidUsername } from "../utils/authFormat.js";
 
 // "Costo" de bcrypt: qué tan lento (y por lo tanto difícil de adivinar a fuerza bruta) es calcular un hash.
 // Es el mismo valor que ya se usaba antes para AUTH_PASSWORD_PLAIN.
@@ -20,12 +16,13 @@ export function applyPepper(value: string) {
   return pepper ? `${value}${pepper}` : value;
 }
 
-// Convierte el texto de AUTH_USERS ("ana:$2b$12$...,luis:$2b$12$...") en un mapa usuario → hash.
-// Si algo viene mal escrito lanza un error con el número de entrada, para que sea fácil de corregir
-// sin tener que imprimir el hash en los logs.
-function parseAuthUsers(raw: string): Map<string, string> {
+/**
+ * Convierte el texto de AUTH_USERS ("ana:$2b$12$...,luis:$2b$12$...") en un mapa usuario → hash. Si algo viene mal
+ * escrito lanza un error con el número de entrada, para que sea fácil de corregir sin imprimir el hash en los logs.
+ */
+function parseAuthUsers(input: AuthUsersParseInput): Map<string, string> {
   const users = new Map<string, string>();
-  const entries = raw.split(",").map((entry) => entry.trim()).filter((entry) => entry.length > 0);
+  const entries = input.raw.split(",").map((entry) => entry.trim()).filter((entry) => entry.length > 0);
 
   entries.forEach((entry, index) => {
     const position = index + 1;
@@ -37,10 +34,10 @@ function parseAuthUsers(raw: string): Map<string, string> {
     const username = entry.slice(0, separatorIndex).trim();
     const hash = entry.slice(separatorIndex + 1).trim();
 
-    if (!USERNAME_PATTERN.test(username)) {
+    if (!isValidUsername({ text: username })) {
       throw new Error(`AUTH_USERS: el usuario de la entrada #${position} tiene caracteres no permitidos`);
     }
-    if (!BCRYPT_HASH_PATTERN.test(hash)) {
+    if (!isBcryptHash({ text: hash })) {
       throw new Error(`AUTH_USERS: el hash del usuario "${username}" no es un hash bcrypt válido`);
     }
     if (users.has(username)) {
@@ -60,10 +57,12 @@ function getLegacyPasswordHash(): string {
   throw new Error("Missing AUTH_PASSWORD_HASH or AUTH_PASSWORD_PLAIN (requerido porque AUTH_USERNAME está definido)");
 }
 
-// Junta todos los usuarios que pueden entrar: los de AUTH_USERS más el usuario original de AUTH_USERNAME,
-// que se mantiene para que el login actual siga funcionando sin cambiar nada en Render.
+/**
+ * Junta todos los usuarios que pueden entrar: los de AUTH_USERS más el usuario original de AUTH_USERNAME, que se
+ * mantiene para que el login actual siga funcionando sin cambiar nada en Render.
+ */
 function buildUserHashes(): Map<string, string> {
-  const users = env.AUTH_USERS ? parseAuthUsers(env.AUTH_USERS) : new Map<string, string>();
+  const users = env.AUTH_USERS ? parseAuthUsers({ raw: env.AUTH_USERS }) : new Map<string, string>();
 
   if (env.AUTH_USERNAME) {
     if (users.has(env.AUTH_USERNAME)) {

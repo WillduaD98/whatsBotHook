@@ -9,8 +9,8 @@ import { ChatInput } from './ChatInput';
 import { MessageList } from './MessageList';
 import { PaymentReminderModal } from './PaymentReminderModal';
 import { ProofVideoModal } from './ProofVideoModal';
-import { useAutoScroll } from './useAutoScroll';
 import { useChatComposer } from './useChatComposer';
+import { useChatScroll } from './useChatScroll';
 import { useChatMessages } from './useChatMessages';
 import { useConversationControls } from './useConversationControls';
 import { usePaymentReminder } from './usePaymentReminder';
@@ -19,12 +19,13 @@ import { useProofVideo } from './useProofVideo';
 /** El chat de una conversación, como lo ve el asesor. */
 export const OpenChat: React.FC<OpenChatProps> = ({ conversation, authToken, onUnauthorized, onBack }) => {
   const chat = { conversation, authToken, onUnauthorized };
-  const { messages, loading, addMessage } = useChatMessages(chat);
+  const history = useChatMessages(chat);
+  const { messages, loading, loadingOlder, addMessage } = history;
   const controls = useConversationControls(chat);
   const composer = useChatComposer({ ...chat, onSent: addMessage });
   const proofVideo = useProofVideo({ ...chat, onSent: addMessage });
   const reminder = usePaymentReminder({ ...chat, onSent: addMessage });
-  const endRef = useAutoScroll({ waId: conversation.waId, messages });
+  const scroll = useChatScroll({ ...history, waId: conversation.waId });
   const [actionsOpen, setActionsOpen] = useState(false);
   const [pilotoOpen, setPilotoOpen] = useState(false);
 
@@ -50,7 +51,15 @@ export const OpenChat: React.FC<OpenChatProps> = ({ conversation, authToken, onU
       )}
       {proofVideo.open && <ProofVideoModal waId={conversation.waId} state={proofVideo} />}
       {reminder.open && <PaymentReminderModal state={reminder} />}
-      <MessageList messages={messages} loading={loading} endRef={endRef} authToken={authToken} onUnauthorized={onUnauthorized} />
+      <MessageList
+        messages={messages}
+        loading={loading}
+        loadingOlder={loadingOlder}
+        containerRef={scroll.containerRef}
+        onScroll={scroll.onScroll}
+        authToken={authToken}
+        onUnauthorized={onUnauthorized}
+      />
       <ChatInput stage={controls.stage} composer={composer} />
     </div>
   );

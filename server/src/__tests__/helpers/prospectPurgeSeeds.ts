@@ -25,6 +25,10 @@ export function givenInactivePerson(): void {
   purgeDb.leads.push({ ...leadAt({ stage: 'CALIFICANDO' }), waId: PURGE_WAID });
   purgeDb.stageChanges.push({ waId: PURGE_WAID }, { waId: PURGE_WAID });
   purgeDb.touches.push({ waId: PURGE_WAID, firstKeyword: 'CREDITO', lastKeyword: 'NEGOCIO' });
+  // spec-45: le reagendaron la cita una vez.
+  purgeDb.visitChanges.push({ waId: PURGE_WAID });
+  // spec-48: tocó "Soy cliente" y escribió un número de crédito que no era suyo.
+  purgeDb.verificationAttempts.push({ waId: PURGE_WAID });
   purgeDb.adReferrals.push({ waId: PURGE_WAID });
   purgeDb.metaEvents.push({ waId: PURGE_WAID, status: 'SENT' }, { waId: PURGE_WAID, status: 'FAILED' }, { waId: PURGE_WAID, status: 'EXPIRED' });
   givenMessage({ waId: PURGE_WAID, direction: 'incoming', mediaUrl: '/uploads/chat-ine.jpg' });

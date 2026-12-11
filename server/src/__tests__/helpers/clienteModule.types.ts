@@ -54,6 +54,24 @@ export type FakeCredit = {
   waId?: string | null;
 };
 
+/** Un intento fallido de verificación guardado (spec-48, `ClienteVerificationAttempt`). */
+export type FakeVerificationAttempt = {
+  waId: string;
+  at: Date;
+};
+
+/** Filtro del conteo de intentos de `countRecentFailedVerifications`: las formas del teléfono y desde cuándo. */
+export type FakeVerificationAttemptFilter = {
+  waId: { $in: string[] };
+  at: { $gt: Date };
+};
+
+/** Entrada de `creditMatchesPhone`: el crédito del catálogo y el filtro con que se busca. */
+export type CreditMatchesPhoneInput = {
+  credit: FakeCredit;
+  filter: FakeFilter;
+};
+
 /** Perfil del piloto falso (lo que devuelve `ClienteCredito.findOne().lean()`). */
 export type FakeClienteCredito = {
   waId: string;
@@ -113,6 +131,12 @@ export type MetaRejectionBodyInput = {
 /** Parámetros de `handleClienteFlow` que cambian por caso (el waId y el número que responde son fijos). */
 export type ClienteFlowTestInput = Omit<Parameters<typeof handleClienteFlow>[0], 'waId' | 'senderPhoneNumberId'>;
 
+/** Un mensaje del cliente desde un WhatsApp dado (spec-48: el 52 y el 521 del mismo número). */
+export type ClienteFlowFromInput = ClienteFlowTestInput & { waId: string };
+
+/** Intentos fallidos seguidos desde ese WhatsApp, por el camino real (un número que no existe). */
+export type FailedAttemptsInput = { count: number; waId: string };
+
 /**
  * Un mensaje del cliente a medio flujo de renovación: el paso en que va, lo que escribió o tocó y lo que el flujo
  * ya guardó en `slots.renovacion` (el waId, el número que responde y los demás slots son fijos).
@@ -155,4 +179,56 @@ export type DiscardProofInput = {
   id: string;
   body?: Record<string, unknown>;
   withoutToken?: boolean;
+};
+
+/** Mensaje guardado en la BD falsa del chat (spec-49): su id, su chat, su fecha y los demás campos del documento. */
+export type FakeChatMessage = {
+  _id: Types.ObjectId;
+  waId: string;
+  createdAt: Date;
+} & Record<string, unknown>;
+
+/** Una rama del `$or` del cursor: fecha menor, o la misma fecha con id menor. */
+export type FakeChatOlderClause = {
+  createdAt: Date | { $lt: Date };
+  _id?: { $lt: Types.ObjectId };
+};
+
+/** Filtro con que panelMessages.service lee el chat: el teléfono, el id del cursor o los anteriores a él. */
+export type FakeChatFilter = {
+  waId: string;
+  _id?: string | Types.ObjectId;
+  $or?: FakeChatOlderClause[];
+};
+
+/** Orden de `.sort()`: campo → 1 (ascendente) o -1 (descendente). */
+export type FakeChatSort = Record<string, 1 | -1>;
+
+/** Entrada de `matchesChatFilter` (BD falsa del chat): el documento y el filtro. */
+export type ChatFilterMatchInput = {
+  doc: FakeChatMessage;
+  filter: FakeChatFilter;
+};
+
+/** Entrada de `matchesOlderClause` (BD falsa del chat): el documento y una rama del cursor. */
+export type OlderClauseMatchInput = {
+  doc: FakeChatMessage;
+  clause: FakeChatOlderClause;
+};
+
+/** Entrada de `compareBySort` (BD falsa del chat): los dos documentos y el orden pedido. */
+export type ChatSortCompareInput = {
+  left: FakeChatMessage;
+  right: FakeChatMessage;
+  sort: FakeChatSort;
+};
+
+/** Entrada de `givenChatMessages`: los mensajes que se guardan en el chat falso. */
+export type GivenChatMessagesInput = {
+  messages: readonly FakeChatMessage[];
+};
+
+/** Entrada de `failNextChatRead`: el error con que falla la siguiente lectura del chat. */
+export type FailChatReadInput = {
+  error: Error;
 };

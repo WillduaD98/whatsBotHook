@@ -53,3 +53,21 @@ describe('toMessageDto · el error de entrega (spec-44)', () => {
     expect(toMessageDto({ message: FAILED_WITHOUT_ERROR }).deliveryError).toBeNull();
   });
 });
+
+// spec-48 M6: el archivo que no se guardó por el tope diario lleva la marca para que el panel muestre la nota; el peso
+// guardado (`mediaBytes`) es solo para el tope y no sale.
+describe('toMessageDto · archivo no recibido por el tope diario (spec-48)', () => {
+  it('foto rechazada → mediaRejected DAILY_QUOTA, sin mediaUrl ni peso', () => {
+    const rejected: MessageLean = { ...TEXT_MESSAGE, type: 'image', text: '', mimeType: 'image/jpeg', mediaRejected: 'DAILY_QUOTA' };
+    const dto = toMessageDto({ message: rejected });
+    expect(dto).toMatchObject({ type: 'image', mimeType: 'image/jpeg', mediaRejected: 'DAILY_QUOTA' });
+    expect([dto.mediaUrl, 'mediaBytes' in dto]).toStrictEqual([undefined, false]);
+  });
+
+  it('foto guardada con su peso → su mediaUrl, sin la marca y sin el peso', () => {
+    const saved: MessageLean = { ...TEXT_MESSAGE, type: 'image', text: '', mediaUrl: '/uploads/foto.jpeg', mimeType: 'image/jpeg', mediaBytes: 2048 };
+    const dto = toMessageDto({ message: saved });
+    expect(dto.mediaUrl).toBe('/uploads/foto.jpeg');
+    expect(['mediaRejected' in dto, 'mediaBytes' in dto]).toStrictEqual([false, false]);
+  });
+});

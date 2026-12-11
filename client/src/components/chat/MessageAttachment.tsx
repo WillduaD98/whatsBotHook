@@ -1,9 +1,11 @@
 // Lo que va arriba del texto de un mensaje: foto, plantilla con video o con imagen, documento, la etiqueta del
-// recordatorio de pago o el link "Ver en mapa" de una ubicación (spec-28). Los mensajes viejos de consejo_semanal_v1 se siguen mostrando (spec-08).
+// recordatorio de pago, el link "Ver en mapa" de una ubicación (spec-28) o la nota de un archivo que no se guardó por
+// el tope diario del número (spec-48). Los mensajes viejos de consejo_semanal_v1 se siguen mostrando (spec-08).
 import React from 'react';
 import { GOOGLE_MAPS_LINK_TEXT, googleMapsPointUrl } from '../../lib/googleMaps';
-import { messageAttachmentKind } from '../../lib/message';
+import { MEDIA_DAILY_QUOTA_NOTE, messageAttachmentKind } from '../../lib/message';
 import type { MessageBubbleProps } from '../../types/chat.types';
+import type { MessageAttachmentKind } from '../../types/message.types';
 import { AuthedMedia } from '../AuthedMedia';
 import { DownloadLink } from './DownloadLink';
 import { ImageWithDownload } from './ImageWithDownload';
@@ -62,27 +64,40 @@ const LocationAttachment: React.FC<MessageBubbleProps> = ({ message }) => {
   );
 };
 
+/** Foto con su botón de descarga. */
+const ImageAttachment: React.FC<MessageBubbleProps> = ({ message, authToken, onUnauthorized }) => (
+  <div className="message-media">
+    <ImageWithDownload mediaUrl={message.mediaUrl ?? ''} alt={message.caption || 'Imagen'} date={message.createdAt} authToken={authToken} onUnauthorized={onUnauthorized} />
+  </div>
+);
+
+/** Etiqueta de la plantilla del recordatorio de pago. */
+const ReminderTemplateLabel: React.FC<MessageBubbleProps> = () => (
+  <div style={{ marginBottom: '6px', fontSize: '0.8em', color: '#008069', fontWeight: 600 }}>💳 Recordatorio de pago (recordatorio_de_pago1)</div>
+);
+
+/** Nota de un archivo del cliente que no se guardó por el tope diario de su número (spec-48). */
+const MediaRejectedNote: React.FC<MessageBubbleProps> = () => (
+  <div style={{ marginBottom: '6px', fontSize: '0.8em', color: '#667781', fontStyle: 'italic' }}>{MEDIA_DAILY_QUOTA_NOTE}</div>
+);
+
+/** Sin nada arriba del texto. */
+const NoAttachment: React.FC<MessageBubbleProps> = () => null;
+
+/** La pieza de cada tipo de adjunto. */
+const ATTACHMENT_PIECES: Readonly<Record<MessageAttachmentKind, React.FC<MessageBubbleProps>>> = {
+  mediaRejected: MediaRejectedNote,
+  image: ImageAttachment,
+  templateVideo: TemplateVideo,
+  templateImage: TemplateImage,
+  document: DocumentAttachment,
+  reminderTemplate: ReminderTemplateLabel,
+  location: LocationAttachment,
+  none: NoAttachment
+};
+
 /** La pieza que corresponde al mensaje (o nada). */
 export const MessageAttachment: React.FC<MessageBubbleProps> = (props) => {
-  const { message, authToken, onUnauthorized } = props;
-  switch (messageAttachmentKind({ message })) {
-    case 'image':
-      return (
-        <div className="message-media">
-          <ImageWithDownload mediaUrl={message.mediaUrl ?? ''} alt={message.caption || 'Imagen'} date={message.createdAt} authToken={authToken} onUnauthorized={onUnauthorized} />
-        </div>
-      );
-    case 'templateVideo':
-      return <TemplateVideo {...props} />;
-    case 'templateImage':
-      return <TemplateImage {...props} />;
-    case 'document':
-      return <DocumentAttachment {...props} />;
-    case 'reminderTemplate':
-      return <div style={{ marginBottom: '6px', fontSize: '0.8em', color: '#008069', fontWeight: 600 }}>💳 Recordatorio de pago (recordatorio_de_pago1)</div>;
-    case 'location':
-      return <LocationAttachment {...props} />;
-    case 'none':
-      return null;
-  }
+  const Piece = ATTACHMENT_PIECES[messageAttachmentKind({ message: props.message })];
+  return <Piece {...props} />;
 };

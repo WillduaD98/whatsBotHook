@@ -2,12 +2,13 @@
 // es el valor LITERAL de hoy (CLAUDE.md §4: el archivo de límites solo arma la entrada de los bordes). Sobre createApp()
 // por HTTP en puerto efímero; el reloj (Date.now) se controla para que cada caso empiece con la ventana de rate-limit
 // limpia (los contadores viven en memoria y se comparten en todo el archivo). Reglas fijadas:
-// - Login: token de 12 h; contraseña de hasta 256 caracteres y usuario de hasta 64 (más largo → 400 "invalid
-//   credentials"); 5 intentos por minuto por IP + usuario (el 6º → 429), otro usuario no se bloquea, y tras 60 s se
+// - Login: token de 1 h (spec-49; antes 12 h); contraseña de hasta 256 caracteres y usuario de hasta 64 (más largo →
+//   400 "invalid credentials"); 5 intentos por minuto por IP + usuario (el 6º → 429), otro usuario no se bloquea, y tras 60 s se
 //   puede de nuevo. Además (WD, opción c: el login pasa a Zod) sus respuestas de hoy con código y texto literales.
-// - Enviar mensaje del panel: 15 por minuto por IP (el 16º → 429). Subir CSV de créditos: 5 por minuto por IP.
-// - RAREZA (se fija tal cual, se reporta): enviar mensajes y subir créditos comparten el MISMO contador por IP (la llave
-//   es solo la IP en los dos): 5 envíos de mensajes agotan la subida de créditos de ese minuto.
+// - Enviar mensaje del panel: 15 por minuto (el 16º → 429). Subir CSV de créditos: 5 por minuto por IP.
+// - spec-48 (cambios declarados): el 429 lleva `{ message, code: DEMASIADOS_INTENTOS, retryAfterSeconds }` (se fija en
+//   loginRateLimit.app.test.ts y panelRateLimit.routes.test.ts); el chat cuenta por usuario del panel y ya no comparte
+//   contador con el CSV (antes RAREZA: los dos por IP); el token se firma con el usuario ya recortado (A3).
 // - Body JSON de hasta 1 MB. RAREZA (se fija tal cual, se reporta): uno más grande responde 500 genérico, no 413,
 //   porque el errorHandler no reconoce el error del lector de JSON.
 import jwt from 'jsonwebtoken';
@@ -81,11 +82,12 @@ afterEach(() => {
 });
 
 describe('login', () => {
-  it('credenciales correctas → token que vence a las 12 h', async () => {
+  // spec-49 M2 (WD): la sesión dura 1 h desde que entra (antes 12 h).
+  it('credenciales correctas → token que vence a la hora', async () => {
     const result = await login({ username: PANEL_USER, password: PANEL_PASSWORD });
     expect(result.status).toBe(200);
     const decoded = jwt.decode(String(parseJson(result.text).token), { json: true });
-    expect(Number(decoded?.exp) - Number(decoded?.iat)).toBe(43_200);
+    expect(Number(decoded?.exp) - Number(decoded?.iat)).toBe(3600);
   });
 
   it('contraseña de 256 caracteres se revisa (401); de 257 → 400 "invalid credentials"', async () => {
@@ -162,15 +164,15 @@ describe('login · respuestas de hoy (antes de pasar a Zod)', () => {
     expect(jwt.verify(String(body.token), env.JWT_SECRET, { complete: false })).toMatchObject({ sub: PANEL_USER });
   });
 
-  it('usuario con espacios a los lados y contraseña buena → entra (se recorta para revisar) y el token lleva el usuario SIN recortar', async () => {
+  it('spec-48 A3 (cambio declarado): usuario con espacios a los lados y contraseña buena → entra y el token lleva el usuario YA recortado', async () => {
     const result = await login({ username: `  ${PANEL_USER} `, password: PANEL_PASSWORD });
     expect(result.status).toBe(200);
-    expect(jwt.decode(String(parseJson(result.text).token), { json: true })?.sub).toBe(`  ${PANEL_USER} `);
+    expect(jwt.decode(String(parseJson(result.text).token), { json: true })?.sub).toBe(PANEL_USER);
   });
 });
 
 describe('rate-limit de las rutas del panel', () => {
-  it('enviar mensaje: 15 por minuto por IP; el 16º → 429', async () => {
+  it('enviar mensaje: 15 por minuto (spec-48: por usuario del panel); el 16º → 429', async () => {
     const statuses = await repeatStatuses({
       times: 16,
       request: { method: 'POST', path: '/messages/send', json: {}, authorization: panelAuthorization() }
@@ -186,11 +188,11 @@ describe('rate-limit de las rutas del panel', () => {
     expect(statuses).toStrictEqual([400, 400, 400, 400, 400, 429]);
   });
 
-  it('RAREZA: enviar mensajes y subir créditos comparten el contador por IP: tras 5 envíos, subir créditos → 429', async () => {
+  it('spec-48 (antes RAREZA, arreglada): enviar mensajes y subir créditos ya no comparten contador: tras 15 envíos, subir créditos → 400 (llega a la ruta)', async () => {
     const authorization = panelAuthorization();
-    await repeatStatuses({ times: 5, request: { method: 'POST', path: '/messages/send', json: {}, authorization } });
+    await repeatStatuses({ times: 15, request: { method: 'POST', path: '/messages/send', json: {}, authorization } });
     const upload = await apiRequest({ baseUrl: testServer.baseUrl, method: 'POST', path: '/credits/upload', authorization });
-    expect(upload.status).toBe(429);
+    expect(upload.status).toBe(400);
   });
 });
 

@@ -1,14 +1,14 @@
-// Texto del aviso de "No cumplió condiciones" después de mover a Perdido (spec-44): si salió, si salió pero pasaron
-// 24 h, o por qué no salió. Se muestra arriba del tablero o de la ficha hasta que se cierra o se abre otro
-// movimiento. Sin texto ("Mover sin avisar" u otro movimiento), no se muestra.
+// Texto del aviso por WhatsApp después de un cambio en el panel: mover a Perdido por "No cumplió condiciones"
+// (spec-44) o "Reagendar" (spec-45). Dice si salió, si salió pero pasaron 24 h, o por qué no salió. Se muestra arriba
+// del tablero o de la ficha hasta que se cierra o se hace otro cambio. Sin texto, no se muestra.
 import React from 'react';
 import { X } from 'lucide-react';
 import { BUTTON_BORDERLESS_CLASS } from '../../lib/buttons';
-import type { FunnelMoveDialogProps } from '../../types/funnelBoardProps.types';
+import type { PanelNoticeBannerProps } from '../../types/panelNotice.types';
 
 /** Recuadro con el texto y un botón para cerrarlo. */
-export const FunnelMoveNotice: React.FC<FunnelMoveDialogProps> = ({ move }) => {
-  const { noticeText, dismissNotice } = move;
+export const PanelNoticeBanner: React.FC<PanelNoticeBannerProps> = ({ notice }) => {
+  const { noticeText, dismissNotice } = notice;
   if (!noticeText) return null;
   return (
     <div role="status" className="tw:flex tw:items-start tw:gap-3 tw:rounded-xl tw:border tw:border-line-strong tw:bg-stale tw:px-4 tw:py-3 tw:text-sm">

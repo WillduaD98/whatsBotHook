@@ -9,7 +9,6 @@ import { CREDIT_NUMBER_MAX_LENGTH, CREDIT_NUMBER_MIN_LENGTH } from "./limits.con
 export const CLIENTE_STAGES = {
   MENU: "CLIENTE:menu",
   WAITING_CREDIT_NUMBER: "CLIENTE:espera_num_credito",
-  CONFIRM_NAME: "CLIENTE:confirma_nombre",
   WAITING_RECEIPT: "CLIENTE:espera_comprobante",
   /** Comprobante recibido y en revisión: se queda aquí hasta que un asesor lo revise o el cliente lo reenvíe. */
   RECEIPT_PENDING: "CLIENTE:comprobante_pendiente"
@@ -22,7 +21,7 @@ export const CLIENTE_STAGE_PREFIX = "CLIENTE:";
 export const CLIENTE_SLOT_KEY = "cliente";
 
 /**
- * Para qué se verifica el número de crédito: "Datos para pagar" o "Ya pagué". Se separan al confirmar el nombre. Los
+ * Para qué se verifica el número de crédito: "Datos para pagar" o "Ya pagué". Se separan al verificar. Los
  * valores se guardan en `slots.cliente.purpose`.
  */
 export const CLIENTE_PURPOSES = {
@@ -35,8 +34,6 @@ export const CLIENTE_BUTTON_IDS = {
   PAYMENT_DATA: "CLIENTE_DATOS_PAGO",
   RECEIPT: "CLIENTE_COMPROBANTE",
   MAIN_MENU: "CLIENTE_MENU_PRINCIPAL",
-  NAME_YES: "CLIENTE_NOMBRE_SI",
-  NAME_NO: "CLIENTE_NOMBRE_NO",
   RESEND_RECEIPT: "CLIENTE_REENVIAR_COMPROBANTE"
 } as const;
 
@@ -55,12 +52,6 @@ export const CLIENTE_MENU_BODY_TEXT = "👤 *Menú de cliente*\n\n¿Qué necesit
 /** Botones del menú de cliente, en el orden en que se muestran. */
 export const CLIENTE_MENU_BUTTONS: MenuButton[] = [PAYMENT_DATA_BUTTON, RECEIPT_BUTTON, MAIN_MENU_BUTTON];
 
-/** Botones "Sí" / "No" de "¿Tu nombre es …?". */
-export const CLIENTE_CONFIRM_NAME_BUTTONS: MenuButton[] = [
-  { id: CLIENTE_BUTTON_IDS.NAME_YES, title: "Sí" },
-  { id: CLIENTE_BUTTON_IDS.NAME_NO, title: "No" }
-];
-
 /**
  * Botón para descartar el comprobante en revisión y mandar otro. WhatsApp limita el título de un botón a 20
  * caracteres; "Reenviar comprobante" tiene justo 20.
@@ -72,12 +63,6 @@ export const CLIENTE_RESEND_RECEIPT_BUTTON: MenuButton = {
 
 /** Botones que acompañan a "comprobante recibido" y "sigue en revisión": solo "Reenviar comprobante". */
 export const CLIENTE_RESEND_RECEIPT_BUTTONS: MenuButton[] = [CLIENTE_RESEND_RECEIPT_BUTTON];
-
-/** Respuestas escritas que cuentan como "Sí" al confirmar el nombre (ya normalizadas: sin acentos). */
-export const CLIENTE_YES_WORDS: readonly string[] = ["si"];
-
-/** Respuestas escritas que cuentan como "No" al confirmar el nombre. */
-export const CLIENTE_NO_WORDS: readonly string[] = ["no"];
 
 /** Horario de atención del teléfono de contacto (spec-05, texto de #6 aprobado por WD). */
 export const CLIENTE_CONTACT_HOURS = "de lunes a viernes de 8:30 a.m. a 5:30 p.m.";

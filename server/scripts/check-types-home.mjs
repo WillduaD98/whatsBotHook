@@ -23,9 +23,6 @@ const TEST_HELPERS_DIR = path.join(TESTS_DIR, "helpers");
  * cuando un caso se limpia hay que borrarlo de aquí o la guardia falla (spec-34 limpió el de whatsapp.service.ts).
  */
 const APPROVED_DEBT = Object.freeze([
-  "type-outside-types-file src/controllers/stats.controller.ts ProspectStatsItem",
-  "type-outside-types-file src/controllers/stats.controller.ts ProspectStatsResponse",
-  "type-outside-types-file src/middleware/rateLimit.ts Bucket",
   "type-outside-types-file src/services/webhookWorker.service.ts ClaimedEvent"
 ]);
 

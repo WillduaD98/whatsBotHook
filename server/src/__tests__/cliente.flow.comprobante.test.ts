@@ -10,7 +10,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as harness from './helpers/clienteModuleMocks.js';
 import { enterClienteMenu, enterReceiptWithCredit, handleClienteFlow, sendPaymentData } from '../flows/cliente.flow.js';
 import { handlePilotoPaymentButton, receiveLinkedReceipt } from '../flows/pilotoPago.flow.js';
-import { formatClienteDisplayName } from '../mappers/clienteMessages.mapper.js';
 import { ATTENTION_REASON_QUESTION, expectAttentionStarted } from './helpers/attentionExpectations.js';
 import type { ClienteFlowTestInput, FakeClienteCredito, FakeCredit } from './helpers/clienteModule.types.js';
 import { PHONE_NUMBER_ID, SEND_OPTS, WAID } from './helpers/incomingMessageFixtures.js';
@@ -39,7 +38,7 @@ const CREDIT: FakeCredit = { numeroCredito: '000123', nombre: 'Ana María Ruiz',
 const PILOTO: FakeClienteCredito = { waId: WAID, numeroCredito: '000123', racha: 4, nivel: 2, limite: 8000, activo: true };
 
 /** slots.cliente de un cliente ya verificado que tiene un comprobante en revisión. */
-const VERIFIED_CLIENTE = { attempts: 0, numeroCredito: '000123', purpose: 'comprobante' };
+const VERIFIED_CLIENTE = { numeroCredito: '000123', purpose: 'comprobante' };
 /** _id que BD le da al comprobante nuevo (el que NO debe marcarse como regresado). */
 const NEW_PROOF_ID = new Types.ObjectId('64b7f0c2a1b2c3d4e5f60799');
 
@@ -180,18 +179,9 @@ describe('C18–C22 · funciones exportadas de cliente.flow', () => {
   it('C19 · enterReceiptWithCredit → espera_comprobante con el crédito (sin verificar) y pide el comprobante', async () => {
     await enterReceiptWithCredit({ waId: WAID, opts: SEND_OPTS, baseSlots: { otro: 1, cliente: { attempts: 3 } }, creditNumber: '000123' });
     expect(statePatches()).toEqual([
-      { stage: ESPERA_COMPROBANTE, lastIntent: 'CLIENTE', slots: { otro: 1, cliente: { attempts: 0, numeroCredito: '000123', purpose: 'comprobante' } } }
+      { stage: ESPERA_COMPROBANTE, lastIntent: 'CLIENTE', slots: { otro: 1, cliente: { numeroCredito: '000123', purpose: 'comprobante' } } }
     ]);
     expect(sentTexts()).toEqual([ASK_COMPROBANTE]);
-  });
-
-  it.each([
-    ['', ''],
-    ['  Ana  ', 'Ana'],
-    ['ana maría ruiz', 'ana M.'],
-    ['ANA   MARIA', 'ANA M.']
-  ])('C20 · formatClienteDisplayName(%j) → %j (vive en mappers/clienteMessages.mapper desde E3)', (text, expected) => {
-    expect(formatClienteDisplayName({ text })).toBe(expected);
   });
 
   it('C21 · si Meta falla al mandar el menú de cliente, el mismo error sube; rareza #19 (arreglada en E3): sin console.error', async () => {
@@ -253,7 +243,7 @@ describe('P1–P4 · handlePilotoPaymentButton', () => {
     await handlePilotoPaymentButton({ waId: WAID, button: 'YA_PAGUE', stage: 'start', slots: { otro: 1 }, senderPhoneNumberId: PHONE_NUMBER_ID });
     expect(clienteMocks.clienteCreditoFindOne).toHaveBeenCalledWith({ waId: WAID, activo: true });
     expect(statePatches()).toEqual([
-      { stage: ESPERA_COMPROBANTE, lastIntent: 'CLIENTE', slots: { otro: 1, cliente: { attempts: 0, numeroCredito: '000123', purpose: 'comprobante' } } }
+      { stage: ESPERA_COMPROBANTE, lastIntent: 'CLIENTE', slots: { otro: 1, cliente: { numeroCredito: '000123', purpose: 'comprobante' } } }
     ]);
     expect(sentTexts()).toEqual([ASK_COMPROBANTE]);
   });
@@ -300,8 +290,8 @@ describe('P5–P6 · receiveLinkedReceipt (comprobante automático)', () => {
     expect(await receiveLinkedReceipt({ ...photo, stage: ESPERA_COMPROBANTE, slots })).toBe(true);
 
     expect(statePatches()).toEqual([
-      { slots: { otro: 1, cliente: { attempts: 0, numeroCredito: '000123', purpose: 'comprobante', replacesPending: true } } },
-      { stage: PENDIENTE, slots: { otro: 1, cliente: { attempts: 0, numeroCredito: '000123', purpose: 'comprobante' } } }
+      { slots: { otro: 1, cliente: { numeroCredito: '000123', purpose: 'comprobante', replacesPending: true } } },
+      { stage: PENDIENTE, slots: { otro: 1, cliente: { numeroCredito: '000123', purpose: 'comprobante' } } }
     ]);
     expect(clienteMocks.paymentProofCreate).toHaveBeenCalledWith({ waId: WAID, numeroCredito: '000123', mediaUrl: MEDIA_URL, mimeType: 'image/jpeg' });
     expect(clienteMocks.paymentProofFindOneAndUpdate).toHaveBeenCalledWith(
@@ -323,7 +313,7 @@ describe('P5–P6 · receiveLinkedReceipt (comprobante automático)', () => {
     withCatalog({ clientes: [PILOTO], credits: [CREDIT] });
     await receiveLinkedReceipt(photo);
     expect(statePatches()).toEqual([
-      { slots: { otro: 1, cliente: { attempts: 0, numeroCredito: '000123', purpose: 'comprobante' } } },
+      { slots: { otro: 1, cliente: { numeroCredito: '000123', purpose: 'comprobante' } } },
       { stage: PENDIENTE }
     ]);
   });

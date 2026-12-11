@@ -15,6 +15,7 @@ import {
   imageMsg,
   interactiveMsg,
   loadSubject,
+  MEDIA_BYTES,
   MEDIA_URL,
   MESSAGE_ID,
   PHONE_NUMBER_ID,
@@ -24,6 +25,9 @@ import {
   WAID
 } from './helpers/incomingMessageFixtures.js';
 import type { IncomingSubject } from './helpers/incomingMessage.types.js';
+
+/** spec-48: lo que le queda a un número que no ha recibido archivos hoy (300 MB); es el corte de la descarga. */
+const FULL_DAILY_QUOTA = 300 * 1024 * 1024;
 
 /** Hora fija: el nombre del archivo descargado lleva `Date.now()`. */
 const NOW = 1_700_000_000_000;
@@ -151,22 +155,22 @@ describe('P4 · foto', () => {
     });
 
     expect(m.getMediaUrl).toHaveBeenCalledWith({ mediaId: 'img-1' });
-    expect(m.downloadMedia).toHaveBeenCalledWith({ mediaUrl: MEDIA_URL, filename: `525512345678-${NOW}-img-1.jpeg` });
+    expect(m.downloadMedia).toHaveBeenCalledWith({ mediaUrl: MEDIA_URL, filename: `525512345678-${NOW}-img-1.jpeg`, maxBytes: FULL_DAILY_QUOTA });
     expect(m.saveIncomingMessage).toHaveBeenCalledWith({
       waId: '5215512345678', text: 'mi pago', type: 'image', messageId: MESSAGE_ID,
-      mediaUrl: `/uploads/525512345678-${NOW}-img-1.jpeg`, mimeType: 'image/jpeg', caption: 'mi pago'
+      mediaUrl: `/uploads/525512345678-${NOW}-img-1.jpeg`, mimeType: 'image/jpeg', caption: 'mi pago', mediaBytes: MEDIA_BYTES
     });
   });
 
   it('sin mime_type → extensión "jpg"', async () => {
     const { run, m } = subject;
     await run(imageMsg({ id: 'img-2' }));
-    expect(m.downloadMedia).toHaveBeenCalledWith({ mediaUrl: MEDIA_URL, filename: `${WAID}-${NOW}-img-2.jpg` });
+    expect(m.downloadMedia).toHaveBeenCalledWith({ mediaUrl: MEDIA_URL, filename: `${WAID}-${NOW}-img-2.jpg`, maxBytes: FULL_DAILY_QUOTA });
   });
 
   it.each([
     ['Meta no da URL', (s: IncomingSubject) => s.m.getMediaUrl.mockResolvedValue(null)],
-    ['la descarga devuelve null', (s: IncomingSubject) => s.m.downloadMedia.mockResolvedValue(null)],
+    ['la descarga falla (FAILED)', (s: IncomingSubject) => s.m.downloadMedia.mockResolvedValue({ status: 'FAILED' })],
     ['getMediaUrl lanza', (s: IncomingSubject) => s.m.getMediaUrl.mockRejectedValue(new Error('meta caída'))]
   ])('%s → no truena y el entrante se guarda SIN mediaUrl', async (_label, makeItFail) => {
     makeItFail(subject);
@@ -186,7 +190,7 @@ describe('P5 · documento', () => {
   ])('%s (%s) → .%s', async (_label, filename, mimeType, ext) => {
     const { run, m } = subject;
     await run(documentMsg({ id: 'doc-1', filename, ...(mimeType ? { mime_type: mimeType } : {}) }));
-    expect(m.downloadMedia).toHaveBeenCalledWith({ mediaUrl: MEDIA_URL, filename: `${WAID}-${NOW}-doc-1.${ext}` });
+    expect(m.downloadMedia).toHaveBeenCalledWith({ mediaUrl: MEDIA_URL, filename: `${WAID}-${NOW}-doc-1.${ext}`, maxBytes: FULL_DAILY_QUOTA });
   });
 
   it('el nombre original es el texto y el caption; se guarda con mediaUrl y mimeType', async () => {
@@ -194,7 +198,7 @@ describe('P5 · documento', () => {
     await run(documentMsg({ id: 'doc-2', filename: 'estado.pdf', mime_type: 'application/pdf' }));
     expect(m.saveIncomingMessage).toHaveBeenCalledWith({
       waId: WAID, text: 'estado.pdf', type: 'document', messageId: MESSAGE_ID,
-      mediaUrl: `/uploads/${WAID}-${NOW}-doc-2.pdf`, mimeType: 'application/pdf', caption: 'estado.pdf'
+      mediaUrl: `/uploads/${WAID}-${NOW}-doc-2.pdf`, mimeType: 'application/pdf', caption: 'estado.pdf', mediaBytes: MEDIA_BYTES
     });
   });
 

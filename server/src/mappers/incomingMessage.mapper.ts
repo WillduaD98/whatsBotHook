@@ -195,7 +195,7 @@ export function savedIncomingText(content: IncomingContent): string {
  * las dos son números válidos: Mongo rechaza un `NaN` y el mensaje se perdería del historial (spec-28).
  */
 export function buildIncomingMessageRecord(input: IncomingMessageRecordInput): IncomingMessageRecord {
-  const { waId, messageId, content, mediaUrl, location } = input;
+  const { waId, messageId, content, mediaUrl, mediaBytes, mediaRejected, location } = input;
   const hasLocation = location !== undefined && Number.isFinite(location.lat) && Number.isFinite(location.lng);
   return {
     waId,
@@ -203,6 +203,8 @@ export function buildIncomingMessageRecord(input: IncomingMessageRecordInput): I
     type: content.type,
     ...(messageId ? { messageId } : {}),
     ...(mediaUrl ? { mediaUrl } : {}),
+    ...(mediaBytes !== undefined ? { mediaBytes } : {}),
+    ...(mediaRejected ? { mediaRejected } : {}),
     ...(content.mimeType ? { mimeType: content.mimeType } : {}),
     ...(content.caption ? { caption: content.caption } : {}),
     ...(hasLocation ? { location } : {})

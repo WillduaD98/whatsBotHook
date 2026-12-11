@@ -5,10 +5,36 @@
 // --- Sesión del panel ---
 
 /**
- * Largo máximo del usuario dentro del token del panel: el mismo 64 de la regla de usuarios del login
- * (`USERNAME_PATTERN` en auth.service, que se mueve aquí en su tarea propia; deuda de spec-09).
+ * Largo máximo del usuario del login y dentro del token del panel: el mismo 64 de la regla de usuarios
+ * (`isValidUsername` en utils/authFormat.ts).
  */
 export const MAX_AUTH_USERNAME_LENGTH = 64;
+
+/** Largo máximo del password del login (spec-48: se rechaza antes de contar el intento). */
+export const MAX_AUTH_PASSWORD_LENGTH = 256;
+
+/**
+ * Duración del token del panel (spec-49, WD: "una hora lo uses o no lo uses"): fija desde que entra, sin renovación.
+ * Al vencer, el servidor responde 401 y el panel regresa al login.
+ */
+export const PANEL_SESSION_TTL_SECONDS = 60 * 60;
+
+/**
+ * Cuánto se guarda en memoria la fecha "sesiones válidas desde" (spec-49) para no leer la base en cada petición. Tras
+ * "Cerrar todas las sesiones", otro servidor tardaría a lo más esto en verla; este la actualiza al momento.
+ */
+export const SESSIONS_VALID_FROM_CACHE_MS = 5_000;
+
+// --- Chat y estadísticas del panel (spec-49) ---
+
+/** Mensajes que trae cada página del chat del panel si no se pide otro número (como WhatsApp: los últimos 50). */
+export const CHAT_PAGE_SIZE = 50;
+
+/** Máximo de mensajes que puede pedir una página del chat (`limit` en `GET /api/messages/:waId`, §24). */
+export const MAX_CHAT_PAGE_SIZE = 100;
+
+/** Conversaciones que lista la pantalla de Estadísticas, las más recientes; los conteos cuentan todas (§24). */
+export const MAX_STATS_ITEMS = 500;
 
 // --- Uploads del panel (routes/api/uploads.ts) ---
 
@@ -101,11 +127,17 @@ export const MAX_APPOINTMENT_STATUS_QUERY_LENGTH = 50;
 
 // --- Verificación del flujo de cliente (flows/cliente.flow.ts) ---
 
-/** Desde este intento fallido el aviso de número no encontrado o nombre rechazado agrega el teléfono de contacto. */
+/** Desde este intento fallido el aviso de número no encontrado agrega el teléfono de contacto. */
 export const CLIENTE_CONTACT_FROM_ATTEMPT = 2;
 
-/** Al llegar a este número de intentos fallidos se da el teléfono de contacto y se regresa al menú (rareza #6). */
+/**
+ * Al llegar a este número de intentos fallidos en la ventana se da el teléfono de contacto y se regresa al menú
+ * (rareza #6); por número de WhatsApp, sin reiniciarse al volver al menú (spec-48).
+ */
 export const MAX_CLIENTE_VERIFICATION_ATTEMPTS = 3;
+
+/** Ventana de los intentos fallidos de verificación (spec-48): 24 h desde cada intento. */
+export const CLIENTE_VERIFICATION_WINDOW_MS = 24 * 60 * 60 * 1000;
 
 // --- Escalera de un mensaje entrante (services/incomingSteps) ---
 
@@ -136,6 +168,24 @@ export const CAMPAIGN_KEYWORD_CACHE_TTL_MS = 60_000;
  * allowlist de orígenes antes de pedirlo (§24, SSRF).
  */
 export const MAX_MEDIA_REDIRECTS = 5;
+
+/**
+ * Bytes de archivos que se guardan por número de WhatsApp en la ventana de abajo (spec-48, WD: 300 MB, sin tope por
+ * archivo). Lo que pase de aquí no se guarda y el cliente recibe el aviso (una vez por ventana).
+ */
+export const MAX_INBOUND_MEDIA_BYTES_PER_DAY = 300 * 1024 * 1024;
+
+/** Ventana móvil del tope de archivos y de su aviso al cliente (spec-48): las últimas 24 h. */
+export const INBOUND_MEDIA_WINDOW_MS = 24 * 60 * 60 * 1000;
+
+/**
+ * Tiempo máximo de una descarga de media de Meta, de la petición al último byte (spec-48): una conexión colgada no
+ * atora los mensajes de ese número.
+ */
+export const MEDIA_DOWNLOAD_TIMEOUT_MS = 60 * 1000;
+
+/** Tiempo máximo de la consulta a Graph por la URL y el peso de un media (spec-48): Meta caído no atora al número. */
+export const MEDIA_URL_TIMEOUT_MS = 15 * 1000;
 
 // --- Bot de prospectos (spec-11) ---
 
@@ -418,6 +468,12 @@ export const UNKNOWN_REPORT_SAMPLE_MAX_ROWS = 500;
  */
 export const UNKNOWN_REPORT_REPLY_WINDOW_MS = 10 * 60 * 1000;
 
+/**
+ * Tope del "Monto autorizado" al pasar a Crédito colocado (spec-46), en pesos enteros: solo evita errores de dedo al
+ * capturar.
+ */
+export const PLACED_AMOUNT_MAX = 500000;
+
 /** Lo más que se espera a la IA que elige el destino de un "no te entendí" (spec-23); si tarda más → NO_SE. */
 export const AI_ROUTER_TIMEOUT_MS = 5000;
 
@@ -433,14 +489,35 @@ export const AI_ROUTER_RATE_WINDOW_MS = 60 * 60 * 1000;
 /** Tokens máximos de la respuesta de la IA: solo devuelve `{"route": "..."}` (spec-23, decisión 1). */
 export const AI_ROUTER_MAX_OUTPUT_TOKENS = 256;
 
-/** Ventana del tope de envíos de texto libre desde el chat del panel (`POST /api/messages/send`): 1 minuto. */
-export const PANEL_SEND_TEXT_RATE_WINDOW_MS = 60 * 1000;
+// --- Topes de intentos (middleware/rateLimit.ts y utils/rateLimiter.ts, spec-48) ---
 
-/** Textos libres que se pueden mandar desde el chat del panel por IP en cada ventana (anti-abuso, §24). */
-export const PANEL_SEND_TEXT_RATE_MAX = 15;
+/** Un minuto, la ventana de casi todos los topes. */
+const ONE_MINUTE_MS = 60 * 1000;
 
-/** Ventana del tope de cargas del CSV de créditos (`POST /api/credits/upload`): 1 minuto. */
-export const CREDITS_UPLOAD_RATE_WINDOW_MS = 60 * 1000;
-
-/** Cargas del CSV de créditos por IP en cada ventana (cada carga escribe todo el catálogo; anti-abuso, §24). */
-export const CREDITS_UPLOAD_RATE_MAX = 5;
+/**
+ * Reglas del limitador (spec-48, números aprobados por WD): cada una cuenta aparte, con su llave.
+ * - `LOGIN_IP` / `LOGIN_USER`: intentos de login por IP (todos los usuarios juntos) y por usuario normalizado.
+ * - `PANEL_WHATSAPP`: mensajes de WhatsApp por usuario del panel, sumando todos los clientes.
+ * - `PANEL_CLICKS`: el resto de botones del panel que escriben algo, por usuario.
+ * - `PANEL_CHAT_TEXT`: texto libre del chat por usuario del panel.
+ * - `DOUBLE_CLICK`: el mismo botón para el mismo cliente, por usuario: una vez cada 10 s.
+ * - `CLIENT_TEMPLATES`: solo plantillas (las que cuestan en Meta) por cliente (waId normalizado), entre todos los
+ *   usuarios; los avisos automáticos salen como texto y no cuentan.
+ * - `CREDITS_UPLOAD`: cargas del CSV de créditos por IP (cada carga escribe todo el catálogo).
+ * - `BOT_INBOUND` (spec-49, WD): mensajes que el bot atiende por número (waId normalizado: 52 y 521 juntos), 20 por
+ *   minuto; los de más se guardan pero el bot no los procesa.
+ *
+ * `maxKeys`: llaves vivas que guarda cada regla en memoria, aparte de las demás. Llena, responde 429 a una llave nueva
+ * de esa regla en vez de crecer; así el tráfico sin sesión (las de login) nunca ocupa el lugar de las del panel.
+ */
+export const RATE_LIMIT_RULES = {
+  LOGIN_IP: { windowMs: ONE_MINUTE_MS, max: 20, maxKeys: 10_000 },
+  LOGIN_USER: { windowMs: ONE_MINUTE_MS, max: 5, maxKeys: 10_000 },
+  PANEL_WHATSAPP: { windowMs: ONE_MINUTE_MS, max: 30, maxKeys: 1_000 },
+  PANEL_CLICKS: { windowMs: ONE_MINUTE_MS, max: 60, maxKeys: 1_000 },
+  PANEL_CHAT_TEXT: { windowMs: ONE_MINUTE_MS, max: 15, maxKeys: 1_000 },
+  DOUBLE_CLICK: { windowMs: 10 * 1000, max: 1, maxKeys: 10_000 },
+  CLIENT_TEMPLATES: { windowMs: 60 * ONE_MINUTE_MS, max: 3, maxKeys: 10_000 },
+  CREDITS_UPLOAD: { windowMs: ONE_MINUTE_MS, max: 5, maxKeys: 1_000 },
+  BOT_INBOUND: { windowMs: ONE_MINUTE_MS, max: 20, maxKeys: 10_000 }
+} as const;

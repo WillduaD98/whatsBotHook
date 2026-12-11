@@ -4,7 +4,7 @@
 // (types/panelMessage.types.ts).
 import mongoose from "mongoose";
 import { GeoPointSchema } from "./geoPoint.schema.js";
-import { MESSAGE_DELIVERY_STATUSES, MESSAGE_TYPES } from "../shared/message.constants.js";
+import { INBOUND_MEDIA_REJECTIONS, MESSAGE_DELIVERY_STATUSES, MESSAGE_TYPES } from "../shared/message.constants.js";
 
 /**
  * Error de entrega que dio Meta (spec-40): su código, su título y su detalle (`null` si no lo dio). Subdocumento sin
@@ -52,6 +52,17 @@ const MessageSchema = new mongoose.Schema(
     mimeType: {
       type: String
     },
+    // Peso en bytes del archivo entrante guardado (spec-48): se suman los de las últimas 24 h para el tope diario del
+    // número. Los mensajes de antes no lo tienen (no cuentan).
+    mediaBytes: {
+      type: Number,
+      min: 0
+    },
+    // Por qué no se guardó el archivo entrante (spec-48): el panel muestra la nota en el chat.
+    mediaRejected: {
+      type: String,
+      enum: INBOUND_MEDIA_REJECTIONS
+    },
     caption: {
       type: String
     },
@@ -93,8 +104,12 @@ MessageSchema.index(
 MessageSchema.index({ mediaUrl: 1 }, { partialFilterExpression: { mediaUrl: { $type: "string" } } });
 
 // Mensajes sin responder de la pestaña de atención (spec-14 A6b, attentionPendingPipeline): los entrantes de un teléfono
-// después de una fecha, sin recorrer todo su chat.
+// después de una fecha, sin recorrer todo su chat. También lo usa la suma del tope diario de archivos (spec-48).
 MessageSchema.index({ waId: 1, direction: 1, createdAt: 1 });
+
+// Historial del chat por páginas (spec-49, listChatPage): los más recientes de un teléfono, o los anteriores a un
+// mensaje, en el orden (createdAt, _id) sin ordenar en memoria.
+MessageSchema.index({ waId: 1, createdAt: -1, _id: -1 });
 
 // Último recordatorio de cada crédito en la página de la Cartera (spec-40, `$lookup` de portfolioPipeline). Parcial:
 // solo los recordatorios mandados desde la Cartera llevan `numeroCredito` (siempre texto; si no, no se guarda la

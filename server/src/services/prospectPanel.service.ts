@@ -1,6 +1,6 @@
 // Acceso a datos de "Cita confirmada" (spec-12; desde spec-36 se confirma desde la ficha del embudo): la confirmación
 // de la visita en una sola escritura condicional (dos confirmaciones al mismo tiempo no mandan dos mensajes, §12), su
-// reversa si C2 no salió y soltar la conversación del flujo de prospectos.
+// reversa si C2 no salió, quitar la cita al regresarla en el embudo (spec-45) y soltar la conversación del flujo.
 import { isValidObjectId } from "mongoose";
 import { ProspectPanelError } from "../errors/ProspectPanelErrores.js";
 import { isAllowedProspectTransition } from "../mappers/prospect.mapper.js";
@@ -21,8 +21,20 @@ import { isBeforeTodayInMexico } from "../utils/fecha.js";
 /** Paso que da "Cita confirmada": de esperar la visita a terminado (validado contra la tabla de transiciones). */
 const CONFIRM_TRANSITION: ProspectTransitionInput = { from: "AWAITING_VISIT", to: "DONE" };
 
-/** Reversa de "Cita confirmada" cuando C2 no salió: de terminado a esperar la visita otra vez (en la tabla). */
+/** Reversa de "Cita confirmada" (C2 no salió, o la regresaron en el embudo): de terminado a esperar la visita. */
 const REVERT_CONFIRM_TRANSITION: ProspectTransitionInput = { from: "DONE", to: "AWAITING_VISIT" };
+
+/**
+ * Lo que tiene una cita para quitársela: el paso y el desenlace de una confirmada (filtro de las dos reversas y de la
+ * búsqueda del script de spec-45b).
+ */
+export const SCHEDULED_VISIT_FILTER = { step: REVERT_CONFIRM_TRANSITION.from, outcome: PROSPECT_VISIT_CONFIRMED } as const;
+
+/** Quitar la cita: vuelve a POR_CONFIRMAR, sin día, quién ni cuándo (la misma escritura en las dos reversas, §6). */
+const UNDO_VISIT_UPDATE = {
+  $set: { step: REVERT_CONFIRM_TRANSITION.to, outcome: PROSPECT_AWAITING_CONFIRMATION },
+  $unset: { visitDate: 1, confirmedBy: 1, confirmedAt: 1 }
+} as const;
 
 /**
  * Hora del último mensaje del prospecto (abre su ventana de 24 h), o `null` si no tiene conversación. La usan "Cita
@@ -33,8 +45,8 @@ export async function findLastUserInteraction(input: ProspectLookupInput): Promi
   return conversation?.lastUserInteractionAt ?? null;
 }
 
-/** La solicitud por su id, o 404 si el id no tiene forma de id o no existe. */
-async function findProspectByIdOrThrow(input: ProspectIdInput): Promise<ProspectLean> {
+/** La solicitud por su id, o 404 si el id no tiene forma de id o no existe. La usan confirmar y reagendar. */
+export async function findProspectByIdOrThrow(input: ProspectIdInput): Promise<ProspectLean> {
   const { id } = input;
   const prospect = isValidObjectId(id) ? await Prospect.findById(id).lean<ProspectLean>() : null;
   if (!prospect) throw new ProspectPanelError({ prospectPanelCode: "SOLICITUD_NO_ENCONTRADA" });
@@ -71,17 +83,21 @@ export async function confirmProspectVisit(input: ConfirmProspectVisitInput): Pr
 export async function revertConfirmedVisit(input: RevertConfirmedVisitInput): Promise<boolean> {
   if (!isAllowedProspectTransition(REVERT_CONFIRM_TRANSITION)) throw new Error("Transición de prospecto no permitida al revertir");
   const result = await Prospect.updateOne(
-    {
-      _id: input.prospectId,
-      step: REVERT_CONFIRM_TRANSITION.from,
-      outcome: PROSPECT_VISIT_CONFIRMED,
-      confirmedAt: input.confirmedAt
-    },
-    {
-      $set: { step: REVERT_CONFIRM_TRANSITION.to, outcome: PROSPECT_AWAITING_CONFIRMATION },
-      $unset: { visitDate: 1, confirmedBy: 1, confirmedAt: 1 }
-    }
+    { _id: input.prospectId, ...SCHEDULED_VISIT_FILTER, confirmedAt: input.confirmedAt },
+    UNDO_VISIT_UPDATE
   );
+  return result.modifiedCount === 1;
+}
+
+/**
+ * Le quita la cita porque en el embudo la regresaron de "Cita agendada" a "Solicitud completa" (spec-45): vuelve a
+ * POR_CONFIRMAR (otra vez se puede confirmar y el bot ya no reenvía la fecha vieja), aunque el día ya haya pasado.
+ * Escritura condicional a una cita confirmada: sin solicitud, o si no tenía cita, no hace nada. Al cliente no se le
+ * avisa; el equipo le agenda la nueva fecha. `true` si de verdad se la quitó (la usa el script de spec-45b).
+ */
+export async function undoScheduledVisit(input: ProspectLookupInput): Promise<boolean> {
+  if (!isAllowedProspectTransition(REVERT_CONFIRM_TRANSITION)) throw new Error("Transición de prospecto no permitida al regresar la cita");
+  const result = await Prospect.updateOne({ waId: input.waId, ...SCHEDULED_VISIT_FILTER }, UNDO_VISIT_UPDATE);
   return result.modifiedCount === 1;
 }
 

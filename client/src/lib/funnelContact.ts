@@ -41,6 +41,9 @@ export const FUNNEL_SECTION_TITLES = { location: 'Ubicación', business: 'Negoci
 /** Botón de la sección "Solicitud" que abre la ventana para elegir el día de la visita (spec-31). */
 export const FUNNEL_CONFIRM_VISIT_BUTTON = 'Confirmar cita';
 
+/** Botón de la sección "Solicitud" que cambia el día de una cita agendada (spec-45, texto de WD). */
+export const FUNNEL_RESCHEDULE_BUTTON = 'Reagendar';
+
 /** Etiqueta de la campaña con que llegó. */
 export const FUNNEL_CAMPAIGN_LABEL = 'Campaña:';
 

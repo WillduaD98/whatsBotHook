@@ -12,9 +12,13 @@ const harness = await vi.hoisted(async () => import('../helpers/clienteModuleMoc
 const blocks = await vi.hoisted(async () => import('../helpers/contactBlockStore.js'));
 vi.mock('../../models/ContactBlock.js', () => blocks.fakeContactBlockModule);
 vi.mock('../../models/ContactBlockChange.js', () => blocks.fakeContactBlockChangeModule);
+// spec-48 A4: los intentos fallidos de verificación (helpers/verificationAttemptStore.ts); cada caso arranca sin intentos.
+const attempts = await vi.hoisted(async () => import('../helpers/verificationAttemptStore.js'));
+vi.mock('../../models/ClienteVerificationAttempt.js', () => attempts.fakeVerificationAttemptModule);
 
 beforeEach(() => {
   blocks.resetContactBlockDb();
+  attempts.resetVerificationAttempts();
 });
 vi.mock('../../config/env.js', () => harness.mockedModule({ module: 'env', original: {} }));
 // spec-34: el envío por WhatsApp vive en tres módulos; los tres llevan los mismos envíos falsos.

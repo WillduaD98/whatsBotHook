@@ -90,7 +90,7 @@ export type SubmittedTextInput = {
   nextBusinessDayText: string | null;
 };
 
-/** Entrada de `buildVisitConfirmedText` (C2): el día de la visita ya escrito en español. */
+/** Entrada de `buildVisitConfirmedText` (C2) y `buildVisitRescheduledText`: el día de la visita ya en español. */
 export type VisitConfirmedTextInput = {
   visitDayText: string;
 };

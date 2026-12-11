@@ -1,27 +1,21 @@
 // Flujo de "cliente": menú y máquina de estados para quienes ya tienen un crédito con nosotros (datos de pago y
-// comprobantes, con verificación por número de crédito y nombre). Sin opción de asesor. Invocado desde
-// services/incomingSteps (activeFlows.step para cualquier stage "CLIENTE:*") y desde los flujos del piloto.
+// comprobantes, con verificación por número de crédito: el crédito debe estar registrado al mismo WhatsApp que escribe,
+// spec-48). Sin opción de asesor. Invocado desde services/incomingSteps (activeFlows.step para cualquier stage
+// "CLIENTE:*") y desde los flujos del piloto.
 import { env } from "../config/env.js";
-import { clearReplacesPending, mergeClienteSlots, readClienteSlots, toNameAnswer } from "../mappers/cliente.mapper.js";
-import {
-  buildConfirmNameQuestion,
-  buildMaxAttemptsMessage,
-  buildMismatchMessage,
-  buildNotFoundMessage,
-  buildPaymentDataMessages,
-  formatClienteDisplayName
-} from "../mappers/clienteMessages.mapper.js";
+import { clearReplacesPending, mergeClienteSlots, readClienteSlots } from "../mappers/cliente.mapper.js";
+import { buildMaxAttemptsMessage, buildNotFoundMessage, buildPaymentDataMessages } from "../mappers/clienteMessages.mapper.js";
 import { isValidCreditNumber } from "../mappers/credit.mapper.js";
 import { isLeaveFlowCommand } from "../mappers/incomingText.mapper.js";
 import { isFileMessageType } from "../mappers/messageType.mapper.js";
+import { countRecentFailedVerifications, recordFailedVerification } from "../services/clienteVerification.service.js";
 import { updateConversationState } from "../services/context.service.js";
-import { findCreditByNumber } from "../services/credit.service.js";
+import { findCreditForPhone } from "../services/credit.service.js";
 import { receivePaymentProof } from "../services/paymentProof.service.js";
 import {
   ASK_CREDIT_NUMBER_TEXT,
   ASK_RECEIPT_TEXT,
   CLIENTE_BUTTON_IDS,
-  CLIENTE_CONFIRM_NAME_BUTTONS,
   CLIENTE_INTENT,
   CLIENTE_MENU_BODY_TEXT,
   CLIENTE_MENU_BUTTONS,
@@ -37,11 +31,9 @@ import {
 import { CONVERSATION_START_INTENT, CONVERSATION_START_STAGE } from "../shared/conversation.constants.js";
 import { MAX_CLIENTE_VERIFICATION_ATTEMPTS } from "../shared/limits.constants.js";
 import type {
-  ClienteAttemptsSlotsInput,
   ClienteContext,
-  ClienteFailedAttemptInput,
+  ClienteContextInput,
   ClienteFlowInput,
-  ClienteNameQuestionInput,
   ClientePaymentDataInput,
   ClientePurposeEntryInput,
   ClienteReceiptEntryInput,
@@ -49,7 +41,8 @@ import type {
   ClienteSlots,
   ClienteStage,
   ClienteStageLookupInput,
-  ClienteStepHandler
+  ClienteStepHandler,
+  ClienteVerifiedInput
 } from "../types/cliente.types.js";
 import type { FlowStepResult } from "../types/flow.types.js";
 import { normalizeCreditNumber } from "../utils/normalize.js";
@@ -67,7 +60,7 @@ async function sendClienteMenu(input: ClienteReplyInput): Promise<void> {
   await sendButtonsAndLog({ waId: input.waId, body: CLIENTE_MENU_BODY_TEXT, buttons: CLIENTE_MENU_BUTTONS, opts: input.opts });
 }
 
-/** Entra al menú de cliente (botón "Soy cliente", texto "cliente" o un stage `CLIENTE:*` que ya no existe). */
+/** Entra al menú de cliente (botón "Soy cliente" o texto "cliente"). */
 export async function enterClienteMenu(input: ClienteReplyInput): Promise<void> {
   await updateConversationState({ waId: input.waId, patch: { stage: CLIENTE_STAGES.MENU, lastIntent: CLIENTE_INTENT } });
   await sendClienteMenu(input);
@@ -93,13 +86,6 @@ async function askReceipt(input: ClienteReplyInput): Promise<void> {
   await sendTextAndLog({ waId: input.waId, text: ASK_RECEIPT_TEXT, opts: input.opts });
 }
 
-/** "¿Tu nombre es <nombre abreviado>?" con los botones Sí/No. */
-async function askConfirmName(input: ClienteNameQuestionInput): Promise<void> {
-  const displayName = formatClienteDisplayName({ text: input.fullName });
-  const question = buildConfirmNameQuestion({ text: displayName });
-  await sendButtonsAndLog({ waId: input.waId, body: question, buttons: CLIENTE_CONFIRM_NAME_BUTTONS, opts: input.opts });
-}
-
 /**
  * "⏳ Tu comprobante sigue en revisión…" con el botón "Reenviar comprobante". Lo usan este flujo (con un comprobante
  * en revisión) y los botones de pago del piloto (rareza #14), para no abrir un segundo comprobante.
@@ -113,20 +99,40 @@ export async function sendReceiptInReview(input: ClienteReplyInput): Promise<voi
   });
 }
 
-/** `slots.cliente` con los intentos dados y el propósito actual (sin número ni nombre). */
-function attemptsSlots(input: ClienteAttemptsSlotsInput): ClienteSlots {
-  return { attempts: input.attempts ?? 0, ...(input.purpose && { purpose: input.purpose }) };
+/**
+ * Ya llegó al tope de intentos fallidos en las últimas 24 h (spec-48): no puede volver a intentar hasta que pasen.
+ * Un acierto no reinicia la cuenta.
+ */
+async function isVerificationLocked(input: ClienteReplyInput): Promise<boolean> {
+  const attempts = await countRecentFailedVerifications({ waId: input.waId, now: new Date() });
+  return attempts >= MAX_CLIENTE_VERIFICATION_ATTEMPTS;
 }
 
-/** Empieza la verificación: guarda para qué se verifica (lo decide al confirmar el nombre) y pide el número. */
-async function enterWaitingCreditNumber(input: ClientePurposeEntryInput): Promise<void> {
+/** El tope de intentos (texto aprobado por WD, con el contacto) y de regreso al menú principal. */
+async function sendMaxAttempts(input: ClienteReplyInput): Promise<FlowStepResult> {
+  await sendTextAndLog({ waId: input.waId, text: buildMaxAttemptsMessage({ contactTel: env.CONTACTO_TEL }), opts: input.opts });
+  return HANDLED_TO_MAIN_MENU;
+}
+
+/**
+ * Pide el número de crédito y deja la conversación esperándolo, con el propósito si hay (lo decide al verificar). Lo
+ * usan la entrada desde el menú y el regreso desde un stage `CLIENTE:` que ya no existe.
+ */
+async function waitForCreditNumber(input: ClientePurposeEntryInput): Promise<FlowStepResult> {
   const { context, purpose } = input;
-  const cliente = attemptsSlots({ attempts: 0, purpose });
+  const cliente: ClienteSlots = purpose ? { purpose } : {};
   await updateConversationState({
     waId: context.waId,
     patch: { stage: CLIENTE_STAGES.WAITING_CREDIT_NUMBER, slots: mergeClienteSlots({ baseSlots: context.baseSlots, cliente }) }
   });
   await askCreditNumber(context);
+  return HANDLED_IN_FLOW;
+}
+
+/** Empieza la verificación: con el tope alcanzado (spec-48) da el contacto y regresa al menú; si no, pide el número. */
+async function enterWaitingCreditNumber(input: ClientePurposeEntryInput): Promise<FlowStepResult> {
+  if (await isVerificationLocked(input.context)) return sendMaxAttempts(input.context);
+  return waitForCreditNumber(input);
 }
 
 /**
@@ -134,7 +140,7 @@ async function enterWaitingCreditNumber(input: ClientePurposeEntryInput): Promis
  * comprobante directo. El número de crédito queda en `slots.cliente` para ligarlo al PaymentProof.
  */
 export async function enterReceiptWithCredit(input: ClienteReceiptEntryInput): Promise<void> {
-  const cliente: ClienteSlots = { attempts: 0, numeroCredito: input.creditNumber, purpose: CLIENTE_PURPOSES.RECEIPT };
+  const cliente: ClienteSlots = { numeroCredito: input.creditNumber, purpose: CLIENTE_PURPOSES.RECEIPT };
   await updateConversationState({
     waId: input.waId,
     patch: {
@@ -147,25 +153,19 @@ export async function enterReceiptWithCredit(input: ClienteReceiptEntryInput): P
 }
 
 /**
- * Intento fallido (número no encontrado o nombre rechazado). Al tercero se da el teléfono de contacto y se regresa
- * al menú principal (rareza #6); antes, se avisa y se vuelve a pedir el número (rareza #4).
+ * Intento fallido: el número no existe o es de otro teléfono, el mismo camino y el mismo texto (spec-48). Se guarda en
+ * Mongo y se cuentan los de las últimas 24 h de ese WhatsApp: al llegar al tope se da el teléfono de contacto y se
+ * regresa al menú principal (rareza #6); antes, se avisa y se vuelve a pedir el número (rareza #4).
  */
-async function registerFailedAttempt(input: ClienteFailedAttemptInput): Promise<FlowStepResult> {
-  const { context, reason } = input;
-  const attempts = (context.cliente.attempts ?? 0) + 1;
-  const contactTel = env.CONTACTO_TEL;
-  if (attempts >= MAX_CLIENTE_VERIFICATION_ATTEMPTS) {
-    await sendTextAndLog({ waId: context.waId, text: buildMaxAttemptsMessage({ contactTel }), opts: context.opts });
-    return HANDLED_TO_MAIN_MENU;
-  }
+async function registerFailedAttempt(input: ClienteContextInput): Promise<FlowStepResult> {
+  const { context } = input;
+  const now = new Date();
+  await recordFailedVerification({ waId: context.waId, now });
+  const attempts = await countRecentFailedVerifications({ waId: context.waId, now });
+  if (attempts >= MAX_CLIENTE_VERIFICATION_ATTEMPTS) return sendMaxAttempts(context);
 
-  const cliente = attemptsSlots({ attempts, purpose: context.cliente.purpose });
-  const stagePatch = reason === "MISMATCH" ? { stage: CLIENTE_STAGES.WAITING_CREDIT_NUMBER } : {};
-  const slots = mergeClienteSlots({ baseSlots: context.baseSlots, cliente });
-  await updateConversationState({ waId: context.waId, patch: { ...stagePatch, slots } });
-  const message =
-    reason === "NOT_FOUND" ? buildNotFoundMessage({ attempts, contactTel }) : buildMismatchMessage({ attempts, contactTel });
-  await sendTextAndLog({ waId: context.waId, text: message, opts: context.opts });
+  const text = buildNotFoundMessage({ attempts, contactTel: env.CONTACTO_TEL });
+  await sendTextAndLog({ waId: context.waId, text, opts: context.opts });
   await askCreditNumber(context);
   return HANDLED_IN_FLOW;
 }
@@ -176,11 +176,9 @@ async function handleMenu(context: ClienteContext): Promise<FlowStepResult> {
     case CLIENTE_BUTTON_IDS.MAIN_MENU:
       return HANDLED_TO_MAIN_MENU;
     case CLIENTE_BUTTON_IDS.PAYMENT_DATA:
-      await enterWaitingCreditNumber({ context, purpose: CLIENTE_PURPOSES.PAYMENT_DATA });
-      return HANDLED_IN_FLOW;
+      return enterWaitingCreditNumber({ context, purpose: CLIENTE_PURPOSES.PAYMENT_DATA });
     case CLIENTE_BUTTON_IDS.RECEIPT:
-      await enterWaitingCreditNumber({ context, purpose: CLIENTE_PURPOSES.RECEIPT });
-      return HANDLED_IN_FLOW;
+      return enterWaitingCreditNumber({ context, purpose: CLIENTE_PURPOSES.RECEIPT });
     default:
       await sendClienteMenu(context);
       return HANDLED_IN_FLOW;
@@ -188,8 +186,9 @@ async function handleMenu(context: ClienteContext): Promise<FlowStepResult> {
 }
 
 /**
- * Número de crédito escrito: vacío → se vuelve a pedir; fuera de 4 a 10 dígitos (spec-21) → se avisa sin contar intento
- * (rareza #3); no encontrado → intento fallido; encontrado → se pregunta el nombre.
+ * Número de crédito escrito: vacío → se vuelve a pedir; fuera de 4 a 10 dígitos (spec-21) → se avisa sin gastar
+ * intento (rareza #3); con el tope ya alcanzado → contacto y al menú (spec-48). Si no, se busca el crédito registrado
+ * a este WhatsApp: si no hay (no existe o es de otro teléfono, sin distinguir) → intento fallido; si hay → verificado.
  */
 async function handleWaitingCreditNumber(context: ClienteContext): Promise<FlowStepResult> {
   const written = context.text.trim();
@@ -202,48 +201,27 @@ async function handleWaitingCreditNumber(context: ClienteContext): Promise<FlowS
     await sendTextAndLog({ waId: context.waId, text: CREDIT_NUMBER_LENGTH_TEXT, opts: context.opts });
     return HANDLED_IN_FLOW;
   }
+  if (await isVerificationLocked(context)) return sendMaxAttempts(context);
 
-  const credit = await findCreditByNumber({ numeroCredito: creditNumber });
-  if (!credit) return registerFailedAttempt({ context, reason: "NOT_FOUND" });
-
-  const cliente: ClienteSlots = {
-    ...attemptsSlots(context.cliente),
-    numeroCredito: credit.numeroCredito,
-    nombre: credit.nombre
-  };
-  await updateConversationState({
-    waId: context.waId,
-    patch: { stage: CLIENTE_STAGES.CONFIRM_NAME, slots: mergeClienteSlots({ baseSlots: context.baseSlots, cliente }) }
-  });
-  await askConfirmName({ waId: context.waId, opts: context.opts, fullName: credit.nombre });
-  return HANDLED_IN_FLOW;
-}
-
-/** El crédito ya no está activo al confirmar: se vuelve a pedir el número con los intentos en 0 (sin teléfono). */
-async function restartVerification(context: ClienteContext): Promise<FlowStepResult> {
-  const cliente = attemptsSlots({ attempts: 0, purpose: context.cliente.purpose });
-  await updateConversationState({
-    waId: context.waId,
-    patch: { stage: CLIENTE_STAGES.WAITING_CREDIT_NUMBER, slots: mergeClienteSlots({ baseSlots: context.baseSlots, cliente }) }
-  });
-  const text = buildNotFoundMessage({ attempts: 0, contactTel: env.CONTACTO_TEL });
-  await sendTextAndLog({ waId: context.waId, text, opts: context.opts });
-  return HANDLED_IN_FLOW;
+  const credit = await findCreditForPhone({ numeroCredito: creditNumber, waId: context.waId });
+  return credit ? verifiedIdentity({ context, credit }) : registerFailedAttempt({ context });
 }
 
 /**
- * Nombre confirmado: se marca verificado (permanente, antes de enviar) y se separa por propósito. "Ya pagué" pide el
- * comprobante; "Datos para pagar" sale del flujo ANTES de mandar los datos (rareza #9: un reintento no los repite).
- * Las conversaciones viejas sin propósito se tratan como "Datos para pagar".
+ * El crédito coincide con su WhatsApp: es el único camino que marca `clienteVerificado` (spec-48), en la misma
+ * escritura que el paso siguiente (antes de enviar). "Ya pagué" pide el comprobante con el crédito en los slots;
+ * "Datos para pagar" sale del flujo ANTES de mandar los datos (rareza #9: un reintento no los repite). Sin propósito
+ * se trata como "Datos para pagar".
  */
-async function confirmIdentity(context: ClienteContext): Promise<FlowStepResult> {
-  const { numeroCredito } = context.cliente;
-  const credit = numeroCredito ? await findCreditByNumber({ numeroCredito }) : null;
-  if (!credit) return restartVerification(context);
-
-  await updateConversationState({ waId: context.waId, patch: { clienteVerificado: true } });
+async function verifiedIdentity(input: ClienteVerifiedInput): Promise<FlowStepResult> {
+  const { context, credit } = input;
   if (context.cliente.purpose === CLIENTE_PURPOSES.RECEIPT) {
-    await updateConversationState({ waId: context.waId, patch: { stage: CLIENTE_STAGES.WAITING_RECEIPT } });
+    const cliente: ClienteSlots = { numeroCredito: credit.numeroCredito, purpose: CLIENTE_PURPOSES.RECEIPT };
+    const slots = mergeClienteSlots({ baseSlots: context.baseSlots, cliente });
+    await updateConversationState({
+      waId: context.waId,
+      patch: { clienteVerificado: true, stage: CLIENTE_STAGES.WAITING_RECEIPT, slots }
+    });
     await askReceipt(context);
     return HANDLED_IN_FLOW;
   }
@@ -251,6 +229,7 @@ async function confirmIdentity(context: ClienteContext): Promise<FlowStepResult>
   await updateConversationState({
     waId: context.waId,
     patch: {
+      clienteVerificado: true,
       stage: CONVERSATION_START_STAGE,
       lastIntent: CONVERSATION_START_INTENT,
       slots: withoutSlot({ slots: context.baseSlots, key: CLIENTE_SLOT_KEY })
@@ -258,32 +237,6 @@ async function confirmIdentity(context: ClienteContext): Promise<FlowStepResult>
   });
   await sendPaymentData({ waId: context.waId, opts: context.opts, credit });
   return HANDLED_IN_FLOW;
-}
-
-/** Respuesta que no es Sí/No: se repite la pregunta; sin nombre guardado se vuelve a pedir el número (rareza #8). */
-async function repeatNameQuestion(context: ClienteContext): Promise<FlowStepResult> {
-  const fullName = context.cliente.nombre ?? "";
-  if (formatClienteDisplayName({ text: fullName })) {
-    await askConfirmName({ waId: context.waId, opts: context.opts, fullName });
-    return HANDLED_IN_FLOW;
-  }
-  await updateConversationState({
-    waId: context.waId,
-    patch: {
-      stage: CLIENTE_STAGES.WAITING_CREDIT_NUMBER,
-      slots: mergeClienteSlots({ baseSlots: context.baseSlots, cliente: attemptsSlots(context.cliente) })
-    }
-  });
-  await askCreditNumber(context);
-  return HANDLED_IN_FLOW;
-}
-
-/** "¿Tu nombre es …?": Sí confirma, No cuenta como intento fallido; vale el botón o "sí"/"no" escrito (rareza #7). */
-async function handleConfirmName(context: ClienteContext): Promise<FlowStepResult> {
-  const answer = toNameAnswer(context);
-  if (answer === "SI") return confirmIdentity(context);
-  if (answer === "NO") return registerFailedAttempt({ context, reason: "MISMATCH" });
-  return repeatNameQuestion(context);
 }
 
 /**
@@ -343,7 +296,6 @@ async function handleReceiptPending(context: ClienteContext): Promise<FlowStepRe
 const HANDLERS_BY_STAGE: Record<ClienteStage, ClienteStepHandler> = {
   [CLIENTE_STAGES.MENU]: handleMenu,
   [CLIENTE_STAGES.WAITING_CREDIT_NUMBER]: handleWaitingCreditNumber,
-  [CLIENTE_STAGES.CONFIRM_NAME]: handleConfirmName,
   [CLIENTE_STAGES.WAITING_RECEIPT]: handleWaitingReceipt,
   [CLIENTE_STAGES.RECEIPT_PENDING]: handleReceiptPending
 };
@@ -372,14 +324,15 @@ function toClienteContext(input: ClienteFlowInput): ClienteContext {
 
 /**
  * Máquina de estados `CLIENTE:*`. Por texto, la regla global de volver al menú saca del flujo en cualquier paso sin
- * contar intento (rareza #1). Un stage que no es del flujo devuelve `{ handled: false }` y la escalera sigue
- * (#22: se queda como estaba, decisión de WD en spec-05).
+ * contar intento (rareza #1). Un stage `CLIENTE:` que ya no existe (p. ej. una conversación que se quedó en una
+ * pregunta que se quitó) regresa a pedir el número de crédito con su propósito (spec-48).
  */
 export async function handleClienteFlow(input: ClienteFlowInput): Promise<FlowStepResult> {
   if (input.type !== "interactive" && isLeaveFlowCommand({ text: input.text })) {
     return HANDLED_TO_MAIN_MENU;
   }
 
+  const context = toClienteContext(input);
   const handler = handlerForStage({ stage: input.stage });
-  return handler ? handler(toClienteContext(input)) : { handled: false };
+  return handler ? handler(context) : waitForCreditNumber({ context, purpose: context.cliente.purpose });
 }

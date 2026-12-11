@@ -18,9 +18,7 @@ import type {
 import type { IsoDateInput } from '../types/text.types';
 import { readSchemaResponse } from './apiResponse';
 import { CITA_STATUS_OPTIONS } from './citaStatus';
-
-/** Formato de pesos mexicanos ("$1,250.00"). */
-const PESOS = new Intl.NumberFormat('es-MX', { style: 'currency', currency: 'MXN' });
+import { pesosText } from './money';
 
 /** Texto del estado de una cita en la tabla. */
 export function citaStatusLabel(input: CitaStatusFilterInput): string {
@@ -32,9 +30,9 @@ export function toCitaStatusFilter(input: CitaStatusValueInput): CitaStatusFilte
   return CITA_STATUS_OPTIONS.find((option) => option.value === input.value)?.value ?? '';
 }
 
-/** Monto en pesos. */
+/** Monto en pesos con centavos ("$1,250.00"); el formato vive en lib/money.ts (spec-46). */
 export function formatPesos(input: MontoInput): string {
-  return PESOS.format(input.monto);
+  return pesosText({ amount: input.monto, withCents: true });
 }
 
 /** "2026-10-30" → "vie 30 oct 2026" (a mediodía para que la zona horaria no cambie el día); sin fecha → "—". */

@@ -1,28 +1,42 @@
-// "Cita confirmada" (spec-12; desde spec-36 se confirma desde la ficha del embudo), piezas puras: leer el body (Zod),
+// "Cita confirmada" (spec-12; desde spec-36 se confirma desde la ficha del embudo) y "Reagendar" (spec-45), piezas
+// puras: leer el body (Zod),
 // saber si todavía hay ventana de 24 horas para escribirle y armar el DTO de la confirmación (sin `_id` ni `__v`,
 // fechas ISO, §3/§23). Los campos de la solicitud que muestra la ficha (spec-31) se arman en un solo lugar
 // (`toProspectApplicationFields`).
+import type { ZodType, z } from "zod";
 import { ProspectPanelError } from "../errors/ProspectPanelErrores.js";
-import { prospectConfirmBodySchema } from "../schemas/prospectConfirm.schema.js";
+import { prospectConfirmBodySchema, prospectRescheduleBodySchema } from "../schemas/prospectConfirm.schema.js";
 import { WHATSAPP_FREE_TEXT_WINDOW_MS } from "../shared/limits.constants.js";
 import type {
   ConfirmedProspectDto,
   ConfirmedProspectDtoInput,
   FreeTextWindowInput,
   OptionalDateInput,
+  ProspectBodyParseInput,
   ProspectConfirmBody,
   ProspectApplicationFields,
   ProspectApplicationFieldsInput,
   ProspectConfirmBodyInput,
   ProspectFileDto,
-  ProspectFileDtoInput
+  ProspectFileDtoInput,
+  ProspectRescheduleBody
 } from "../types/prospectPanel.types.js";
 
-/** Body de "Cita confirmada"; si no cumple el schema → 400 "Revisa los datos e intenta de nuevo." (sin detalles). */
-export function toProspectConfirmBody(input: ProspectConfirmBodyInput): ProspectConfirmBody {
-  const parsed = prospectConfirmBodySchema.safeParse(input.body);
+/** El body con su schema; si no lo cumple → 400 "Revisa los datos e intenta de nuevo." (sin detalles). */
+function parseProspectBody<TSchema extends ZodType>(input: ProspectBodyParseInput<TSchema>): z.output<TSchema> {
+  const parsed = input.schema.safeParse(input.body);
   if (!parsed.success) throw new ProspectPanelError({ prospectPanelCode: "DATOS_INVALIDOS" });
   return parsed.data;
+}
+
+/** Body de "Cita confirmada"; si no cumple el schema → 400 sin detalles. */
+export function toProspectConfirmBody(input: ProspectConfirmBodyInput): ProspectConfirmBody {
+  return parseProspectBody({ schema: prospectConfirmBodySchema, body: input.body });
+}
+
+/** Body de "Reagendar" (spec-45, estricto: una clave de más → 400); si no cumple el schema → 400 sin detalles. */
+export function toProspectRescheduleBody(input: ProspectConfirmBodyInput): ProspectRescheduleBody {
+  return parseProspectBody({ schema: prospectRescheduleBodySchema, body: input.body });
 }
 
 /**

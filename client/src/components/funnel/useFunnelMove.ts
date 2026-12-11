@@ -1,9 +1,11 @@
-// Estado de "Mover a…": la tarjeta por mover (desde el botón o al soltarla en una columna), lo elegido, el envío, el
-// texto de error del servidor y el del aviso de "No cumplió condiciones" (spec-44: si salió o por qué no). Nada
-// cambia en el tablero hasta que el servidor confirma; cancelar solo limpia.
+// Estado de "Mover a…": la tarjeta por mover (desde el botón o al soltarla en una columna), lo elegido, el monto y la
+// frecuencia de Crédito colocado (spec-46; vacíos al abrir y al elegir otra etapa), el envío, el texto de error del
+// servidor y el del aviso de "No cumplió condiciones" (spec-44: si salió o por qué no). Nada cambia en el tablero
+// hasta que el servidor confirma; cancelar solo limpia.
 import { useCallback, useState } from 'react';
 import { FUNNEL_MOVE_ERROR_MESSAGE, moveFunnelLead, toMoveBody } from '../../lib/funnel';
-import { lostNoticeText } from '../../lib/lostNotice';
+import { EMPTY_PLACED_DRAFT, isPlacedReady } from '../../lib/funnelPlaced';
+import { LOST_MOVE_ACTION_TEXT, panelNoticeText } from '../../lib/panelNotice';
 import type {
   FunnelMoveChoiceInput,
   FunnelMoveHookInput,
@@ -11,7 +13,8 @@ import type {
   FunnelOpenMoveInput,
   FunnelPendingMove
 } from '../../types/funnel.types';
-import type { FunnelMoveConfirmInput } from '../../types/lostNotice.types';
+import type { FunnelPlacedDraft } from '../../types/funnelPlaced.types';
+import type { FunnelMoveConfirmInput } from '../../types/panelNotice.types';
 import { useDialogSubmit } from '../ui/useDialogSubmit';
 
 /**
@@ -28,12 +31,16 @@ export function useFunnelMove(input: FunnelMoveHookInput): FunnelMoveState {
     (request: FunnelOpenMoveInput) => {
       clearError();
       setNoticeText(null);
-      setPending({ card: request.card, choice: request.to ? { to: request.to, lostReason: null } : null });
+      const choice = request.to ? { to: request.to, lostReason: null } : null;
+      setPending({ card: request.card, choice, placed: EMPTY_PLACED_DRAFT });
     },
     [clearError]
   );
   const choose = useCallback((picked: FunnelMoveChoiceInput) => {
-    setPending((current) => (current ? { ...current, choice: picked.choice } : current));
+    setPending((current) => (current ? { ...current, choice: picked.choice, placed: EMPTY_PLACED_DRAFT } : current));
+  }, []);
+  const setPlaced = useCallback((placed: FunnelPlacedDraft) => {
+    setPending((current) => (current ? { ...current, placed } : current));
   }, []);
   const close = useCallback(() => setPending(null), []);
   const dismissNotice = useCallback(() => setNoticeText(null), []);
@@ -42,12 +49,14 @@ export function useFunnelMove(input: FunnelMoveHookInput): FunnelMoveState {
     async ({ notify }: FunnelMoveConfirmInput) => {
       const { leadId, stage } = pending?.card ?? {};
       const choice = pending?.choice;
-      if (!choice || !leadId || !stage) return;
+      if (!pending || !choice || !leadId || !stage) return;
+      const { placed } = pending;
+      if (!isPlacedReady({ choice, placed })) return;
       await run({
-        send: () => moveFunnelLead({ authToken, leadId, body: toMoveBody({ from: stage, choice, notify }) }),
+        send: () => moveFunnelLead({ authToken, leadId, body: toMoveBody({ from: stage, choice, notify, placed }) }),
         onDone: ({ data: { notice, ...detail } }) => {
           setPending(null);
-          setNoticeText(lostNoticeText({ notice }));
+          setNoticeText(panelNoticeText({ notice, action: LOST_MOVE_ACTION_TEXT }));
           onMoved({ detail });
         }
       });
@@ -55,5 +64,5 @@ export function useFunnelMove(input: FunnelMoveHookInput): FunnelMoveState {
     [pending, authToken, run, onMoved]
   );
 
-  return { pending, saving, error, noticeText, open, choose, close, confirm, dismissNotice };
+  return { pending, saving, error, noticeText, open, choose, setPlaced, close, confirm, dismissNotice };
 }

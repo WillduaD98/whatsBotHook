@@ -53,7 +53,8 @@ export async function upsertConversation(input: WaIdInput) {
  * `messageId` solo se guarda si trae texto (recortado), nunca `null`. Si llega duplicado (mismo waId + messageId) Mongo
  * lanza por el índice único y quien llama lo atrapa. Una ubicación guarda sus coordenadas en `location` (spec-28). Un
  * tipo de Meta que el historial no guarda ("reaction", "button"…) no se guarda, como antes (spec-39): se loguea su
- * tipo (sin teléfono ni texto) y devuelve `null`.
+ * tipo (sin teléfono ni texto) y devuelve `null`. Un archivo guardado lleva su peso (`mediaBytes`) y uno que no se
+ * guardó por el tope diario, `mediaRejected` (spec-48).
  */
 export async function saveIncomingMessage(input: IncomingMessageRecord) {
   const type = input.type || "text";
@@ -71,6 +72,8 @@ export async function saveIncomingMessage(input: IncomingMessageRecord) {
         text: input.text,
         type,
         mediaUrl: input.mediaUrl,
+        mediaBytes: input.mediaBytes,
+        mediaRejected: input.mediaRejected,
         mimeType: input.mimeType,
         caption: input.caption,
         ...(messageId ? { messageId } : {}),

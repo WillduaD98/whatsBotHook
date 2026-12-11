@@ -1,7 +1,7 @@
 // Columna "Ficha" de "Detalles del contacto" (spec-14 A5b): encabezado, el recuadro de atención primero (si está en
-// atención), su solicitud con "Confirmar cita" y "Datos del prospecto" (si fue prospecto, spec-31), sus eventos a
-// Meta (si llegó por anuncio), su campaña, el historial y sus bloqueos (si tuvo, spec-35). En el celular, "Atendido" va como botón grande al final.
-// Mientras carga, siluetas; si falla, el error.
+// atención), su solicitud con "Confirmar cita" o "Reagendar" (spec-45) y "Datos del prospecto" (si fue prospecto,
+// spec-31), sus eventos a Meta (si llegó por anuncio), su campaña, el historial y sus bloqueos (si tuvo, spec-35). En
+// el celular, "Atendido" va como botón grande al final. Mientras carga, siluetas; si falla, el error.
 import React from 'react';
 import type { FunnelContactBodyProps, FunnelContactFichaProps } from '../../types/funnelDetail.types';
 import { ContactBlockHistory } from './ContactBlockHistory';
@@ -16,15 +16,22 @@ import { FunnelMetaEvents } from './FunnelMetaEvents';
 import { FunnelProspectAnswers } from './FunnelProspectAnswers';
 
 /** Lo ya cargado de la ficha, de arriba a abajo en el orden aprobado por WD. */
-const FunnelContactBody: React.FC<FunnelContactBodyProps> = ({ detail, onOpenAttended, authToken, onUnauthorized, open }) => {
-  const { card, answers, application } = detail;
+const FunnelContactBody: React.FC<FunnelContactBodyProps> = ({ detail, onOpenAttended, authToken, onUnauthorized, open, openReschedule }) => {
+  const { card, answers, application, placed } = detail;
   const { attention } = card;
   return (
     <div className="tw:flex tw:flex-col tw:gap-6">
-      <FunnelContactHeader card={card} />
+      <FunnelContactHeader card={card} placed={placed} />
       {attention && <FunnelAttentionBox attention={attention} />}
       {application && (
-        <FunnelApplicationSection card={card} application={application} authToken={authToken} onUnauthorized={onUnauthorized} open={open} />
+        <FunnelApplicationSection
+          card={card}
+          application={application}
+          authToken={authToken}
+          onUnauthorized={onUnauthorized}
+          open={open}
+          openReschedule={openReschedule}
+        />
       )}
       {answers && <FunnelProspectAnswers answers={answers} />}
       <FunnelMetaEvents events={detail.metaEvents} />

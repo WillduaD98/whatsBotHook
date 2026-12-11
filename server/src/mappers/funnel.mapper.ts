@@ -1,6 +1,7 @@
 // Reglas puras del embudo de crédito (spec-14 tarea A, §16 regla 9): qué movimientos de etapa se permiten a mano (y
 // la lista que se le ofrece al panel; avanzar a "Cita agendada" solo confirmando, spec-31; los motivos del bloqueo
-// nunca, spec-35), quién mueve cada columna, cuáles hace el bot, cómo queda la persona al moverla o al bloquearla, qué
+// nunca, spec-35), quién mueve cada columna, cuáles hace el bot, cómo queda la persona al moverla (con el monto y la
+// frecuencia al colocar, spec-46) o al bloquearla, qué
 // motivo de perdido sale de cada desenlace del prospecto,
 // dónde entra al embudo quien todavía no está (nuevo o prospecto viejo, también en el acomodo inicial), quién es
 // cliente y cuándo una tarjeta está atorada. Sin BD.
@@ -11,6 +12,7 @@ import {
   FUNNEL_LOST_REASONS,
   FUNNEL_LOST_STAGE,
   FUNNEL_NEW_STAGE,
+  FUNNEL_PLACED_STAGE,
   FUNNEL_PROSPECT_STAGES,
   FUNNEL_QUALIFYING_STAGE,
   FUNNEL_STAGES,
@@ -36,6 +38,8 @@ import type {
   FunnelManualMoveCheckInput,
   FunnelMover,
   FunnelOutcomeInput,
+  FunnelPlacedBodyInput,
+  FunnelPlacedData,
   FunnelPlacement,
   FunnelProspectStage,
   FunnelStage,
@@ -173,12 +177,26 @@ export function isAllowedBotMove(input: FunnelBotMoveCheckInput): boolean {
 }
 
 /**
+ * El monto y la frecuencia del body de "Mover a…" (spec-46), solo si vienen los dos (el schema los exige juntos con
+ * Crédito colocado y los rechaza con otra etapa); si no, `undefined`.
+ */
+export function placedDataOf(input: FunnelPlacedBodyInput): FunnelPlacedData | undefined {
+  const { placedAmount, placedFrequency } = input;
+  return placedAmount !== undefined && placedFrequency !== undefined ? { placedAmount, placedFrequency } : undefined;
+}
+
+/**
  * Cómo queda la persona al moverla: la etapa nueva desde `now`. A `PERDIDO` guarda el motivo y la etapa en que estaba;
- * a cualquier otra borra los dos. Solo se llama con un movimiento ya permitido.
+ * a cualquier otra borra los dos y, si viene (solo "Mover a…" a Crédito colocado, spec-46), escribe el monto y la
+ * frecuencia en la misma escritura (sobrescribe los anteriores; sin `placed` no los toca). Solo se llama con un
+ * movimiento ya permitido: a `PERDIDO` sin motivo, o a Crédito colocado sin monto y frecuencia, es un error nuestro.
  */
 export function toFunnelStageUpdate(input: FunnelStageUpdateInput): FunnelLeadStageUpdate {
-  const { lead, to, lostReason, now } = input;
-  if (to !== FUNNEL_LOST_STAGE) return { $set: { stage: to, stageEnteredAt: now }, $unset: { lostReason: 1, stageBeforeLost: 1 } };
+  const { lead, to, lostReason, now, placed } = input;
+  if (to === FUNNEL_PLACED_STAGE && !placed) throw new Error("Movimiento a CREDITO_COLOCADO sin monto o frecuencia");
+  if (to !== FUNNEL_LOST_STAGE) {
+    return { $set: { stage: to, stageEnteredAt: now, ...placed }, $unset: { lostReason: 1, stageBeforeLost: 1 } };
+  }
   const stageBeforeLost = toProspectStage({ stage: lead.stage });
   if (!stageBeforeLost || !lostReason) throw new Error("Movimiento a PERDIDO sin motivo o desde PERDIDO");
   return { $set: { stage: to, stageEnteredAt: now, lostReason, stageBeforeLost } };

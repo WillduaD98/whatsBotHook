@@ -17,7 +17,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ onSelectConversation, selected
   const filtered = filterConversationsByNumber({ conversations, searchTerm });
   return (
     <div className="sidebar">
-      <SidebarHeader onLogout={onLogout} />
+      <SidebarHeader authToken={authToken} onUnauthorized={onUnauthorized} onLogout={onLogout} />
       <div className="sidebar-search">
         <input
           type="text"

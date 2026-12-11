@@ -1,7 +1,8 @@
 // Escrituras del embudo de crédito (spec-14 tarea A): la entrada de quien escribe sin estar en el embudo (a NUEVO, o a
 // su etapa si ya fue prospecto), los movimientos automáticos del bot, el "Mover a…" del panel (nunca a un bloqueado),
 // el paso a Perdido al bloquear (spec-35), el cierre o la reapertura de la solicitud con "No cumplió condiciones"
-// (spec-44) y la puesta en el embudo que comparten esa entrada y el acomodo inicial de los prospectos que ya existían.
+// (spec-44), quitarle la cita al regresar de "Cita agendada" (spec-45) y la puesta en el embudo que comparten esa
+// entrada y el acomodo inicial de los prospectos que ya existían.
 // Cada cambio de etapa es una escritura condicional a la etapa que se leyó (§12) y deja su entrada en el historial.
 // Lo automático nunca frena ni rompe la respuesta al cliente: si falla, se loguea sin teléfono ni texto.
 import { isValidObjectId } from "mongoose";
@@ -12,6 +13,7 @@ import {
   isAllowedManualMove,
   isConfirmationOnlyMove,
   isFunnelCliente,
+  placedDataOf,
   toFunnelBlockLossUpdate,
   toFunnelStageUpdate
 } from "../mappers/funnel.mapper.js";
@@ -21,7 +23,13 @@ import { Conversation } from "../models/Conversation.js";
 import { FunnelLead } from "../models/FunnelLead.js";
 import { FunnelStageChange } from "../models/FunnelStageChange.js";
 import { Prospect } from "../models/Prospect.js";
-import { FUNNEL_BOT_ACTOR, FUNNEL_LOST_STAGE, FUNNEL_NOT_ELIGIBLE_REASON } from "../shared/funnel.constants.js";
+import {
+  FUNNEL_BOT_ACTOR,
+  FUNNEL_LOST_STAGE,
+  FUNNEL_NOT_ELIGIBLE_REASON,
+  FUNNEL_SUBMITTED_STAGE,
+  FUNNEL_VISIT_SCHEDULED_STAGE
+} from "../shared/funnel.constants.js";
 import type {
   FunnelBlockLossInput,
   FunnelBotMoveInput,
@@ -31,10 +39,10 @@ import type {
   FunnelPanelMoveInput,
   FunnelPlaceInput,
   FunnelProspectSourceLean,
+  FunnelProspectSyncInput,
   FunnelStageChangeInput,
   FunnelWaIdInput
 } from "../types/funnel.types.js";
-import type { FunnelProspectSyncInput } from "../types/lostNotice.types.js";
 import type { WaId } from "../types/whatsapp.types.js";
 import { withoutUndefined } from "../utils/definedFields.js";
 import { createLogger } from "../utils/logger.js";
@@ -45,6 +53,7 @@ import { enqueueLeadSubmittedSafely } from "./metaEventsOutbox.service.js";
 import { existsClienteCredito } from "./clienteCredito.service.js";
 import { isContactBlocked } from "./contactBlock.service.js";
 import { closeProspectAsNotEligible, reopenProspectFromNotEligible } from "./prospectNotEligible.service.js";
+import { undoScheduledVisit } from "./prospectPanel.service.js";
 
 const log = createLogger("funnel");
 
@@ -158,11 +167,16 @@ export async function loseFunnelLeadForBlock(input: FunnelBlockLossInput): Promi
 }
 
 /**
- * La solicitud sigue al movimiento por "No cumplió condiciones" (spec-44): a Perdido con ese motivo se cierra; de
- * Perdido con ese motivo a otra etapa vuelve a como iba (R1). Otros movimientos no la tocan.
+ * La solicitud sigue al movimiento del panel: de "Cita agendada" de vuelta a "Solicitud completa" se le quita la cita
+ * (spec-45, aunque el día ya haya pasado); a Perdido por "No cumplió condiciones" se cierra; de Perdido con ese motivo
+ * a otra etapa vuelve a como iba (spec-44, R1). Otros movimientos no la tocan.
  */
 async function syncProspectWithPanelMove(input: FunnelProspectSyncInput): Promise<void> {
   const { lead, to, lostReason } = input;
+  if (lead.stage === FUNNEL_VISIT_SCHEDULED_STAGE && to === FUNNEL_SUBMITTED_STAGE) {
+    await undoScheduledVisit({ waId: lead.waId });
+    return;
+  }
   if (to === FUNNEL_LOST_STAGE && lostReason === FUNNEL_NOT_ELIGIBLE_REASON) {
     await closeProspectAsNotEligible({ waId: lead.waId });
     return;
@@ -175,8 +189,9 @@ async function syncProspectWithPanelMove(input: FunnelProspectSyncInput): Promis
  * "Mover a…" del panel: 404 si no existe, 409 si su etapa ya no es la que vio el panel, 409 si el contacto está
  * bloqueado (spec-35: primero se desbloquea), 409 si avanza a "Cita agendada" (se agenda solo confirmando la cita,
  * spec-31), 400 si el mapa no permite el movimiento. La escritura es condicional a la etapa leída: si otro la movió
- * antes, 409. Deja el cambio en el historial con el usuario del token y, con "No cumplió condiciones", cierra o
- * reabre la solicitud (spec-44). Devuelve el teléfono de la persona movida: si llega aquí, este movimiento ganó.
+ * antes, 409; a Crédito colocado lleva en esa misma escritura el monto y la frecuencia (spec-46). Deja el cambio en
+ * el historial con el usuario del token y la solicitud sigue al movimiento (`syncProspectWithPanelMove`,
+ * spec-44/45). Devuelve el teléfono de la persona movida: si llega aquí, este movimiento ganó.
  */
 export async function moveFunnelStageByPanel(input: FunnelPanelMoveInput): Promise<WaId> {
   const { from, to, lostReason, username } = input;
@@ -186,7 +201,8 @@ export async function moveFunnelStageByPanel(input: FunnelPanelMoveInput): Promi
   if (isConfirmationOnlyMove({ from, to })) throw new FunnelError({ funnelCode: "CITA_SOLO_CONFIRMANDO" });
   if (!isAllowedManualMove({ lead, to, lostReason })) throw new FunnelError({ funnelCode: "MOVIMIENTO_NO_PERMITIDO" });
   const now = new Date();
-  const moved = await FunnelLead.updateOne({ _id: lead._id, stage: from }, toFunnelStageUpdate({ lead, to, lostReason, now }));
+  const update = toFunnelStageUpdate({ lead, to, lostReason, now, placed: placedDataOf(input) });
+  const moved = await FunnelLead.updateOne({ _id: lead._id, stage: from }, update);
   if (moved.modifiedCount !== 1) throw new FunnelError({ funnelCode: "ETAPA_YA_CAMBIO" });
   await recordFunnelStageChange({ leadId: lead._id, waId: lead.waId, from, to, lostReason, actor: panelActor({ username }), at: now });
   await syncProspectWithPanelMove({ lead, to, lostReason });

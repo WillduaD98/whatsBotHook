@@ -18,6 +18,10 @@ export const incomingMocks = {
   sendButtons: vi.fn(),
   getMediaUrl: vi.fn(),
   downloadMedia: vi.fn(),
+  // spec-48 M6: el tope diario de archivos por número (lo que le queda y el aviso al cliente); se prueba aparte
+  // (incomingMedia.service.test.ts).
+  remainingInboundMediaBytes: vi.fn(),
+  notifyMediaQuotaReached: vi.fn(),
   upsertConversation: vi.fn(),
   saveIncomingMessage: vi.fn(),
   saveOutgoingMessage: vi.fn(),
@@ -65,6 +69,7 @@ export const incomingMocks = {
 const MOCKED_EXPORTS: Record<MockedModuleGroup, readonly IncomingMockName[]> = {
   whatsapp: ['sendText', 'sendButtons'],
   media: ['getMediaUrl', 'downloadMedia'],
+  mediaQuota: ['remainingInboundMediaBytes', 'notifyMediaQuotaReached'],
   context: ['upsertConversation', 'saveIncomingMessage', 'saveOutgoingMessage', 'updateConversationState'],
   pilotoPago: ['handlePilotoPaymentButton', 'receiveLinkedReceipt'],
   pilotoRacha: ['explainStreak'],

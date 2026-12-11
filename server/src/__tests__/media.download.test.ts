@@ -1,7 +1,8 @@
 // Tests de downloadMedia con allowlist, escritura segura y redirects (spec-00 F6b Tests 2–4, F6b2; tope de 5 redirects
 // fijado en spec-09 con su valor literal). Regla: la descarga lleva el
 // token de WhatsApp, así que solo sale a un origen de la allowlist; fuera de ella no hay petición, no se escribe
-// nada y se loguea solo el host. Un fallo al escribir → null, sin archivo parcial y log sin token (R23).
+// nada y se loguea solo el host. Un fallo al escribir → FAILED, sin archivo parcial y log sin token (R23). spec-48: el
+// resultado pasa a `{ status: DOWNLOADED, mediaUrl, bytes } | { status: FAILED }` (los bytes son el peso guardado).
 // downloadMedia, logger e isAllowedMediaUrl son reales; "Meta" es un HTTP local real que cuenta las peticiones.
 // Solo se captura process.stderr.write (el sumidero del logger) y privateMediaPath → tmp dir.
 import fs from 'fs';
@@ -31,7 +32,7 @@ vi.mock('../config/paths.js', async (importOriginal) => {
 import { privateMediaPath } from '../config/paths.js';
 import { downloadMedia } from '../services/media.service.js';
 import type { JsonBody } from './helpers/broadcastTest.types.js';
-import type { MediaFilenameSuffixInput } from './helpers/appTest.types.js';
+import type { DownloadedFileInput, MediaFilenameSuffixInput } from './helpers/appTest.types.js';
 import { startHttpTestServer, stopHttpTestServer } from './helpers/httpTestServer.js';
 import type { HttpTestServer } from './helpers/httpTestServer.types.js';
 import { parseJson } from './helpers/json.js';
@@ -41,6 +42,14 @@ const CHAIN_PATH = '/chain/';
 
 /** Bytes que entrega "Meta" (JPEG ficticio). */
 const MEDIA_BYTES = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46, 0x49, 0x46]);
+
+/** Descarga fallida (spec-48: antes `null`). */
+const FAILED = { status: 'FAILED' };
+
+/** Descarga completa (spec-48: antes la llave sola): la llave lógica y los 10 bytes de MEDIA_BYTES. */
+function downloaded(input: DownloadedFileInput) {
+  return { status: 'DOWNLOADED', mediaUrl: `/uploads/${input.filename}`, bytes: 10 };
+}
 
 /** Nombre con la forma que arma el webhook (datos ficticios). */
 function mediaFilename(input: MediaFilenameSuffixInput): string {
@@ -130,11 +139,11 @@ afterEach(() => {
 });
 
 describe('downloadMedia · origen fuera de la allowlist (test 2)', () => {
-  it('con el default (solo Meta), una URL local → null, sin petición, sin archivo; warn con el host y sin la URL', async () => {
+  it('con el default (solo Meta), una URL local → FAILED, sin petición, sin archivo; warn con el host y sin la URL', async () => {
     const filename = mediaFilename({ suffix: 'rejected-default' });
     const url = `${metaOrigin}/media/secret-path?access_token=${SECRET_TOKEN}`;
 
-    expect(await downloadMedia({ mediaUrl: url, filename: filename })).toBeNull();
+    expect(await downloadMedia({ mediaUrl: url, filename: filename })).toStrictEqual(FAILED);
 
     expect(requestCount).toBe(0);
     expect(fs.existsSync(path.join(privateMediaPath, filename))).toBe(false);
@@ -148,12 +157,12 @@ describe('downloadMedia · origen fuera de la allowlist (test 2)', () => {
   it('allowlist explícita con OTRO puerto del mismo host → rechazada, sin petición', async () => {
     const otherOrigin = `http://127.0.0.1:${Number(new URL(metaOrigin).port) + 1}`;
 
-    expect(await downloadMedia({ mediaUrl: `${metaOrigin}/media`, filename: mediaFilename({ suffix: 'rejected-port' }), allowedOrigins: [otherOrigin] })).toBeNull();
+    expect(await downloadMedia({ mediaUrl: `${metaOrigin}/media`, filename: mediaFilename({ suffix: 'rejected-port' }), allowedOrigins: [otherOrigin] })).toStrictEqual(FAILED);
     expect(requestCount).toBe(0);
   });
 
-  it.each(['http://169.254.169.254/latest/meta-data/', 'no-es-una-url'])('%s con el default → null sin intentar descargar', async (url) => {
-    expect(await downloadMedia({ mediaUrl: url, filename: mediaFilename({ suffix: 'rejected-other' }) })).toBeNull();
+  it.each(['http://169.254.169.254/latest/meta-data/', 'no-es-una-url'])('%s con el default → FAILED sin intentar descargar', async (url) => {
+    expect(await downloadMedia({ mediaUrl: url, filename: mediaFilename({ suffix: 'rejected-other' }) })).toStrictEqual(FAILED);
     expect(onlyStderrLine().level).toBe('warn');
   });
 });
@@ -162,7 +171,7 @@ describe('downloadMedia · origen permitido (test 3)', () => {
   it('origen local explícito → una petición, escribe los bytes en privateMediaPath y devuelve /uploads/<archivo>', async () => {
     const filename = mediaFilename({ suffix: 'allowed' });
 
-    expect(await downloadMedia({ mediaUrl: `${metaOrigin}/media`, filename: filename, allowedOrigins: [metaOrigin] })).toBe(`/uploads/${filename}`);
+    expect(await downloadMedia({ mediaUrl: `${metaOrigin}/media`, filename: filename, allowedOrigins: [metaOrigin] })).toStrictEqual(downloaded({ filename }));
 
     expect(requestCount).toBe(1);
     expect(fs.readFileSync(path.join(privateMediaPath, filename)).equals(MEDIA_BYTES)).toBe(true);
@@ -171,12 +180,12 @@ describe('downloadMedia · origen permitido (test 3)', () => {
 });
 
 describe('downloadMedia · fallo de escritura (test 4, R23)', () => {
-  it('directorio destino no escribible → null, sin archivo y log error sin token', async () => {
+  it('directorio destino no escribible → FAILED, sin archivo y log error sin token', async () => {
     const filename = mediaFilename({ suffix: 'readonly-dir' });
     fs.mkdirSync(privateMediaPath, { recursive: true });
     fs.chmodSync(privateMediaPath, 0o500);
     try {
-      expect(await downloadMedia({ mediaUrl: `${metaOrigin}/media`, filename: filename, allowedOrigins: [metaOrigin] })).toBeNull();
+      expect(await downloadMedia({ mediaUrl: `${metaOrigin}/media`, filename: filename, allowedOrigins: [metaOrigin] })).toStrictEqual(FAILED);
     } finally {
       fs.chmodSync(privateMediaPath, 0o700);
     }
@@ -186,10 +195,10 @@ describe('downloadMedia · fallo de escritura (test 4, R23)', () => {
     expect(stderrLines[0]).not.toContain(SECRET_TOKEN);
   });
 
-  it('Meta corta la conexión a media descarga → null, NO queda archivo parcial y log error sin token', async () => {
+  it('Meta corta la conexión a media descarga → FAILED, NO queda archivo parcial y log error sin token', async () => {
     const filename = mediaFilename({ suffix: 'truncated' });
 
-    expect(await downloadMedia({ mediaUrl: `${metaOrigin}/truncated`, filename: filename, allowedOrigins: [metaOrigin] })).toBeNull();
+    expect(await downloadMedia({ mediaUrl: `${metaOrigin}/truncated`, filename: filename, allowedOrigins: [metaOrigin] })).toStrictEqual(FAILED);
 
     expect(fs.existsSync(path.join(privateMediaPath, filename))).toBe(false);
     expect(onlyStderrLine().level).toBe('error');
@@ -198,10 +207,10 @@ describe('downloadMedia · fallo de escritura (test 4, R23)', () => {
 });
 
 describe('downloadMedia · redirects (spec-00 F6b2)', () => {
-  it('A (permitido) → 302 a B (fuera de la allowlist) → null, B recibe 0 peticiones, sin archivo; un warn con el host de B sin URL', async () => {
+  it('A (permitido) → 302 a B (fuera de la allowlist) → FAILED, B recibe 0 peticiones, sin archivo; un warn con el host de B sin URL', async () => {
     const filename = mediaFilename({ suffix: 'redirect-outside' });
 
-    expect(await downloadMedia({ mediaUrl: `${metaOrigin}/redirect-outside`, filename: filename, allowedOrigins: [metaOrigin] })).toBeNull();
+    expect(await downloadMedia({ mediaUrl: `${metaOrigin}/redirect-outside`, filename: filename, allowedOrigins: [metaOrigin] })).toStrictEqual(FAILED);
 
     expect(requestCount).toBe(1);
     expect(outsideRequestCount).toBe(0);
@@ -216,7 +225,7 @@ describe('downloadMedia · redirects (spec-00 F6b2)', () => {
   it('A → 302 a otra ruta del MISMO origen A → descarga OK y devuelve /uploads/<archivo>', async () => {
     const filename = mediaFilename({ suffix: 'redirect-same' });
 
-    expect(await downloadMedia({ mediaUrl: `${metaOrigin}/redirect-same`, filename: filename, allowedOrigins: [metaOrigin] })).toBe(`/uploads/${filename}`);
+    expect(await downloadMedia({ mediaUrl: `${metaOrigin}/redirect-same`, filename: filename, allowedOrigins: [metaOrigin] })).toStrictEqual(downloaded({ filename }));
 
     expect(requestCount).toBe(2);
     expect(fs.readFileSync(path.join(privateMediaPath, filename)).equals(MEDIA_BYTES)).toBe(true);
@@ -227,16 +236,16 @@ describe('downloadMedia · redirects (spec-00 F6b2)', () => {
   it('5 redirects seguidos dentro del origen permitido → descarga OK (6 peticiones)', async () => {
     const filename = mediaFilename({ suffix: 'chain-5' });
 
-    expect(await downloadMedia({ mediaUrl: `${metaOrigin}/chain/5`, filename: filename, allowedOrigins: [metaOrigin] })).toBe(`/uploads/${filename}`);
+    expect(await downloadMedia({ mediaUrl: `${metaOrigin}/chain/5`, filename: filename, allowedOrigins: [metaOrigin] })).toStrictEqual(downloaded({ filename }));
 
     expect(requestCount).toBe(6);
     expect(fs.readFileSync(path.join(privateMediaPath, filename)).equals(MEDIA_BYTES)).toBe(true);
   });
 
-  it('6 redirects → null, sin archivo y el log sin token', async () => {
+  it('6 redirects → FAILED, sin archivo y el log sin token', async () => {
     const filename = mediaFilename({ suffix: 'chain-6' });
 
-    expect(await downloadMedia({ mediaUrl: `${metaOrigin}/chain/6`, filename: filename, allowedOrigins: [metaOrigin] })).toBeNull();
+    expect(await downloadMedia({ mediaUrl: `${metaOrigin}/chain/6`, filename: filename, allowedOrigins: [metaOrigin] })).toStrictEqual(FAILED);
 
     expect(fs.existsSync(path.join(privateMediaPath, filename))).toBe(false);
     expect(stderrLines.join('\n')).not.toContain(SECRET_TOKEN);

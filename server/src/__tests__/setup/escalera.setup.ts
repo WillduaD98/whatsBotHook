@@ -22,6 +22,7 @@ vi.mock('dotenv', () => ({ default: { config: () => ({ parsed: {} }) } }));
 const { withMocks } = await vi.hoisted(async () => import('../helpers/incomingMessageMocks.js'));
 vi.mock('../../services/whatsappMessage.service.js', async (orig) => withMocks({ group: 'whatsapp', original: await orig<OriginalModule>() }));
 vi.mock('../../services/media.service.js', async (orig) => withMocks({ group: 'media', original: await orig<OriginalModule>() }));
+vi.mock('../../services/inboundMediaQuota.service.js', async (orig) => withMocks({ group: 'mediaQuota', original: await orig<OriginalModule>() }));
 vi.mock('../../services/context.service.js', async (orig) => withMocks({ group: 'context', original: await orig<OriginalModule>() }));
 vi.mock('../../flows/pilotoPago.flow.js', async (orig) => withMocks({ group: 'pilotoPago', original: await orig<OriginalModule>() }));
 vi.mock('../../flows/pilotoRacha.flow.js', async (orig) => withMocks({ group: 'pilotoRacha', original: await orig<OriginalModule>() }));

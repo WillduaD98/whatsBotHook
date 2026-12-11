@@ -50,7 +50,10 @@ const ConversationSchema = new mongoose.Schema(
     // prospectos. Solo desde el deploy de spec-34; los de antes no se pueden reconstruir.
     lastTeamMessageAt: { type: Date, default: null },
     // Reclamo de la limpieza de prospectos (spec-34): mientras no vence, otra instancia no toma esta conversación.
-    purgeClaimedUntil: { type: Date, default: null }
+    purgeClaimedUntil: { type: Date, default: null },
+    // Último aviso al cliente de que llegó al tope diario de archivos (spec-48): se manda como máximo uno cada 24 h,
+    // aunque haya un deploy.
+    mediaQuotaNoticeAt: { type: Date, default: null }
   },
   { timestamps: true }
 );

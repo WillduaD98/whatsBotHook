@@ -31,7 +31,7 @@ export const StatsPanel: React.FC<AdminPanelProps> = ({ onNavigate, authToken, o
           <StatsCards totals={data.totals} />
           <StatsCountTable title="Último estado registrado" keyHeader="Estado" rows={data.counts.byLastStage} />
           <StatsCountTable title="Sub-estado (última intención)" keyHeader="Intent" rows={data.counts.byLastIntent} />
-          <StatsItemsTable items={data.items} />
+          <StatsItemsTable items={data.items} truncated={data.itemsTruncated} />
         </>
       )}
     </div>

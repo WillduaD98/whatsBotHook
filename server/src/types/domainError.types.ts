@@ -4,9 +4,10 @@
 /**
  * Códigos HTTP que puede tener un error de dominio. 4xx: culpa de quien llama. Único 5xx: 502, cuando un proveedor
  * (Meta) falló y ya se dejó todo como estaba, para decirle al panel algo útil (spec-12, aprobado por WD 2026-12-05:
- * "Opcion A"). Las demás fallas nuestras no son de dominio: salen 500 genérico.
+ * "Opcion A"). 429: se llegó a un tope de intentos (spec-48). Las demás fallas nuestras no son de dominio: salen 500
+ * genérico.
  */
-export type DomainErrorStatus = 400 | 403 | 404 | 409 | 502;
+export type DomainErrorStatus = 400 | 403 | 404 | 409 | 429 | 502;
 
 /**
  * Código de "datos inválidos" (el body o la petición no tienen la forma esperada), común a los errores de cobertura,

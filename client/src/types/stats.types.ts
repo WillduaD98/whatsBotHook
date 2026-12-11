@@ -56,7 +56,8 @@ export type StatsCountTableProps = {
   rows: StatsCountRowDto[];
 };
 
-/** Props del detalle por conversación. */
+/** Props del detalle por conversación: las filas y si el servidor lo recortó a las más recientes (spec-49). */
 export type StatsItemsTableProps = {
   items: ProspectStatsItemDto[];
+  truncated: boolean;
 };

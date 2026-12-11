@@ -141,3 +141,35 @@ describe('spec-40 · Meta rechaza la plantilla del piloto desde la Cartera', () 
     expect(savedMessages()).toMatchObject([{ waId: WAID, numeroCredito: NUMERO, status: 'failed', deliveryError: { code: 132001 } }]);
   });
 });
+
+// spec-48 (M4, corrección de WD "el tope es de PLANTILLAS" y decisión 4 del Arquitecto): el recordatorio de la Cartera
+// es plantilla: 3 por cliente por hora; cuenta el intento antes de mandar, aunque Meta lo rechace. Cada intento va 10 s
+// después del anterior (el doble clic es aparte).
+describe('spec-48 · 3 plantillas por cliente por hora', () => {
+  it('3 recordatorios que Meta rechaza cuentan; el 4º → 429 con su texto y sin mandar nada', async () => {
+    db.foundLean.mockResolvedValue(paymentAt({ dueDay: '2026-12-08' }));
+    m.sendTemplate.mockRejectedValue(metaRejection({ code: 132001, message: 'template name does not exist' }));
+    const statuses: number[] = [];
+    for (let attempt = 0; attempt < 4; attempt += 1) {
+      vi.setSystemTime(new Date(NOW.getTime() + attempt * 10_000));
+      statuses.push((await portfolioRequest({ method: 'POST', path: PATH, json: { dueDay: '2026-12-08' } })).status);
+    }
+    expect(statuses).toStrictEqual([409, 409, 409, 429]);
+    expect(m.sendTemplate).toHaveBeenCalledTimes(3);
+  });
+
+  it('el 4º a los 30 s del primero → espera 3570 s: "Podrás mandar otra en 60 minutos."', async () => {
+    db.foundLean.mockResolvedValue(paymentAt({ dueDay: '2026-12-08' }));
+    for (let attempt = 0; attempt < 3; attempt += 1) {
+      vi.setSystemTime(new Date(NOW.getTime() + attempt * 10_000));
+      await portfolioRequest({ method: 'POST', path: PATH, json: { dueDay: '2026-12-08' } });
+    }
+    vi.setSystemTime(new Date(NOW.getTime() + 30_000));
+    const result = await portfolioRequest({ method: 'POST', path: PATH, json: { dueDay: '2026-12-08' } });
+    expect([result.status, JSON.parse(result.text)]).toStrictEqual([429, {
+      message: 'Ya se le mandaron 3 plantillas a este cliente en la última hora. Podrás mandar otra en 60 minutos.',
+      code: 'DEMASIADOS_INTENTOS',
+      retryAfterSeconds: 3570
+    }]);
+  });
+});

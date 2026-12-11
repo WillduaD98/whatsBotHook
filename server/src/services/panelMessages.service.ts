@@ -1,12 +1,17 @@
-// Mensajes de un chat que el equipo ve y manda desde el panel: historial, texto libre y la plantilla con el video de
-// ejemplo del comprobante. Sin req/res: lo llama messages.controller (§5, §7).
+// Mensajes de un chat que el equipo ve y manda desde el panel: historial por páginas (spec-49), texto libre y la
+// plantilla con el video de ejemplo del comprobante. Sin req/res: lo llama messages.controller (§5, §7).
 import fs from "fs/promises";
 import path from "path";
 import { resolveUploadsPath } from "../config/paths.js";
 import { Message } from "../models/Message.js";
 import { PAYMENT_PROOF_EXAMPLE_TEMPLATE } from "../shared/whatsappTemplates.constants.js";
+import type { QueryFilter } from "mongoose";
 import type {
-  ChatMessagesInput,
+  ChatCursorLean,
+  ChatOlderFilterInput,
+  ChatPage,
+  ChatPageInput,
+  MessageLean,
   PanelTextInput,
   PaymentProofExampleInput,
   TemplateHeaderCopyInput
@@ -19,9 +24,35 @@ import { uploadImageMedia } from "./whatsappMediaUpload.service.js";
 import { sendText } from "./whatsappMessage.service.js";
 import { sendTemplateEjemploComprobantePago } from "./whatsappTemplates.service.js";
 
-/** Historial del chat, del mensaje más viejo al más nuevo. */
-export async function listChatMessages(input: ChatMessagesInput) {
-  return Message.find({ waId: input.waId }).sort({ createdAt: 1 });
+/**
+ * Mensajes de ese chat estrictamente anteriores al cursor, en el orden (createdAt, _id): con fecha menor, o con la
+ * misma fecha y id menor (dos mensajes del mismo milisegundo no se repiten ni se pierden entre páginas).
+ */
+function olderThanFilter(input: ChatOlderFilterInput): QueryFilter<MessageLean> {
+  const { waId, cursor } = input;
+  return {
+    waId,
+    $or: [{ createdAt: { $lt: cursor.createdAt } }, { createdAt: cursor.createdAt, _id: { $lt: cursor._id } }]
+  };
+}
+
+/**
+ * Una página del chat (spec-49, como WhatsApp): los `limit` mensajes más recientes, o los anteriores a `before`, del
+ * más viejo al más nuevo, y si quedan más atrás (se pide uno de más). Un `before` que no existe o es de otro chat da
+ * una página vacía: nunca mensajes de otro chat. Usa el índice `{ waId, createdAt: -1, _id: -1 }`.
+ */
+export async function listChatPage(input: ChatPageInput): Promise<ChatPage> {
+  const { waId, before, limit } = input;
+  const cursor = before
+    ? await Message.findOne({ _id: before, waId }).select({ createdAt: 1 }).lean<ChatCursorLean>()
+    : null;
+  if (before && !cursor) return { messages: [], hasMore: false };
+  const filter = cursor ? olderThanFilter({ waId, cursor }) : { waId };
+  const newestFirst = await Message.find(filter)
+    .sort({ createdAt: -1, _id: -1 })
+    .limit(limit + 1)
+    .lean<MessageLean[]>();
+  return { messages: newestFirst.slice(0, limit).reverse(), hasMore: newestFirst.length > limit };
 }
 
 /**

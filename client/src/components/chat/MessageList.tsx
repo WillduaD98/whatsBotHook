@@ -1,12 +1,14 @@
-// Historial del chat: un separador de fecha cada vez que cambia el día y los mensajes del más viejo al más nuevo.
+// Historial del chat: un separador de fecha cada vez que cambia el día y los mensajes del más viejo al más nuevo. Es el
+// contenedor con scroll (spec-49): al subir se piden los anteriores y arriba se ve "Cargando anteriores…".
 import React from 'react';
 import { dayLabel, isSameDay } from '../../lib/chatDates';
 import type { MessageListProps } from '../../types/chat.types';
 import { MessageBubble } from './MessageBubble';
 
-/** "Loading messages..." mientras carga; si no, los mensajes con sus separadores y el ancla para el scroll. */
-export const MessageList: React.FC<MessageListProps> = ({ messages, loading, endRef, authToken, onUnauthorized }) => (
-  <div className="chat-messages">
+/** "Loading messages..." mientras carga; si no, los mensajes con sus separadores. */
+export const MessageList: React.FC<MessageListProps> = ({ messages, loading, loadingOlder, containerRef, onScroll, authToken, onUnauthorized }) => (
+  <div className="chat-messages" ref={containerRef} onScroll={onScroll}>
+    {loadingOlder && <div className="date-separator"><span>Cargando anteriores…</span></div>}
     {loading ? (
       <div>Loading messages...</div>
     ) : (
@@ -21,6 +23,5 @@ export const MessageList: React.FC<MessageListProps> = ({ messages, loading, end
         );
       })
     )}
-    <div ref={endRef} />
   </div>
 );

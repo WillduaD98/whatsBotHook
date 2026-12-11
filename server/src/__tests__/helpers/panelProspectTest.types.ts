@@ -22,3 +22,21 @@ export type GivenConfirmableInput = {
   prospect: ProspectLean;
   lastUserInteractionAt: Date | null;
 };
+
+/** spec-45: la cita agendada del caso (su solicitud, si la tarjeta está en "Cita agendada") y su último mensaje. */
+export type ScheduledVisitGivenInput = {
+  prospect: ProspectLean;
+  leadScheduled: boolean;
+  lastUserInteractionAt: Date | null;
+};
+
+/** spec-45: lo que devuelve la escritura condicional de "Reagendar" cuando gana: la solicitud con ese día. */
+export type RescheduleWinsInput = {
+  visitDate: string;
+};
+
+/** spec-45: POST /api/prospects/:id/reschedule; sin `authorization` va el token válido, `null` = sin header. */
+export type RescheduleRequestInput = {
+  body: PanelJsonBody;
+  authorization?: string | null;
+};

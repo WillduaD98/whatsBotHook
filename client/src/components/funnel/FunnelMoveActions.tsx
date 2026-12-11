@@ -1,8 +1,10 @@
 // Botones del diálogo "Mover a…": Cancelar y Confirmar; si lo elegido es Perdido por "No cumplió condiciones"
-// (spec-44), el diálogo pregunta si se le avisa: "Mover sin avisar" o "Avisarle por WhatsApp" (textos de WD).
+// (spec-44), el diálogo pregunta si se le avisa: "Mover sin avisar" o "Avisarle por WhatsApp" (textos de WD). Con
+// Crédito colocado, Confirmar espera el monto y la frecuencia válidos (spec-46).
 import React from 'react';
 import { BUTTON_BASE_CLASS, BUTTON_FILLED_CLASS } from '../../lib/buttons';
-import { asksLostNotice, LOST_NOTICE_NOTIFY_LABEL, LOST_NOTICE_SKIP_LABEL } from '../../lib/lostNotice';
+import { isPlacedReady } from '../../lib/funnelPlaced';
+import { asksNotEligibleNotice, NOT_ELIGIBLE_NOTIFY_LABEL, NOT_ELIGIBLE_SKIP_LABEL } from '../../lib/panelNotice';
 import type { FunnelMoveDialogProps } from '../../types/funnelBoardProps.types';
 import { DialogActions } from '../ui/DialogActions';
 
@@ -16,13 +18,13 @@ const FILLED_BUTTON_CLASS = `${BUTTON_FILLED_CLASS} tw:min-h-11 tw:rounded-lg tw
 export const FunnelMoveActions: React.FC<FunnelMoveDialogProps> = ({ move }) => {
   const { pending, saving, close, confirm } = move;
   const choice = pending?.choice ?? null;
-  if (!choice || !asksLostNotice({ choice })) {
+  if (!choice || !asksNotEligibleNotice({ choice })) {
     return (
       <DialogActions
         confirmLabel="Confirmar"
         savingLabel="Moviendo…"
         saving={saving}
-        disabled={!choice}
+        disabled={!choice || !pending || !isPlacedReady({ choice, placed: pending.placed })}
         onCancel={close}
         onConfirm={() => confirm({ notify: null })}
       />
@@ -34,10 +36,10 @@ export const FunnelMoveActions: React.FC<FunnelMoveDialogProps> = ({ move }) => 
         Cancelar
       </button>
       <button type="button" onClick={() => void confirm({ notify: false })} disabled={saving} className={OUTLINE_BUTTON_CLASS}>
-        {LOST_NOTICE_SKIP_LABEL}
+        {NOT_ELIGIBLE_SKIP_LABEL}
       </button>
       <button type="button" onClick={() => void confirm({ notify: true })} disabled={saving} className={FILLED_BUTTON_CLASS}>
-        {saving ? 'Moviendo…' : LOST_NOTICE_NOTIFY_LABEL}
+        {saving ? 'Moviendo…' : NOT_ELIGIBLE_NOTIFY_LABEL}
       </button>
     </div>
   );

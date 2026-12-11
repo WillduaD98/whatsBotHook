@@ -73,7 +73,6 @@ export async function receiveLinkedReceipt(input: LinkedReceiptInput): Promise<b
   // Se conserva la marca de "Reenviar comprobante" (#11): si no, el comprobante nuevo no reemplazaría al anterior.
   const { replacesPending } = readClienteSlots({ slots: input.slots ?? {} });
   const clientSlots: ClienteSlots = {
-    attempts: 0,
     numeroCredito: credit.numeroCredito,
     purpose: CLIENTE_PURPOSES.RECEIPT,
     ...(replacesPending && { replacesPending })

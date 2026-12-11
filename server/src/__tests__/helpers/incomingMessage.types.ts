@@ -35,6 +35,7 @@ export type FlowResult = { handled: boolean; goToMainMenu?: boolean; goToFaqMenu
 export type MockedModuleGroup =
   | 'whatsapp'
   | 'media'
+  | 'mediaQuota'
   | 'context'
   | 'pilotoPago'
   | 'pilotoRacha'
@@ -101,4 +102,9 @@ export type IncomingMockName = keyof typeof incomingMocks;
 /** spec-43: el motivo con que quedó cerrado el prospecto del caso. */
 export type ClosedProspectGivenInput = {
   outcome: string;
+};
+
+/** Entrada de `runTexts` (incomingMessage.inboundLimit.test.ts): cuántos textos "Hola" seguidos del mismo número. */
+export type RunTextsInput = {
+  count: number;
 };

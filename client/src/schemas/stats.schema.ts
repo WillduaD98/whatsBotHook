@@ -26,5 +26,7 @@ export const prospectStatsSchema = z.object({
     byLastIntent: z.array(statsCountRowSchema),
     byVerificationStatus: z.array(statsCountRowSchema)
   }),
-  items: z.array(prospectStatsItemSchema)
+  items: z.array(prospectStatsItemSchema),
+  /** El detalle se recortó a las más recientes (spec-49); los totales y conteos sí cuentan todas. */
+  itemsTruncated: z.boolean()
 });

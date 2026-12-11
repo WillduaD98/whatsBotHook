@@ -17,10 +17,7 @@ export type ClientePurpose = (typeof CLIENTE_PURPOSES)[keyof typeof CLIENTE_PURP
 
 /** Lo que el flujo recuerda entre mensajes en `slots.cliente` (las llaves son las que ya están guardadas en BD). */
 export type ClienteSlots = {
-  /** Intentos fallidos (número no encontrado o nombre rechazado). */
-  attempts?: number;
   numeroCredito?: CreditNumber;
-  nombre?: string;
   purpose?: ClientePurpose;
   /**
    * El cliente tocó "Reenviar comprobante": el próximo comprobante reemplaza al que sigue en revisión. Se limpia al
@@ -50,12 +47,6 @@ export type ClientePaymentDataInput = ClienteReplyInput & {
 export type ClienteReceiptEntryInput = ClienteReplyInput & {
   baseSlots: ConversationSlots | undefined;
   creditNumber: CreditNumber;
-};
-
-/** Entrada del armado de `slots.cliente` sin número ni nombre: los intentos y el propósito actual. */
-export type ClienteAttemptsSlotsInput = {
-  attempts?: ClienteSlots["attempts"] | undefined;
-  purpose?: ClienteSlots["purpose"] | undefined;
 };
 
 /** Lo que la escalera le pasa al flujo en cada mensaje mientras el stage es `CLIENTE:*`. */
@@ -88,19 +79,32 @@ export type ClienteStepHandler = (context: ClienteContext) => Promise<FlowStepRe
 /** Entrada de la búsqueda del paso: el stage tal como está guardado en la conversación (texto libre). */
 export type ClienteStageLookupInput = Pick<ClienteFlowInput, "stage">;
 
-/** Entrada de la entrada a la verificación: el contexto y para qué se verifica. */
+/**
+ * Entrada de la entrada a la verificación: el contexto y para qué se verifica (`undefined` si no se sabe, p. ej. al
+ * regresar desde un stage que ya no existe).
+ */
 export type ClientePurposeEntryInput = {
   context: ClienteContext;
-  purpose: ClientePurpose;
+  purpose: ClientePurpose | undefined;
 };
 
-/** Por qué falló un intento de verificación. */
-type ClienteAttemptFailure = "NOT_FOUND" | "MISMATCH";
-
-/** Entrada del registro de un intento fallido: el contexto y por qué falló. */
-export type ClienteFailedAttemptInput = {
+/**
+ * Entrada de los pasos que solo necesitan el contexto: el registro de un intento fallido (número que no existe o de
+ * otro teléfono, el mismo camino, spec-48) y el regreso a pedir el número.
+ */
+export type ClienteContextInput = {
   context: ClienteContext;
-  reason: ClienteAttemptFailure;
+};
+
+/** Entrada de `verifiedIdentity`: el contexto y el crédito que coincidió con su número de WhatsApp (spec-48). */
+export type ClienteVerifiedInput = ClienteContextInput & {
+  credit: CreditLean;
+};
+
+/** Entrada del registro y del conteo de intentos fallidos: el WhatsApp y el momento (spec-48). */
+export type ClienteVerificationAttemptInput = {
+  waId: WaId;
+  now: Date;
 };
 
 /** Entrada de los avisos de intento fallido: cuántos lleva y el teléfono de contacto (vacío = sin teléfono). */
@@ -111,17 +115,6 @@ export type ClienteAttemptMessageInput = {
 
 /** Entrada del aviso de tope de intentos: el teléfono de contacto (vacío = sin teléfono). */
 export type ClienteContactInput = Pick<ClienteAttemptMessageInput, "contactTel">;
-
-/** Entrada de la pregunta "¿Tu nombre es …?": a quién y el nombre completo del crédito (se muestra abreviado). */
-export type ClienteNameQuestionInput = ClienteReplyInput & {
-  fullName: string;
-};
-
-/** Respuesta a "¿Tu nombre es …?". */
-export type ClienteNameAnswer = "SI" | "NO";
-
-/** Entrada de la lectura de la respuesta al nombre: el botón tocado o lo escrito. */
-export type ClienteNameAnswerInput = Pick<ClienteContext, "type" | "text" | "interactiveBtnId">;
 
 /** Entrada de la lectura de `slots.cliente`: los slots de la conversación tal como vienen de BD. */
 export type ClienteSlotsReadInput = {

@@ -157,6 +157,14 @@ export type FindCreditByNumberInput = {
   numeroCredito: string;
 };
 
+/**
+ * Entrada de `findCreditForPhone` (spec-48): el número tal como se escribió y el WhatsApp que escribe (el 52 y el 521
+ * cuentan como el mismo).
+ */
+export type CreditForPhoneInput = FindCreditByNumberInput & {
+  waId: WaId;
+};
+
 /** Entrada de `listCredits`: la página ya validada y la búsqueda por número de crédito. */
 export type CreditListInput = PageWindow & {
   /** Texto buscado ya recortado; vacío = sin filtro. */

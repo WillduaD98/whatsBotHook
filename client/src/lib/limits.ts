@@ -71,14 +71,23 @@ export const FUNNEL_AVATAR_INITIALS = 2;
 /** Sin actividad durante este tiempo (15 min), la sesión del panel se cierra. */
 export const IDLE_TIMEOUT_MS = 15 * 60 * 1000;
 
-/** Pase lo que pase, la sesión del panel se cierra a las 8 h de haber entrado. */
-export const ABSOLUTE_SESSION_TIMEOUT_MS = 8 * 60 * 60 * 1000;
+/**
+ * Pase lo que pase, la sesión del panel se cierra a la 1 h de haber entrado: lo mismo que dura el token en el servidor
+ * (`PANEL_SESSION_TTL_SECONDS`, spec-49, WD: "una hora lo uses o no lo uses").
+ */
+export const ABSOLUTE_SESSION_TIMEOUT_MS = 60 * 60 * 1000;
 
 /** Cada cuánto se revisa si la sesión del panel venció. */
 export const SESSION_CHECK_INTERVAL_MS = 10_000;
 
 /** La última actividad se guarda como mucho una vez en este lapso (no en cada movimiento del mouse). */
 export const ACTIVITY_WRITE_THROTTLE_MS = 5_000;
+
+/**
+ * Tope del "Monto autorizado" al pasar a Crédito colocado (spec-46), en pesos enteros. Espejo de `PLACED_AMOUNT_MAX`
+ * de `server/src/shared/limits.constants.ts`: si cambia allá, se cambia aquí.
+ */
+export const PLACED_AMOUNT_MAX = 500000;
 
 /** Mensajes sin responder que se listan en la ficha, los más nuevos (spec-14 A6c, "Después escribió"). */
 export const MAX_PENDING_MESSAGES_SHOWN = 5;
@@ -94,3 +103,21 @@ export const CONTACT_BLOCK_NOTE_MAX_LENGTH = 500;
  * de `server/src/shared/limits.constants.ts` (7 días): si cambia allá, se cambia aquí.
  */
 export const AUTO_BLOCK_NOTICE_DAYS = 7;
+
+/**
+ * Mensajes por página del chat (spec-49, como WhatsApp): abre con los últimos 50 y al subir trae los 50 anteriores.
+ * Espejo de `CHAT_PAGE_SIZE` de `server/src/shared/limits.constants.ts`.
+ */
+export const CHAT_PAGE_SIZE = 50;
+
+/**
+ * Conversaciones que lista el detalle de Estadísticas (las más recientes, spec-49), para el aviso de recorte. Espejo de
+ * `MAX_STATS_ITEMS` de `server/src/shared/limits.constants.ts`.
+ */
+export const MAX_STATS_ITEMS = 500;
+
+/** A esta distancia del borde de arriba del chat (px) se piden los mensajes anteriores. */
+export const CHAT_LOAD_OLDER_THRESHOLD_PX = 80;
+
+/** A esta distancia del final (px) o menos se considera que el asesor está abajo: un mensaje nuevo baja la vista. */
+export const CHAT_AT_BOTTOM_THRESHOLD_PX = 120;

@@ -107,10 +107,14 @@ describe('GET /api/funnel/:id · ficha completa', () => {
       metaEvents: [],
       application: {
         id: APPLICATION_ID, fullName: 'María López Hernández', flags: [], businessPhotos: [{ mediaUrl: '/uploads/fachada.jpg', kind: 'jpeg' }],
-        addressProof: { mediaUrl: '/uploads/comprobante.pdf', kind: 'pdf' }, lastUserInteractionAt: '2026-12-07T15:59:00.000Z', canConfirm: true
+        addressProof: { mediaUrl: '/uploads/comprobante.pdf', kind: 'pdf' }, lastUserInteractionAt: '2026-12-07T15:59:00.000Z', canConfirm: true,
+        // spec-45 (cambio declarado): solo con la cita confirmada y la tarjeta en Cita agendada.
+        canReschedule: false
       },
       // spec-35 (cambio declarado): nunca se bloqueó → historial del bloqueo vacío.
-      blockHistory: []
+      blockHistory: [],
+      // spec-46 (cambio declarado): nunca se colocó → sin monto ni frecuencia.
+      placed: null
     });
   });
 

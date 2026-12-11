@@ -1,5 +1,5 @@
 // Extensión del `Request` de Express por declaration merging (único uso permitido de `interface`, CLAUDE.md §1).
-import type { AuthUser } from "./auth.types.js";
+import type { AuthUser, LoginBody } from "./auth.types.js";
 
 declare global {
     namespace Express {
@@ -16,6 +16,11 @@ declare global {
              * `undefined` en las rutas públicas (webhook, login).
              */
             authUser?: AuthUser;
+            /**
+             * Body del login ya validado con Zod (spec-48). Lo llena `loginGuard` una sola vez; lo leen el tope por
+             * usuario y el controlador del login. `undefined` fuera del login.
+             */
+            loginBody?: LoginBody;
         }
     }
 }

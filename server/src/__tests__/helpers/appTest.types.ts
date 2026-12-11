@@ -68,10 +68,20 @@ export type MediaFilenameSuffixInput = {
   suffix: string;
 };
 
+/** El archivo que quedó guardado (spec-48: el resultado de una descarga completa). */
+export type DownloadedFileInput = {
+  filename: string;
+};
+
 /** Entrada de `login` (limits.app.test.ts): el usuario y la contraseña que se mandan. */
 export type LoginAttemptInput = {
   username: string;
   password: string;
+};
+
+/** Entrada de `loginStatuses` (loginRateLimit.app.test.ts, spec-48): los intentos de login, en orden. */
+export type LoginStatusesInput = {
+  attempts: LoginAttemptInput[];
 };
 
 /** Entrada de `repeatStatuses` (limits.app.test.ts): cuántas veces seguidas se manda la misma petición a `/api`. */
@@ -91,11 +101,6 @@ export type EnvStubInput = {
   vars: Readonly<Record<string, string>>;
 };
 
-/** Entrada de `getWithKey` (aiRouterBaseline.test.ts): la llave del limitador que manda la petición. */
-export type KeyedGetInput = {
-  key: string;
-};
-
 /** Entrada de `templateBody` (whatsappTemplates.service.test.ts): destino, nombre de la plantilla y sus componentes. */
 export type TemplateBodyInput = {
   to: string;
@@ -106,4 +111,35 @@ export type TemplateBodyInput = {
 /** Entrada de `bodyComponent` (whatsappTemplates.service.test.ts): los textos del cuerpo, en orden. */
 export type BodyComponentInput = {
   texts: readonly string[];
+};
+
+/** Documento falso de la política de sesiones del panel (spec-49, `PanelSessionPolicy`): la llave y la fecha. */
+export type FakePanelSessionPolicy = {
+  key: string;
+  sessionsValidFrom: Date;
+};
+
+/** Filtro con que panelSession.service busca o escribe la política: su llave. */
+export type FakePanelSessionPolicyFilter = {
+  key: string;
+};
+
+/** Actualización con que "Cerrar todas las sesiones" mueve la fecha. */
+export type FakePanelSessionPolicyUpdate = {
+  $set: { sessionsValidFrom: Date };
+};
+
+/** Entrada de `privateStatus` / `logoutAll` (panelSession.app.test.ts): el token con que se pide (sin `Bearer`). */
+export type PanelTokenInput = {
+  token: string;
+};
+
+/** Entrada de `signedToken` (panelSession.app.test.ts): el usuario del panel del token. */
+export type SignedTokenInput = {
+  username: string;
+};
+
+/** Entrada de `advanceClock` (panelSession.app.test.ts): cuántos ms avanza el reloj falso. */
+export type ClockAdvanceInput = {
+  ms: number;
 };

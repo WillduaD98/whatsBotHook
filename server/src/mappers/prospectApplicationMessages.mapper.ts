@@ -1,5 +1,6 @@
 // Mensajes de la parte 2 del bot de prospectos que llevan datos (spec-12): cuántas fotos lleva (F-faltan), la
-// solicitud recibida con su nombre (C1, o C1-finde con el próximo día hábil) y la visita confirmada con el día (C2).
+// solicitud recibida con su nombre (C1, o C1-finde con el próximo día hábil), la visita confirmada con el día (C2) y
+// el aviso de "Reagendar" con el día nuevo (spec-45).
 // Puro (la hora entra como dato): los textos fijos vienen de shared/prospectApplicationMessages.constants.ts.
 import { PROSPECT_PHOTO_COUNT } from "../shared/limits.constants.js";
 import type { NowInput } from "../types/date.types.js";
@@ -13,7 +14,8 @@ import {
   SUBMITTED_NON_WORKING_DAY_SUFFIX,
   SUBMITTED_WEEKDAY_TEXT,
   VISIT_CONFIRMED_PREFIX,
-  VISIT_CONFIRMED_SUFFIX
+  VISIT_CONFIRMED_SUFFIX,
+  VISIT_RESCHEDULED_PREFIX
 } from "../shared/prospectApplicationMessages.constants.js";
 import type {
   PhotosMissingTextInput,
@@ -62,4 +64,9 @@ export function buildSubmittedText(input: SubmittedTextInput): string {
 /** C2: "✅ Tu visita está confirmada para el *jueves 10 de diciembre*. Te visitaremos en tu negocio ese día." */
 export function buildVisitConfirmedText(input: VisitConfirmedTextInput): string {
   return `${VISIT_CONFIRMED_PREFIX} *${input.visitDayText}*. ${VISIT_CONFIRMED_SUFFIX}`;
+}
+
+/** Aviso de "Reagendar" (spec-45): "📅 Cambiamos tu visita para el *jueves 10 de diciembre*. Te visitaremos en …". */
+export function buildVisitRescheduledText(input: VisitConfirmedTextInput): string {
+  return `${VISIT_RESCHEDULED_PREFIX} *${input.visitDayText}*. ${VISIT_CONFIRMED_SUFFIX}`;
 }

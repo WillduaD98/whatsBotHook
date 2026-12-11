@@ -1,7 +1,7 @@
 // Procesa un mensaje entrante de WhatsApp ya encolado (spec-02 Fase 2). Se lee como índice: clic del anuncio →
 // entender el mensaje → asegurar la conversación → decidir si sus medios se guardan (spec-43) y bajar la media →
-// entrada al embudo (spec-14) y guardar el mensaje → origen de campaña → ubicación del prospecto (spec-28: ya guardada
-// en el historial) → probar los grupos de la escalera en orden.
+// entrada al embudo (spec-14) y guardar el mensaje → tope de mensajes por número (spec-49) → origen de campaña →
+// ubicación del prospecto (spec-28: ya guardada en el historial) → probar los grupos de la escalera en orden.
 // Lo llama webhookWorker; no conoce req/res. Si un colaborador lanza, la excepción sube al worker (reintenta).
 import { handleProspectLocation } from "../flows/prospect.flow.js";
 import { readCtwaClid } from "../mappers/adReferral.mapper.js";
@@ -25,8 +25,10 @@ import type {
   SaveIncomingSafelyInput
 } from "../types/incomingMessage.types.js";
 import { createLogger } from "../utils/logger.js";
+import { consumeBotInbound } from "../utils/rateLimiter.js";
 import { recordAdReferralSafely } from "./adReferral.service.js";
 import { resetUnknownCount } from "./attention.service.js";
+import { handleInboundLimitReached } from "./botInboundLimit.service.js";
 import { getActiveCampaignKeywords } from "./campaignKeyword.service.js";
 import { recordCampaignTouch } from "./campaignTouch.service.js";
 import { isKnownClient } from "./clienteCredito.service.js";
@@ -120,9 +122,13 @@ async function handledAsProspectLocation(input: ProspectLocationAttemptInput): P
 /**
  * Procesa un mensaje entrante. Si vino de un anuncio, guarda su `ctwa_clid` (spec-14). El mensaje se entiende (P1–P5),
  * se asegura la conversación, se baja la media solo si se puede guardar (spec-43: no de un prospecto cerrado por el
- * bot ni de uno sin el aviso aceptado; entonces el mensaje queda solo con su tipo, sin archivo ni coordenadas), quien
+ * bot ni de uno sin el aviso aceptado; entonces el mensaje queda solo con su tipo, sin archivo ni coordenadas; ni si
+ * el número ya llegó a su tope diario de archivos, spec-48: entonces queda la marca para el panel y el bot se detiene
+ * ahí, sin pasar a la escalera, con o sin aviso ese día), quien
  * no es cliente entra al embudo como NUEVO (spec-14) y se guarda el mensaje (P6–P7); una ubicación queda como "📍
- * Ubicación compartida" con sus coordenadas (spec-28). Después, la
+ * Ubicación compartida" con sus coordenadas (spec-28). Tope del bot (spec-49): cada mensaje cuenta una vez al
+ * empezar; pasado el de 20 por minuto por número, no se baja su archivo, se guarda igual (se ve en el panel) y el bot
+ * se detiene ahí, sin campaña, ubicación, escalera ni IA, con el aviso solo en el primero de la ventana. Después, la
  * ubicación del prospecto la atiende su flujo y, si no, la escalera decide la respuesta (E1–E35). Todo mensaje, la
  * ubicación incluida, sigue el mismo orden (WD, spec-28: "si, apruebo").
  */
@@ -132,17 +138,22 @@ export async function processIncomingMessage(params: ProcessIncomingMessageInput
   await recordAdReferralSafely({ waId, ctwaClid: readCtwaClid({ value: params.msg }), messageId });
 
   const content = readIncomingContent(message);
+  const inbound = consumeBotInbound({ waId });
   const conversation = await upsertConversation({ waId });
   const snapshot = toConversationSnapshot({ conversation });
   const download = mediaDownloadFor({ message, type: content.type });
   const carriesMedia = download !== null || message.location !== undefined;
-  const keepMedia = await readMediaStorageAllowed({ waId, conversation: snapshot, carriesMedia });
+  const keepMedia = inbound.allowed && (await readMediaStorageAllowed({ waId, conversation: snapshot, carriesMedia }));
   const location = keepMedia && message.location ? toGeoPoint(message.location) : undefined;
-  const mediaUrl = keepMedia ? await downloadIncomingMedia({ waId, download }) : undefined;
+  const senderPhoneNumberId = inboundPhoneNumberId;
+  const media = await downloadIncomingMedia({ waId, senderPhoneNumberId, download: keepMedia ? download : null });
+  const { mediaUrl } = media;
   await registerFunnelEntrySafely({ waId, clienteVerificado: snapshot.clienteVerificado, messageId });
   const savedContent = keepMedia ? content : { ...content, mimeType: undefined };
-  const record = buildIncomingMessageRecord({ waId, messageId, content: savedContent, mediaUrl, location });
+  const record = buildIncomingMessageRecord({ waId, messageId, content: savedContent, ...media, location });
   await saveIncomingSafely({ record, messageId });
+  if (!inbound.allowed) return handleInboundLimitReached({ waId, senderPhoneNumberId, firstDenied: inbound.firstDenied });
+  if (media.mediaRejected) return;
   const campaignCatalog = await getActiveCampaignKeywords();
   const signals = readTextSignals({ content, campaignCatalog });
   await recordCampaignTouchSafely({ waId, keyword: signals.campaignKeyword, messageId });

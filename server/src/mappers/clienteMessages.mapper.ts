@@ -1,22 +1,9 @@
-// Mensajes del flujo de cliente que se arman con datos (puro, sin envío): nombre a confirmar, avisos de intento
-// fallido, tope de intentos y datos de pago. Los textos fijos viven en shared/cliente.constants.ts.
+// Mensajes del flujo de cliente que se arman con datos (puro, sin envío): aviso de intento fallido, tope de intentos
+// y datos de pago. Los textos fijos viven en shared/cliente.constants.ts. El nombre del titular ya no se muestra
+// nunca (spec-48).
 import { CLIENTE_CONTACT_HOURS, PAYMENT_DATA_INSTRUCTION_TEXT } from "../shared/cliente.constants.js";
 import { CLIENTE_CONTACT_FROM_ATTEMPT, MAX_CLIENTE_VERIFICATION_ATTEMPTS } from "../shared/limits.constants.js";
 import type { ClienteAttemptMessageInput, ClienteContactInput, ClientePaymentData } from "../types/cliente.types.js";
-import type { TextInput } from "../types/text.types.js";
-import { splitWords } from "../utils/normalize.js";
-
-/** Nombre que se muestra al confirmar identidad: "primer nombre + inicial" ("ana maría ruiz" → "ana M."). */
-export function formatClienteDisplayName(input: TextInput): string {
-  const [first, second] = splitWords(input);
-  if (!first) return "";
-  return second ? `${first} ${second.charAt(0).toUpperCase()}.` : first;
-}
-
-/** Pregunta de confirmación de identidad con el nombre ya formateado. */
-export function buildConfirmNameQuestion(input: TextInput): string {
-  return `¿Tu nombre es ${input.text}?`;
-}
 
 /** " o comunícate al <tel>" desde el intento indicado, si hay teléfono de contacto; si no, nada. */
 function contactSuffix(input: ClienteAttemptMessageInput): string {
@@ -24,14 +11,12 @@ function contactSuffix(input: ClienteAttemptMessageInput): string {
   return input.attempts >= CLIENTE_CONTACT_FROM_ATTEMPT && phone ? ` o comunícate al ${phone}` : "";
 }
 
-/** Aviso de número de crédito no encontrado. */
+/**
+ * Aviso de intento fallido: el mismo cuando el número no existe y cuando es de otro teléfono (spec-48), para no
+ * revelar que el crédito existe.
+ */
 export function buildNotFoundMessage(input: ClienteAttemptMessageInput): string {
   return `No encontramos ese número, verifícalo${contactSuffix(input)}.`;
-}
-
-/** Aviso de nombre rechazado por el cliente. */
-export function buildMismatchMessage(input: ClienteAttemptMessageInput): string {
-  return `Ese número no corresponde, verifícalo${contactSuffix(input)}.`;
 }
 
 /** Tope de intentos (rareza #6, texto aprobado por WD): se da el teléfono de contacto y su horario si existe. */

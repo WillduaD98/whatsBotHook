@@ -29,11 +29,68 @@ export type ChatSenderInput = OpenChatInput & {
   onSent: AddChatMessage;
 };
 
-/** Lo que entrega `useChatMessages`: el historial, si está cargando y cómo agregar un mensaje enviado. */
-export type ChatMessagesState = {
+/**
+ * Lo que entrega `useChatMessages`: el historial, si está cargando, cómo agregar un mensaje enviado y la carga de los
+ * anteriores (spec-49).
+ */
+export type ChatMessagesState = ChatOlderPages & {
   messages: MessageDto[];
   loading: boolean;
   addMessage: AddChatMessage;
+};
+
+/** Mensajes anteriores del chat (spec-49): si quedan en el servidor, si se están pidiendo y cómo pedirlos. */
+export type ChatOlderPages = {
+  hasMore: boolean;
+  loadingOlder: boolean;
+  loadOlder: () => void;
+};
+
+/** Lo que entrega `useOlderChatPages`: si se están pidiendo los anteriores y cómo pedirlos. */
+export type OlderChatPagesState = Pick<ChatOlderPages, 'loadingOlder' | 'loadOlder'>;
+
+/**
+ * Entrada de `useOlderChatPages`: la sesión, el chat, el historial que ya se tiene, si el servidor dijo que hay más y
+ * cómo actualizar los dos.
+ */
+export type OlderChatPagesInput = OpenChatInput & {
+  messages: MessageDto[];
+  hasMore: boolean;
+  setMessages: Dispatch<SetStateAction<MessageDto[]>>;
+  setHasMore: Dispatch<SetStateAction<boolean>>;
+};
+
+/** Entrada de `useChatScroll`: el chat abierto, su historial y la carga de los anteriores. */
+export type ChatScrollInput = ChatOlderPages & {
+  waId: string;
+  messages: MessageDto[];
+};
+
+/** Lo que entrega `useChatScroll`: el contenedor con scroll del historial y qué hacer cuando se mueve. */
+export type ChatScrollState = {
+  containerRef: RefObject<HTMLDivElement>;
+  onScroll: () => void;
+};
+
+/** Dónde estaba el asesor al cambiar el historial: primer y último mensaje y su distancia al final (px). */
+export type ChatScrollMarks = {
+  oldestId: string | null;
+  newestId: string | null;
+  initialDone: boolean;
+  atBottom: boolean;
+  anchorFromBottom: number | null;
+};
+
+/** Entrada de las medidas del scroll del chat: el contenedor del historial. */
+export type ChatScrollContainerInput = {
+  container: HTMLDivElement;
+};
+
+/** Entrada de `restoreChatScroll`: el contenedor, las marcas de antes y el historial nuevo (con al menos un mensaje). */
+export type ChatScrollRestoreInput = {
+  container: HTMLDivElement;
+  marks: ChatScrollMarks;
+  messages: MessageDto[];
 };
 
 /** Entrada de un cambio de valor en un selector del chat (etapa o estado de verificación). */
@@ -190,11 +247,12 @@ export type LabeledInputProps = {
 };
 
 /** Props del historial del chat. */
-export type MessageListProps = Pick<ApiAccessInput, 'authToken' | 'onUnauthorized'> & {
-  messages: MessageDto[];
-  loading: boolean;
-  endRef: RefObject<HTMLDivElement>;
-};
+export type MessageListProps = Pick<ApiAccessInput, 'authToken' | 'onUnauthorized'> &
+  ChatScrollState & {
+    messages: MessageDto[];
+    loading: boolean;
+    loadingOlder: boolean;
+  };
 
 /** Props de un mensaje del historial (y de sus piezas). */
 export type MessageBubbleProps = Pick<ApiAccessInput, 'authToken' | 'onUnauthorized'> & {
@@ -204,11 +262,6 @@ export type MessageBubbleProps = Pick<ApiAccessInput, 'authToken' | 'onUnauthori
 /** Props de las palomitas de entrega de un mensaje saliente. */
 export type DeliveryTicksProps = Pick<MessageDto, 'status'>;
 
-/** Entrada de `useAutoScroll`: el chat abierto y su historial. */
-export type AutoScrollInput = {
-  waId: string;
-  messages: MessageDto[];
-};
 
 /** Props de una imagen del historial con su liga de descarga. */
 export type ImageWithDownloadProps = Pick<ApiAccessInput, 'authToken' | 'onUnauthorized'> & {

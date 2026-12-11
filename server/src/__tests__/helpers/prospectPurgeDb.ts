@@ -23,7 +23,7 @@ import type {
 /** Las colecciones; cada caso arranca vacío (`resetPurgeDb`). */
 export const purgeDb: PurgeCollections = {
   conversations: [], clienteCreditos: [], credits: [], paymentProofs: [], renewals: [], adReferrals: [], stageChanges: [],
-  prospects: [], leads: [], messages: [], metaEvents: [], touches: [], circles: [], states: [], cities: [], archives: []
+  prospects: [], leads: [], messages: [], metaEvents: [], touches: [], visitChanges: [], verificationAttempts: [], circles: [], states: [], cities: [], archives: []
 };
 
 /** El estado del documento cumple el del filtro: igual, distinto (`$ne`) o sin filtro de estado. */
@@ -112,7 +112,7 @@ export const fakeConversationModule = {
 /** Las colecciones que se buscan y se borran por teléfono. */
 const WA_ID_KEYS = [
   'clienteCreditos', 'credits', 'paymentProofs', 'renewals', 'adReferrals', 'stageChanges',
-  'prospects', 'leads', 'messages', 'metaEvents', 'touches'
+  'prospects', 'leads', 'messages', 'metaEvents', 'touches', 'visitChanges', 'verificationAttempts'
 ] as const;
 
 /** Las filas de una colección por teléfono, vistas con los campos que pueden filtrar. */
@@ -169,6 +169,9 @@ export const fakePurgeModules = {
   message: { Message: byWaIdModel('messages') },
   metaEvent: { MetaConversionEvent: byWaIdModel('metaEvents') },
   campaignTouch: { CampaignTouch: byWaIdModel('touches') },
+  // spec-45: el historial de cambios de su cita (Reagendar) se borra con la persona.
+  visitChange: { ProspectVisitChange: byWaIdModel('visitChanges') },
+  verificationAttempt: { ClienteVerificationAttempt: byWaIdModel('verificationAttempts') },
   coverageCircle: { CoverageCircle: namedModel('circles') },
   coverageState: { CoverageState: namedModel('states') },
   coverageCity: { CoverageCity: namedModel('cities') },

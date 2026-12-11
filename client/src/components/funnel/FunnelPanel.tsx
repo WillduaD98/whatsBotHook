@@ -1,11 +1,12 @@
 // Pantalla "Embudo" (spec-14): las personas del embudo de crédito por pestaña (Prospectos, Clientes, Perdidos y
 // Atención personalizada), en columnas por etapa o motivo. Al abrir una tarjeta, "Detalles del contacto" (ficha y
 // chat, spec-14 A5b) toma el lugar del tablero. Desde aquí se mueve de etapa (botón o arrastre), se marca
-// "Atendido", se confirma la cita (spec-31) y se bloquea o desbloquea al contacto (spec-35). Bajo el encabezado, el
-// aviso de la limpieza de prospectos (spec-34) y el de morosos detectados por el sistema (spec-35); junto a las
-// pestañas, el contador "N por confirmar" que filtra el tablero (spec-36). Arriba de todo, el texto del aviso de "No
-// cumplió condiciones" del último movimiento (spec-44). Solo arma las piezas; el estado vive en
-// useFunnelScreen y useContactBlock. Diseño nuevo (Tailwind, `tw:`).
+// "Atendido", se confirma o se reagenda la cita (spec-31, spec-45) y se bloquea o desbloquea al contacto (spec-35).
+// Bajo el encabezado, el aviso de la limpieza de prospectos (spec-34) y el de morosos detectados por el sistema
+// (spec-35); junto a las pestañas, el contador "N por confirmar" que filtra el tablero (spec-36). Arriba de todo, el
+// texto del aviso por WhatsApp del último movimiento por "No cumplió condiciones" (spec-44), del último "Reagendar"
+// (spec-45) o de la última "Cita confirmada" (spec-48). Solo arma las piezas; el estado vive en useFunnelScreen y
+// useContactBlock. Diseño nuevo (Tailwind, `tw:`).
 import React from 'react';
 import '../../styles/funnel.css';
 import type { FunnelPanelProps } from '../../types/funnelBoardProps.types';
@@ -17,10 +18,11 @@ import { FunnelConfirmVisitDialog } from './FunnelConfirmVisitDialog';
 import { FunnelContactView } from './FunnelContactView';
 import { FunnelHeader } from './FunnelHeader';
 import { FunnelMoveDialog } from './FunnelMoveDialog';
-import { FunnelMoveNotice } from './FunnelMoveNotice';
 import { FunnelPendingConfirmFilter } from './FunnelPendingConfirmFilter';
 import { FunnelPurgeNotice } from './FunnelPurgeNotice';
+import { FunnelRescheduleDialog } from './FunnelRescheduleDialog';
 import { FunnelTabs } from './FunnelTabs';
+import { PanelNoticeBanner } from './PanelNoticeBanner';
 import { useAutoBlockNotice } from './useAutoBlockNotice';
 import { useContactBlock } from './useContactBlock';
 import { useFunnelPurgePreview } from './useFunnelPurgePreview';
@@ -36,7 +38,9 @@ export const FunnelPanel: React.FC<FunnelPanelProps> = ({ onNavigate, authToken,
 
   return (
     <div className="stats-panel dark-screen tw:gap-6 tw:bg-bg tw:p-4 tw:font-sans tw:text-ink tw:md:p-8">
-      <FunnelMoveNotice move={move} />
+      <PanelNoticeBanner notice={move} />
+      <PanelNoticeBanner notice={screen.reschedule} />
+      <PanelNoticeBanner notice={screen.confirmVisit} />
       {screen.contactOpen ? (
         <FunnelContactView screen={screen} contactBlock={contactBlock} authToken={authToken} onUnauthorized={onUnauthorized} />
       ) : (
@@ -66,6 +70,7 @@ export const FunnelPanel: React.FC<FunnelPanelProps> = ({ onNavigate, authToken,
       <FunnelMoveDialog move={move} />
       <FunnelAttendedDialog attended={screen.attended} />
       <FunnelConfirmVisitDialog confirmVisit={screen.confirmVisit} authToken={authToken} onUnauthorized={onUnauthorized} />
+      <FunnelRescheduleDialog reschedule={screen.reschedule} />
       <ContactBlockDialog contactBlock={contactBlock} />
     </div>
   );

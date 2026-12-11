@@ -29,6 +29,7 @@ import type {
 import { daysBetween, formatSpanishDay, todayInMexico } from "../utils/fecha.js";
 import { waIdVariants } from "../utils/normalize.js";
 import { findClienteCreditoByWaId } from "./clienteCredito.service.js";
+import { requireClientTemplate } from "./clientTemplateLimit.service.js";
 import { changeAmountDue, registerPhysicalPayment } from "./creditPayment.service.js";
 import { sendPaymentReminder } from "./paymentReminder.service.js";
 import { sendPilotoTemplateWithClient } from "./pilotoTemplates.service.js";
@@ -143,7 +144,8 @@ async function sendGenericReminder(input: GenericReminderSendInput): Promise<voi
  * respecto del pago: faltan más de 2 → 409 "aún no toca"; de −2 al
  * día de pago → la plantilla del piloto; con atraso → el aviso genérico. Se guarda en el historial del chat con su
  * crédito (spec-40). Un rechazo de Meta deja el mensaje "failed" y sale con su error (502 en el aviso genérico, el
- * PilotoError de siempre en el piloto); otra falla de Meta sube (§9).
+ * PilotoError de siempre en el piloto); otra falla de Meta sube (§9). Antes de mandar cuenta en el tope de 3 por hora
+ * del cliente: si ya los tiene, 429 sin mandar (spec-48).
  */
 export async function sendPortfolioReminder(input: PortfolioReminderInput): Promise<void> {
   const [payment, credit] = await Promise.all([
@@ -155,13 +157,10 @@ export async function sendPortfolioReminder(input: PortfolioReminderInput): Prom
   if (payment.dueDay !== input.dueDay) throw new PortfolioError({ portfolioCode: "PAGO_YA_CAMBIO" });
   if (!credit.waId) throw new PortfolioError({ portfolioCode: "SIN_TELEFONO" });
   const plan = portfolioReminderPlanFor({ lateDays: daysBetween({ from: payment.dueDay, to: todayInMexico({ now: new Date() }) }) });
+  if (plan.kind === "NOT_YET") throw new PortfolioError({ portfolioCode: "RECORDATORIO_AUN_NO" });
+  requireClientTemplate({ waId: credit.waId });
   const sendInput = { credit, waId: credit.waId, payment, benefit: input.benefit };
-  switch (plan.kind) {
-    case "NOT_YET":
-      throw new PortfolioError({ portfolioCode: "RECORDATORIO_AUN_NO" });
-    case "PILOTO":
-      return sendPilotoReminder({ ...sendInput, template: plan.template });
-    case "GENERIC":
-      return sendGenericReminder({ ...sendInput, reminderKind: plan.reminderKind });
-  }
+  return plan.kind === "PILOTO"
+    ? sendPilotoReminder({ ...sendInput, template: plan.template })
+    : sendGenericReminder({ ...sendInput, reminderKind: plan.reminderKind });
 }

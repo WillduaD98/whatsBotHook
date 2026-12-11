@@ -54,11 +54,15 @@ export const panelProspectDb = {
   state: createLookupModelFake(),
   city: createLookupModelFake(),
   sendText: vi.fn(),
-  saveOutgoingMessage: vi.fn()
+  saveOutgoingMessage: vi.fn(),
+  // spec-45: el historial de "Reagendar" (solo se crea).
+  visitChangeCreate: vi.fn((doc: object) => Promise.resolve(doc))
 };
 
 /** Módulo falso de models/Prospect.ts. */
 export const fakeProspectModule = { Prospect: panelProspectDb.prospect };
+/** Módulo falso de models/ProspectVisitChange.ts (spec-45). */
+export const fakeProspectVisitChangeModule = { ProspectVisitChange: { create: panelProspectDb.visitChangeCreate } };
 /** Módulo falso de models/Conversation.ts. */
 export const fakeConversationModule = { Conversation: panelProspectDb.conversation };
 /** Módulo falso de models/CampaignTouch.ts. */
@@ -95,4 +99,6 @@ export function resetPanelProspectDb(): void {
   panelProspectDb.sendText.mockResolvedValue(OUT_C2_MESSAGE_ID);
   panelProspectDb.saveOutgoingMessage.mockReset();
   panelProspectDb.saveOutgoingMessage.mockResolvedValue(undefined);
+  panelProspectDb.visitChangeCreate.mockReset();
+  panelProspectDb.visitChangeCreate.mockImplementation((doc: object) => Promise.resolve(doc));
 }

@@ -8,6 +8,8 @@
 // - Ficha: `application` (misma forma que GET /api/prospects + `canConfirm`, true solo en POR_CONFIRMAR) si la persona
 //   tiene solicitud; `null` si no. Confirmar (POST /api/prospects/:id/confirm) no cambia: sus tests siguen en
 //   prospectPanel.routes.test.ts y prospectPanel.funnel.routes.test.ts sin tocar.
+// spec-45 (cambio declarado): `application` suma `canReschedule`, true solo con la solicitud en CITA_CONFIRMADA y la
+// tarjeta en CITA_AGENDADA ("Reagendar" en las tarjetas de Cita agendada).
 import { describe, expect, it } from 'vitest';
 import { funnelBoardDb, givenContactConversation } from './helpers/funnelBoardDbMocks.js';
 import { funnelDb } from './helpers/funnelDbMocks.js';
@@ -62,7 +64,8 @@ describe('GET /api/funnel/:id · la solicitud en la ficha (spec-31)', () => {
       businessPhotos: [{ mediaUrl: '/uploads/fachada.jpg', kind: 'jpeg' }],
       addressProof: { mediaUrl: '/uploads/comprobante.pdf', kind: 'pdf' },
       lastUserInteractionAt: '2026-12-07T15:59:00.000Z',
-      canConfirm: true
+      canConfirm: true,
+      canReschedule: false
     });
   });
 
@@ -78,8 +81,26 @@ describe('GET /api/funnel/:id · la solicitud en la ficha (spec-31)', () => {
     funnelBoardDb.answersLean.mockResolvedValue(STARTED_PROSPECT);
     const body = JSON.parse((await funnelRequest({ method: 'GET', path: `/funnel/${LEAD_ID}` })).text);
     expect(body.application).toStrictEqual({
-      id: APPLICATION_ID, fullName: null, flags: [], businessPhotos: [], addressProof: null, lastUserInteractionAt: null, canConfirm: false
+      id: APPLICATION_ID, fullName: null, flags: [], businessPhotos: [], addressProof: null, lastUserInteractionAt: null, canConfirm: false, canReschedule: false
     });
+  });
+
+  it('cita confirmada con la tarjeta en Cita agendada → canReschedule true y canConfirm false (spec-45)', async () => {
+    funnelDb.leadByIdLean.mockResolvedValue(leadAt({ stage: 'CITA_AGENDADA' }));
+    funnelBoardDb.answersLean.mockResolvedValue({ ...ANSWERED_PROSPECT, outcome: 'CITA_CONFIRMADA' });
+    const body = JSON.parse((await funnelRequest({ method: 'GET', path: `/funnel/${LEAD_ID}` })).text);
+    expect([body.application.canReschedule, body.application.canConfirm]).toStrictEqual([true, false]);
+  });
+
+  it.each([
+    { label: 'cita confirmada pero la tarjeta en En análisis', stage: 'EN_ANALISIS' as const, outcome: 'CITA_CONFIRMADA' as const },
+    { label: 'cita confirmada pero la tarjeta regresada a Solicitud completa', stage: 'SOLICITUD_COMPLETA' as const, outcome: 'CITA_CONFIRMADA' as const },
+    { label: 'tarjeta en Cita agendada pero la solicitud por confirmar', stage: 'CITA_AGENDADA' as const, outcome: 'POR_CONFIRMAR' as const }
+  ])('$label → canReschedule false (spec-45)', async ({ stage, outcome }) => {
+    funnelDb.leadByIdLean.mockResolvedValue(leadAt({ stage }));
+    funnelBoardDb.answersLean.mockResolvedValue({ ...ANSWERED_PROSPECT, outcome });
+    const body = JSON.parse((await funnelRequest({ method: 'GET', path: `/funnel/${LEAD_ID}` })).text);
+    expect(body.application.canReschedule).toBe(false);
   });
 
   it('nunca fue prospecto → application null', async () => {

@@ -9,6 +9,7 @@ import type { funnelProspectAnswersSchema } from '../schemas/funnel.schema';
 import type { ApiAccessInput } from './api.types';
 import type { ContactBlockState } from './contactBlock.types';
 import type { CoverageKind } from './coverage.types';
+import type { FunnelPlacedDto } from './funnelPlaced.types';
 import type {
   FunnelApplicationDto,
   FunnelAttentionInput,
@@ -21,6 +22,7 @@ import type {
   FunnelScreenState
 } from './funnel.types';
 import type { FunnelCardActions } from './funnelBoardProps.types';
+import type { FunnelRescheduleState } from './visitReschedule.types';
 
 /** "Datos del prospecto": lo que contestó de su lugar, su negocio y su crédito (`null` lo que no contestó). */
 export type FunnelProspectAnswersDto = z.output<typeof funnelProspectAnswersSchema>;
@@ -93,20 +95,28 @@ export type FunnelContactFichaProps = FunnelContactFichaActions & {
   error: string | null;
 };
 
-/** Lo que la ficha necesita además de sus datos: "Atendido", la sesión (fotos) y abrir "Confirmar cita" (spec-31). */
+/**
+ * Lo que la ficha necesita además de sus datos: "Atendido", la sesión (fotos), abrir "Confirmar cita" (spec-31) y
+ * abrir "Reagendar" (spec-45).
+ */
 export type FunnelContactFichaActions = ApiAccessInput &
   Pick<FunnelCardActions, 'onOpenAttended'> &
-  Pick<FunnelConfirmVisitState, 'open'>;
+  Pick<FunnelConfirmVisitState, 'open'> & {
+    openReschedule: FunnelRescheduleState['open'];
+  };
 
 /** Props de lo ya cargado de la ficha. */
 export type FunnelContactBodyProps = FunnelContactFichaActions & {
   detail: FunnelLeadDetailDto;
 };
 
-/** Props de la sección "Solicitud" de la ficha (spec-31): la tarjeta, su solicitud, la sesión y "Confirmar cita". */
+/**
+ * Props de la sección "Solicitud" de la ficha (spec-31): la tarjeta, su solicitud, la sesión, "Confirmar cita" y
+ * "Reagendar" (spec-45).
+ */
 export type FunnelApplicationSectionProps = ApiAccessInput &
   FunnelCardInput &
-  Pick<FunnelConfirmVisitState, 'open'> & {
+  Pick<FunnelContactFichaActions, 'open' | 'openReschedule'> & {
     application: FunnelApplicationDto;
   };
 
@@ -117,7 +127,10 @@ export type FunnelChatColumnProps = ApiAccessInput & {
 };
 
 /** Props del encabezado de la ficha. */
-export type FunnelContactHeaderProps = FunnelCardInput;
+export type FunnelContactHeaderProps = FunnelCardInput & {
+  /** Monto autorizado y frecuencia de cuando se colocó (spec-46); `null` si nunca. */
+  placed: FunnelPlacedDto | null;
+};
 
 /** Props del avatar: el nombre (o número) de la persona. */
 export type FunnelAvatarProps = {

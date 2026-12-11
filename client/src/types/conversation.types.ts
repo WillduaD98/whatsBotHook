@@ -47,8 +47,8 @@ export type SidebarProps = ApiAccessInput & {
   onLogout: () => void;
 };
 
-/** Props del encabezado de la lista (título y "Cerrar sesión"). */
-export type SidebarHeaderProps = Pick<SidebarProps, 'onLogout'>;
+/** Props del encabezado de la lista (título, "Cerrar todas las sesiones" y "Cerrar sesión"). */
+export type SidebarHeaderProps = Pick<SidebarProps, 'authToken' | 'onUnauthorized' | 'onLogout'>;
 
 /** Props de un chat de la lista. */
 export type ConversationItemProps = {

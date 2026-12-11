@@ -1,12 +1,14 @@
 // Rutas del panel para los mensajes de un chat: historial, envío de texto y plantillas (recordatorio de pago, video de
 // ejemplo del comprobante y plantillas del piloto). Todas con `requireAuth` (§23). Las de messages.controller van con
-// `asyncHandler`: sus errores los responde el errorHandler (spec-40). El consejo semanal se eliminó (spec-08).
+// `asyncHandler`: sus errores los responde el errorHandler (spec-40). El consejo semanal se eliminó (spec-08). Topes
+// (spec-48), en orden: WhatsApp por usuario → doble clic → plantillas por cliente; el texto libre, 15 por minuto por
+// usuario.
 import { Router } from "express";
 import { getMessages, sendMessage, sendPaymentProofExample, sendPaymentReminder } from "../../controllers/messages.controller.js";
 import { sendPilotoTemplate } from "../../controllers/piloto.controller.js";
 import { requireAuth } from "../../middleware/auth.js";
-import { rateLimitByKey } from "../../middleware/rateLimit.js";
-import { PANEL_SEND_TEXT_RATE_MAX, PANEL_SEND_TEXT_RATE_WINDOW_MS } from "../../shared/limits.constants.js";
+import { panelUserKeyOf, panelWhatsAppLimit, rateLimitBy, templateLimits } from "../../middleware/rateLimit.js";
+import { PANEL_ACTIONS } from "../../shared/rateLimit.constants.js";
 import { asyncHandler } from "../../utils/asyncHandler.js";
 import { templateVideoUploadMiddleware } from "./uploads.js";
 
@@ -17,16 +19,29 @@ messagesRouter.get("/messages/:waId", requireAuth, asyncHandler({ handler: getMe
 messagesRouter.post(
   "/messages/send",
   requireAuth,
-  rateLimitByKey({ windowMs: PANEL_SEND_TEXT_RATE_WINDOW_MS, max: PANEL_SEND_TEXT_RATE_MAX, keyFn: (req) => req.ip || "unknown" }),
+  panelWhatsAppLimit,
+  rateLimitBy({ rule: "PANEL_CHAT_TEXT", keyOf: panelUserKeyOf }),
   asyncHandler({ handler: sendMessage })
 );
-messagesRouter.post("/chats/:waId/payment-reminder", requireAuth, asyncHandler({ handler: sendPaymentReminder }));
-// Plantilla ejemplo_comprobante_pago: video de cómo hacer válido el comprobante (para clientes nuevos).
+messagesRouter.post(
+  "/chats/:waId/payment-reminder",
+  requireAuth,
+  ...templateLimits({ action: PANEL_ACTIONS.PAYMENT_REMINDER, param: "waId" }),
+  asyncHandler({ handler: sendPaymentReminder })
+);
+// Plantilla ejemplo_comprobante_pago: video de cómo hacer válido el comprobante (para clientes nuevos). Los topes van
+// antes de subir el video: un rechazo no sube nada.
 messagesRouter.post(
   "/chats/:waId/payment-proof-example",
   requireAuth,
+  ...templateLimits({ action: PANEL_ACTIONS.PAYMENT_PROOF_EXAMPLE, param: "waId" }),
   templateVideoUploadMiddleware,
   asyncHandler({ handler: sendPaymentProofExample })
 );
 // Plantillas del piloto (streak_alert, due_date_action, prox_credito_gancho) con datos del cliente en BD.
-messagesRouter.post("/chats/:waId/piloto-template", requireAuth, sendPilotoTemplate);
+messagesRouter.post(
+  "/chats/:waId/piloto-template",
+  requireAuth,
+  ...templateLimits({ action: PANEL_ACTIONS.PILOTO_TEMPLATE, param: "waId" }),
+  sendPilotoTemplate
+);

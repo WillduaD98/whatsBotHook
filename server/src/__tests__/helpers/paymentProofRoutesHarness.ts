@@ -1,21 +1,18 @@
 // Arnés HTTP de las rutas de comprobantes (`/api/payment-proofs*`, proyecto vitest "clientes"): monta el router REAL
 // (requireAuth y asyncHandler reales, spec-18 "Quién validó") y el errorHandler de la app sobre express() en un puerto
 // efímero. El token se firma en cada petición para `PROOF_PANEL_USER`. Se importa después de los mocks del setup.
-import express from 'express';
 import jwt from 'jsonwebtoken';
-import { afterAll, beforeAll } from 'vitest';
-import { errorHandler } from '../../middleware/errorHandler.js';
-import { paymentProofRouter } from '../../routes/api/paymentProof.routes.js';
 import type { HttpText } from './broadcastTest.types.js';
 import type { DiscardProofInput } from './clienteModule.types.js';
 import { testEnv } from './clienteModuleMocks.js';
-import { startHttpTestServer, stopHttpTestServer } from './httpTestServer.js';
-import type { HttpPatchInput, HttpQueryInput, HttpTestServer } from './httpTestServer.types.js';
+import { useFreshAppPerCase } from './freshAppServer.js';
+import type { HttpPatchInput, HttpQueryInput } from './httpTestServer.types.js';
 
 /** Usuario del token de prueba: quién revisó sale de aquí, nunca del cuerpo. */
 export const PROOF_PANEL_USER = 'panel-comprobantes';
 
-let testServer: HttpTestServer;
+/** El router REAL de comprobantes, recién cargado en cada caso (el limitador de intentos arranca vacío, spec-48). */
+const testServer = useFreshAppPerCase({ loadRouters: async () => [(await import('../../routes/api/paymentProof.routes.js')).paymentProofRouter] });
 
 /** Encabezado con un token válido de `PROOF_PANEL_USER`. */
 function authorization(): string {
@@ -49,15 +46,3 @@ export async function discardProof(input: DiscardProofInput): Promise<HttpText> 
   });
   return { status: res.status, text: await res.text() };
 }
-
-beforeAll(async () => {
-  const app = express();
-  app.use(express.json());
-  app.use('/api', paymentProofRouter);
-  app.use(errorHandler);
-  testServer = await startHttpTestServer({ handler: app });
-});
-
-afterAll(async () => {
-  await stopHttpTestServer(testServer);
-});

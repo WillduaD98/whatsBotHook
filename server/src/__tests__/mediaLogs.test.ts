@@ -51,6 +51,9 @@ const META_ROUTES: Record<string, { status: number; contentType: string; body: s
   'media-url-number': { status: 200, contentType: 'application/json', body: JSON.stringify({ url: 12345 }) },
   'media-text': { status: 200, contentType: 'text/plain', body: 'no es json' },
   'media-ok': { status: 200, contentType: 'application/json', body: JSON.stringify({ url: 'https://lookaside.example/file' }) },
+  // spec-48: Meta anuncia el peso del archivo en `file_size` (bytes).
+  'media-size': { status: 200, contentType: 'application/json', body: JSON.stringify({ url: 'https://lookaside.example/file', file_size: 2048 }) },
+  'media-size-text': { status: 200, contentType: 'application/json', body: JSON.stringify({ url: 'https://lookaside.example/file', file_size: '2048' }) },
   'download-500': { status: 500, contentType: 'application/json', body: JSON.stringify({ error: 'boom' }) }
 };
 
@@ -60,6 +63,8 @@ let metaBase = '';
 let appServer: HttpTestServer;
 let appBase = '';
 let stderrLines: string[] = [];
+/** Tiempo máximo con que salió la última consulta a Graph (spec-48: 15 s, una conexión colgada no atora al número). */
+let lastGraphTimeout: number | undefined;
 const originalAdapter = axios.defaults.adapter;
 
 /** Narrowing real del resultado de `JSON.parse` (que es `any`): solo un objeto plano es una línea de log (R24). */
@@ -99,7 +104,10 @@ beforeAll(async () => {
   });
   metaBase = metaServer.baseUrl;
   const httpAdapter: AxiosAdapter = axios.getAdapter('http');
-  axios.defaults.adapter = (config) => httpAdapter({ ...config, url: String(config.url).replace(GRAPH_ORIGIN, metaBase) });
+  axios.defaults.adapter = (config) => {
+    lastGraphTimeout = config.timeout;
+    return httpAdapter({ ...config, url: String(config.url).replace(GRAPH_ORIGIN, metaBase) });
+  };
 
   appServer = await startHttpTestServer({ handler: buildErrorApp() });
   appBase = appServer.baseUrl;
@@ -149,16 +157,26 @@ describe('getMediaUrl (test 4)', () => {
     expect(await getMediaUrl({ mediaId: mediaId })).toBeNull();
   });
 
-  it('respuesta con `url` string → esa url (control positivo)', async () => {
-    expect(await getMediaUrl({ mediaId: 'media-ok' })).toBe('https://lookaside.example/file');
+  it('respuesta con `url` string y sin peso → esa url y fileSize null (control positivo)', async () => {
+    expect(await getMediaUrl({ mediaId: 'media-ok' })).toStrictEqual({ url: 'https://lookaside.example/file', fileSize: null });
+  });
+
+  it('spec-48: con `file_size` numérico → el peso en bytes; con otro tipo → null (se descarga con el corte por flujo)', async () => {
+    expect(await getMediaUrl({ mediaId: 'media-size' })).toStrictEqual({ url: 'https://lookaside.example/file', fileSize: 2048 });
+    expect(await getMediaUrl({ mediaId: 'media-size-text' })).toStrictEqual({ url: 'https://lookaside.example/file', fileSize: null });
+  });
+
+  it('spec-48: la consulta a Graph sale con 15 s de tiempo máximo', async () => {
+    await getMediaUrl({ mediaId: 'media-ok' });
+    expect(lastGraphTimeout).toBe(15_000);
   });
 });
 
 describe('downloadMedia (test 4)', () => {
-  it('Meta responde 500 → null, no escribe archivo y el log a stderr no contiene el token', async () => {
+  it('Meta responde 500 → FAILED, no escribe archivo y el log a stderr no contiene el token', async () => {
     const filename = `${FULL_PHONE}-1700000000000-1.jpeg`;
     // F6b: el "Meta" local se permite de forma EXPLÍCITA para que la petición salga y Meta responda 500.
-    expect(await downloadMedia({ mediaUrl: `${metaBase}/download-500`, filename: filename, allowedOrigins: [metaBase] })).toBeNull();
+    expect(await downloadMedia({ mediaUrl: `${metaBase}/download-500`, filename: filename, allowedOrigins: [metaBase] })).toStrictEqual({ status: 'FAILED' });
     expect(fs.existsSync(path.join(privateMediaPath, filename))).toBe(false);
     expectSafeErrorLine('media');
   });

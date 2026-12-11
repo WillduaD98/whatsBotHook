@@ -33,6 +33,7 @@ export const FunnelContactView: React.FC<FunnelContactViewProps> = ({ screen, co
             authToken={authToken}
             onUnauthorized={onUnauthorized}
             open={confirmVisit.open}
+            openReschedule={screen.reschedule.open}
           />
         </div>
         <div className={`tw:min-h-0 tw:flex-col ${pane === 'chat' ? 'tw:flex' : 'tw:hidden tw:md:flex'}`}>

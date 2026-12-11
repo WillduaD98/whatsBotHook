@@ -2,25 +2,22 @@
 // el router REAL de `/api` (así también se prueba que las rutas están montadas) con requireAuth real y el errorHandler
 // de la app, sobre express() en un puerto efímero. Antes de cada caso deja la BD falsa vacía, el reloj real y los
 // logs en silencio. Se importa después de los mocks del setup del proyecto.
-import express from 'express';
 import jwt from 'jsonwebtoken';
-import { afterAll, afterEach, beforeAll, beforeEach, expect, vi } from 'vitest';
+import { afterEach, beforeEach, expect, vi } from 'vitest';
 import { env } from '../../config/env.js';
-import { errorHandler } from '../../middleware/errorHandler.js';
-import { apiRouter } from '../../routes/api/index.js';
 import { apiRequest } from './apiRequest.js';
 import type { HttpText } from './broadcastTest.types.js';
-import { startHttpTestServer, stopHttpTestServer } from './httpTestServer.js';
-import type { HttpTestServer } from './httpTestServer.types.js';
+import { useFreshAppPerCase } from './freshAppServer.js';
 import { allPanelProspectDbFakes, panelProspectDb, resetPanelProspectDb } from './panelProspectDbMocks.js';
 import type { ConfirmRequestInput, GivenConfirmableInput } from './panelProspectTest.types.js';
 import type { GivenNowInput } from './prospectTest.types.js';
-import type { PanelRequestInput } from './panelRoutes.types.js';
+import type { PanelRequestInput, PanelUserInput } from './panelRoutes.types.js';
 
 /** Usuario del panel que firma el token (el `sub`): es quien confirma (`confirmedBy`). */
 export const PANEL_USER = 'panel-tester';
 
-let testServer: HttpTestServer;
+/** El router REAL de `/api`, recién cargado en cada caso (el limitador de intentos arranca vacío, spec-48). */
+const testServer = useFreshAppPerCase({ loadRouters: async () => [(await import('../../routes/api/index.js')).apiRouter] });
 
 /**
  * Token como lo emite el login del panel (`{ sub: username }`), firmado con el JWT_SECRET de prueba al momento de la
@@ -28,6 +25,11 @@ let testServer: HttpTestServer;
  */
 function panelToken(): string {
   return jwt.sign({ sub: PANEL_USER }, env.JWT_SECRET, { expiresIn: '5m' });
+}
+
+/** Encabezado Authorization con un token válido de OTRO usuario del panel (spec-48: dos usuarios a la vez). */
+export function bearerFor(input: PanelUserInput): string {
+  return `Bearer ${jwt.sign({ sub: input.username }, env.JWT_SECRET, { expiresIn: '5m' })}`;
 }
 
 /** Petición a una ruta bajo `/api`; por defecto con el token válido del panel. */
@@ -73,18 +75,6 @@ export function expectNothingSent(): void {
   expect(panelProspectDb.sendText).not.toHaveBeenCalled();
   expect(panelProspectDb.saveOutgoingMessage).not.toHaveBeenCalled();
 }
-
-beforeAll(async () => {
-  const app = express();
-  app.use(express.json());
-  app.use('/api', apiRouter);
-  app.use(errorHandler);
-  testServer = await startHttpTestServer({ handler: app });
-});
-
-afterAll(async () => {
-  await stopHttpTestServer(testServer);
-});
 
 beforeEach(() => {
   resetPanelProspectDb();

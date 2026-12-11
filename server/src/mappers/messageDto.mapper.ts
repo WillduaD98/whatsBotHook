@@ -1,17 +1,21 @@
 // Mensaje guardado → lo que recibe el panel (spec-08 D10, §3, §23): `id` en texto, `createdAt` ISO y solo los campos
 // aprobados (con el error de entrega sin el detalle de Meta, spec-44). Puro, sin BD.
 import { messageMetadataSchema } from "../schemas/message.schema.js";
-import type { MessageDto, MessageDtoInput } from "../types/panelMessage.types.js";
+import type { ChatPageDto, ChatPageDtoInput, MessageDto, MessageDtoInput } from "../types/panelMessage.types.js";
 import { toGeoPointOrNull } from "./geoPoint.mapper.js";
 import { toDeliveryErrorDto } from "./messageDelivery.mapper.js";
 
-/** Lo del archivo adjunto que sí viene en el documento (los `undefined`/`null` no salen). */
+/**
+ * Lo del archivo adjunto que sí viene en el documento (los `undefined`/`null` no salen), con la marca de archivo no
+ * guardado por el tope diario (spec-48). El peso no sale: es solo para el tope.
+ */
 function toMediaFields(input: MessageDtoInput): Partial<MessageDto> {
-  const { mediaUrl, mimeType, caption } = input.message;
+  const { mediaUrl, mimeType, caption, mediaRejected } = input.message;
   return {
     ...(mediaUrl != null ? { mediaUrl } : {}),
     ...(mimeType != null ? { mimeType } : {}),
-    ...(caption != null ? { caption } : {})
+    ...(caption != null ? { caption } : {}),
+    ...(mediaRejected != null ? { mediaRejected } : {})
   };
 }
 
@@ -44,4 +48,9 @@ export function toMessageDto(input: MessageDtoInput): MessageDto {
     location: toGeoPointOrNull({ point: message.location }),
     createdAt: message.createdAt.toISOString()
   };
+}
+
+/** Una página del chat como la recibe el panel (spec-49): los mensajes del más viejo al más nuevo y si hay anteriores. */
+export function toChatPageDto(input: ChatPageDtoInput): ChatPageDto {
+  return { messages: input.page.messages.map((message) => toMessageDto({ message })), hasMore: input.page.hasMore };
 }

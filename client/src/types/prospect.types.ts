@@ -4,12 +4,12 @@
 import type { z } from 'zod';
 import type {
   businessAgeSchema,
-  confirmedProspectSchema,
   openDaysSchema,
   prospectApplicationFieldsSchema,
   prospectFileSchema,
   prospectFlagSchema
 } from '../schemas/prospect.schema';
+import type { PanelNoticeDto, VisitWithNoticeDto } from './panelNotice.types';
 import type { AdminPanelProps, ApiAccessInput, ApiOutcome, ApiRejection } from './api.types';
 
 /** Los campos de una solicitud que muestra la ficha del embudo (spec-31). */
@@ -32,16 +32,24 @@ export type BusinessAge = z.output<typeof businessAgeSchema>;
 /** Una marca del expediente. */
 export type ProspectFlag = z.output<typeof prospectFlagSchema>;
 
-/** Respuesta de "Cita confirmada". */
-export type ConfirmedProspectDto = z.output<typeof confirmedProspectSchema>;
+/**
+ * Resultado de "Cita confirmada" y de "Reagendar": hecho (con el aviso al cliente), sesión vencida, o rechazado por el
+ * servidor con su mensaje (día, 24 h, atendida, la cita ya cambió).
+ */
+export type ConfirmVisitOutcome = ApiOutcome<VisitWithNoticeDto> | ApiRejection;
 
-/** Resultado de confirmar: hecho, sesión vencida, o rechazado por el servidor con su mensaje (día, 24 h, atendida). */
-export type ConfirmVisitOutcome = ApiOutcome<ConfirmedProspectDto> | ApiRejection;
-
-/** Entrada de `confirmProspectVisit`: la sesión, qué solicitud y el día de la visita (`YYYY-MM-DD`). */
+/**
+ * Entrada de `confirmProspectVisit` y `rescheduleProspectVisit` (spec-45): la sesión, qué solicitud y el día de la
+ * visita (`YYYY-MM-DD`).
+ */
 export type ConfirmVisitRequestInput = Pick<ApiAccessInput, 'authToken'> & {
   id: string;
   visitDate: string;
+};
+
+/** Entrada de `postVisitDay`: lo de la petición y a qué acción va (`confirm` o `reschedule`). */
+export type VisitDayPostInput = ConfirmVisitRequestInput & {
+  action: 'confirm' | 'reschedule';
 };
 
 /** Entrada de las cuentas con la hora: el momento actual como fecha (`new Date()`). */
@@ -64,10 +72,18 @@ export type FlagsLabelInput = {
   prospect: Pick<ProspectApplicationFieldsDto, 'flags'>;
 };
 
-/** Entrada de `useVisitConfirmation`: la sesión, la solicitud y qué hacer al confirmarse (recargar tablero y ficha). */
+/** Entrada de `onConfirmed` de "Cita confirmada": cómo le fue al aviso C2 al cliente (spec-48). */
+export type VisitConfirmedInput = {
+  notice: PanelNoticeDto;
+};
+
+/**
+ * Entrada de `useVisitConfirmation`: la sesión, la solicitud y qué hacer al confirmarse (mostrar el aviso, recargar
+ * tablero y ficha).
+ */
 export type VisitConfirmationInput = ApiAccessInput & {
   prospectId: string;
-  onConfirmed: () => Promise<void>;
+  onConfirmed: (input: VisitConfirmedInput) => Promise<void>;
 };
 
 /** Lo que entrega `useVisitConfirmation`: el día elegido, mandarlo, si se está mandando y el error del servidor. */
@@ -100,5 +116,5 @@ export type ProspectFileProps = ProspectSessionProps & {
 export type ConfirmVisitFormProps = ProspectSessionProps & {
   prospect: Pick<ProspectApplicationFieldsDto, 'id' | 'lastUserInteractionAt'>;
   now: Date;
-  onConfirmed: () => Promise<void>;
+  onConfirmed: (input: VisitConfirmedInput) => Promise<void>;
 };

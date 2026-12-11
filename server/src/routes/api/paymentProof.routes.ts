@@ -1,7 +1,10 @@
 // Rutas de los comprobantes de pago del panel. Privadas (`requireAuth`, §23); los errores llegan al errorHandler por
-// `asyncHandler` (Express 4 no atrapa los `async`).
+// `asyncHandler` (Express 4 no atrapa los `async`). Topes (spec-48): validar o rechazar le manda WhatsApp al cliente
+// (por usuario y doble clic, sin el de 3 por hora); descartar, 60 por minuto.
 import { Router } from "express";
 import { requireAuth } from "../../middleware/auth.js";
+import { panelClicksLimit, whatsAppButtonLimits } from "../../middleware/rateLimit.js";
+import { PANEL_ACTIONS } from "../../shared/rateLimit.constants.js";
 import {
   discardPaymentProofHandler,
   listPaymentProofs,
@@ -13,5 +16,15 @@ import { asyncHandler } from "../../utils/asyncHandler.js";
 export const paymentProofRouter = Router();
 
 paymentProofRouter.get("/payment-proofs", requireAuth, asyncHandler({ handler: listPaymentProofs }));
-paymentProofRouter.patch("/payment-proofs/:id", requireAuth, asyncHandler({ handler: updatePaymentProofStatus }));
-paymentProofRouter.post("/payment-proofs/:id/discard", requireAuth, asyncHandler({ handler: discardPaymentProofHandler }));
+paymentProofRouter.patch(
+  "/payment-proofs/:id",
+  requireAuth,
+  ...whatsAppButtonLimits({ action: PANEL_ACTIONS.PAYMENT_PROOF_REVIEW, param: "id" }),
+  asyncHandler({ handler: updatePaymentProofStatus })
+);
+paymentProofRouter.post(
+  "/payment-proofs/:id/discard",
+  requireAuth,
+  panelClicksLimit,
+  asyncHandler({ handler: discardPaymentProofHandler })
+);

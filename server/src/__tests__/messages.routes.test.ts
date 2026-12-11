@@ -19,8 +19,11 @@
 // - Cualquier falla de BD o de Meta → 500 con un mensaje genérico. (Lo que se escribe en el log no se fija: rareza r2,
 //   regla §22 que el Implementador corrige al rehacer el archivo.)
 // spec-40 punto 12 (cambio declarado): el controller pasa a asyncHandler; el 500 sale del errorHandler.
+// spec-49 M7 (cambio declarado): el historial sale por páginas, `{ messages, hasMore }`, de la BD falsa del chat
+// (helpers/chatMessageStore.ts); las páginas, el cursor y sus bordes, en messages.chatPage.routes.test.ts.
 import { Types } from 'mongoose';
 import { describe, expect, it } from 'vitest';
+import { chatFind, failNextChatRead, givenChatMessages } from './helpers/chatMessageStore.js';
 import { clienteMocks as m, OUT_IDS, persistMessagesAs, savedMessages } from './helpers/clienteModuleMocks.js';
 import { PANEL_WAID, SAVED_AT, SAVED_ID, SAVED_WAID } from './helpers/messagesRoutesFixtures.js';
 import { parseJson } from './helpers/json.js';
@@ -40,13 +43,13 @@ describe('las rutas del chat que se quedan son privadas (requireAuth, §23)', ()
     const result = await panelRequest({ method, path: routePath, json, authorization: null });
     expect(result.status).toBe(401);
     expect(m.sendText).not.toHaveBeenCalled();
-    expect(m.messageFind).not.toHaveBeenCalled();
+    expect(chatFind).not.toHaveBeenCalled();
     expect(m.messageCreate).not.toHaveBeenCalled();
   });
 });
 
 describe('GET /api/messages/:waId · historial del chat', () => {
-  it('busca los mensajes del waId tal como llega en la ruta, del más viejo al más nuevo, y los devuelve como DTO (spec-08)', async () => {
+  it('los mensajes del waId tal como llega en la ruta, del más viejo al más nuevo, como DTO (spec-08) en `{ messages, hasMore }` (spec-49)', async () => {
     const incoming = {
       _id: new Types.ObjectId('64b7f0c2a1b2c3d4e5f60901'), waId: PANEL_WAID, direction: 'incoming', messageId: 'wamid.IN-1',
       type: 'text', text: 'Hola', createdAt: new Date('2026-12-01T10:00:00.000Z'), updatedAt: new Date('2026-12-01T10:00:00.000Z'), __v: 0
@@ -57,19 +60,17 @@ describe('GET /api/messages/:waId · historial del chat', () => {
       metadata: { template: 'ejemplo_comprobante_pago' }, status: 'read',
       createdAt: new Date('2026-12-01T10:00:05.000Z'), updatedAt: new Date('2026-12-01T10:07:00.000Z'), __v: 0
     };
-    m.messageSort.mockResolvedValue([incoming, outgoing]);
+    givenChatMessages({ messages: [outgoing, incoming] });
     const result = await panelRequest({ method: 'GET', path: `/messages/${PANEL_WAID}` });
     expect(result.status).toBe(200);
-    expect(JSON.parse(result.text)).toStrictEqual([
+    expect(JSON.parse(result.text)).toStrictEqual({ hasMore: false, messages: [
       { id: '64b7f0c2a1b2c3d4e5f60901', waId: PANEL_WAID, direction: 'incoming', text: 'Hola', type: 'text', location: null, deliveryError: null, createdAt: '2026-12-01T10:00:00.000Z' },
       {
         id: '64b7f0c2a1b2c3d4e5f60902', waId: PANEL_WAID, direction: 'outgoing', text: '📹 Video', type: 'template',
         mediaUrl: '/uploads/template/v.mp4', mimeType: 'video/mp4', caption: 'mi pago', metadata: { template: 'ejemplo_comprobante_pago' },
         status: 'read', location: null, deliveryError: null, createdAt: '2026-12-01T10:00:05.000Z'
       }
-    ]);
-    expect(m.messageFind).toHaveBeenCalledWith({ waId: PANEL_WAID });
-    expect(m.messageSort).toHaveBeenCalledWith({ createdAt: 1 });
+    ] });
   });
 
   it.each([
@@ -77,19 +78,19 @@ describe('GET /api/messages/:waId · historial del chat', () => {
     ['lista', ['a', 'b']],
     ['número', 5]
   ])('metadata guardada como %s → no sale en el DTO (WD 2026-12-03; antes salía tal cual)', async (_label, metadata) => {
-    m.messageSort.mockResolvedValue([{
+    givenChatMessages({ messages: [{
       _id: new Types.ObjectId('64b7f0c2a1b2c3d4e5f60903'), waId: PANEL_WAID, direction: 'outgoing', messageId: 'wamid.OUT-2',
       type: 'text', text: 'Hola', metadata, status: 'sent',
       createdAt: new Date('2026-12-01T10:01:00.000Z'), updatedAt: new Date('2026-12-01T10:01:00.000Z'), __v: 0
-    }]);
+    }] });
     const result = await panelRequest({ method: 'GET', path: `/messages/${PANEL_WAID}` });
-    expect(JSON.parse(result.text)).toStrictEqual([
+    expect(JSON.parse(result.text)).toStrictEqual({ hasMore: false, messages: [
       { id: '64b7f0c2a1b2c3d4e5f60903', waId: PANEL_WAID, direction: 'outgoing', text: 'Hola', type: 'text', status: 'sent', location: null, deliveryError: null, createdAt: '2026-12-01T10:01:00.000Z' }
-    ]);
+    ] });
   });
 
   it('falla la BD → 500 con mensaje genérico', async () => {
-    m.messageSort.mockRejectedValue(new Error('Mongo caído'));
+    failNextChatRead({ error: new Error('Mongo caído') });
     expect(await panelRequest({ method: 'GET', path: `/messages/${PANEL_WAID}` })).toStrictEqual({
       status: 500,
       text: JSON.stringify({ message: 'Error interno del servidor' })

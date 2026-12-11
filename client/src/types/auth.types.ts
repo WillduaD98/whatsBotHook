@@ -1,5 +1,6 @@
 // Types de la sesión del panel (spec-06 E3): el login, su resultado, el cierre por inactividad o por duración y el
 // estado de sesión que usa App. Solo types (§25); los valores y llamadas viven en lib/auth.ts y lib/session.ts.
+import type { ApiAccessInput } from './api.types';
 import type { Navigation } from './routes.types';
 
 /** Entrada de `requestLogin`: usuario (ya sin espacios de borde) y contraseña. */
@@ -94,6 +95,31 @@ export type ActivityListenersInput = {
 /** Props del formulario de login. */
 export type LoginFormProps = {
   login: LoginState;
+};
+
+/** Entrada de `requestLogoutAll`: el token de quien aprieta "Cerrar todas las sesiones" (spec-49). */
+export type LogoutAllRequestInput = {
+  authToken: string;
+};
+
+/** Entrada de `useLogoutAll`: la sesión y qué hacer al terminar (regresar al login, como "Cerrar sesión"). */
+export type LogoutAllHookInput = ApiAccessInput & {
+  onLogout: () => void;
+};
+
+/** Estado de "Cerrar todas las sesiones": el diálogo de confirmación, el envío y su error. */
+export type LogoutAllState = {
+  open: boolean;
+  saving: boolean;
+  error: string | null;
+  openDialog: () => void;
+  close: () => void;
+  confirm: () => Promise<void>;
+};
+
+/** Props del diálogo que confirma "Cerrar todas las sesiones". */
+export type LogoutAllDialogProps = {
+  state: LogoutAllState;
 };
 
 /** Props de un campo del login (usuario o contraseña). */

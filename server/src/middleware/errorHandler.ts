@@ -4,13 +4,15 @@
 import type { ErrorRequestHandler } from "express";
 import { DomainError } from "../errors/DomainError.js";
 import { MetaSendError } from "../errors/MetaErrores.js";
+import { TooManyAttemptsError } from "../errors/RateLimitErrores.js";
 import { createLogger } from "../utils/logger.js";
 import { toSafeErrorFields } from "../utils/safeError.js";
 
 const log = createLogger("api");
 
 /**
- * Último middleware de la app: `MetaSendError` → 502 con `{ message, code, metaCode, metaTitle }` (spec-40); otro
+ * Último middleware de la app: `MetaSendError` → 502 con `{ message, code, metaCode, metaTitle }` (spec-40);
+ * `TooManyAttemptsError` → 429 con `{ message, code, retryAfterSeconds }` y el header Retry-After (spec-48); otro
  * `DomainError` → su status con `{ message, code }`; cualquier otro error → 500 genérico. El 500 se loguea solo con
  * campos seguros; el `path` pasa por la redacción del logger (el `waId` de `/api/media/<waId>-…` sale enmascarado).
  * Nunca el error crudo (trae token/headers de Meta).
@@ -18,6 +20,10 @@ const log = createLogger("api");
 export const errorHandler: ErrorRequestHandler = (err, req, res, _next) => {
   if (err instanceof MetaSendError) {
     return res.status(err.status).json({ message: err.message, code: err.code, metaCode: err.metaCode, metaTitle: err.metaTitle });
+  }
+  if (err instanceof TooManyAttemptsError) {
+    res.setHeader("Retry-After", String(err.retryAfterSeconds));
+    return res.status(err.status).json({ message: err.message, code: err.code, retryAfterSeconds: err.retryAfterSeconds });
   }
   if (err instanceof DomainError) {
     return res.status(err.status).json({ message: err.message, code: err.code });

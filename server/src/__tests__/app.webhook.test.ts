@@ -70,7 +70,9 @@ describe('POST /webhook · sin firma → 403 en todo ambiente (test 1)', () => {
     const result = await withApp({ nodeEnv, run: (baseUrl) => postWebhook({ baseUrl, body: PAYLOAD }) });
     expect(result.status).toBe(403);
     expect(result.text).not.toContain(HANDLER_REACHED);
-  });
+    // Tiempo propio: cada caso recarga app.js desde cero (resetModules) y el primero paga el arranque en frío de toda
+    // la app; con la suite en paralelo pasa de 5 s.
+  }, 30_000);
 });
 
 describe('POST /webhook · firma inválida → 403 (test 2)', () => {

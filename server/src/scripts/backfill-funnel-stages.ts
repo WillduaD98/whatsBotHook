@@ -4,20 +4,16 @@
 // Por defecto corre en seco: solo imprime el conteo por etapa (sin teléfonos), para mostrárselo a WD antes de
 // aplicarlo. Uso: cd server && npm run migrate:funnel            (en seco)
 //                 cd server && npm run migrate:funnel -- --apply  (escribe; solo con el visto bueno de WD)
-import mongoose from "mongoose";
-import { env } from "../config/env.js";
 import { funnelEntryFor, tallyFunnelBackfill } from "../mappers/funnel.mapper.js";
 import { Prospect } from "../models/Prospect.js";
 import { isFunnelClienteWaId, isInFunnel, placeInFunnel } from "../services/funnel.service.js";
 import { FUNNEL_MIGRATION_ACTOR } from "../shared/funnel.constants.js";
 import type { FunnelBackfillOutcome, FunnelBackfillProspectInput, FunnelProspectSourceLean } from "../types/funnel.types.js";
+import type { MongoScriptTaskInput } from "../types/script.types.js";
 import { createLogger } from "../utils/logger.js";
-import { toSafeErrorFields } from "../utils/safeError.js";
+import { runMongoScript } from "./runMongoScript.js";
 
 const log = createLogger("funnel-backfill");
-
-/** Argumento que hace que el acomodo escriba; sin él, solo cuenta. */
-const APPLY_FLAG = "--apply";
 
 /**
  * Qué pasa con un prospecto: si es cliente o ya está en el embudo, nada; si no, queda en su etapa (en seco solo se
@@ -36,25 +32,17 @@ async function backfillProspect(input: FunnelBackfillProspectInput): Promise<Fun
 }
 
 /** Recorre los prospectos uno por uno y loguea el conteo (solo números). */
-async function run(): Promise<void> {
-  const apply = process.argv.includes(APPLY_FLAG);
-  await mongoose.connect(env.MONGODB_URI);
-  try {
-    const prospects = await Prospect.find({}, { waId: 1, outcome: 1, startedAt: 1, updatedAt: 1, _id: 0 }).lean<
-      FunnelProspectSourceLean[]
-    >();
-    const outcomes: FunnelBackfillOutcome[] = [];
-    for (const prospect of prospects) {
-      outcomes.push(await backfillProspect({ prospect, apply }));
-    }
-    const message = apply ? "Acomodo aplicado" : "Acomodo en seco: no se escribió nada";
-    log.info(message, { total: prospects.length, ...tallyFunnelBackfill({ outcomes }) });
-  } finally {
-    await mongoose.disconnect();
+async function backfillAll(input: MongoScriptTaskInput): Promise<void> {
+  const { apply } = input;
+  const prospects = await Prospect.find({}, { waId: 1, outcome: 1, startedAt: 1, updatedAt: 1, _id: 0 }).lean<
+    FunnelProspectSourceLean[]
+  >();
+  const outcomes: FunnelBackfillOutcome[] = [];
+  for (const prospect of prospects) {
+    outcomes.push(await backfillProspect({ prospect, apply }));
   }
+  const message = apply ? "Acomodo aplicado" : "Acomodo en seco: no se escribió nada";
+  log.info(message, { total: prospects.length, ...tallyFunnelBackfill({ outcomes }) });
 }
 
-run().catch((error: unknown) => {
-  log.error("El acomodo del embudo falló", { error: toSafeErrorFields(error) });
-  process.exitCode = 1;
-});
+void runMongoScript({ log, failMessage: "El acomodo del embudo falló", task: backfillAll });

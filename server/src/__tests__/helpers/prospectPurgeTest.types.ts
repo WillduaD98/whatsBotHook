@@ -65,6 +65,8 @@ export type PurgeCollections = {
   messages: PurgeMessageDoc[];
   metaEvents: PurgeMetaEventDoc[];
   touches: PurgeTouchDoc[];
+  visitChanges: PurgeWaIdDoc[];
+  verificationAttempts: PurgeWaIdDoc[];
   circles: PurgeNamedDoc[];
   states: PurgeNamedDoc[];
   cities: PurgeNamedDoc[];

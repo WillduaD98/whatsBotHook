@@ -1,7 +1,7 @@
 // Textos del bot de prospectos, parte 2 (spec-12): conocer el negocio (N1, N2), las 3 fotos (F1), el nombre (D1), el
-// comprobante de domicilio (D2), la solicitud recibida (C1), la espera (C-espera) y la visita confirmada (C2). Lo que
-// lleva datos (F-faltan, C1, C2, la lista de días) lo arma mappers/prospectApplicationMessages.mapper.ts con estos
-// textos.
+// comprobante de domicilio (D2), la solicitud recibida (C1), la espera (C-espera), la visita confirmada (C2) y el
+// aviso de "Reagendar" (spec-45). Lo que lleva datos (F-faltan, C1, C2, el aviso, la lista de días) lo arma
+// mappers/prospectApplicationMessages.mapper.ts con estos textos.
 import type { OfferedOpenDays } from "../types/prospect.types.js";
 
 /** N1: qué vende (texto libre). */
@@ -88,5 +88,11 @@ export const AWAITING_CONFIRMATION_TEXT = "Ya tenemos tu solicitud ✅. Te confi
 /** C2, antes del día: "✅ Tu visita está confirmada para el *{día}*. …". */
 export const VISIT_CONFIRMED_PREFIX = "✅ Tu visita está confirmada para el";
 
-/** C2, después del día. */
+/** C2 y el aviso de "Reagendar", después del día. */
 export const VISIT_CONFIRMED_SUFFIX = "Te visitaremos en tu negocio ese día.";
+
+/**
+ * Aviso de "Reagendar" (spec-45), antes del día: "📅 Cambiamos tu visita para el *{día}*. …". Texto aprobado por WD
+ * (2026-12-10).
+ */
+export const VISIT_RESCHEDULED_PREFIX = "📅 Cambiamos tu visita para el";

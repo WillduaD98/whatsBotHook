@@ -14,6 +14,7 @@
 import { describe, expect, it } from 'vitest';
 import { panelProspectDb } from './helpers/panelProspectDbMocks.js';
 import {
+  bearerFor,
   confirmRequest,
   expectNoDbCall,
   expectNotConfirmed,
@@ -60,7 +61,9 @@ describe('POST /api/prospects/:id/confirm · confirma y manda C2', () => {
       outcome: 'CITA_CONFIRMADA',
       visitDate: '2026-12-10',
       confirmedBy: PANEL_USER,
-      confirmedAt: NOW_FRIDAY_NOON_MX
+      confirmedAt: NOW_FRIDAY_NOON_MX,
+      // spec-48 (cambio declarado): confirmar devuelve el aviso C2 con la forma de siempre; C2 salió.
+      notice: { status: 'SENT', reason: null, metaCode: null, metaTitle: null }
     });
     expect(panelProspectDb.prospect.findOneAndUpdate).toHaveBeenCalledTimes(1);
     expect(panelProspectDb.prospect.findOneAndUpdate).toHaveBeenCalledWith(
@@ -182,14 +185,14 @@ describe('POST /api/prospects/:id/confirm · rechazos', () => {
 });
 
 describe('POST /api/prospects/:id/confirm · dos confirmaciones al mismo tiempo', () => {
-  it('solo la que gana la escritura condicional manda C2; la otra → 409 "ya fue atendida"', async () => {
+  it('dos usuarios a la vez: solo la que gana la escritura condicional manda C2; la otra → 409 "ya fue atendida"', async () => {
     givenNow({ iso: NOW_FRIDAY_NOON_MX });
     givenConfirmable({ prospect: AWAITING_VISIT, lastUserInteractionAt: LAST_MESSAGE_ALMOST_24H });
     panelProspectDb.prospect.confirmedLean.mockResolvedValueOnce(confirmedAs({ visitDate: '2026-12-10' })).mockResolvedValueOnce(null);
 
     const results = await Promise.all([
       confirmRequest({ id: PROSPECT_ID, body: { visitDate: '2026-12-10' } }),
-      confirmRequest({ id: PROSPECT_ID, body: { visitDate: '2026-12-10' } })
+      panelProspectRequest({ method: 'POST', path: `/prospects/${PROSPECT_ID}/confirm`, json: { visitDate: '2026-12-10' }, authorization: bearerFor({ username: 'otro-usuario' }) })
     ]);
 
     expect(results.map((result) => result.status).sort()).toStrictEqual([200, 409]);
@@ -199,6 +202,16 @@ describe('POST /api/prospects/:id/confirm · dos confirmaciones al mismo tiempo'
     expect(panelProspectDb.sendText).toHaveBeenCalledTimes(1);
     expect(panelProspectDb.conversation.updateOne).toHaveBeenCalledTimes(1);
   });
+  it('spec-48 (cambio declarado, M4.1): doble clic del mismo usuario → el segundo se corta antes con 429; un solo C2', async () => {
+    givenNow({ iso: NOW_FRIDAY_NOON_MX });
+    givenConfirmable({ prospect: AWAITING_VISIT, lastUserInteractionAt: LAST_MESSAGE_ALMOST_24H });
+    panelProspectDb.prospect.confirmedLean.mockResolvedValue(confirmedAs({ visitDate: '2026-12-10' }));
+    const first = await confirmRequest({ id: PROSPECT_ID, body: { visitDate: '2026-12-10' } });
+    const second = await confirmRequest({ id: PROSPECT_ID, body: { visitDate: '2026-12-10' } });
+    expect([first.status, second.status, JSON.parse(second.text)]).toStrictEqual([200, 429, { message: 'Vas muy rápido. Espera 10 segundos y vuelve a intentar.', code: 'DEMASIADOS_INTENTOS', retryAfterSeconds: 10 }]);
+    expect([panelProspectDb.prospect.findOneAndUpdate.mock.calls.length, panelProspectDb.sendText.mock.calls.length]).toStrictEqual([1, 1]);
+  });
+
 
   it('la escritura no encuentra la solicitud POR_CONFIRMAR (otra ya ganó) → 409 y nada sale', async () => {
     givenNow({ iso: NOW_FRIDAY_NOON_MX });

@@ -23,6 +23,7 @@ import type { WaId } from "./whatsapp.types.js";
 import type {
   FunnelApplicationDto,
   FunnelApplicationLean,
+  FunnelPlacedDto,
   FunnelProspectAnswers,
   FunnelProspectAnswersDto
 } from "./funnelDetail.types.js";
@@ -495,6 +496,8 @@ export type FunnelLeadDetailDto = {
   answers: FunnelProspectAnswersDto | null;
   /** Su solicitud de crédito para confirmar la cita (spec-31); `null` si nunca fue prospecto. */
   application: FunnelApplicationDto | null;
+  /** Monto autorizado y frecuencia al colocar el crédito (spec-46); `null` si nunca se colocó o no está en el embudo. */
+  placed: FunnelPlacedDto | null;
   conversation: ConversationDto | null;
   /** Sus eventos a Meta (spec-17 C1b); siempre viene, `[]` si no hay. */
   metaEvents: MetaEventDto[];

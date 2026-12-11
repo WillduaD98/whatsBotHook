@@ -1,9 +1,16 @@
 // Fechas de los chats en el panel (lista de chats e historial): movidas tal cual de Sidebar.tsx,
 // components/chat/messageUtils.ts y ChatWindow.tsx, con entrada `*Input` y sin lógica nueva (spec-08, WD B2). También
 // el sello `YYYY-MM-DD` que comparten Estadísticas y los nombres de descarga (spec-12), y la fecha y hora completas de
-// los historiales y registros del panel (spec-35).
+// los historiales y registros del panel (spec-35), y el día largo del aviso de "Reagendar" (spec-45).
 import type { CalendarDayInput } from '../types/portfolio.types';
-import type { DatePairInput, DateValueInput, IsoDateInput, IsoDatePairInput } from '../types/text.types';
+import type {
+  CalendarDayParts,
+  CalendarDayPartsInput,
+  DatePairInput,
+  DateValueInput,
+  IsoDateInput,
+  IsoDatePairInput
+} from '../types/text.types';
 
 /**
  * La fecha como `YYYY-MM-DD` en la hora local del navegador: el valor de un `<input type="date">` y el sello de los
@@ -60,14 +67,31 @@ export function messageTime(input: IsoDateInput): string {
 }
 
 /**
- * Un día de calendario `YYYY-MM-DD` corto con su día de la semana, p. ej. "lun 30 nov" (Cartera, spec-18). Se lee a
- * mediodía UTC y se escribe en UTC para que ninguna zona horaria lo mueva de día.
+ * Las partes de un día de calendario `YYYY-MM-DD` en español (día de la semana, número y mes), cortas o largas. Se
+ * lee a mediodía UTC y se escribe en UTC para que ninguna zona horaria lo mueva de día; sin el punto de las
+ * abreviaturas ("lun." → "lun"). La usan `shortWeekDay` y `longSpanishDay`.
  */
-export function shortWeekDay(input: CalendarDayInput): string {
-  const date = new Date(`${input.day}T12:00:00Z`);
-  const parts = new Intl.DateTimeFormat('es-MX', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' }).formatToParts(date);
+function calendarDayParts(input: CalendarDayPartsInput): CalendarDayParts {
+  const { day, width } = input;
+  const formatter = new Intl.DateTimeFormat('es-MX', { weekday: width, day: 'numeric', month: width, timeZone: 'UTC' });
+  const parts = formatter.formatToParts(new Date(`${day}T12:00:00Z`));
   const byType = new Map(parts.map((item) => [item.type, item.value.split('.').join('')]));
-  return `${byType.get('weekday') ?? ''} ${byType.get('day') ?? ''} ${byType.get('month') ?? ''}`;
+  return { weekday: byType.get('weekday') ?? '', day: byType.get('day') ?? '', month: byType.get('month') ?? '' };
+}
+
+/** Un día de calendario `YYYY-MM-DD` corto con su día de la semana, p. ej. "lun 30 nov" (Cartera, spec-18). */
+export function shortWeekDay(input: CalendarDayInput): string {
+  const { weekday, day, month } = calendarDayParts({ day: input.day, width: 'short' });
+  return `${weekday} ${day} ${month}`;
+}
+
+/**
+ * Un día de calendario `YYYY-MM-DD` escrito como al cliente, p. ej. "jueves 10 de diciembre" (el mismo texto del
+ * aviso de "Reagendar", spec-45).
+ */
+export function longSpanishDay(input: CalendarDayInput): string {
+  const { weekday, day, month } = calendarDayParts({ day: input.day, width: 'long' });
+  return `${weekday} ${day} de ${month}`;
 }
 
 /**

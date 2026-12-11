@@ -5,11 +5,13 @@
 // fábricas de `vi.mock` usan esta misma instancia.
 import { Types } from 'mongoose';
 import { vi } from 'vitest';
+import { chatFind, chatFindOne, resetChatMessages } from './chatMessageStore.js';
 import { tmpUploadsPaths } from './tmpUploads.js';
 import type {
   ClienteMockedModule,
   ClienteMockedModuleInput,
   ConversationUpdate,
+  CreditMatchesPhoneInput,
   FakeCatalogInput,
   FakeFilter,
   FakePaymentProofQuery,
@@ -51,9 +53,6 @@ export const clienteMocks = {
   ),
   conversationUpdateOne: vi.fn(),
   messageCreate: vi.fn((doc: SavedOutgoingMessage): Promise<PersistedOutgoingMessage> => Promise.resolve(doc)),
-  // Historial de un chat en el panel (spec-08): `Message.find(filter).sort(sort)`.
-  messageFind: vi.fn((_filter: FakeFilter) => undefined),
-  messageSort: vi.fn((_sort: FakeFilter): Promise<unknown[]> => Promise.resolve([])),
   creditFindOne: vi.fn(),
   // Nombres de los créditos de las citas (spec-08): `Credit.find(filter).select(campos).lean()`.
   creditFind: vi.fn((_filter: FakeFilter) => undefined),
@@ -204,10 +203,9 @@ const MODULE_OVERRIDES: Record<ClienteMockedModule, () => Record<string, unknown
   message: () => ({
     Message: {
       create: clienteMocks.messageCreate,
-      find: (filter: FakeFilter) => {
-        clienteMocks.messageFind(filter);
-        return { sort: clienteMocks.messageSort };
-      }
+      // Historial del chat por páginas (spec-49): BD falsa de helpers/chatMessageStore.ts.
+      find: chatFind,
+      findOne: chatFindOne
     }
   }),
   // spec-05 E1 (rareza #23): findCreditByNumber lee con `.lean<CreditLean>()`.
@@ -270,7 +268,7 @@ export function resetClienteMocks(): void {
   m.sendTemplateEjemploComprobantePago.mockResolvedValue(OUT_IDS.template);
   m.uploadImageMedia.mockResolvedValue({ id: 'media-gancho-1' });
   m.conversationAggregate.mockResolvedValue([]);
-  m.messageSort.mockResolvedValue([]);
+  resetChatMessages();
   m.creditLean.mockResolvedValue([]);
   m.creditAggregate.mockResolvedValue([]);
   m.renovacionCitaLean.mockResolvedValue([]);
@@ -302,12 +300,25 @@ export function resetClienteMocks(): void {
   m.sleep.mockResolvedValue(undefined);
 }
 
-/** BD falsa: `Credit.findOne` y `ClienteCredito.findOne` responden según el filtro, como Mongo. */
+/** El crédito está registrado a uno de los teléfonos del filtro (`waId: { $in }`, spec-48); sin filtro de teléfono, sí. */
+function creditMatchesPhone(input: CreditMatchesPhoneInput): boolean {
+  const { credit, filter } = input;
+  const phones = filter.waId;
+  if (phones === undefined) return true;
+  if (typeof phones !== 'object' || phones === null || !('$in' in phones) || !Array.isArray(phones.$in)) return false;
+  return phones.$in.includes(credit.waId);
+}
+
+/** BD falsa: `Credit.findOne` (con el teléfono si lo pide, spec-48) y `ClienteCredito.findOne` responden según el filtro, como Mongo. */
 export function withCatalog(input: FakeCatalogInput): void {
   const credits = input.credits ?? [];
   const clientes = input.clientes ?? [];
   clienteMocks.creditFindOne.mockImplementation((filter: FakeFilter) =>
-    Promise.resolve(credits.find((credit) => credit.numeroCredito === filter.numeroCredito && credit.activo === filter.activo) ?? null)
+    Promise.resolve(
+      credits.find(
+        (credit) => credit.numeroCredito === filter.numeroCredito && credit.activo === filter.activo && creditMatchesPhone({ credit, filter })
+      ) ?? null
+    )
   );
   clienteMocks.clienteCreditoFindOne.mockImplementation((filter: FakeFilter) =>
     Promise.resolve(clientes.find((cliente) => cliente.waId === filter.waId && cliente.activo === filter.activo) ?? null)
