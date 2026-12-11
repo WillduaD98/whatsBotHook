@@ -94,7 +94,7 @@ export async function claimNextMetaEvent(input: MetaEventClaimInput): Promise<Me
   return MetaConversionEvent.findOneAndUpdate(
     { status: META_EVENT_PENDING_STATUS, nextAttemptAt: { $lte: now } },
     { $set: { nextAttemptAt: new Date(now.getTime() + META_EVENTS_CLAIM_LEASE_MS) }, $inc: { attempts: 1 } },
-    { sort: { nextAttemptAt: 1 }, new: true }
+    { sort: { nextAttemptAt: 1 }, returnDocument: "after" }
   ).lean<MetaConversionEventLean>();
 }
 

@@ -1,6 +1,7 @@
 // Types de los tests de la cartera del producto semanal (spec-18 B1). Solo types (CLAUDE.md §2).
 import type { Types } from 'mongoose';
 import type { ClosedCreditPayment, CreditPaymentLean, CreditPaymentState, CreditStreakEffect } from '../../types/creditPayment.types.js';
+import type { ReminderPrefsLean } from '../../types/reminderPrefs.types.js';
 
 /** Documento guardado en la BD falsa de `CreditPayment`. */
 export type CreditPaymentDocFixture = CreditPaymentLean;
@@ -35,6 +36,8 @@ export type CreditPaymentCreateFixture = CreditPaymentState & {
 export type GivenCreditPaymentInput = {
   numeroCredito: string;
   state: CreditPaymentState;
+  /** spec-50 E2: las preferencias del recordatorio guardadas (fuera del estado del pago). */
+  reminderPrefs?: ReminderPrefsLean;
 };
 
 /** Entrada de `storedPayment`: el número del crédito. */

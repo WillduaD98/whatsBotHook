@@ -236,6 +236,47 @@ export const PROSPECT_PHOTOS_SWEEP_EVERY_SECONDS = 15;
  */
 export const WHATSAPP_FREE_TEXT_WINDOW_MS = 24 * 60 * 60 * 1000;
 
+// --- Días inhábiles de la Cartera (spec-50 E1) ---
+
+/** Primer año que se puede pedir en la lista de días inhábiles (antes no hay cartera). */
+export const NON_WORKING_DAYS_MIN_YEAR = 2020;
+
+/** Último año que se puede pedir en la lista de días inhábiles (tope para no recorrer años sin sentido). */
+export const NON_WORKING_DAYS_MAX_YEAR = 2100;
+
+// --- Recordatorios a prospectos atorados (spec-53, números aprobados por WD) ---
+
+/** Primer recordatorio: 3 horas después del último mensaje del cliente. */
+export const REMINDER_FIRST_AFTER_MS = 3 * 60 * 60 * 1000;
+
+/** Último recordatorio: 23 horas después del último mensaje del cliente (antes de que se cierre su ventana). */
+export const REMINDER_LAST_AFTER_MS = 23 * 60 * 60 * 1000;
+
+/** Separación mínima entre el primer recordatorio que sí salió y el último (P1); si no cabe, el último se omite. */
+export const REMINDER_MIN_GAP_MS = 3 * 60 * 60 * 1000;
+
+/**
+ * Margen antes de que se cierren las 24 h: pasado `último mensaje + 24 h − margen` ya no sale nada (se revisa otra vez
+ * justo antes de mandar, por si Meta tarda).
+ */
+export const REMINDER_WINDOW_MARGIN_MS = 15 * 60 * 1000;
+
+/** Inicio del horario silencioso, en minutos del día en hora de México: 9 p.m. */
+export const REMINDER_QUIET_START_TIME = 21 * 60;
+
+/** Fin del horario silencioso, en minutos del día en hora de México: 8 a.m. (un primero de noche sale a esta hora). */
+export const REMINDER_QUIET_END_TIME = 8 * 60;
+
+/**
+ * A qué hora sale un último recordatorio que caería de noche (o de 8:30 a 9 p.m.), en minutos del día en hora de
+ * México: 8:30 p.m. Media hora antes de las 9 p.m. para que un barrido atrasado todavía salga antes del horario
+ * silencioso.
+ */
+export const REMINDER_LATE_FALLBACK_TIME = 20 * 60 + 30;
+
+/** Cada cuántos minutos corre el barrido de recordatorios (un recordatorio sale a lo más 5 minutos tarde). */
+export const REMINDER_SWEEP_EVERY_MINUTES = 5;
+
 // --- Embudo de crédito (spec-14 tarea A) ---
 
 /**
@@ -455,6 +496,39 @@ export const PORTFOLIO_REMINDER_LONG_LATE_DAYS = 3;
  * mandan hasta que falten 2 días"); antes de eso el botón queda deshabilitado y el servidor responde 409.
  */
 export const PORTFOLIO_PILOTO_REMINDER_DAYS_BEFORE = 2;
+
+/** Cada cuántos minutos corre el barrido de los recordatorios de pago (spec-50 E3, como el de spec-53). */
+export const PAYMENT_REMINDER_SWEEP_EVERY_MINUTES = 5;
+
+/** Minuto del día (hora de México) en que abre la ventana de la mañana: 9:00 justas sí salen (spec-50, Bordes 1). */
+export const PAYMENT_REMINDER_MORNING_START_MINUTE = 9 * 60;
+
+/** Minuto del día en que cierra la ventana de la mañana: a las 12:00 justas ya no sale (Bordes 1). */
+export const PAYMENT_REMINDER_MORNING_END_MINUTE = 12 * 60;
+
+/** Minuto del día en que abre la ventana de la tarde (el aviso de las 18:00 del día del pago, Bordes 1). */
+export const PAYMENT_REMINDER_EVENING_START_MINUTE = 18 * 60;
+
+/** Minuto del día en que cierra la ventana de la tarde: a las 20:00 justas ya no sale (Bordes 1). */
+export const PAYMENT_REMINDER_EVENING_END_MINUTE = 20 * 60;
+
+/**
+ * Días de calendario hacia adelante en que el barrido busca pagos: cubre el recordatorio de 2 días hábiles antes aunque
+ * en medio haya fin de semana y festivos (el más largo, Semana Santa, son 6 días).
+ */
+export const PAYMENT_REMINDER_LOOKAHEAD_DAYS = 14;
+
+/**
+ * Lo más que una fila puede quedar `ENVIANDO` (spec-50, P4 corregido): pasado esto pasa a "no sabemos si salió" y va
+ * al reporte; nunca se reenvía sola.
+ */
+export const PAYMENT_REMINDER_SENDING_STALE_MS = 10 * 60 * 1000;
+
+/** Segundos que vive una fila de la bitácora de recordatorios antes de que Mongo la borre (TTL de 90 días, spec-50). */
+export const PAYMENT_REMINDER_LOG_TTL_SECONDS = 90 * 24 * 60 * 60;
+
+/** Filas que devuelve "Recordatorios no enviados" para un día (spec-50): tope de la lectura, no de la cartera. */
+export const PAYMENT_REMINDER_NOT_SENT_MAX_ROWS = 500;
 
 /** Caracteres (code points) del texto de cada fila de la muestra del reporte de "no te entendí" (spec-23 (d)). */
 export const UNKNOWN_REPORT_MAX_TEXT_LENGTH = 300;

@@ -12,9 +12,8 @@
 // - "Diseño técnico": entradas con Zod; forma inválida → 400 "Revisa los datos e intenta de nuevo.".
 import { Types } from 'mongoose';
 import { describe, expect, it } from 'vitest';
+import { portfolioReminderPlanFor, reminderKindFor } from '../mappers/paymentReminderPlan.mapper.js';
 import {
-  portfolioReminderPlanFor,
-  reminderKindFor,
   toAmountUpdateBody,
   toLastReminderDto,
   toPhysicalPaymentBody,
@@ -78,9 +77,17 @@ describe('toPortfolioRowDto · el renglón con su estado contra hoy', () => {
     ['2026-12-08', { tab: 'today', lateDays: 0, needsAmountUpdate: false, reminder: { kind: 'PILOTO', template: 'due_date_action', needsBenefit: false } }],
     ['2026-12-07', { tab: 'late', lateDays: 1, needsAmountUpdate: true, reminder: { kind: 'GENERIC', reminderKind: 'atraso', template: 'pago_atrasado' } }],
     ['2026-12-06', { tab: 'late', lateDays: 2, needsAmountUpdate: true, reminder: { kind: 'GENERIC', reminderKind: 'atraso2', template: 'regulariza_tu_pago' } }],
-    ['2026-12-05', { tab: 'late', lateDays: 3, needsAmountUpdate: true, reminder: { kind: 'GENERIC', reminderKind: 'atrasolargo', template: 'pago_atrasado_cobranza' } }]
+    // spec-50 E2 (cambio declarado): el recordatorio cuenta días HÁBILES; la pestaña y `lateDays` siguen en naturales. Pago
+    // el sábado 5 → hábiles de atraso el lunes 7 (1) y hoy martes 8 (2): `regulariza_tu_pago`.
+    ['2026-12-05', { tab: 'late', lateDays: 3, needsAmountUpdate: true, reminder: { kind: 'GENERIC', reminderKind: 'atraso2', template: 'regulariza_tu_pago' } }]
   ])('fecha %j → %j', (dueDay, state) => {
     expect(toPortfolioRowDto({ row: rowAt({ dueDay }), today: TODAY, pendingProofs: 0 })).toMatchObject(state);
+  });
+
+  // spec-50 E2 (WD): en un día inhábil el renglón no anuncia ninguna plantilla; el sábado después de un pago del viernes
+  // no es atraso (el botón se ve deshabilitado con el texto aprobado).
+  it('sábado 12 de diciembre con pago el viernes 11 → reminder DIA_INHABIL', () => {
+    expect(toPortfolioRowDto({ row: rowAt({ dueDay: '2026-12-11' }), today: '2026-12-12', pendingProofs: 0 }).reminder).toStrictEqual({ kind: 'DIA_INHABIL' });
   });
 
   it('atrasado y ya actualizado hoy → sin aviso; lo que toca es el monto actualizado y su último cambio en ISO', () => {
@@ -117,7 +124,9 @@ describe('toPortfolioRowDto · el renglón con su estado contra hoy', () => {
       lastReminder: null,
       // spec-42 (cambio declarado): sin avance cargado y sin un único perfil del piloto → null.
       progress: null,
-      streak: null
+      streak: null,
+      // spec-50 E2 (cambio declarado): las preferencias de recordatorio; sin guardar → el beneficio por defecto y sin acuerdo.
+      reminderPrefs: { benefit: 'diferentes plazos en tu próximo crédito', withAgreement: null }
     });
   });
 
@@ -245,7 +254,15 @@ describe('entradas con Zod → 400', () => {
     const extra = { username: 'otro', numeroCredito: '9' };
     expect(toPhysicalPaymentBody({ body: { dueDay: '2026-12-07', paidOn: '2026-12-08', amount: 750, ...extra } })).toStrictEqual({ dueDay: '2026-12-07', paidOn: '2026-12-08', amount: 750 });
     expect(toAmountUpdateBody({ body: { dueDay: '2026-12-07', amount: 1_000_000, ...extra } })).toStrictEqual({ dueDay: '2026-12-07', amount: 1_000_000 });
-    expect(toPortfolioReminderBody({ body: { dueDay: '2026-12-07', ...extra } })).toStrictEqual({ dueDay: '2026-12-07' });
+    expect(toPortfolioReminderBody({ body: { dueDay: '2026-12-07' } })).toStrictEqual({ dueDay: '2026-12-07' });
+  });
+
+  // spec-50 E2 (cambio declarado): el cuerpo del recordatorio es estricto; el beneficio sale de lo guardado del crédito.
+  it.each([
+    { label: 'una llave de más', body: { dueDay: '2026-12-07', username: 'otro' } },
+    { label: 'el beneficio', body: { dueDay: '2026-12-07', benefit: 'un monto más alto para tu próximo crédito' } }
+  ])('recordatorio con $label → 400', ({ body }) => {
+    expect(() => toPortfolioReminderBody({ body })).toThrow(INVALID);
   });
 
   it.each([

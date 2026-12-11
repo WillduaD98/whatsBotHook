@@ -69,7 +69,7 @@ export async function confirmProspectVisit(input: ConfirmProspectVisitInput): Pr
   const confirmed = await Prospect.findOneAndUpdate(
     { _id: prospect._id, step: CONFIRM_TRANSITION.from, outcome: PROSPECT_AWAITING_CONFIRMATION },
     { $set: { step: CONFIRM_TRANSITION.to, outcome: PROSPECT_VISIT_CONFIRMED, visitDate, confirmedBy: actor, confirmedAt: now } },
-    { new: true }
+    { returnDocument: "after" }
   ).lean<ProspectLean>();
   if (!confirmed) throw new ProspectPanelError({ prospectPanelCode: "YA_ATENDIDA" });
   return confirmed;

@@ -5,7 +5,6 @@
 import { z } from "zod";
 import { PORTFOLIO_TABS } from "../shared/creditPayment.constants.js";
 import { CREDIT_PHONE_INPUT_MAX_LENGTH, PORTFOLIO_AMOUNT_MAX, PORTFOLIO_SEARCH_MAX_LENGTH } from "../shared/limits.constants.js";
-import { PILOTO_REMINDER_BENEFITS } from "../shared/portfolio.constants.js";
 
 /**
  * Consulta de la Cartera: la pestaña, la búsqueda (recortada, con tope), si se ven solo los clientes con comprobantes
@@ -44,12 +43,11 @@ export const amountUpdateBodySchema = z.object({
 });
 
 /**
- * "Recordatorio": el pago que vio el panel (la plantilla la elige el servidor) y, para la del piloto de 2 días antes,
- * uno de los 2 beneficios fijos (spec-27); cualquier otro texto → 400.
+ * "Recordatorio": solo el pago que vio el panel. La plantilla la elige el servidor y el beneficio de la de 2 días
+ * antes sale de las preferencias del crédito (spec-50 E2); cualquier otra llave (también `benefit`) → 400.
  */
-export const portfolioReminderBodySchema = z.object({
-  dueDay: z.iso.date(),
-  benefit: z.enum(PILOTO_REMINDER_BENEFITS).optional()
+export const portfolioReminderBodySchema = z.strictObject({
+  dueDay: z.iso.date()
 });
 
 /**

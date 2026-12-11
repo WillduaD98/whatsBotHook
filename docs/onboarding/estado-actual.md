@@ -221,3 +221,17 @@ Orden acordado con WD (2026-12-02): spec-06 ✅ → spec-07 ✅ → 1 (eliminar 
 - 2026-12-10 spec-48 PASA FINAL: WD aprobó el texto del 429 de plantillas. Listo para deploy (servidor y panel juntos; TRUST_PROXY=1).
 - 2026-12-11 spec-49 APROBADO por WD (sesión fija de 1 h; botón que cierra las sesiones de todos; chat como WhatsApp, de 50 en 50; tope del bot de 20 mensajes por minuto por número). Despachado.
 - 2026-12-11 spec-49 PASA FINAL (sesión fija de 1 h + botón que cierra las sesiones de todos; chat de 50 en 50; estadísticas con tope de 500; tope del bot de 20 mensajes por minuto). 4680/4680. Deploy junto con spec-48.
+- 2026-12-11 WD confirmó TRUST_PROXY=1 en Render ("agregue el proxy en env con valor 1") y que el login funciona.
+- 2026-12-11 spec-52 APROBADO por WD (el bot ya no revela cuántos dígitos tiene un número de crédito; el largo equivocado cuenta como intento). Despachado.
+- 2026-12-11 spec-52 PASA FINAL (el bot ya no revela cuántos dígitos tiene un número de crédito). 4689/4689. Deploy: solo el servidor. TRUST_PROXY ya confirmado por WD.
+- 2026-12-11 spec-53 APROBADO por WD (2 recordatorios a prospectos atorados en Calificando: a las 3 h y a las 23 h). Despachado.
+- 2026-12-11 spec-51 APROBADO por WD: corregir todos los usos de la opción obsoleta `new` (no solo callar el aviso). Va después de spec-53.
+- 2026-12-11 spec-54 (alta de clientes por asesor) diseñado: QR + reenvío del asesor, sin usuarios de panel. WD: "lo dejamos como tarea proxima". Faltan 3 respuestas de WD.
+- 2026-12-11 spec-53 PASA FINAL (recordatorios a prospectos atorados: 3 h y 23 h). 4807/4807. Deploy: solo el servidor. Sigue spec-51.
+- Backlog: sacar `ClaimedEvent` (webhookWorker) a types/ con su type lean o hidratado; es la deuda que queda en APPROVED_DEBT.
+- 2026-12-11 spec-51 PASA FINAL (se corrigieron los 23 usos de la opción obsoleta `new` de Mongoose; 0 avisos). Deploy: solo el servidor.
+- 2026-12-11 spec-50 (recordatorios automáticos de pago) con las respuestas de WD; faltan 7 aclaraciones. spec-54 (alta por asesor) va después, por decisión de WD.
+- 2026-12-11 spec-50 (recordatorios automáticos de pago) APROBADO por WD; despachado a inventario.
+- 2026-12-11 spec-50 E1 PASA FINAL (calendario único y Días inhábiles, 4860/4860). E2 en edición.
+- 2026-12-11 spec-50 E2 PASA FINAL (4916/4916). E3 en edición.
+- 2026-12-11 spec-50 E3 PASA FINAL (barrido automático, bitácora, reporte; 5041/5041). E4 (pestaña Atrasados en días hábiles) a inventario.

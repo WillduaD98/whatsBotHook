@@ -58,7 +58,7 @@ export function expectReserved(input: CounterKeyInput): void {
   expect(coverageDb.counter.findOneAndUpdate).toHaveBeenCalledWith(
     { _id: input.key, activeCount: { $lt: 9 } },
     { $inc: { activeCount: 1 } },
-    { new: true }
+    { returnDocument: 'after' }
   );
 }
 

@@ -37,3 +37,15 @@ export const HOOK_IMAGE_FORMATS = { "image/jpeg": "jpg", "image/png": "png" } as
  * tocarlo hace lo mismo que "Ya pagué": pide la foto o PDF del comprobante, con el crédito ligado por waId.
  */
 export const PILOTO_SEND_RECEIPT_BUTTON = { id: "PILOTO_MANDAR_COMPROBANTE", title: "🧾 Mandar comprobante" } as const;
+
+/**
+ * Códigos de `PilotoError` que salen cuando Meta rechazó la plantilla (mapper metaTemplateError): con ellos el barrido
+ * de recordatorios (spec-50 E3) sabe que Meta contestó que no, y no que se cortó la llamada.
+ */
+export const PILOTO_META_REJECTION_CODES = [
+  "META_VARIABLES_NO_COINCIDEN",
+  "META_PLANTILLA_NO_EXISTE",
+  "META_TEXTO_MUY_LARGO",
+  "META_PLANTILLA_PAUSADA",
+  "META_RECHAZO"
+] as const;

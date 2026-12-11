@@ -1,7 +1,8 @@
 // Procesa un mensaje entrante de WhatsApp ya encolado (spec-02 Fase 2). Se lee como índice: clic del anuncio →
 // entender el mensaje → asegurar la conversación → decidir si sus medios se guardan (spec-43) y bajar la media →
 // entrada al embudo (spec-14) y guardar el mensaje → tope de mensajes por número (spec-49) → origen de campaña →
-// ubicación del prospecto (spec-28: ya guardada en el historial) → probar los grupos de la escalera en orden.
+// ubicación del prospecto (spec-28: ya guardada en el historial) → probar los grupos de la escalera en orden. Antes
+// (y, si aún no tenía prospecto, después) mueve el reloj de los recordatorios del prospecto (spec-53).
 // Lo llama webhookWorker; no conoce req/res. Si un colaborador lanza, la excepción sube al worker (reintenta).
 import { handleProspectLocation } from "../flows/prospect.flow.js";
 import { readCtwaClid } from "../mappers/adReferral.mapper.js";
@@ -9,6 +10,7 @@ import {
   buildIncomingMessageRecord,
   mediaDownloadFor,
   parseInboundMessage,
+  readInboundSentAt,
   readIncomingContent,
   toConversationSnapshot,
   toGeoPoint
@@ -36,6 +38,7 @@ import { saveIncomingMessage, upsertConversation } from "./context.service.js";
 import { registerFunnelEntrySafely } from "./funnel.service.js";
 import { downloadIncomingMedia } from "./incomingMedia.service.js";
 import { findProspectClosure } from "./prospect.service.js";
+import { recordProspectInboundSafely } from "./prospectReminder.service.js";
 import { activeFlowsStep } from "./incomingSteps/activeFlows.step.js";
 import { attentionStep } from "./incomingSteps/attention.step.js";
 import { closedProspectStep } from "./incomingSteps/closedProspect.step.js";
@@ -132,7 +135,7 @@ async function handledAsProspectLocation(input: ProspectLocationAttemptInput): P
  * ubicación del prospecto la atiende su flujo y, si no, la escalera decide la respuesta (E1–E35). Todo mensaje, la
  * ubicación incluida, sigue el mismo orden (WD, spec-28: "si, apruebo").
  */
-export async function processIncomingMessage(params: ProcessIncomingMessageInput): Promise<void> {
+async function answerIncomingMessage(params: ProcessIncomingMessageInput): Promise<void> {
   const { waId, messageId, inboundPhoneNumberId } = params;
   const message = parseInboundMessage({ value: params.msg });
   await recordAdReferralSafely({ waId, ctwaClid: readCtwaClid({ value: params.msg }), messageId });
@@ -168,4 +171,19 @@ export async function processIncomingMessage(params: ProcessIncomingMessageInput
     conversation: snapshot,
     signals
   });
+}
+
+/**
+ * Procesa un mensaje entrante (ver `answerIncomingMessage`). Antes de contestar mueve el reloj de los recordatorios
+ * del prospecto (spec-53: todo mensaje entrante cuenta, también el que pasó el tope), así un recordatorio ya calculado
+ * no sale si el cliente escribió. El reloj es la hora del mensaje según Meta (si no viene, la de proceso). Si todavía
+ * no tenía prospecto (esta palabra de campaña lo crea), se mueve después de contestar; si no avanzó porque ya era más
+ * nuevo, el segundo intento tampoco cambia nada.
+ */
+export async function processIncomingMessage(params: ProcessIncomingMessageInput): Promise<void> {
+  const at = readInboundSentAt({ value: params.msg, fallback: new Date() });
+  const inbound = { waId: params.waId, phoneNumberId: params.inboundPhoneNumberId, at };
+  const recorded = await recordProspectInboundSafely(inbound);
+  await answerIncomingMessage(params);
+  if (!recorded) await recordProspectInboundSafely(inbound);
 }

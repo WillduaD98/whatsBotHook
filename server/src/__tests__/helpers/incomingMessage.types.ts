@@ -108,3 +108,30 @@ export type ClosedProspectGivenInput = {
 export type RunTextsInput = {
   count: number;
 };
+
+/** Prospecto en la BD falsa del reloj de recordatorios (incomingMessage.reminderClock.test.ts, spec-53). */
+export type FakeInboundProspect = {
+  waId: string;
+  step: string;
+  lastInboundAt: Date | null;
+  lastInboundPhoneNumberId: string | null;
+  firstReminderFor: Date | null;
+  lastReminderFor: Date | null;
+};
+
+/** Filtro monótono con que se mueve el reloj: sin reloj, o con uno anterior a la hora del mensaje. */
+export type FakeInboundClockFilter = {
+  waId: string;
+  $or: Array<{ lastInboundAt: null } | { lastInboundAt: { $lt: Date } }>;
+};
+
+/** Escritura del reloj: la hora del mensaje y el número del negocio al que escribió. */
+export type FakeInboundClockUpdate = {
+  $set: { lastInboundAt: Date; lastInboundPhoneNumberId: string | null };
+};
+
+/** Entrada de `messageAt` (incomingMessage.reminderClock.test.ts): el texto y su `timestamp` de Meta (segundos). */
+export type TimedMessageInput = {
+  text: string;
+  timestamp: string;
+};

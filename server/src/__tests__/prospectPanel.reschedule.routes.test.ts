@@ -65,7 +65,7 @@ describe('cuando sale bien', () => {
       id: PROSPECT_ID, outcome: 'CITA_CONFIRMADA', visitDate: '2026-12-11', confirmedBy: PANEL_USER, confirmedAt: '2026-12-04T18:00:00.000Z', notice: SENT
     });
     expect(panelProspectDb.prospect.findOneAndUpdate.mock.calls).toStrictEqual([[
-      { _id: SCHEDULED._id, outcome: 'CITA_CONFIRMADA', visitDate: '2026-12-10' }, { $set: { visitDate: '2026-12-11' } }, { new: true }
+      { _id: SCHEDULED._id, outcome: 'CITA_CONFIRMADA', visitDate: '2026-12-10' }, { $set: { visitDate: '2026-12-11' } }, { returnDocument: 'after' }
     ]]);
   });
 

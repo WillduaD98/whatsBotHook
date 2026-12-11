@@ -27,6 +27,20 @@ export type CalendarDayShiftInput = CalendarDayInput & {
   days: number;
 };
 
+/** Entrada de una función que trabaja sobre un momento cualquiera (no necesariamente el actual). */
+export type MomentInput = {
+  moment: Date;
+};
+
+/**
+ * Entrada de `atMinuteOfDayInMexico`: el momento de referencia, cuántos días del calendario de México moverse
+ * (negativo = antes; 0 = el mismo día) y el minuto del día (0 a 1439, hora de México) que se quiere.
+ */
+export type MinuteOfDayInput = MomentInput & {
+  dayOffset: number;
+  minuteOfDay: number;
+};
+
 /** Entrada de `daysBetween`: el día de inicio y el día de fin. */
 export type CalendarDayRangeInput = {
   from: CalendarDay;
@@ -38,6 +52,21 @@ export type CalendarDayRangeInput = {
  * `limit` (a quien llama no le importa pasar de ahí, y así no recorre años de días).
  */
 export type BusinessDaysAfterInput = CalendarDayRangeInput & {
+  limit: number;
+};
+
+/**
+ * Entrada de `countBusinessDaysBefore` (spec-50): los días hábiles desde `from` (incluido) hasta antes de `to`,
+ * contando solo hasta `limit`.
+ */
+export type BusinessDaysBeforeInput = CalendarDayRangeInput & {
+  limit: number;
+};
+
+/** Entrada del conteo de días hábiles de `first` a `last` (los dos incluidos), contando solo hasta `limit`. */
+export type BusinessDaysRangeInput = {
+  first: CalendarDay;
+  last: CalendarDay;
   limit: number;
 };
 

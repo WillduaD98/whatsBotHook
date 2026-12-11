@@ -7,9 +7,13 @@
 import { afterEach, beforeEach, describe, expect, it, type MockInstance, vi } from 'vitest';
 import { scheduleProcessing, startWebhookWorker } from '../services/webhookWorker.service.js';
 import { workerBoundary as boundary } from './helpers/webhookWorkerMocks.js';
+import { loggedInfoLines } from './helpers/loggedLines.js';
 import type { ScheduledTaskInput } from './helpers/webhookWorkerTest.types.js';
 
-/** spec-25: console.log (los 2 conteos que se quedan) y los demás métodos (que ya no se llaman en las fallas). */
+/**
+ * spec-25: console.log y los demás métodos ya no se llaman en las fallas. spec-51 (cambio declarado): los 2 conteos que
+ * se quedan salen por el logger (JSON en stdout, módulo "webhook-worker"), no por console.log.
+ */
 let logSpy: MockInstance;
 let failureSpies: MockInstance[] = [];
 
@@ -22,6 +26,7 @@ beforeEach(() => {
   boundary.schedule.mockReturnValue({});
   logSpy = vi.spyOn(console, 'log').mockImplementation(() => undefined);
   failureSpies = (['info', 'warn', 'error'] as const).map((method) => vi.spyOn(console, method).mockImplementation(() => undefined));
+  vi.spyOn(process.stdout, 'write').mockImplementation(() => true);
 });
 
 afterEach(() => {
@@ -66,13 +71,17 @@ describe('startWebhookWorker · arranque, barrido y chequeo', () => {
     await scheduledTask({ expression: '* * * * *' })();
     expect(boundary.countDocuments.mock.calls).toStrictEqual([[{ status: 'pending' }], [{ status: 'processing' }], [{ status: 'failed' }]]);
     // spec-25 "Se quedan": el conteo de la cola (:138) sigue imprimiéndose, sin datos personales.
-    expect(logSpy).toHaveBeenCalledWith('[webhookWorker] estado de la cola', { pending: 0, processing: 0, failed: 0 });
+    expect(loggedInfoLines()).toEqual(expect.arrayContaining([
+      expect.objectContaining({ level: 'info', module: 'webhook-worker', message: '[webhookWorker] estado de la cola', pending: 0, processing: 0, failed: 0 })
+    ]));
   });
 
   it('spec-25 "Se quedan": los huérfanos regresados a pending se siguen contando (:104), sin datos personales', async () => {
     boundary.updateMany.mockResolvedValue({ modifiedCount: 2 });
     await startWebhookWorker();
-    expect(logSpy).toHaveBeenCalledWith("[webhookWorker] 2 evento(s) huérfano(s) regresados a 'pending'");
+    expect(loggedInfoLines()).toEqual(expect.arrayContaining([
+      expect.objectContaining({ level: 'info', module: 'webhook-worker', message: "[webhookWorker] 2 evento(s) huérfano(s) regresados a 'pending'" })
+    ]));
   });
 });
 

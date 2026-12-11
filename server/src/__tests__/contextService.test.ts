@@ -44,7 +44,7 @@ describe('upsertConversation', () => {
     expect(fakes.findOneAndUpdate.mock.calls).toStrictEqual([[
       { waId: '525512345678' },
       { $setOnInsert: { waId: '525512345678', subscriptionStatus: 'SUSCRITO' }, $set: { lastUserInteractionAt: NOW } },
-      { new: true, upsert: true }
+      { returnDocument: 'after', upsert: true }
     ]]);
     expect(result).toStrictEqual({ waId: '525512345678' });
   });
@@ -95,7 +95,7 @@ describe('updateConversationState', () => {
   it('$set parcial por waId normalizado; devuelve el documento nuevo', async () => {
     const patch = { stage: 'ASESOR', lastIntent: 'ATENCION', slots: { numeroCredito: '000123' }, clienteVerificado: true };
     const result = await updateConversationState({ waId: '5215512345678', patch });
-    expect(fakes.findOneAndUpdate.mock.calls).toStrictEqual([[{ waId: '525512345678' }, { $set: patch }, { new: true }]]);
+    expect(fakes.findOneAndUpdate.mock.calls).toStrictEqual([[{ waId: '525512345678' }, { $set: patch }, { returnDocument: 'after' }]]);
     expect(result).toStrictEqual({ waId: '525512345678' });
   });
 });

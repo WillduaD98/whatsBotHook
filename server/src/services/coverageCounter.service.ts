@@ -34,7 +34,7 @@ export async function reserveActiveSlot(input: ActiveSlotInput): Promise<void> {
   const reserved = await CoverageCounter.findOneAndUpdate(
     { _id: key, activeCount: { $lt: counterMax({ key }) } },
     { $inc: { activeCount: 1 } },
-    { new: true }
+    { returnDocument: "after" }
   ).lean<CoverageCounterLean>();
   if (!reserved) throw new CoverageError({ coverageCode: capError });
 }

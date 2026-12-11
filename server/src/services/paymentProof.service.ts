@@ -184,7 +184,7 @@ export async function discardPaymentProof(input: PanelPaymentProofDiscardInput):
   const discarded = await PaymentProof.findOneAndUpdate(
     { _id: input.id, status: PAYMENT_PROOF_STATUS.PENDIENTE },
     { $set: { status: PAYMENT_PROOF_STATUS.DESCARTADO, discardedBy: input.username, discardedAt: new Date() } },
-    { new: true }
+    { returnDocument: "after" }
   ).lean<PaymentProofLean>();
   if (!discarded) await rejectIfProofExists({ proofId: input.id });
   const [withContact] = discarded ? await withCreditContacts({ proofs: [discarded] }) : [];

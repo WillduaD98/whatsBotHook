@@ -9,7 +9,10 @@ import { startCreditStreakSweep } from "./services/creditStreakSweep.service.js"
 import { startMetaEventsWorker } from "./services/metaEventsWorker.service.js";
 import { startProspectPurgeSweep } from "./services/prospectPurgeSweep.service.js";
 import { seedCampaignKeywords } from "./services/campaignKeyword.service.js";
+import { loadCalendarOverrides } from "./services/nonWorkingDay.service.js";
 import { startProspectPhotosSweep } from "./services/prospectPhotosSweep.service.js";
+import { startPaymentReminderSweep } from "./services/paymentReminderSweep.service.js";
+import { startProspectReminderSweep } from "./services/prospectReminderSweep.service.js";
 import { startWebhookWorker } from "./services/webhookWorker.service.js";
 import { createLogger } from "./utils/logger.js";
 import { toSafeErrorFields } from "./utils/safeError.js";
@@ -22,6 +25,11 @@ async function main() {
   // Siembra las palabras de campaña iniciales si faltan (spec-06; idempotente) antes de atender mensajes.
   await seedCampaignKeywords();
 
+  // Calendario único (spec-50 E1): carga los días inhábiles que WD cambió a mano antes de que corra la racha, los
+  // vencimientos o los mensajes. Si falla, el server no arranca (con un calendario incompleto contaría mal los
+  // atrasos).
+  await loadCalendarOverrides();
+
   // Iniciar el worker de la cola de webhooks (barrido de eventos pendientes).
   // Con await: primero recupera los eventos que quedaron a medias por un reinicio y solo después
   // el servidor empieza a recibir webhooks (app.listen), para no procesar nada dos veces.
@@ -33,11 +41,19 @@ async function main() {
   // Aviso de fotos faltantes de prospectos (spec-20): cada 15 s; si una pasada falla, solo se loguea (no detiene).
   await startProspectPhotosSweep();
 
+  // Recordatorios a prospectos atorados (spec-53): cada 5 min; si una pasada falla, solo se loguea (no detiene).
+  await startProspectReminderSweep();
+
   // Eventos del Embudo a Meta (spec-17): un tic por minuto; si faltan sus variables, queda apagado (lo loguea una vez).
   startMetaEventsWorker();
 
   // Racha automática (spec-33): reinicios al 3.er día hábil sin pagar y efectos pendientes, periódico.
   startCreditStreakSweep();
+
+  // Recordatorios automáticos de pago (spec-50 E3): cada 5 min en día hábil, ventanas de 9:00 a 12:00 y de 18:00 a
+  // 20:00, desde el día hábil siguiente al primer arranque (R1). Si no se puede leer ese día, el server no arranca; si
+  // una pasada falla, solo se loguea (no detiene).
+  await startPaymentReminderSweep();
 
   // Limpieza de prospectos inactivos (spec-34): diaria; sin PROSPECT_PURGE_ENABLED=true queda apagada (lo loguea).
   startProspectPurgeSweep();

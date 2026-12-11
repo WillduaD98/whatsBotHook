@@ -41,6 +41,30 @@ export const PROSPECT_STEPS = [
   "DONE"
 ] as const;
 
+/**
+ * Pasos en los que un prospecto atorado recibe recordatorios (spec-53): de "¿Tienes un negocio?" al comprobante de
+ * domicilio. `AWAITING_VISIT` y `DONE` quedan fuera.
+ */
+export const PROSPECT_REMINDER_STEPS = [
+  "HAS_BUSINESS",
+  "BUSINESS_AGE",
+  "MAIN_ACTIVITY",
+  "STATE",
+  "OTHER_STATE",
+  "CITY",
+  "OTHER_CITY",
+  "PRIVACY",
+  "LOCATION",
+  "AMOUNT",
+  "TERM",
+  "RESULT",
+  "BUSINESS_DESCRIPTION",
+  "OPEN_DAYS",
+  "PHOTOS",
+  "FULL_NAME",
+  "ADDRESS_PROOF"
+] as const satisfies readonly (typeof PROSPECT_STEPS)[number][];
+
 /** Primer paso al entrar (o volver a entrar) al flujo: "¿Tienes un negocio funcionando hoy?". */
 export const PROSPECT_FIRST_STEP = "HAS_BUSINESS";
 

@@ -116,7 +116,8 @@ export function resetCreditPaymentDb(): void {
 
 /** Guarda un crédito con su cartera (revision 0). */
 export function givenCreditPayment(input: GivenCreditPaymentInput): void {
-  docs.set(input.numeroCredito, { ...input.state, numeroCredito: input.numeroCredito, _id: new Types.ObjectId(), revision: 0, updatedAt: new Date() });
+  const prefs = input.reminderPrefs ? { reminderPrefs: input.reminderPrefs } : {};
+  docs.set(input.numeroCredito, { ...input.state, ...prefs, numeroCredito: input.numeroCredito, _id: new Types.ObjectId(), revision: 0, updatedAt: new Date() });
 }
 
 /** El documento guardado de ese crédito (o `undefined`). */

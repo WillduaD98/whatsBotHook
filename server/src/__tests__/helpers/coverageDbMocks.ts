@@ -20,7 +20,7 @@ export const NEW_AT = new Date('2026-12-03T15:30:00.000Z');
 
 /**
  * Un `vi.fn` por operación de un modelo de estado, ciudad o zona: listado `find({}).sort({ name: 1 }).lean()`,
- * `findById(id).lean()`, `create(doc)` y `findOneAndUpdate(filtro, { $set }, { new: true }).lean()`. La cadena es la
+ * `findById(id).lean()`, `create(doc)` y `findOneAndUpdate(filtro, { $set }, { returnDocument: 'after' }).lean()`. La cadena es la
  * implementación del `vi.fn` y `mockReset` (vitest 3) la restaura.
  */
 function createEntityModelFake() {
@@ -51,7 +51,7 @@ function createChangeModelFake() {
 
 /**
  * Contador del tope de 9 activos (opción A): `updateOne` (upsert con `$setOnInsert` y el `$inc: -1` que regresa el
- * lugar) y `findOneAndUpdate({ activeCount: { $lt: 9 } }, { $inc: 1 }, { new: true }).lean()` (null = tope lleno).
+ * lugar) y `findOneAndUpdate({ activeCount: { $lt: 9 } }, { $inc: 1 }, { returnDocument: 'after' }).lean()` (null = tope lleno).
  */
 function createCounterModelFake() {
   const fake = {

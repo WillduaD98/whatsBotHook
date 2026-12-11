@@ -170,7 +170,7 @@ describe('PATCH /api/coverage/circles/:id', () => {
 
     expect(result.status).toBe(200);
     expect(JSON.parse(result.text)).toStrictEqual({ ...CENTRO_DTO, center: moved, radiusMeters: 2500 });
-    expect(db.circle.findOneAndUpdate).toHaveBeenCalledWith(expect.anything(), { $set: { center: moved, radiusMeters: 2500 } }, { new: true });
+    expect(db.circle.findOneAndUpdate).toHaveBeenCalledWith(expect.anything(), { $set: { center: moved, radiusMeters: 2500 } }, { returnDocument: 'after' });
     expectNoCounter();
     expectChangeLogged({ action: 'UPDATE', entity: 'CIRCLE', entityId: CENTRO_ID, summaryIncludes: 'Centro' });
   });
@@ -182,7 +182,7 @@ describe('PATCH /api/coverage/circles/:id', () => {
     const result = await coverageRequest({ method: 'PATCH', path: `/coverage/circles/${CENTRO_ID}`, json });
     expect(result.status).toBe(200);
     expect(JSON.parse(result.text)).toStrictEqual({ ...CENTRO_DTO, kind: 'REVISAR_ASESOR' });
-    expect(db.circle.findOneAndUpdate).toHaveBeenCalledWith(expect.anything(), { $set: { kind: 'REVISAR_ASESOR' } }, { new: true });
+    expect(db.circle.findOneAndUpdate).toHaveBeenCalledWith(expect.anything(), { $set: { kind: 'REVISAR_ASESOR' } }, { returnDocument: 'after' });
   });
 
   it('desactivar "Centro" → 200 y registra DEACTIVATE, sin contador', async () => {
@@ -212,7 +212,7 @@ describe('PATCH /api/coverage/circles/:id', () => {
     const result = await coverageRequest({ method: 'PATCH', path: `/coverage/circles/${CENTRO_ID}`, json: { name: 'las joyas' } });
     expect(result.status).toBe(409);
     expect(JSON.parse(result.text)).toEqual(COVERAGE_ERRORS.circleRepeated);
-    expect(db.circle.findOneAndUpdate).toHaveBeenCalledWith(expect.anything(), { $set: { name: 'las joyas', nameKey: 'las joyas' } }, { new: true });
+    expect(db.circle.findOneAndUpdate).toHaveBeenCalledWith(expect.anything(), { $set: { name: 'las joyas', nameKey: 'las joyas' } }, { returnDocument: 'after' });
   });
 
   it('agrandar a 30 001 m → 400 con el texto del radio, sin tocar la BD', async () => {

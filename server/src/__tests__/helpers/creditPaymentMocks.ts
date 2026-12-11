@@ -2,6 +2,7 @@
 // renglón), `findOne().lean()` (el pago que toca) y `findOneAndUpdate().lean()` (la escritura con `revision`). El test
 // lo monta con `vi.mock('../models/CreditPayment.js', …)`. Este archivo NO importa código de la app.
 import { vi } from 'vitest';
+import type { FakeReminderPrefsFilter, FakeReminderPrefsUpdate } from './portfolioTest.types.js';
 
 /** Un `vi.fn` por lectura/escritura de CreditPayment. */
 export const creditPaymentDb = {
@@ -16,7 +17,11 @@ export const creditPaymentDb = {
   ownerRowsLean: vi.fn((): Promise<object[]> => Promise.resolve([])),
   find: vi.fn((filter: object, _projection?: object) => ({ lean: () => ('$or' in filter ? creditPaymentDb.ownerRowsLean() : creditPaymentDb.manyLean()) })),
   // spec-37: cuáles de los créditos ligados tienen cartera (`distinct('numeroCredito', filtro)`).
-  distinct: vi.fn((_field: string, _filter: object): Promise<string[]> => Promise.resolve([]))
+  distinct: vi.fn((_field: string, _filter: object): Promise<string[]> => Promise.resolve([])),
+  // spec-50 E2: las preferencias del recordatorio se escriben con `updateOne` (solo su subcampo) y `exists` distingue
+  // "ya estaba así" de "sin cartera".
+  updateOne: vi.fn((_filter: FakeReminderPrefsFilter, _update: FakeReminderPrefsUpdate) => Promise.resolve({ acknowledged: true, matchedCount: 0, modifiedCount: 0 })),
+  exists: vi.fn((_filter: object): Promise<object | null> => Promise.resolve(null))
 };
 
 /** Módulo falso de models/CreditPayment.ts. */
@@ -31,4 +36,6 @@ export function resetCreditPaymentDb(): void {
   creditPaymentDb.manyLean.mockResolvedValue([]);
   creditPaymentDb.ownerRowsLean.mockResolvedValue([]);
   creditPaymentDb.distinct.mockResolvedValue([]);
+  creditPaymentDb.updateOne.mockResolvedValue({ acknowledged: true, matchedCount: 0, modifiedCount: 0 });
+  creditPaymentDb.exists.mockResolvedValue(null);
 }

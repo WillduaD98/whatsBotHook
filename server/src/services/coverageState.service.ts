@@ -39,7 +39,7 @@ export function createCoverageState(input: CoverageStateCreateInput): Promise<Co
 
 /** Escribe un estado: solo si su `active` es el indicado (activar/desactivar condicional). */
 function writeState(input: AreaWriteByIdInput): Promise<CoverageStateLean | null> {
-  return CoverageState.findOneAndUpdate(toAreaWriteFilter(input), { $set: input.set }, { new: true }).lean<CoverageStateLean>();
+  return CoverageState.findOneAndUpdate(toAreaWriteFilter(input), { $set: input.set }, { returnDocument: "after" }).lean<CoverageStateLean>();
 }
 
 /** Cambio de un estado (nombre y/o activo) y su registro. */

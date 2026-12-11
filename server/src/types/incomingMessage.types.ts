@@ -337,6 +337,15 @@ export type ProspectLocationAttemptInput = {
   inboundPhoneNumberId: BusinessPhoneNumberId | undefined;
 };
 
+/**
+ * Entrada de `readInboundSentAt`: el mensaje crudo de Meta y la hora que se usa si no trae un `timestamp` válido (la
+ * de proceso).
+ */
+export type InboundSentAtInput = {
+  value: unknown;
+  fallback: Date;
+};
+
 /** Entrada de `processIncomingMessage` (la arma el worker desde el `WebhookEvent`). */
 export type ProcessIncomingMessageInput = {
   waId: WaId;

@@ -51,7 +51,7 @@ describe('mutateCreditPayment · concurrencia optimista', () => {
       { _id: savedId, revision: 0 },
       // spec-42 (cambio declarado): la escritura guarda también el avance derivado (null sin avance cargado).
       { $set: { ...OPEN, appliedTotal: 100, progress: null }, $inc: { revision: 1 } },
-      { new: true }
+      { returnDocument: 'after' }
     ]]);
     expect(outcome).toMatchObject({ kind: 'SAVED', payment: { appliedTotal: 100, revision: 1 } });
   });
@@ -115,6 +115,19 @@ describe('writeCsvPayments · "el CSV manda"', () => {
     const saved = storedPayment({ numeroCredito: NUMERO });
     expect(saved).toMatchObject({ scheduledDay: '2026-12-14', dueDay: '2026-12-14', originalAmount: 750, appliedTotal: 0, applications: [] });
     expect(saved?.history).toMatchObject([{ dueDay: '2026-12-07', originalAmount: 750, appliedTotal: 800, closedBy: 'PAYMENT', closedAt: NOW }]);
+  });
+
+  // spec-50 E2: "Con acuerdo" y el beneficio viven fuera del estado del pago: la recarga del CSV no los toca.
+  it.each([
+    { label: 'la misma fecha', dueDay: '2026-12-07' },
+    { label: 'otra fecha', dueDay: '2026-12-14' }
+  ])('$label → las preferencias del recordatorio se quedan como estaban', async ({ dueDay }) => {
+    const reminderPrefs = { withAgreement: { by: 'ana', at: NOW }, benefit: 'un monto más alto para tu próximo crédito' } as const;
+    givenCreditPayment({ numeroCredito: NUMERO, state: OPEN, reminderPrefs });
+    await writeCsvPayments({ payments: [{ ...ROW, dueDay }] });
+    expect(storedPayment({ numeroCredito: NUMERO })?.reminderPrefs).toStrictEqual(reminderPrefs);
+    const written = db.findOneAndUpdate.mock.calls.flatMap(([, update]) => Object.keys(update.$set));
+    expect(written.filter((key) => key.startsWith('reminderPrefs'))).toStrictEqual([]);
   });
 
   it('otra fecha → el pago abierto pasa al historial (CSV) y se abre el del CSV; se quita el faltante', async () => {

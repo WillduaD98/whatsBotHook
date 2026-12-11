@@ -89,7 +89,7 @@ export async function deactivateContactBlock(input: ContactBlockDeactivateInput)
   const previous = await ContactBlock.findOneAndUpdate(
     { ...byWaId(input), active: true },
     { $set: { active: false, lastAttentionAt: null } },
-    { new: false }
+    { returnDocument: "before" }
   ).lean<ContactBlockLean>();
   if (!previous) return false;
   await ContactBlockChange.create({ waId: previous.waId, action: CONTACT_BLOCK_UNBLOCK_ACTION, reason: previous.reason, note, actor, at });
@@ -106,7 +106,7 @@ export async function markContactBlockAttention(input: ContactBlockAttentionInpu
   const marked = await ContactBlock.findOneAndUpdate(
     { ...byWaId(input), active: false, ...claimableSince({ field: "lastAttentionAt", now: at }) },
     { $set: { lastAttentionAt: at } },
-    { new: true }
+    { returnDocument: "after" }
   ).lean<ContactBlockLean>();
   if (!marked) return false;
   await ContactBlockChange.create({ waId: marked.waId, action: CONTACT_BLOCK_ATTENTION_ACTION, reason, source, note: null, actor, at });

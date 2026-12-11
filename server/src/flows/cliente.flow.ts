@@ -23,7 +23,6 @@ import {
   CLIENTE_RESEND_RECEIPT_BUTTONS,
   CLIENTE_SLOT_KEY,
   CLIENTE_STAGES,
-  CREDIT_NUMBER_LENGTH_TEXT,
   MEDIA_NOT_RECEIVED_TEXT,
   RECEIPT_IN_REVIEW_TEXT,
   RECEIPT_RECEIVED_TEXT
@@ -153,9 +152,10 @@ export async function enterReceiptWithCredit(input: ClienteReceiptEntryInput): P
 }
 
 /**
- * Intento fallido: el número no existe o es de otro teléfono, el mismo camino y el mismo texto (spec-48). Se guarda en
- * Mongo y se cuentan los de las últimas 24 h de ese WhatsApp: al llegar al tope se da el teléfono de contacto y se
- * regresa al menú principal (rareza #6); antes, se avisa y se vuelve a pedir el número (rareza #4).
+ * Intento fallido: el número no existe, es de otro teléfono (spec-48) o tiene el largo equivocado (spec-52), el mismo
+ * camino y el mismo texto. Se guarda en Mongo y se cuentan los de las últimas 24 h de ese WhatsApp: al llegar al tope
+ * se da el teléfono de contacto y se regresa al menú principal (rareza #6); antes, se avisa y se vuelve a pedir el
+ * número (rareza #4).
  */
 async function registerFailedAttempt(input: ClienteContextInput): Promise<FlowStepResult> {
   const { context } = input;
@@ -186,24 +186,23 @@ async function handleMenu(context: ClienteContext): Promise<FlowStepResult> {
 }
 
 /**
- * Número de crédito escrito: vacío → se vuelve a pedir; fuera de 4 a 10 dígitos (spec-21) → se avisa sin gastar
- * intento (rareza #3); con el tope ya alcanzado → contacto y al menú (spec-48). Si no, se busca el crédito registrado
- * a este WhatsApp: si no hay (no existe o es de otro teléfono, sin distinguir) → intento fallido; si hay → verificado.
+ * Número de crédito escrito: sin ningún dígito (vacío, "hola", una pregunta) → se vuelve a pedir sin gastar intento
+ * (spec-52); con el tope ya alcanzado → contacto y al menú (spec-48). Si no, se busca el crédito registrado a este
+ * WhatsApp, solo si el largo es válido (spec-21; si no, sin consultar la base): si no hay (no existe, es de otro
+ * teléfono o tiene el largo equivocado, sin distinguir ni decir el largo, spec-52) → intento fallido; si hay →
+ * verificado.
  */
 async function handleWaitingCreditNumber(context: ClienteContext): Promise<FlowStepResult> {
-  const written = context.text.trim();
-  if (!written) {
+  const creditNumber = normalizeCreditNumber({ text: context.text.trim() });
+  if (!creditNumber) {
     await askCreditNumber(context);
-    return HANDLED_IN_FLOW;
-  }
-  const creditNumber = normalizeCreditNumber({ text: written });
-  if (!isValidCreditNumber({ numeroCredito: creditNumber })) {
-    await sendTextAndLog({ waId: context.waId, text: CREDIT_NUMBER_LENGTH_TEXT, opts: context.opts });
     return HANDLED_IN_FLOW;
   }
   if (await isVerificationLocked(context)) return sendMaxAttempts(context);
 
-  const credit = await findCreditForPhone({ numeroCredito: creditNumber, waId: context.waId });
+  const credit = isValidCreditNumber({ numeroCredito: creditNumber })
+    ? await findCreditForPhone({ numeroCredito: creditNumber, waId: context.waId })
+    : null;
   return credit ? verifiedIdentity({ context, credit }) : registerFailedAttempt({ context });
 }
 

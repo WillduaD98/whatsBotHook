@@ -1,7 +1,9 @@
 // Helpers genéricos de fechas en la zona horaria del negocio (centro de México), sobre date-fns + @date-fns/tz (WD,
 // spec-12): el día de hoy y de mañana, el día escrito en español, si un día es hábil y el siguiente día hábil. Día no
 // hábil = sábado, domingo o festivo oficial o bancario de México (date-holidays, tipos "public" y "bank"). Además, el
-// momento que fue cierto tiempo antes (cortes por antigüedad) y los días hábiles entre dos días (racha, spec-33).
+// momento que fue cierto tiempo antes (cortes por antigüedad) y los días hábiles entre dos días (racha, spec-33). Y
+// la hora de México de un momento y un momento a cierta hora de México (horario de los recordatorios, spec-53).
+// Calendario único (spec-50): los festivos oficiales del año y los cambios a mano de WD (utils/calendarOverrides.ts).
 import { tz } from "@date-fns/tz";
 import {
   addDays,
@@ -9,9 +11,12 @@ import {
   format,
   isBefore,
   isValid,
+  getHours,
+  getMinutes,
   isWeekend,
   parse,
   parseISO,
+  set,
   startOfDay,
   startOfWeek,
   subMilliseconds
@@ -19,19 +24,25 @@ import {
 import { es } from "date-fns/locale/es";
 import Holidays from "date-holidays";
 import { WEEKLY_PAYMENT_INTERVAL_DAYS } from "../shared/limits.constants.js";
+import type { CalendarYearInput, OfficialHoliday } from "../types/calendar.types.js";
 import type {
   BusinessDayBackInput,
   BusinessDaysAfterInput,
+  BusinessDaysBeforeInput,
+  BusinessDaysRangeInput,
   CalendarDay,
   CalendarDayInput,
   CalendarDayNowInput,
   CalendarDayRangeInput,
   CalendarDayShiftInput,
+  MinuteOfDayInput,
   MomentBeforeInput,
+  MomentInput,
   NowInput,
   WeeklyDueDays
 } from "../types/date.types.js";
 import type { TextInput } from "../types/text.types.js";
+import { isAddedNonWorkingDay, isRemovedHoliday } from "./calendarOverrides.js";
 
 /** Zona horaria del negocio. También la usan los pipelines que agrupan por día de México (`$dateToString`). */
 export const MEXICO_TIME_ZONE = "America/Mexico_City";
@@ -77,12 +88,42 @@ function toMexicoDate(input: CalendarDayInput): Date {
   return parseISO(input.day, { in: IN_MEXICO });
 }
 
-/** El día cae en un festivo oficial o bancario de México. */
+/**
+ * Los festivos oficiales (LFT art. 74, `LEY`) y bancarios (`BANCARIO`) de México de un año, en el orden de
+ * date-holidays (por fecha) y sin repetir día, sin los cambios a mano de WD (spec-50: la lista del panel los marca
+ * aparte).
+ */
+export function officialHolidaysOfYear(input: CalendarYearInput): OfficialHoliday[] {
+  const holidays = MEXICO_HOLIDAYS.getHolidays(input.year).filter((holiday) => NON_WORKING_HOLIDAY_TYPES.includes(holiday.type));
+  const byDay = new Map<CalendarDay, OfficialHoliday>();
+  for (const holiday of holidays) {
+    const day = holiday.date.split(" ")[0] ?? holiday.date;
+    if (!byDay.has(day)) byDay.set(day, { day, name: holiday.name, source: holiday.type === "public" ? "LEY" : "BANCARIO" });
+  }
+  return [...byDay.values()];
+}
+
+/** El año del día en el calendario de México ("2026-12-11" → 2026). */
+export function yearOfDayInMexico(input: CalendarDayInput): number {
+  return toMexicoDate(input).getFullYear();
+}
+
+/** El día es festivo oficial o bancario de México, sin contar los cambios a mano de WD. */
+export function isOfficialHolidayInMexico(input: CalendarDayInput): boolean {
+  return officialHolidaysOfYear({ year: yearOfDayInMexico(input) }).some((holiday) => holiday.day === input.day);
+}
+
+/** El día cae en sábado o domingo (en el calendario de México). */
+export function isWeekendInMexico(input: CalendarDayInput): boolean {
+  return isWeekend(toMexicoDate(input), { in: IN_MEXICO });
+}
+
+/**
+ * El día no se trabaja por festivo: oficial o bancario que WD no quitó, o un día que WD agregó (calendario único,
+ * spec-50: lo usan la racha, los vencimientos y los recordatorios).
+ */
 function isMexicoHoliday(input: CalendarDayInput): boolean {
-  const year = toMexicoDate(input).getFullYear();
-  return MEXICO_HOLIDAYS.getHolidays(year).some(
-    (holiday) => holiday.date.startsWith(input.day) && NON_WORKING_HOLIDAY_TYPES.includes(holiday.type)
-  );
+  return (isOfficialHolidayInMexico(input) && !isRemovedHoliday(input)) || isAddedNonWorkingDay(input);
 }
 
 /** Día de hoy en México ("YYYY-MM-DD"). */
@@ -107,7 +148,7 @@ export function formatShortWeekDay(input: CalendarDayInput): string {
 
 /** El día es hábil en México: ni sábado, ni domingo, ni festivo oficial o bancario. */
 export function isBusinessDayInMexico(input: CalendarDayInput): boolean {
-  return !isWeekend(toMexicoDate(input), { in: IN_MEXICO }) && !isMexicoHoliday(input);
+  return !isWeekendInMexico(input) && !isMexicoHoliday(input);
 }
 
 /**
@@ -149,7 +190,7 @@ export function startOfCalendarDayInMexico(input: CalendarDayInput): Date | null
 }
 
 /** El día `days` días después (negativo = antes), en el calendario de México. */
-function shiftDay(input: CalendarDayShiftInput): CalendarDay {
+export function shiftDay(input: CalendarDayShiftInput): CalendarDay {
   return format(addDays(toMexicoDate(input), input.days, { in: IN_MEXICO }), CALENDAR_DAY_FORMAT, { in: IN_MEXICO });
 }
 
@@ -185,9 +226,23 @@ export function nextWeeklyDueDay(input: CalendarDayInput): WeeklyDueDays {
  * Vie 13/03/2026 → mar 17/03/2026 = 1 (el lunes 16 es festivo). `to` igual o antes de `from` da 0.
  */
 export function countBusinessDaysAfter(input: BusinessDaysAfterInput): number {
+  return countBusinessDaysIn({ first: shiftDay({ day: input.from, days: 1 }), last: input.to, limit: input.limit });
+}
+
+/**
+ * Días hábiles de México desde `from` incluido hasta antes de `to`, sin pasar de `limit` (spec-50: cuántos días
+ * hábiles faltan para el pago). Pago el viernes: desde el miércoles = 2, desde el jueves = 1. `to` igual o antes de
+ * `from` da 0.
+ */
+export function countBusinessDaysBefore(input: BusinessDaysBeforeInput): number {
+  return countBusinessDaysIn({ first: input.from, last: shiftDay({ day: input.to, days: -1 }), limit: input.limit });
+}
+
+/** Días hábiles de México de `first` a `last`, los dos incluidos, hasta `limit` (`last` antes de `first` da 0). */
+function countBusinessDaysIn(input: BusinessDaysRangeInput): number {
   let count = 0;
-  let day = shiftDay({ day: input.from, days: 1 });
-  while (day <= input.to && count < input.limit) {
+  let day = input.first;
+  while (day <= input.last && count < input.limit) {
     if (isBusinessDayInMexico({ day })) count++;
     day = shiftDay({ day, days: 1 });
   }
@@ -211,4 +266,20 @@ export function nthBusinessDayBackInMexico(input: BusinessDayBackInput): Calenda
 /** Días de calendario de `from` a `to` (07/12 → 08/12 = 1; el mismo día = 0; `to` antes de `from` da negativo). */
 export function daysBetween(input: CalendarDayRangeInput): number {
   return differenceInCalendarDays(toMexicoDate({ day: input.to }), toMexicoDate({ day: input.from }));
+}
+
+/** El minuto del día en hora de México (0 a 1439) de un momento: 20:30 → 1230, sin importar la zona del server. */
+export function minuteOfDayInMexico(input: MomentInput): number {
+  return getHours(input.moment, { in: IN_MEXICO }) * 60 + getMinutes(input.moment, { in: IN_MEXICO });
+}
+
+/**
+ * El momento a ese minuto del día (hora de México) en el día del calendario de México del momento dado, corrido
+ * `dayOffset` días (spec-53: "mañana a las 8 a.m.", "hoy a las 8:30 p.m."). Segundos y milisegundos en cero.
+ */
+export function atMinuteOfDayInMexico(input: MinuteOfDayInput): Date {
+  const { moment, dayOffset, minuteOfDay } = input;
+  const day = addDays(moment, dayOffset, { in: IN_MEXICO });
+  const time = { hours: Math.floor(minuteOfDay / 60), minutes: minuteOfDay % 60, seconds: 0, milliseconds: 0 };
+  return new Date(set(day, time, { in: IN_MEXICO }).getTime());
 }

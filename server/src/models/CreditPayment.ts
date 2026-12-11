@@ -1,11 +1,12 @@
 // Modelo Mongoose de la cartera del producto semanal (`CreditPayment`, spec-18 B1): uno por crédito, con el pago que
 // toca (fecha y montos), lo aplicado (comprobantes y pagos físicos, con quién y cuándo), los cambios de monto, el
 // historial de pagos cerrados, el faltante de un pago cerrado al que le rechazaron un comprobante y el efecto de cada
-// pago en la racha (spec-33), y el avance del crédito y si ya se liquidó (spec-42). El estado (vence hoy, atrasado, al
-// corriente) no se guarda: se calcula al leer. Cada escritura sube `revision` (concurrencia, §12), salvo la marca de
-// "efecto aplicado" (ver creditStreak.service).
+// pago en la racha (spec-33), el avance del crédito y si ya se liquidó (spec-42), y las preferencias del recordatorio
+// (spec-50). El estado (vence hoy, atrasado, al corriente) no se guarda: se calcula al leer. Cada escritura sube
+// `revision` (concurrencia, §12), salvo la marca de "efecto aplicado" (ver creditStreak.service) y las preferencias.
 import mongoose from "mongoose";
 import { CREDIT_PAYMENT_CLOSERS, CREDIT_PAYMENT_KINDS, CREDIT_STREAK_CHANGES } from "../shared/creditPayment.constants.js";
+import { PILOTO_REMINDER_BENEFITS } from "../shared/portfolio.constants.js";
 
 /** Un pago aplicado (comprobante o pago físico). */
 const ApplicationSchema = new mongoose.Schema(
@@ -83,6 +84,21 @@ const ProgressSchema = new mongoose.Schema(
   { _id: false }
 );
 
+/**
+ * Preferencias del recordatorio del crédito (spec-50 E2): "Con acuerdo" (quién y cuándo; `null` = sin acuerdo, se
+ * quita a mano) y el beneficio de la plantilla de 2 días antes (por defecto "diferentes plazos…").
+ */
+const ReminderPrefsSchema = new mongoose.Schema(
+  {
+    withAgreement: {
+      type: new mongoose.Schema({ by: { type: String, required: true }, at: { type: Date, required: true } }, { _id: false }),
+      default: null
+    },
+    benefit: { type: String, enum: PILOTO_REMINDER_BENEFITS, default: PILOTO_REMINDER_BENEFITS[0] }
+  },
+  { _id: false }
+);
+
 const CreditPaymentSchema = new mongoose.Schema(
   {
     // El mismo número del `Credit` (solo dígitos); uno por crédito.
@@ -108,6 +124,8 @@ const CreditPaymentSchema = new mongoose.Schema(
     progress: { type: ProgressSchema, default: null },
     // Cuándo cubrió su último pago (spec-42, P6): liquidado, sin pago por cobrar; `null` si no.
     settledAt: { type: Date, default: null },
+    // Preferencias del recordatorio (spec-50 E2): fuera del estado del pago; ni el CSV ni `revision` las tocan.
+    reminderPrefs: { type: ReminderPrefsSchema, default: () => ({}) },
     revision: { type: Number, default: 0 }
   },
   { timestamps: true }

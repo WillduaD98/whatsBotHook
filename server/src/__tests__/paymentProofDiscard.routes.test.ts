@@ -43,7 +43,7 @@ describe('POST /api/payment-proofs/:id/discard', () => {
     expect(clienteMocks.paymentProofWriteById.mock.calls).toStrictEqual([[
       { _id: PROOF_ID, status: 'pendiente' },
       { $set: { status: 'descartado', discardedBy: PROOF_PANEL_USER, discardedAt: NOW } },
-      { new: true }
+      { returnDocument: 'after' }
     ]]);
     expect([clienteMocks.sendText.mock.calls, clienteMocks.sendButtons.mock.calls, clienteMocks.sendTemplate.mock.calls]).toStrictEqual([[], [], []]);
     expect([board.creditPaymentDb.findOne.mock.calls, board.creditPaymentDb.findOneAndUpdate.mock.calls]).toStrictEqual([[], []]);

@@ -1,6 +1,6 @@
-// Recordatorio de pago que el equipo manda desde el panel (el chat o la Cartera): la plantilla de Meta de cada tipo
-// (nombre y variables en su orden), el envío y el registro en el historial del chat, también cuando Meta lo rechaza
-// (spec-40). Sin req/res: lo llaman messages.controller y portfolio.service (§5, §7).
+// Recordatorio de pago que el equipo manda desde el panel (el chat o la Cartera) o el barrido automático (spec-50 E3):
+// la plantilla de Meta de cada tipo (nombre y variables en su orden), el envío y el registro en el historial del chat,
+// también cuando Meta lo rechaza (spec-40). Sin req/res: lo llaman messages.controller y dueReminder.service (§5, §7).
 import { MetaSendError } from "../errors/MetaErrores.js";
 import { pickReminderVariables, reminderBodyParams } from "../mappers/paymentReminder.mapper.js";
 import {
@@ -51,11 +51,12 @@ async function sendTemplateOrReject(input: RecordedTemplateSendInput): Promise<W
 /**
  * Manda la plantilla del tipo (sus variables recortadas y en su orden) y guarda en el historial su texto como
  * `template`, con { template, tipo, variables }, el id que dio Meta (si no lo dio, `saveOutgoingMessage` genera uno) y,
- * si se mandó desde la Cartera, su crédito (spec-40); y la hora del último mensaje del equipo (spec-34). Si Meta la
- * rechaza, queda "failed" con su error y sale 502 (`sendTemplateOrReject`). Otra falla de Meta o de la BD sube (§9).
+ * si se mandó desde la Cartera, su crédito (spec-40); y, si lo mandó una persona, la hora del último mensaje del equipo
+ * (spec-34; el barrido automático no la deja, spec-50 Q2). Si Meta la rechaza, queda "failed" con su error y sale 502
+ * (`sendTemplateOrReject`). Otra falla de Meta o de la BD sube (§9).
  */
 export async function sendPaymentReminder(input: PaymentReminderInput) {
-  const { waId, kind, fields, numeroCredito } = input;
+  const { waId, kind, fields, numeroCredito, sentBy } = input;
   const template = PAYMENT_REMINDER_TEMPLATE_NAMES[kind];
   const record = {
     waId,
@@ -67,7 +68,7 @@ export async function sendPaymentReminder(input: PaymentReminderInput) {
   const messageId = await sendTemplateOrReject({ template: { name: template, bodyParams: reminderBodyParams({ kind, fields }) }, record });
   const [saved] = await Promise.all([
     saveOutgoingMessage({ ...record, ...(messageId ? { messageId } : {}) }),
-    markTeamMessage({ waId, now: new Date() })
+    sentBy === "SWEEP" ? Promise.resolve() : markTeamMessage({ waId, now: new Date() })
   ]);
   return saved;
 }

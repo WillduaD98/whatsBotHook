@@ -84,7 +84,7 @@ export async function mutateCreditPaymentNoted<TNote>(input: CreditPaymentNotedM
     const saved = await CreditPayment.findOneAndUpdate(
       { _id: current._id, revision: current.revision },
       { $set: withProgress({ state: next }), $inc: { revision: 1 } },
-      { new: true }
+      { returnDocument: "after" }
     ).lean<CreditPaymentLean>();
     if (!saved) continue;
     await applyPendingStreakEffectsSafely({ payment: saved });

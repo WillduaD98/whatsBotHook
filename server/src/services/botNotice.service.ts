@@ -1,5 +1,6 @@
 // Avisos automáticos del bot que no pueden tumbar el procesamiento del mensaje (§9): el del tope diario de archivos
-// (spec-48) y el del tope de mensajes por minuto (spec-49). Solo se atrapa el envío a Meta; un fallo de la BD sube.
+// (spec-48), el del tope de mensajes por minuto (spec-49) y los recordatorios a prospectos atorados (spec-53). Solo se
+// atrapa el envío a Meta; un fallo de la BD sube.
 import type { BotNoticeInput, BotNoticeSend } from "../types/incomingMessage.types.js";
 import { createLogger } from "../utils/logger.js";
 import { toSafeErrorFields } from "../utils/safeError.js";
@@ -22,9 +23,13 @@ async function sendNoticeText(input: BotNoticeInput): Promise<BotNoticeSend> {
   }
 }
 
-/** Manda el aviso y, si salió, lo deja en el chat del panel con el id de Meta. Si Meta falla, no pasa nada más. */
-export async function sendBotNoticeSafely(input: BotNoticeInput): Promise<void> {
+/**
+ * Manda el aviso y, si salió, lo deja en el chat del panel con el id de Meta. Si Meta falla, no pasa nada más.
+ * Devuelve si salió (los recordatorios lo cuentan; los avisos de tope lo ignoran).
+ */
+export async function sendBotNoticeSafely(input: BotNoticeInput): Promise<boolean> {
   const send = await sendNoticeText(input);
-  if (!send.sent) return;
+  if (!send.sent) return false;
   await saveOutgoingMessage({ waId: input.waId, text: input.text, ...(send.messageId && { messageId: send.messageId }) });
+  return true;
 }

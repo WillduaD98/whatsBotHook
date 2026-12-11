@@ -1,7 +1,11 @@
 import cron from 'node-cron';
 import { WebhookEvent } from '../models/WebhookEvent.js';
+import type { ClaimNextEventInput } from '../types/webhook.types.js';
+import { createLogger } from '../utils/logger.js';
 // processIncomingMessage vive en su propio service (spec-02 Fase 2): ya no hay ciclo con el controller.
 import { processIncomingMessage } from './incomingMessage.service.js';
+
+const log = createLogger('webhook-worker');
 
 // waIds que el worker está drenando ahora mismo: garantiza un solo ciclo por usuario (orden estricto)
 const activeWaIds = new Set<string>();
@@ -9,13 +13,15 @@ const activeWaIds = new Set<string>();
 // Evento ya reclamado (status 'processing') tal como lo devuelve Mongo
 type ClaimedEvent = NonNullable<Awaited<ReturnType<typeof claimNextEvent>>>;
 
-// Reclamo atómico: pasa a 'processing' el pendiente más viejo del waId.
-// Ordena por _id, que refleja el orden real de llegada aunque el evento se haya reintentado.
-function claimNextEvent(waId: string) {
+/**
+ * Reclamo atómico: pasa a 'processing' el pendiente más viejo del waId y lo devuelve ya reclamado (`null` si no hay).
+ * Ordena por _id, que refleja el orden real de llegada aunque el evento se haya reintentado.
+ */
+function claimNextEvent(input: ClaimNextEventInput) {
     return WebhookEvent.findOneAndUpdate(
-        { waId, status: 'pending' },
+        { waId: input.waId, status: 'pending' },
         { $set: { status: 'processing' } },
-        { sort: { _id: 1 }, new: true }
+        { sort: { _id: 1 }, returnDocument: 'after' }
     );
 }
 
@@ -62,10 +68,10 @@ async function processEvent(event: ClaimedEvent): Promise<void> {
 
 // Drena la cola de un waId: procesa sus pendientes uno por uno, en orden, hasta que no quede ninguno
 async function drainWaId(waId: string): Promise<void> {
-    let event = await claimNextEvent(waId);
+    let event = await claimNextEvent({ waId });
     while (event) {
         await processEvent(event);
-        event = await claimNextEvent(waId);
+        event = await claimNextEvent({ waId });
     }
 }
 
@@ -93,7 +99,7 @@ export const scheduleProcessing = (waId: string): void => {
 async function recoverOrphanEvents(): Promise<void> {
     const result = await WebhookEvent.updateMany({ status: 'processing' }, { $set: { status: 'pending' } });
     if (result.modifiedCount > 0) {
-        console.log(`[webhookWorker] ${result.modifiedCount} evento(s) huérfano(s) regresados a 'pending'`);
+        log.info(`[webhookWorker] ${result.modifiedCount} evento(s) huérfano(s) regresados a 'pending'`);
     }
 }
 
@@ -127,7 +133,7 @@ export const startWebhookWorker = async (): Promise<void> => {
             ]);
             // Se imprime siempre, cada minuto, aunque todo esté en 0: en producción (Render) sirve como
             // señal de que el worker sigue vivo. Si este log deja de aparecer, el cron se detuvo.
-            console.log('[webhookWorker] estado de la cola', { pending, processing, failed });
+            log.info('[webhookWorker] estado de la cola', { pending, processing, failed });
         } catch {
             // Sin imprimir el error crudo (spec-25): la falla se reintenta en la siguiente vuelta del cron
         }

@@ -1,9 +1,9 @@
 // Prospecto que llega por una palabra de campaña (spec-11 y spec-12): en qué paso del flujo va, sus respuestas del
 // filtro, el estado y la ciudad que eligió, la ubicación de su negocio y su clasificación, el estimado de la
 // calculadora, lo que cuenta de su negocio, sus fotos, su nombre y su comprobante de domicilio, y la visita que
-// confirma el panel, cuándo se le contestó su cierre por última vez (spec-43) y cómo iba antes de "No cumplió
-// condiciones" (spec-44). Un documento por teléfono, aparte de `Conversation` (ahí solo queda la marca de que va en
-// este flujo).
+// confirma el panel, cuándo se le contestó su cierre por última vez (spec-43), cómo iba antes de "No cumplió
+// condiciones" (spec-44) y su último mensaje con las marcas de sus recordatorios (spec-53). Un documento por
+// teléfono, aparte de `Conversation` (ahí solo queda la marca de que va en este flujo).
 import mongoose from "mongoose";
 import { COVERAGE_KINDS_BY_PRIORITY } from "../shared/coverage.constants.js";
 import {
@@ -82,7 +82,14 @@ export const ProspectSchema = new mongoose.Schema(
     confirmedAt: { type: Date },
     flags: { type: [{ type: String, enum: PROSPECT_FLAGS }], default: [] },
     startedAt: { type: Date, required: true },
-    finishedAt: { type: Date }
+    finishedAt: { type: Date },
+    // Recordatorios (spec-53): su último mensaje entrante (el reloj) y el número del negocio al que escribió.
+    lastInboundAt: { type: Date },
+    lastInboundPhoneNumberId: { type: String, default: null },
+    // Para qué `lastInboundAt` salió cada recordatorio: si vuelve a escribir, cambia el reloj y se cuenta de nuevo.
+    firstReminderFor: { type: Date, default: null },
+    firstReminderSentAt: { type: Date, default: null },
+    lastReminderFor: { type: Date, default: null }
   },
   { timestamps: true }
 );
@@ -91,6 +98,8 @@ export const ProspectSchema = new mongoose.Schema(
 ProspectSchema.index({ "businessPhotos.hash": 1 });
 // Barrido del aviso de fotos (spec-20): los que van en PHOTOS con su última foto antes del corte, cada 15 s.
 ProspectSchema.index({ step: 1, lastPhotoAt: 1 });
+// Barrido de recordatorios (spec-53): los que van en un paso con recordatorio y escribieron dentro de la ventana.
+ProspectSchema.index({ step: 1, lastInboundAt: 1 });
 // Lista "Solicitudes por confirmar" del panel: las POR_CONFIRMAR, las más viejas primero.
 ProspectSchema.index({ outcome: 1, submittedAt: 1 });
 

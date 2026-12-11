@@ -1,6 +1,6 @@
-// Envío de las plantillas del piloto a un cliente desde el panel: junta sus datos de BD, arma la
-// plantilla, la manda por Meta y la guarda en el historial del chat (y, si Meta la rechaza desde la Cartera, el
-// mensaje "failed" con su error, spec-40).
+// Envío de las plantillas del piloto a un cliente desde el panel o el barrido de recordatorios (spec-50 E3): junta sus
+// datos de BD, arma la plantilla, la manda por Meta y la guarda en el historial del chat (y, si Meta la rechaza desde
+// la Cartera, el mensaje "failed" con su error, spec-40).
 import fs from "fs/promises";
 import { PilotoError } from "../errors/PilotoErrores.js";
 import { toPilotoErrorFromMeta } from "../mappers/metaTemplateError.mapper.js";
@@ -83,8 +83,8 @@ export async function sendPilotoTemplateToClient(input: SendPilotoTemplateInput)
 /**
  * Manda una plantilla del piloto con los datos del cliente ya resueltos (la usan el panel del piloto y el
  * "Recordatorio" de la Cartera, spec-27) y la guarda en su chat; desde la Cartera, con su crédito (spec-40). Valida y
- * arma antes de subir la imagen o enviar, para no gastar envíos con datos incompletos. Deja la hora del último mensaje
- * del equipo (spec-34).
+ * arma antes de subir la imagen o enviar, para no gastar envíos con datos incompletos. Si la manda una persona, deja la
+ * hora del último mensaje del equipo (spec-34; el barrido automático no, spec-50 Q2).
  */
 export async function sendPilotoTemplateWithClient(input: PilotoTemplateWithClientInput) {
   const { waId, client, template } = input;
@@ -112,7 +112,7 @@ export async function sendPilotoTemplateWithClient(input: PilotoTemplateWithClie
 
   const [saved] = await Promise.all([
     saveOutgoingMessage({ ...record, ...(messageId && { messageId }) }),
-    markTeamMessage({ waId, now: new Date() })
+    input.sentBy === "SWEEP" ? Promise.resolve() : markTeamMessage({ waId, now: new Date() })
   ]);
   return saved;
 }

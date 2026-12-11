@@ -15,10 +15,15 @@ vi.mock('../../models/ContactBlockChange.js', () => blocks.fakeContactBlockChang
 // spec-48 A4: los intentos fallidos de verificación (helpers/verificationAttemptStore.ts); cada caso arranca sin intentos.
 const attempts = await vi.hoisted(async () => import('../helpers/verificationAttemptStore.js'));
 vi.mock('../../models/ClienteVerificationAttempt.js', () => attempts.fakeVerificationAttemptModule);
+// spec-50 E3: la bitácora de recordatorios de pago (helpers/paymentReminderLogStore.ts): el botón "Recordatorio" de la
+// Cartera reclama su turno ahí antes de mandar. Cada caso arranca sin filas.
+const reminderLog = await vi.hoisted(async () => import('../helpers/paymentReminderLogStore.js'));
+vi.mock('../../models/PaymentReminderLog.js', () => reminderLog.fakePaymentReminderLogModule);
 
 beforeEach(() => {
   blocks.resetContactBlockDb();
   attempts.resetVerificationAttempts();
+  reminderLog.resetReminderLog();
 });
 vi.mock('../../config/env.js', () => harness.mockedModule({ module: 'env', original: {} }));
 // spec-34: el envío por WhatsApp vive en tres módulos; los tres llevan los mismos envíos falsos.

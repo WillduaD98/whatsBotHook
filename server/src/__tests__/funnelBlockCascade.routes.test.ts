@@ -49,7 +49,7 @@ describe('"Bloquear" · la solicitud y la visita', () => {
         $or: [{ outcome: { $in: ['EN_CURSO', 'POR_CONFIRMAR'] } }, { outcome: 'CITA_CONFIRMADA', visitDate: { $gte: '2026-12-09' } }]
       },
       { $set: { step: 'DONE', outcome: 'BLOQUEADO', finishedAt: NOW } },
-      { new: false, projection: { outcome: 1 } }
+      { returnDocument: 'before', projection: { outcome: 1 } }
     ]]);
   });
 

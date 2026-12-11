@@ -112,7 +112,7 @@ describe('Message · el modelo', () => {
 describe('updateConversationState · el cambio de estado', () => {
   it('escribe el parche con el waId normalizado y devuelve la conversación actualizada', async () => {
     const updated = await updateConversationState({ waId: '5215512345678', patch: { stage: 'ASESOR', lastIntent: 'ATENCION' } });
-    expect(fakes.findOneAndUpdate).toHaveBeenCalledWith({ waId: '525512345678' }, { $set: { stage: 'ASESOR', lastIntent: 'ATENCION' } }, { new: true });
+    expect(fakes.findOneAndUpdate).toHaveBeenCalledWith({ waId: '525512345678' }, { $set: { stage: 'ASESOR', lastIntent: 'ATENCION' } }, { returnDocument: 'after' });
     expect(updated).toStrictEqual({ stage: 'ASESOR', lastIntent: 'ATENCION' });
   });
 

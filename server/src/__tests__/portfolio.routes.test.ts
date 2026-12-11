@@ -202,11 +202,14 @@ describe('acciones · el pago cambió o no hay cartera', () => {
 
 describe('POST /api/portfolio/:numeroCredito/reminder · la plantilla la elige el servidor', () => {
   // spec-34: la plantilla de cobranza sale por `sendTemplate` con su nombre y sus variables en orden.
+  // spec-50 E2 (cambio declarado): los días de atraso son HÁBILES (hoy martes 8 de diciembre de 2026). Pago el sábado 5 →
+  // lunes 7 y martes 8 = 2 hábiles (antes contaba 3 naturales); 3 hábiles = pago el jueves 3 (viernes 4, lunes 7, martes 8).
   it.each([
-    ['1 día', '2026-12-07', { name: 'pago_atrasado', bodyParams: ['012345678901234567', 'REF-0042'] }],
-    ['2 días', '2026-12-06', { name: 'regulariza_tu_pago', bodyParams: ['Ana Ruiz', '012345678901234567', 'REF-0042'] }],
-    ['3 días', '2026-12-05', { name: 'pago_atrasado_cobranza', bodyParams: ['Ana Ruiz', '012345678901234567', 'REF-0042'] }],
-    ['10 días', '2026-11-28', { name: 'pago_atrasado_cobranza', bodyParams: ['Ana Ruiz', '012345678901234567', 'REF-0042'] }]
+    ['1 día hábil (pago el lunes 7)', '2026-12-07', { name: 'pago_atrasado', bodyParams: ['012345678901234567', 'REF-0042'] }],
+    ['2 días hábiles (pago el domingo 6)', '2026-12-06', { name: 'regulariza_tu_pago', bodyParams: ['Ana Ruiz', '012345678901234567', 'REF-0042'] }],
+    ['2 días hábiles (pago el sábado 5)', '2026-12-05', { name: 'regulariza_tu_pago', bodyParams: ['Ana Ruiz', '012345678901234567', 'REF-0042'] }],
+    ['3 días hábiles (pago el jueves 3)', '2026-12-03', { name: 'pago_atrasado_cobranza', bodyParams: ['Ana Ruiz', '012345678901234567', 'REF-0042'] }],
+    ['7 días hábiles (pago el sábado 28 nov)', '2026-11-28', { name: 'pago_atrasado_cobranza', bodyParams: ['Ana Ruiz', '012345678901234567', 'REF-0042'] }]
   ])('%s → 204 y esa plantilla a su teléfono del CSV', async (_label, dueDay, template) => {
     db.foundLean.mockResolvedValue(paymentAt({ dueDay }));
     m.creditFindOne.mockResolvedValue(CREDIT);

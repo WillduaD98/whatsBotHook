@@ -31,7 +31,7 @@ const QUEUE_WRITES: QueueWriteCase[] = [
   {
     write: 'findOneAndUpdate (markAttended)',
     update: buildAttendedUpdate(),
-    send: ({ options }) => Conversation.findOneAndUpdate({ _id: CONVERSATION_ID }, buildAttendedUpdate(), { ...options, updatePipeline: true, new: true })
+    send: ({ options }) => Conversation.findOneAndUpdate({ _id: CONVERSATION_ID }, buildAttendedUpdate(), { ...options, updatePipeline: true, returnDocument: 'after' })
   }
 ];
 

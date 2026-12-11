@@ -162,7 +162,7 @@ describe('setCampaignKeywordActive', () => {
     expect(db.findOneAndUpdate).toHaveBeenCalledWith(
       { _id: PROMO_ID, active: true },
       { $set: { active: false }, $push: { history: { action: 'DEACTIVATED', at: NOW } } },
-      { new: true }
+      { returnDocument: 'after' }
     );
     expect(db.findById).not.toHaveBeenCalled();
   });
@@ -174,7 +174,7 @@ describe('setCampaignKeywordActive', () => {
     expect(db.findOneAndUpdate).toHaveBeenCalledWith(
       { _id: PROMO_ID, active: false },
       { $set: { active: true }, $push: { history: { action: 'ACTIVATED', at: NOW } } },
-      { new: true }
+      { returnDocument: 'after' }
     );
   });
 

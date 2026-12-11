@@ -41,7 +41,7 @@ export async function rescheduleProspectVisit(input: ConfirmProspectVisitInput):
   const rescheduled = await Prospect.findOneAndUpdate(
     { _id: prospect._id, outcome: PROSPECT_VISIT_CONFIRMED, visitDate: fromDay },
     { $set: { visitDate } },
-    { new: true }
+    { returnDocument: "after" }
   ).lean<ProspectLean>();
   if (!rescheduled) throw new ProspectPanelError({ prospectPanelCode: "CITA_YA_CAMBIO" });
   await ProspectVisitChange.create({

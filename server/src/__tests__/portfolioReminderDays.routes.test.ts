@@ -5,8 +5,11 @@
 //   pago → due_date_action (el atraso sigue con los genéricos: portfolio.routes.test).
 // - "Datos de la plantilla": el nombre de Credit, el monto `amountDueOf`, la fecha `formatSpanishDay` del dueDay y la
 //   racha de ClienteCredito; el armado es el del piloto (pilotoTemplate.mapper.test) y se guarda en el chat.
-// - "Beneficio": solo las 2 opciones fijas; obligatorio en −2 (400 FALTA_BENEFICIO_RECORDATORIO), otro texto → 400
-//   DATOS_INVALIDOS; en −1 y el día de pago se ignora.
+// - "Beneficio" (spec-50 E2, cambio declarado): ya no viene en el body (estricto: un `benefit` → 400 DATOS_INVALIDOS); la
+//   plantilla de −2 usa el guardado del crédito (`reminderPrefs.benefit`) o, sin él, "diferentes plazos en tu próximo
+//   crédito". FALTA_BENEFICIO_RECORDATORIO ya no existe.
+// - Días HÁBILES (spec-50 E2, cambio declarado, Borde 8): faltan más de 2 hábiles → aún no toca; en un día inhábil → 409
+//   DIA_INHABIL "Hoy no es día hábil: no se mandan recordatorios.", sin mandar nada.
 // - "Faltan datos del piloto": sin ClienteCredito activo → 409 SIN_DATOS_PILOTO. "Inventario" (1): monto en 0 → 409
 //   SIN_MONTO_POR_COBRAR, sin mandar nada.
 import { Types } from 'mongoose';
@@ -29,7 +32,7 @@ const PLAZOS = 'diferentes plazos en tu próximo crédito';
 const MONTO_ALTO = 'un monto más alto para tu próximo crédito';
 const PATH = `/portfolio/${NUMERO}/reminder`;
 const NOT_YET = { message: 'Aún no toca: se puede mandar desde 2 días antes', code: 'RECORDATORIO_AUN_NO' };
-const NO_BENEFIT = { message: 'Elige el beneficio de la plantilla de 2 días antes', code: 'FALTA_BENEFICIO_RECORDATORIO' };
+const NOT_BUSINESS_DAY = { message: 'Hoy no es día hábil: no se mandan recordatorios.', code: 'DIA_INHABIL' };
 const INVALID_DATA = { message: 'Revisa los datos e intenta de nuevo.', code: 'DATOS_INVALIDOS' };
 // spec-33 (cambio declarado, "Decisiones técnicas"): la racha se calcula sola, el texto ya no la pide.
 const NO_PILOT = { message: 'No se puede mandar: a este cliente le falta nivel y límite. Cárgalos en el CSV de Créditos', code: 'SIN_DATOS_PILOTO' };
@@ -63,18 +66,19 @@ afterEach(() => {
 });
 
 describe('spec-27 · faltan más de 2 días → aún no toca', () => {
-  it.each([['faltan 3 días', '2026-12-11'], ['faltan 10 días', '2026-12-18']])('%s → 409 RECORDATORIO_AUN_NO, sin mandar', async (_label, dueDay) => {
+  // Hoy es martes 8 de diciembre de 2026: con pago el viernes 11 faltan 3 días hábiles (mar, mié, jue).
+  it.each([['faltan 3 días hábiles', '2026-12-11'], ['faltan 10 días', '2026-12-18']])('%s → 409 RECORDATORIO_AUN_NO, sin mandar', async (_label, dueDay) => {
     db.foundLean.mockResolvedValue(paymentAt({ dueDay }));
-    const result = await portfolioRequest({ method: 'POST', path: PATH, json: { dueDay, benefit: PLAZOS } });
+    const result = await portfolioRequest({ method: 'POST', path: PATH, json: { dueDay } });
     expect([result.status, JSON.parse(result.text)]).toStrictEqual([409, NOT_YET]);
     expectNothingSent();
   });
 });
 
 describe('spec-27 · de −2 al día de pago → la plantilla del piloto', () => {
-  it.each([[PLAZOS], [MONTO_ALTO]])('faltan 2 días con "%s" → faltan_dos_dias_pago_racha: primer nombre, monto, racha y beneficio', async (benefit) => {
-    db.foundLean.mockResolvedValue(paymentAt({ dueDay: '2026-12-10' }));
-    const result = await portfolioRequest({ method: 'POST', path: PATH, json: { dueDay: '2026-12-10', benefit } });
+  it.each([[PLAZOS], [MONTO_ALTO]] as const)('faltan 2 días con "%s" guardado → faltan_dos_dias_pago_racha: primer nombre, monto, racha y ese beneficio', async (benefit) => {
+    db.foundLean.mockResolvedValue(paymentAt({ dueDay: '2026-12-10', overrides: { reminderPrefs: { withAgreement: null, benefit } } }));
+    const result = await portfolioRequest({ method: 'POST', path: PATH, json: { dueDay: '2026-12-10' } });
     expect(result.status).toBe(204);
     const bodyParams = ['ANA', '1,500', '4', benefit];
     expect(m.sendTemplate.mock.calls).toStrictEqual([[{ to: WAID, template: { name: 'faltan_dos_dias_pago_racha', bodyParams } }]]);
@@ -84,12 +88,18 @@ describe('spec-27 · de −2 al día de pago → la plantilla del piloto', () =>
   it.each([
     ['falta 1 día', '2026-12-09', { name: 'streak_alert', bodyParams: ['RUIZ LOPEZ ANA MARIA', '1,500', 'miércoles 9 de diciembre', '4', '4'], headerText: 'ANA' }],
     ['día de pago', '2026-12-08', { name: 'due_date_action', bodyParams: ['RUIZ LOPEZ ANA MARIA', '$1,500', 'martes 8 de diciembre', '4'] }]
-  ])('%s → su plantilla con la fecha en español; el beneficio que llegue se ignora', async (_label, dueDay, sent) => {
+  ])('%s → su plantilla con la fecha en español', async (_label, dueDay, sent) => {
     db.foundLean.mockResolvedValue(paymentAt({ dueDay }));
-    const result = await portfolioRequest({ method: 'POST', path: PATH, json: { dueDay, benefit: PLAZOS } });
+    const result = await portfolioRequest({ method: 'POST', path: PATH, json: { dueDay } });
     expect(result.status).toBe(204);
     expect(m.sendTemplate.mock.calls).toStrictEqual([[{ to: WAID, template: sent }]]);
     expect(savedMessages()).toMatchObject([{ waId: WAID, type: 'template', metadata: { template: sent.name, variables: sent.bodyParams } }]);
+  });
+
+  it('faltan 2 días y el crédito no guarda beneficio (documento de antes de spec-50) → "diferentes plazos en tu próximo crédito"', async () => {
+    db.foundLean.mockResolvedValue(paymentAt({ dueDay: '2026-12-10' }));
+    await portfolioRequest({ method: 'POST', path: PATH, json: { dueDay: '2026-12-10' } });
+    expect(m.sendTemplate.mock.calls[0]?.[0]?.template?.bodyParams?.[3]).toBe(PLAZOS);
   });
 
   it('el monto es el que toca (`amountDueOf`: el actualizado si lo hay), no lo pendiente', async () => {
@@ -99,11 +109,25 @@ describe('spec-27 · de −2 al día de pago → la plantilla del piloto', () =>
   });
 });
 
-describe('spec-27 · no se manda', () => {
+describe('spec-50 E2 · en un día inhábil no se manda ningún recordatorio (WD)', () => {
   it.each([
-    ['−2 sin beneficio', { dueDay: '2026-12-10' }, 400, NO_BENEFIT],
-    ['−2 con un beneficio que no es de las 2 opciones', { dueDay: '2026-12-10', benefit: 'un límite más alto' }, 400, INVALID_DATA],
-    ['−1 con un beneficio fuera de las 2 opciones (el schema lo rechaza igual)', { dueDay: '2026-12-09', benefit: 'otro' }, 400, INVALID_DATA]
+    { label: 'sábado 12 de diciembre (pago el viernes 11: no es atraso)', now: '2026-12-12T18:00:00.000Z', dueDay: '2026-12-11' },
+    { label: 'domingo 13 de diciembre, con pago el lunes 14', now: '2026-12-13T18:00:00.000Z', dueDay: '2026-12-14' },
+    { label: 'viernes 25 de diciembre (festivo), su propio día de pago', now: '2026-12-25T18:00:00.000Z', dueDay: '2026-12-25' }
+  ])('$label → 409 DIA_INHABIL con su texto, sin mandar', async ({ now, dueDay }) => {
+    vi.setSystemTime(new Date(now));
+    db.foundLean.mockResolvedValue(paymentAt({ dueDay }));
+    const result = await portfolioRequest({ method: 'POST', path: PATH, json: { dueDay } });
+    expect([result.status, JSON.parse(result.text)]).toStrictEqual([409, NOT_BUSINESS_DAY]);
+    expectNothingSent();
+  });
+});
+
+describe('spec-27 · no se manda', () => {
+  // spec-50 E2: el body es estricto; el beneficio, aunque sea una de las 2 opciones, ya no se manda ahí.
+  it.each([
+    ['−2 con un beneficio en el body', { dueDay: '2026-12-10', benefit: PLAZOS }, 400, INVALID_DATA],
+    ['−1 con un beneficio en el body', { dueDay: '2026-12-09', benefit: MONTO_ALTO }, 400, INVALID_DATA]
   ])('%s → %i', async (_label, json, status, error) => {
     db.foundLean.mockResolvedValue(paymentAt({ dueDay: json.dueDay }));
     const result = await portfolioRequest({ method: 'POST', path: PATH, json });

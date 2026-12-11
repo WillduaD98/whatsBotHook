@@ -171,7 +171,7 @@ describe('PATCH /api/campaign-keywords/:id', () => {
     expect(db.findOneAndUpdate).toHaveBeenCalledWith(
       { _id: PROMO_ID, active: true },
       { $set: { active: false }, $push: { history: { action: 'DEACTIVATED', at: expect.any(Date) } } },
-      { new: true }
+      { returnDocument: 'after' }
     );
   });
 

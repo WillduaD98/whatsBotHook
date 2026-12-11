@@ -1,7 +1,8 @@
 // Entiende un mensaje entrante de WhatsApp (spec-02 Fase 2, inventario P1–P5 y P7): lo lee con tolerancia desde el
 // `unknown` del payload, saca texto/botón/adjunto, calcula con qué nombre se guarda el archivo y cómo queda en el
-// historial. Funciones puras: sin BD ni red (la descarga vive en incomingMedia.service). Los lectores tolerantes
-// del `unknown` viven en utils/unknownReaders.ts (spec-06 E1b).
+// historial, y cuándo lo mandó el cliente (spec-53). Funciones puras: sin BD ni red (la descarga vive en
+// incomingMedia.service). Los lectores tolerantes del `unknown` viven en utils/unknownReaders.ts (spec-06 E1b).
+import { inboundMessageTimeSchema } from "../schemas/inboundMessageTime.schema.js";
 import { SHARED_LOCATION_TEXT } from "../shared/incomingMessage.constants.js";
 import { PROSPECT_STAGE } from "../shared/prospect.constants.js";
 import type { GeoPoint } from "../types/coverage.types.js";
@@ -13,6 +14,7 @@ import type {
   DocumentExtensionInput,
   ImageExtensionInput,
   InboundInteractiveReply,
+  InboundSentAtInput,
   InboundLocation,
   InboundMediaAttachment,
   InboundMessageWithTypeInput,
@@ -85,6 +87,15 @@ export function parseInboundMessage(input: UnknownValueInput): InboundWhatsAppMe
     document: readMediaAttachment({ value: readField({ source: raw, key: "document" }) }),
     location: readLocation({ value: readField({ source: raw, key: "location" }) })
   };
+}
+
+/**
+ * Cuándo mandó el cliente el mensaje, según Meta (`timestamp`, validado con Zod; spec-53). Si no viene o no es válido,
+ * la hora de proceso que da quien llama.
+ */
+export function readInboundSentAt(input: InboundSentAtInput): Date {
+  const parsed = inboundMessageTimeSchema.safeParse(input.value);
+  return parsed.success ? parsed.data : input.fallback;
 }
 
 /** Botón de plantilla sin texto (P2): el texto es el payload (o el texto del botón) y ese mismo es el id. */

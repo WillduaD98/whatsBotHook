@@ -8,7 +8,7 @@ import type { JsonBody } from './broadcastTest.types.js';
 export type PanelJsonBody = JsonBody | ReadonlyArray<JsonBody | string> | string;
 
 /** Método HTTP que usan las rutas del panel bajo prueba. */
-export type PanelMethod = 'GET' | 'POST' | 'PATCH';
+export type PanelMethod = 'GET' | 'POST' | 'PATCH' | 'PUT' | 'DELETE';
 
 /**
  * Entrada de `panelRequest`: ruta bajo `/api`, cuerpo JSON o formulario (archivo) y el header Authorization. Sin

@@ -188,7 +188,7 @@ describe('PATCH /api/conversations/:waId · el asesor cambia el estado del chat'
     expect(m.conversationFindOneAndUpdate).toHaveBeenCalledWith(
       { waId: SAVED_WAID },
       { $set: { stage: 'CLIENTE:MENU', verificationStatus: 'VERIFICADO' } },
-      { new: true }
+      { returnDocument: 'after' }
     );
   });
 

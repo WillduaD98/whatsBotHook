@@ -60,7 +60,7 @@ describe('webhookWorker · procesa la cola de un teléfono', () => {
     expect(boundary.claimNext).toHaveBeenCalledWith(
       { waId: WAID, status: 'pending' },
       { $set: { status: 'processing' } },
-      { sort: { _id: 1 }, new: true }
+      { sort: { _id: 1 }, returnDocument: 'after' }
     );
     expect(boundary.processIncomingMessage.mock.calls).toStrictEqual([
       [{ waId: WAID, messageId: 'wamid.IN-1', msg: TEXT_MSG, inboundPhoneNumberId: PHONE_NUMBER_ID }]

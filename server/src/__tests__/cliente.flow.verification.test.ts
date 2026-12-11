@@ -2,9 +2,12 @@
 // spec-48 (A4 y los bordes decididos por el Arquitecto): el crédito debe estar registrado al MISMO WhatsApp que
 // escribe (el 52 y el 521 cuentan igual); si no coincide o no existe, el mismo texto; el nombre ya no se muestra (se
 // quitó la pregunta "¿Tu nombre es…?", C7–C12); 3 intentos fallidos por WhatsApp en una ventana móvil de 24 h, que no
-// se reinician al volver al menú ni con un acierto; el formato inválido no gasta intento (#3); cualquier stage
+// se reinician al volver al menú ni con un acierto; cualquier stage
 // `CLIENTE:` sin handler vuelve a pedir el número (reemplaza la rareza #22). Siguen: volver al menú (#1), aviso + pedir
 // el número (#4), tope con teléfono y regreso al menú (#6), salir ANTES de mandar los datos (#9), messageId (#18).
+// spec-52 (cambio declarado, WD): ningún texto dice cuántos dígitos tiene un número de crédito; con dígitos pero de largo
+// equivocado → el mismo "No encontramos…" y SÍ cuenta (sin consultar la base); sin ningún dígito → se vuelve a pedir y
+// no cuenta (reemplaza la rareza #3 de spec-21).
 // Corren reales cliente.flow, context.service, credit.service y los puros; solo se aísla la
 // frontera (modelos, envío de WhatsApp, config). Los textos esperados son literales.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -13,6 +16,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as harness from './helpers/clienteModuleMocks.js';
 import { verificationAttempts } from './helpers/verificationAttemptStore.js';
 import { handleClienteFlow } from '../flows/cliente.flow.js';
+import * as clienteConstants from '../shared/cliente.constants.js';
 import type { ClienteFlowTestInput, FakeCredit } from './helpers/clienteModule.types.js';
 import { PHONE_NUMBER_ID, SEND_OPTS, WAID } from './helpers/incomingMessageFixtures.js';
 
@@ -22,8 +26,6 @@ const MENU = 'CLIENTE:menu';
 const ESPERA_NUM = 'CLIENTE:espera_num_credito';
 const ASK_NUMERO = 'Escribe tu número de crédito';
 const NOT_FOUND = 'No encontramos ese número, verifícalo.';
-/** spec-21 "Aprobado por WD": el número de crédito tiene de 4 a 10 dígitos. */
-const LENGTH_4_TO_10 = 'El número de crédito tiene de 4 a 10 dígitos';
 const CLIENTE_MENU_BODY = '👤 *Menú de cliente*\n\n¿Qué necesitas?';
 const CLIENTE_MENU_BUTTONS = [
   { id: 'CLIENTE_DATOS_PAGO', title: '💳 Datos para pagar' },
@@ -148,18 +150,37 @@ describe('C5–C6 · CLIENTE:espera_num_credito, intento fallido (no existe o es
     expect(sentTexts()).toEqual([NOT_FOUND, ASK_NUMERO]);
   });
 
+  // spec-52 (decisión del Arquitecto): sin ningún dígito es como vacío.
   it.each([
+    ['texto vacío', 'text', '', undefined],
     ['texto sin dígitos', 'text', 'hola', undefined],
-    ['dígitos sueltos', 'text', 'tengo 2 créditos', undefined],
-    // spec-21 "Inventario": 3 y 11 dígitos quedan fuera del rango (literales).
-    ['3 dígitos', 'text', '123', undefined],
-    ['11 dígitos', 'text', '12345678901', undefined],
+    ['una pregunta', 'text', '¿cuál es?', undefined],
     ['un botón tocado (antes rareza #2)', 'interactive', '💳 Datos para pagar', 'CLIENTE_DATOS_PAGO']
-  ])('rareza #3: %s → "El número de crédito tiene de 4 a 10 dígitos", sin buscar ni gastar intento', async (_label, type, text, interactiveBtnId) => {
+  ])('spec-52: %s → vuelve a pedir el número, sin buscar ni gastar intento', async (_label, type, text, interactiveBtnId) => {
     await run({ stage: ESPERA_NUM, type, text, interactiveBtnId, slots: { cliente: { purpose: 'datos_pago' } } });
-    expect(sentTexts()).toEqual([LENGTH_4_TO_10]);
+    expect(sentTexts()).toEqual([ASK_NUMERO]);
     expect(clienteMocks.creditFindOne).not.toHaveBeenCalled();
     expect([statePatches(), verificationAttempts]).toEqual([[], []]);
+  });
+
+  // spec-52 (cambio declarado; antes "El número de crédito tiene de 4 a 10 dígitos" y no contaba).
+  it.each([
+    ['3 dígitos', '123'],
+    ['11 dígitos', '12345678901'],
+    ['3 dígitos con guion', '12-3'],
+    ['un dígito suelto en una frase', 'tengo 2 créditos']
+  ])('spec-52: %s → "No encontramos…" + pide el número, cuenta como intento y no consulta la base', async (_label, text) => {
+    await run({ stage: ESPERA_NUM, type: 'text', text, slots: { cliente: { purpose: 'datos_pago' } } });
+    expect(sentTexts()).toEqual([NOT_FOUND, ASK_NUMERO]);
+    expect(clienteMocks.creditFindOne).not.toHaveBeenCalled();
+    expect([statePatches(), verificationAttempts]).toEqual([[], [{ waId: WAID, at: T0 }]]);
+  });
+});
+
+describe('spec-52 · ningún texto del bot dice cuántos dígitos tiene un número de crédito', () => {
+  it('ningún texto de las constantes del flujo de cliente menciona "dígitos"', () => {
+    const texts = Object.values(clienteConstants).filter((value) => typeof value === 'string');
+    expect(texts.filter((text) => /d[ií]gito/i.test(text))).toEqual([]);
   });
 });
 

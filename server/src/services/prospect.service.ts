@@ -114,7 +114,7 @@ export async function restartProspect(input: ProspectLookupInput): Promise<Prosp
       },
       $unset: PROSPECT_ANSWERS_RESET
     },
-    { upsert: true, new: true }
+    { upsert: true, returnDocument: "after" }
   ).lean<ProspectLean>();
   if (!restarted) throw new Error("Mongo no devolvió el prospecto después del upsert");
   return restarted;
@@ -130,7 +130,7 @@ export async function advanceProspect(input: ProspectAdvanceInput): Promise<Pros
   return Prospect.findOneAndUpdate(
     { waId, step: from, outcome: PROSPECT_IN_PROGRESS },
     { $set: { ...input.set, step: to }, $addToSet: { flags: { $each: [...(input.flags ?? [])] } } },
-    { new: true }
+    { returnDocument: "after" }
   ).lean<ProspectLean>();
 }
 
@@ -171,7 +171,7 @@ export async function closeProspectForBlock(input: ProspectBlockCloseInput): Pro
   const previous = await Prospect.findOneAndUpdate(
     closableProspectFilter({ waId, at }),
     { $set: { step: "DONE", outcome: PROSPECT_BLOCKED, finishedAt: at } },
-    { new: false, projection: { outcome: 1 } }
+    { returnDocument: "before", projection: { outcome: 1 } }
   ).lean<ProspectOutcomeLean>();
   return previous?.outcome ?? null;
 }
@@ -188,7 +188,7 @@ export async function addProspectPhoto(input: AddProspectPhotoInput): Promise<Pr
   const prospect = await Prospect.findOneAndUpdate(
     { waId, step: "PHOTOS", outcome: PROSPECT_IN_PROGRESS, "businessPhotos.hash": { $ne: photo.hash }, [LAST_PHOTO_FIELD]: { $exists: false } },
     { $push: { businessPhotos: photo }, $set: { lastPhotoAt: new Date() } },
-    { new: true }
+    { returnDocument: "after" }
   ).lean<ProspectLean>();
   if (prospect) return { kind: "ADDED", prospect };
   const repeated = await Prospect.exists({ waId, step: "PHOTOS", outcome: PROSPECT_IN_PROGRESS, "businessPhotos.hash": photo.hash });
@@ -225,7 +225,7 @@ export async function claimPhotosNotice(input: ProspectPhotosNoticeClaimInput): 
   return Prospect.findOneAndUpdate(
     { _id: input.prospectId, ...photosNoticeFilter({ cutoff: input.cutoff }) },
     [{ $set: { photosNoticeCount: { $size: "$businessPhotos" } } }],
-    { updatePipeline: true, new: true, projection: { waId: 1, businessPhotos: 1 } }
+    { updatePipeline: true, returnDocument: "after", projection: { waId: 1, businessPhotos: 1 } }
   ).lean<ProspectPhotosNoticeLean>();
 }
 

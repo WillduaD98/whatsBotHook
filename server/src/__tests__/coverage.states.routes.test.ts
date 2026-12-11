@@ -108,7 +108,7 @@ describe('PATCH /api/coverage/states/:id: nombre', () => {
 
     expect(result.status).toBe(200);
     expect(JSON.parse(result.text)).toStrictEqual({ ...GTO_DTO, name: 'Gto' });
-    expect(db.state.findOneAndUpdate).toHaveBeenCalledWith(expect.anything(), { $set: { name: 'Gto', nameKey: 'gto' } }, { new: true });
+    expect(db.state.findOneAndUpdate).toHaveBeenCalledWith(expect.anything(), { $set: { name: 'Gto', nameKey: 'gto' } }, { returnDocument: 'after' });
     expect(db.counter.findOneAndUpdate).not.toHaveBeenCalled();
     expectChangeLogged({ action: 'UPDATE', entity: 'STATE', entityId: GTO_ID, summaryIncludes: 'Gto' });
   });
@@ -132,7 +132,7 @@ describe('PATCH /api/coverage/states/:id: activar y desactivar', () => {
     expect(result.status).toBe(200);
     expect(JSON.parse(result.text)).toStrictEqual({ ...JAL_DTO, active: true });
     expectReserved({ key: STATES_KEY });
-    expect(db.state.findOneAndUpdate).toHaveBeenCalledWith(expect.anything(), { $set: { active: true } }, { new: true });
+    expect(db.state.findOneAndUpdate).toHaveBeenCalledWith(expect.anything(), { $set: { active: true } }, { returnDocument: 'after' });
     expect(writeFilter({ model: db.state, call: 0 })).toStrictEqual({ _id: JAL_ID, active: false });
     expectNotReleased();
     expectChangeLogged({ action: 'ACTIVATE', entity: 'STATE', entityId: JAL_ID, summaryIncludes: 'Jalisco' });
@@ -181,7 +181,7 @@ describe('PATCH /api/coverage/states/:id: activar y desactivar', () => {
 
     expect(result.status).toBe(200);
     expect(JSON.parse(result.text)).toStrictEqual({ ...GTO_DTO, active: false });
-    expect(db.state.findOneAndUpdate).toHaveBeenCalledWith(expect.anything(), { $set: { active: false } }, { new: true });
+    expect(db.state.findOneAndUpdate).toHaveBeenCalledWith(expect.anything(), { $set: { active: false } }, { returnDocument: 'after' });
     expect(writeFilter({ model: db.state, call: 0 })).toStrictEqual({ _id: GTO_ID, active: true });
     expectReleased({ key: STATES_KEY });
     expect(db.counter.findOneAndUpdate).not.toHaveBeenCalled();

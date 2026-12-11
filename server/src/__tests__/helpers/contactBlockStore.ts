@@ -124,7 +124,7 @@ function updateOneBlock(filter: ContactBlockFilterFixture, update: ContactBlockU
   return insertUpserted({ waId: filter.waId, update });
 }
 
-/** Actualiza el primero que cumple y devuelve el documento de antes, o el de después con `new: true`; `null` si no hay. */
+/** Actualiza el primero que cumple y devuelve el documento de antes, o el de después con `returnDocument: 'after'`; `null` si no hay. */
 function findOneAndUpdateBlock(filter: ContactBlockFilterFixture, update: ContactBlockUpdateFixture, options: ContactBlockFindOneAndUpdateOptionsFixture) {
   return {
     lean: () => {
@@ -132,7 +132,7 @@ function findOneAndUpdateBlock(filter: ContactBlockFilterFixture, update: Contac
       if (!found) return Promise.resolve(null);
       const previous = { ...found };
       Object.assign(found, update.$set);
-      return Promise.resolve(options.new ? { ...found } : previous);
+      return Promise.resolve(options.returnDocument === 'after' ? { ...found } : previous);
     }
   };
 }

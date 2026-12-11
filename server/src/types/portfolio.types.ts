@@ -11,8 +11,7 @@ import type {
   portfolioReminderBodySchema
 } from "../schemas/portfolio.schema.js";
 import type { PORTFOLIO_RENEWALS_TAB, PORTFOLIO_SETTLED_TAB, PORTFOLIO_TABS } from "../shared/creditPayment.constants.js";
-import type { PILOTO_REMINDER_BENEFITS, PILOTO_REMINDER_TEMPLATES_BY_DAYS_LEFT } from "../shared/portfolio.constants.js";
-import type { CreditLean } from "./credit.types.js";
+import type { PILOTO_REMINDER_TEMPLATES_BY_DAYS_LEFT } from "../shared/portfolio.constants.js";
 import type { CreditPaymentApplication, CreditPaymentLean, CreditPaymentMutateOutcome, CreditPaymentShortfall } from "./creditPayment.types.js";
 import type { CreditPaymentProgress } from "./creditProgress.types.js";
 import type { CalendarDay } from "./date.types.js";
@@ -20,6 +19,7 @@ import type { InvalidDataCode } from "./domainError.types.js";
 import type { MessageDeliveryError, MessageDeliveryErrorDto, MessageDeliveryStatus } from "./panelMessage.types.js";
 import type { PaymentReminderField, PaymentReminderKind } from "./paymentReminder.types.js";
 import type { PendingProofCounts } from "./proofLink.types.js";
+import type { ReminderPrefsDto } from "./reminderPrefs.types.js";
 import type { WaId } from "./whatsapp.types.js";
 
 /**
@@ -195,45 +195,18 @@ export type AmountUpdateBody = z.output<typeof amountUpdateBodySchema>;
 /** Cuerpo de "Recordatorio" ya validado. */
 export type PortfolioReminderBody = z.output<typeof portfolioReminderBodySchema>;
 
-/** Uno de los 2 beneficios fijos de la plantilla del piloto de 2 días antes (spec-27). */
-export type PilotoReminderBenefit = (typeof PILOTO_REMINDER_BENEFITS)[number];
-
 /** Plantilla del piloto que manda "Recordatorio" de 2 días antes al día de pago (spec-27). */
 export type PilotoReminderTemplate = (typeof PILOTO_REMINDER_TEMPLATES_BY_DAYS_LEFT)[number];
 
-/** Entrada de `sendPortfolioReminder`: el crédito, el pago que vio el panel y el beneficio elegido (solo para −2). */
-export type PortfolioReminderInput = {
-  numeroCredito: string;
-  dueDay: CalendarDay;
-  benefit?: PilotoReminderBenefit | undefined;
-};
-
 /**
- * Qué hace "Recordatorio" según los días respecto del pago (spec-27, §9a): aún no toca (faltan más de 2), la plantilla
- * del piloto (de −2 al día de pago) o el aviso genérico de atraso (1 día o más).
+ * Qué hace "Recordatorio" hoy (spec-27, spec-50, §9a): nada si hoy no es día hábil, aún no toca (faltan más de 2), la
+ * plantilla del piloto (de −2 al día de pago) o el aviso genérico de atraso (1 día o más).
  */
 export type PortfolioReminderPlan =
+  | { kind: "DIA_INHABIL" }
   | { kind: "NOT_YET" }
   | { kind: "PILOTO"; template: PilotoReminderTemplate }
   | { kind: "GENERIC"; reminderKind: PaymentReminderKind };
-
-/** Entrada del envío del recordatorio ya validado: el crédito activo, su teléfono, su pago y el beneficio. */
-export type PortfolioReminderSendInput = {
-  credit: CreditLean;
-  waId: WaId;
-  payment: CreditPaymentLean;
-  benefit?: PilotoReminderBenefit | undefined;
-};
-
-/** Entrada del envío con la plantilla del piloto: lo del envío y qué plantilla toca. */
-export type PilotoReminderSendInput = PortfolioReminderSendInput & {
-  template: PilotoReminderTemplate;
-};
-
-/** Entrada del envío con el aviso genérico de atraso: lo del envío y qué aviso toca. */
-export type GenericReminderSendInput = PortfolioReminderSendInput & {
-  reminderKind: PaymentReminderKind;
-};
 
 /** Entrada de la respuesta con el renglón tras una acción: la respuesta de Express y el crédito. */
 export type PortfolioRowResponseInput = {
@@ -254,9 +227,18 @@ export type PortfolioRowDtoInput = PortfolioRowWithProofs & {
   today: CalendarDay;
 };
 
-/** Entrada de `reminderKindFor`: los días desde la fecha de pago (negativo = al corriente, 0 = vence hoy). */
+/**
+ * Entrada de `reminderKindFor` y `portfolioReminderPlanFor`: los días hábiles respecto del pago (negativo = faltan,
+ * 0 = vence hoy, positivo = atraso; spec-50, `reminderBusinessDayOffset`).
+ */
 export type ReminderKindInput = {
   lateDays: number;
+};
+
+/** Entrada de `reminderBusinessDayOffset` y `reminderPlanForDay`: el día del pago y hoy, en México. */
+export type ReminderDayOffsetInput = {
+  dueDay: CalendarDay;
+  today: CalendarDay;
 };
 
 /** Entrada de la suma de pagos aplicados. */
@@ -271,11 +253,12 @@ export type ReminderFieldsInput = {
 };
 
 /**
- * Lo que hará "Recordatorio" para el panel (spec-27): aún no toca (botón deshabilitado), la plantilla del piloto (y si
- * pide elegir el beneficio) o el aviso genérico de atraso con su nombre en Meta y los datos que manda (de
- * `PAYMENT_REMINDER_REQUIRED_FIELDS`, la misma tabla del envío), para que el panel diga solo esos.
+ * Lo que hará "Recordatorio" para el panel (spec-27, spec-50): hoy no es día hábil o aún no toca (botón deshabilitado),
+ * la plantilla del piloto (y si lleva el beneficio) o el aviso genérico de atraso con su nombre en Meta y los datos que
+ * manda (de `PAYMENT_REMINDER_REQUIRED_FIELDS`, la misma tabla del envío), para que el panel diga solo esos.
  */
 export type PortfolioReminderDto =
+  | { kind: "DIA_INHABIL" }
   | { kind: "NOT_YET" }
   | { kind: "PILOTO"; template: PilotoReminderTemplate; needsBenefit: boolean }
   | { kind: "GENERIC"; reminderKind: PaymentReminderKind; template: string; fields: readonly PaymentReminderField[] };
@@ -318,6 +301,8 @@ export type PortfolioRowDto = {
   shortfall: CreditPaymentShortfall | null;
   nextDueDay: CalendarDay;
   reminder: PortfolioReminderDto;
+  /** "Con acuerdo" y el beneficio del recordatorio de 2 días (spec-50 E2). */
+  reminderPrefs: ReminderPrefsDto;
   /** El último recordatorio mandado desde la Cartera y su estado de entrega (spec-40); `null` si no tiene. */
   lastReminder: PortfolioLastReminderDto | null;
 };
@@ -359,11 +344,14 @@ export type PortfolioErrorCode =
   | "RECORDATORIO_AUN_NO"
   | "SIN_DATOS_PILOTO"
   | "SIN_MONTO_POR_COBRAR"
-  | "FALTA_BENEFICIO_RECORDATORIO"
   | "CREDITO_NO_ENCONTRADO"
   | "TELEFONO_INVALIDO"
   | "TELEFONO_EN_USO"
-  | "CREDITO_LIQUIDADO";
+  | "CREDITO_LIQUIDADO"
+  | "DIA_PASADO"
+  | "DIA_INHABIL"
+  | "RECORDATORIO_YA_ENVIADO"
+  | "RECORDATORIO_SALIENDO";
 
 /** Entrada del constructor de `PortfolioError`. */
 export type PortfolioErrorInput = {

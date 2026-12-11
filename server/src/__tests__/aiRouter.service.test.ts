@@ -90,7 +90,7 @@ describe('routeUnknownText', () => {
       buildAiRouterCallUpdate({ now: NOW, windowMs: 3_600_000, maxCalls: 10 }),
       // Arquitecto (spec-23): el tope no mueve Conversation.updatedAt.
       // spec-39 (cambio declarado): mongoose 9 exige `updatePipeline: true` en cada escritura con pipeline.
-      { new: true, projection: { aiRouterCalls: 1 }, timestamps: false, updatePipeline: true }
+      { returnDocument: 'after', projection: { aiRouterCalls: 1 }, timestamps: false, updatePipeline: true }
     ]]);
     expect(fakes.classify).toHaveBeenCalledWith({ text: 'a q cuenta deposito' });
   });

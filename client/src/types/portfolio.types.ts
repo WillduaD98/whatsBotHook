@@ -1,6 +1,6 @@
 // Types de la pantalla "Cartera" (spec-18 B1): lo que manda el servidor (salen de los schemas con `z.output`), las
-// llamadas, el estado de la lista y de sus diálogos ("Pago físico", "Actualizar monto", "Recordatorio") y las props de
-// sus piezas. Solo types (§25); los valores viven en lib/portfolio.ts.
+// llamadas, el estado de la lista y de sus diálogos ("Pago físico", "Actualizar monto", "Recordatorio", "Con acuerdo")
+// y las props de sus piezas. Solo types (§25); los valores viven en lib/portfolio.ts.
 import type { z } from 'zod';
 import type { PILOTO_REMINDER_BENEFITS, PILOTO_REMINDER_TEMPLATES } from '../lib/portfolioReminder';
 import type {
@@ -10,7 +10,7 @@ import type {
   reminderDeliveryStatusSchema
 } from '../schemas/portfolio.schema';
 import type { AdminPanelProps, ApiAccessInput, ApiOutcome, ApiRejection } from './api.types';
-import type { DialogSubmitOutcome } from './dialog.types';
+import type { DialogSubmitDoneInput, DialogSubmitOutcome } from './dialog.types';
 import type { PaymentProofsDialogState } from './paymentProof.types';
 
 /** Pestaña de la Cartera. */
@@ -28,9 +28,14 @@ export type PilotoReminderBenefit = (typeof PILOTO_REMINDER_BENEFITS)[number];
 /** Plantilla del piloto que manda "Recordatorio" de 2 días antes al día de pago (spec-27). */
 export type PilotoReminderTemplate = (typeof PILOTO_REMINDER_TEMPLATES)[number];
 
-/** Entrada de la elección del beneficio en el diálogo "Recordatorio". */
+/** Entrada de la elección del beneficio guardado del crédito (spec-50 E2). */
 export type PilotoReminderBenefitInput = {
   benefit: PilotoReminderBenefit;
+};
+
+/** Entrada de "Con acuerdo" (spec-50 E2): activarlo o quitarlo. */
+export type ReminderAgreementConfirmInput = {
+  on: boolean;
 };
 
 /** Respuesta de `GET /api/portfolio`. */
@@ -63,17 +68,23 @@ export type PortfolioActionRequestInput = Pick<AdminPanelProps, 'authToken'> & {
   dueDay: string;
 };
 
-/** Entrada de "Recordatorio": el pago que se ve y, para la plantilla de 2 días antes, el beneficio elegido. */
-export type PortfolioReminderRequestInput = PortfolioActionRequestInput & {
-  benefit: PilotoReminderBenefit | null;
-};
+/** Entrada de "Recordatorio": el pago que se ve (el beneficio de la de 2 días antes lo pone el servidor, spec-50). */
+export type PortfolioReminderRequestInput = PortfolioActionRequestInput;
 
 /** Entrada del envío de una acción de un renglón: la acción, su ruta (`amount`…), su método y su cuerpo. */
 export type PortfolioRowActionInput = Pick<PortfolioActionRequestInput, 'authToken' | 'numeroCredito'> & {
-  path: 'physical-payment' | 'amount' | 'phone';
-  method: 'POST' | 'PATCH';
-  body: Readonly<Record<string, string | number>>;
+  path: 'physical-payment' | 'amount' | 'phone' | 'agreement' | 'reminder-benefit';
+  method: 'POST' | 'PATCH' | 'PUT';
+  body: Readonly<Record<string, string | number | boolean>>;
 };
+
+/** Entrada de "Con acuerdo" al servidor: el crédito, activarlo o quitarlo y la sesión. */
+export type ReminderAgreementRequestInput = Pick<PortfolioActionRequestInput, 'authToken' | 'numeroCredito'> &
+  ReminderAgreementConfirmInput;
+
+/** Entrada del beneficio al servidor: el crédito, el beneficio y la sesión. */
+export type ReminderBenefitRequestInput = Pick<PortfolioActionRequestInput, 'authToken' | 'numeroCredito'> &
+  PilotoReminderBenefitInput;
 
 /** Entrada de "Teléfono" (spec-41): el crédito y el teléfono tal como se escribió (lo normaliza el servidor). */
 export type CreditPhoneRequestInput = Pick<PortfolioActionRequestInput, 'authToken' | 'numeroCredito'> & {
@@ -130,7 +141,7 @@ export type AmountTextInput = {
 };
 
 /** Diálogo abierto de la Cartera: cuál y de qué renglón. */
-export type PortfolioDialogKind = 'physical' | 'amount' | 'reminder' | 'phone';
+export type PortfolioDialogKind = 'physical' | 'amount' | 'reminder' | 'phone' | 'agreement';
 
 /** El diálogo abierto y su renglón. */
 export type PortfolioOpenDialog = PortfolioRowInput & {
@@ -206,15 +217,43 @@ export type PortfolioActionsState = {
   confirmAmount: (input: AmountUpdateConfirmInput) => Promise<void>;
   confirmReminder: () => Promise<void>;
   confirmPhone: (input: PhoneUpdateConfirmInput) => Promise<void>;
-  /** El beneficio elegido para la plantilla de 2 días antes (`null` si aún no se elige). */
-  benefit: PilotoReminderBenefit | null;
-  chooseBenefit: (input: PilotoReminderBenefitInput) => void;
+  /** "Con acuerdo" (spec-50 E2): se guarda al cambiarlo y el diálogo sigue abierto con el renglón ya cambiado. */
+  confirmAgreement: (input: ReminderAgreementConfirmInput) => Promise<void>;
+  /** El beneficio guardado de la plantilla de 2 días antes (spec-50 E2): igual que "Con acuerdo". */
+  confirmBenefit: (input: PilotoReminderBenefitInput) => Promise<void>;
+};
+
+/** Entrada de cómo termina un diálogo de la Cartera: cómo cambiar el diálogo abierto y qué hacer al guardar. */
+export type PortfolioDialogClosersInput = {
+  setDialog: (dialog: PortfolioOpenDialog | null) => void;
+  onSaved: () => void;
+};
+
+/**
+ * Cómo termina un diálogo: cerrarlo sin guardar, cerrarlo tras guardar o dejar "Con acuerdo" abierto con el renglón que
+ * respondió el servidor (spec-50 E2).
+ */
+export type PortfolioDialogClosers = {
+  close: () => void;
+  done: () => void;
+  keepOpen: (input: DialogSubmitDoneInput<PortfolioRowDto>) => void;
+};
+
+/** Props de la elección del beneficio guardado: el que está guardado, si se está guardando y qué hacer al elegir. */
+export type PortfolioBenefitChoiceProps = {
+  value: PilotoReminderBenefit;
+  disabled: boolean;
+  onChoose: (input: PilotoReminderBenefitInput) => void;
 };
 
 /** Props del encabezado: la búsqueda, volver a los chats y los dos contadores de comprobantes por revisar (spec-37). */
 export type PortfolioHeaderProps = {
   list: PortfolioListState;
   proofs: PaymentProofsDialogState;
+  /** Abre la ventana "Días inhábiles" (spec-50 E1). */
+  onOpenCalendar: () => void;
+  /** Abre la ventana "Recordatorios no enviados" (spec-50 E3). */
+  onOpenNotSent: () => void;
   onBack: () => void;
 };
 

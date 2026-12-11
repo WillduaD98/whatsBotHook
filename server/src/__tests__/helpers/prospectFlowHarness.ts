@@ -137,7 +137,7 @@ export function expectAdvanced(input: ExpectedAdvanceInput): void {
   expect(prospectMocks.prospect.findOneAndUpdate).toHaveBeenCalledWith(
     { waId: PROSPECT_WAID, step: input.from, outcome: 'EN_CURSO' },
     { $set: { ...input.set, step: input.to }, $addToSet: { flags: { $each: [...(input.flags ?? [])] } } },
-    { new: true }
+    { returnDocument: 'after' }
   );
 }
 

@@ -69,7 +69,7 @@ describe('POST /api/prospects/:id/confirm · confirma y manda C2', () => {
     expect(panelProspectDb.prospect.findOneAndUpdate).toHaveBeenCalledWith(
       { _id: AWAITING_VISIT._id, step: 'AWAITING_VISIT', outcome: 'POR_CONFIRMAR' },
       { $set: { step: 'DONE', outcome: 'CITA_CONFIRMADA', visitDate: '2026-12-10', confirmedBy: PANEL_USER, confirmedAt: new Date(NOW_FRIDAY_NOON_MX) } },
-      { new: true }
+      { returnDocument: 'after' }
     );
     expect(panelProspectDb.conversation.updateOne).toHaveBeenCalledWith(
       { waId: PROSPECT_WAID, stage: 'PROSPECTO' },
@@ -116,7 +116,7 @@ describe('POST /api/prospects/:id/confirm · confirma y manda C2', () => {
     expect(panelProspectDb.prospect.findOneAndUpdate).toHaveBeenCalledWith(
       expect.anything(),
       { $set: { step: 'DONE', outcome: 'CITA_CONFIRMADA', visitDate: '2026-12-10', confirmedBy: PANEL_USER, confirmedAt: new Date(NOW_FRIDAY_NOON_MX) } },
-      { new: true }
+      { returnDocument: 'after' }
     );
   });
 });

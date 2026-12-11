@@ -63,7 +63,7 @@ export async function markAttended(input: ConversationIdInput): Promise<void> {
   const updated = await Conversation.findOneAndUpdate(
     { _id: input.conversationId, ...ATTENTION_TAB_FILTER },
     buildAttendedUpdate(),
-    { ...QUEUE_WRITE_OPTIONS, updatePipeline: true, new: true, projection: { _id: 1 } }
+    { ...QUEUE_WRITE_OPTIONS, updatePipeline: true, returnDocument: "after", projection: { _id: 1 } }
   ).lean<ConversationIdLean>();
   if (!updated) throw new FunnelError({ funnelCode: "ATENCION_YA_CERRADA" });
 }

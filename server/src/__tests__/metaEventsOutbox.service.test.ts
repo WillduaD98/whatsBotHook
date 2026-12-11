@@ -180,7 +180,7 @@ describe('claimNextMetaEvent · reclamo atómico', () => {
     expect(fakes.eventFindOneAndUpdate.mock.calls).toStrictEqual([[
       { status: 'PENDING', nextAttemptAt: { $lte: NOW } },
       { $set: { nextAttemptAt: new Date('2026-12-08T12:02:00.000Z') }, $inc: { attempts: 1 } },
-      { sort: { nextAttemptAt: 1 }, new: true }
+      { sort: { nextAttemptAt: 1 }, returnDocument: 'after' }
     ]]);
   });
 

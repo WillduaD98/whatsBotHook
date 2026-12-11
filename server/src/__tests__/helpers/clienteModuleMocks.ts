@@ -91,7 +91,7 @@ export const clienteMocks = {
   paymentProofLean: vi.fn(),
   paymentProofCountDocuments: vi.fn(),
   // Revisión del asesor (spec-05 E4) y "Descartar" (spec-40): `findOneAndUpdate({ _id, status… }, update).lean()`
-  // condicionada a su estado. La revisión devuelve el documento ANTERIOR; descartar, el nuevo (`new: true`).
+  // condicionada a su estado. La revisión devuelve el documento ANTERIOR; descartar, el nuevo (`returnDocument: 'after'`).
   paymentProofWriteById: vi.fn((_filter: FakeFilter, _update: FakeFilter, _options?: FakeFilter): Promise<object | null> => Promise.resolve(null)),
   paymentProofExists: vi.fn((_filter: FakeFilter): Promise<object | null> => Promise.resolve(null)),
   // spec-19: el comprobante leído antes de rechazarlo (`findById().lean()`) y el rechazado del botón (`findOne().lean()`).

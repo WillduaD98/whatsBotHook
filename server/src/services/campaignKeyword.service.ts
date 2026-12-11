@@ -117,7 +117,7 @@ export async function setCampaignKeywordActive(input: SetCampaignKeywordActiveIn
   const changed = await CampaignKeywordModel.findOneAndUpdate(
     { _id: input.id, active: !input.active },
     { $set: { active: input.active }, $push: { history: { action, at: new Date() } } },
-    { new: true }
+    { returnDocument: "after" }
   ).lean<CampaignKeywordLean>();
   const current = changed ?? (await CampaignKeywordModel.findById(input.id).lean<CampaignKeywordLean>());
   if (!current) return { found: false };

@@ -166,7 +166,7 @@ export async function registerUnknownMessage(input: AttentionLookupInput): Promi
   const updated = await Conversation.findOneAndUpdate(
     { waId: normalizeTo({ waId: input.waId }) },
     { $inc: { consecutiveUnknown: 1 } },
-    { new: true, projection: { consecutiveUnknown: 1 } }
+    { returnDocument: "after", projection: { consecutiveUnknown: 1 } }
   ).lean<UnknownCountLean>();
   return updated?.consecutiveUnknown ?? 1;
 }

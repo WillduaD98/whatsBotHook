@@ -74,7 +74,7 @@ function expectPhotoPushed(input: PhotoPushedInput): void {
       'businessPhotos.2': { $exists: false }
     },
     { $push: { businessPhotos: photo }, $set: { lastPhotoAt: expect.any(Date) } },
-    { new: true }
+    { returnDocument: 'after' }
   );
 }
 
@@ -152,7 +152,7 @@ describe('F1 · las 3 fotos, todas juntas', () => {
     expect(prospectMocks.prospect.findOneAndUpdate).toHaveBeenLastCalledWith(
       { waId: PROSPECT_WAID, step: 'PHOTOS', outcome: 'EN_CURSO' },
       { $set: { step: 'FULL_NAME' }, $addToSet: { flags: { $each: [] } } },
-      { new: true }
+      { returnDocument: 'after' }
     );
     expect(prospectMocks.prospect.findOneAndUpdate).toHaveBeenCalledTimes(4);
     expect(prospectMocks.prospect.exists).toHaveBeenCalledWith({ waId: { $ne: PROSPECT_WAID }, 'businessPhotos.hash': FACADE_HASH });
@@ -168,7 +168,7 @@ describe('F1 · las 3 fotos, todas juntas', () => {
     expect(prospectMocks.prospect.findOneAndUpdate).toHaveBeenCalledWith(
       expect.objectContaining({ step: 'PHOTOS' }),
       { $push: { businessPhotos: { mediaUrl: '/uploads/foto.png', hash: expect.any(String), kind: 'png' } }, $set: { lastPhotoAt: expect.any(Date) } },
-      { new: true }
+      { returnDocument: 'after' }
     );
     expect(sentInOrder()).toStrictEqual([]);
   });

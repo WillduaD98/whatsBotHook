@@ -4,7 +4,7 @@ import type { z } from "zod";
 import type { paymentReminderBodySchema } from "../schemas/paymentReminder.schema.js";
 import type { PAYMENT_REMINDER_KINDS } from "../shared/paymentReminder.constants.js";
 import type { CreditNumber } from "./credit.types.js";
-import type { WaId } from "./whatsapp.types.js";
+import type { TemplateSender, WaId } from "./whatsapp.types.js";
 
 /** Tipo de recordatorio (`antes`, `hoy`, `atraso`, `atraso2`, `atrasolargo`). */
 export type PaymentReminderKind = (typeof PAYMENT_REMINDER_KINDS)[number];
@@ -36,6 +36,8 @@ export type PaymentReminderInput = {
   kind: PaymentReminderKind;
   fields: PaymentReminderFields;
   numeroCredito?: CreditNumber | undefined;
+  /** Quién lo manda; sin él, una persona del panel (spec-50 E3: el barrido no deja la hora del equipo). */
+  sentBy?: TemplateSender | undefined;
 };
 
 /** Lectura del POST: el recordatorio a mandar, o el mensaje del 400. */

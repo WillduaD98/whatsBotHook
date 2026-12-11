@@ -44,7 +44,7 @@ export async function upsertConversation(input: WaIdInput) {
       $setOnInsert: { waId, subscriptionStatus: NEW_CONVERSATION_SUBSCRIPTION },
       $set: { lastUserInteractionAt: new Date() }
     },
-    { new: true, upsert: true }
+    { returnDocument: "after", upsert: true }
   );
 }
 
@@ -121,7 +121,7 @@ export async function saveOutgoingMessage(input: OutgoingMessageRecordInput) {
 
 /** Cambia lo que traiga `patch` en la conversación del teléfono y la devuelve ya cambiada (`null` si no existe). */
 export async function updateConversationState(input: ConversationStateUpdateInput) {
-  return Conversation.findOneAndUpdate({ waId: normalizeTo({ waId: input.waId }) }, { $set: input.patch }, { new: true });
+  return Conversation.findOneAndUpdate({ waId: normalizeTo({ waId: input.waId }) }, { $set: input.patch }, { returnDocument: "after" });
 }
 
 /** Si el estatus que llegó es uno de entrega conocido. */

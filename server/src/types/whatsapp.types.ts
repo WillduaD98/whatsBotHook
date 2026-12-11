@@ -12,6 +12,12 @@ import type { SchemaIssueField } from "./schema.types.js";
  */
 export type WaId = string;
 
+/**
+ * Quién manda una plantilla de la Cartera (spec-50 E3, Q2): una persona del panel (`TEAM`, deja la hora del último
+ * mensaje del equipo, spec-34) o el barrido automático de recordatorios (`SWEEP`, no la deja).
+ */
+export type TemplateSender = "TEAM" | "SWEEP";
+
 /** Entrada de `normalizeTo` y `waIdVariants` (utils/normalize.ts): un número de WhatsApp en cualquier formato. */
 export type WaIdInput = {
   waId: WaId;

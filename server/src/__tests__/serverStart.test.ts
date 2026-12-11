@@ -50,7 +50,32 @@ describe('arranque del server (hoy)', () => {
     expect(serverStart.logAiRouterStatus).toHaveBeenCalledTimes(1);
   });
 
+  // spec-53: el barrido de recordatorios a prospectos atorados arranca (una vez) y el server escucha. Su lugar en el orden
+  // no es regla de negocio (Arquitecto): no se fija.
+  it('arranca el barrido de recordatorios a prospectos atorados', async () => {
+    await startServer();
+    expect([serverStart.startProspectReminderSweep.mock.calls.length, serverStart.listen.mock.calls.length]).toStrictEqual([1, 1]);
+  });
+
+  // spec-50 E1: el calendario (días agregados y quitados) se carga antes de escuchar; con uno incompleto se contarían mal
+  // los atrasos, así que si falla el server no arranca.
+  // spec-50 E3: el barrido de recordatorios de pago arranca (una vez) y el server escucha. Su lugar en el orden no es
+  // regla de negocio (Arquitecto, spec-53): no se fija.
+  it('arranca el barrido de recordatorios de pago', async () => {
+    await startServer();
+    expect([serverStart.startPaymentReminderSweep.mock.calls.length, serverStart.listen.mock.calls.length]).toStrictEqual([1, 1]);
+  });
+
+  it('carga el calendario una vez antes de escuchar', async () => {
+    await startServer();
+    expect(serverStart.loadCalendarOverrides).toHaveBeenCalledTimes(1);
+    expect(serverStart.loadCalendarOverrides.mock.invocationCallOrder[0]).toBeLessThan(serverStart.listen.mock.invocationCallOrder[0] ?? 0);
+  });
+
   it.each([
+    ['el calendario', () => serverStart.loadCalendarOverrides.mockRejectedValue(new Error('Mongo caído'))],
+    // spec-50 E3 R1 (F2): si no se puede leer el día de arranque de los recordatorios de pago, el server no arranca.
+    ['el día de arranque de los recordatorios de pago', () => serverStart.startPaymentReminderSweep.mockRejectedValue(new Error('Mongo caído'))],
     ['el worker', () => serverStart.startWebhookWorker.mockRejectedValue(new Error('Mongo caído'))],
     ['el barrido (primera pasada)', () => serverStart.startAsesorSweep.mockRejectedValue(new Error('Mongo caído'))]
   ])('falla %s al arrancar → no escucha y sale con código 1', async (_label, fail) => {

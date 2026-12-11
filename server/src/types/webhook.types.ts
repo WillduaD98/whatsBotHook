@@ -57,6 +57,11 @@ export type TimedEnvelopePairInput = {
   second: TimedInboundEnvelope;
 };
 
+/** Entrada de `claimNextEvent` (webhookWorker): el teléfono cuya cola se está drenando. */
+export type ClaimNextEventInput = {
+  waId: WaId;
+};
+
 /** Entrada de `enqueueInboundMessages`: los mensajes de un envío, ya en el orden en que se atienden. */
 export type InboundMessagesInput = {
   envelopes: readonly InboundMessageEnvelope[];

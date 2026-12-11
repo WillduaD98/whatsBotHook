@@ -1,7 +1,7 @@
 // Endpoints REST de la pantalla Cartera (spec-18 B1): la pestaña con sus conteos, "Pago físico", "Actualizar monto",
-// "Recordatorio" y la corrección del teléfono (spec-41). Handlers delgados (§7): leen `req` con su mapper (Zod),
-// toman el actor del token, delegan y responden el DTO. Los `PortfolioError` (400/404/409) y cualquier falla llegan
-// al errorHandler por `asyncHandler`.
+// "Recordatorio", la corrección del teléfono (spec-41) y "Con acuerdo" y el beneficio (spec-50 E2). Handlers delgados
+// (§7): leen `req` con su mapper (Zod), toman el actor del token, delegan y responden el DTO. Los `PortfolioError`
+// (400/404/409) y cualquier falla llegan al errorHandler por `asyncHandler`.
 import type { Request, Response } from "express";
 import { panelActorOf } from "../mappers/authUser.mapper.js";
 import { toCreditPhoneBody } from "../mappers/creditPhone.mapper.js";
@@ -14,6 +14,7 @@ import {
   toPortfolioReminderBody,
   toPortfolioRowDto
 } from "../mappers/portfolio.mapper.js";
+import { toReminderAgreementBody, toReminderBenefitBody } from "../mappers/reminderPrefs.mapper.js";
 import {
   readPortfolioPage,
   readPortfolioRow,
@@ -22,6 +23,7 @@ import {
   sendPortfolioReminder
 } from "../services/portfolio.service.js";
 import { changeCreditPhone } from "../services/creditPhone.service.js";
+import { setReminderAgreement, setReminderBenefit } from "../services/reminderPrefs.service.js";
 import type { PortfolioRowResponseInput } from "../types/portfolio.types.js";
 import { todayInMexico } from "../utils/fecha.js";
 
@@ -63,8 +65,27 @@ export async function amountUpdateHandler(req: Request, res: Response) {
 export async function portfolioReminderHandler(req: Request, res: Response) {
   const numeroCredito = toPortfolioCreditNumber({ params: req.params });
   const body = toPortfolioReminderBody({ body: req.body });
-  await sendPortfolioReminder({ numeroCredito, ...body });
+  await sendPortfolioReminder({ numeroCredito, ...body, now: new Date() });
   return res.status(204).end();
+}
+
+/**
+ * PUT /api/portfolio/:numeroCredito/agreement   body: { on } → el renglón con "Con acuerdo" activo o quitado
+ * (spec-50 E2). Quién lo activó sale del token.
+ */
+export async function reminderAgreementHandler(req: Request, res: Response) {
+  const numeroCredito = toPortfolioCreditNumber({ params: req.params });
+  const body = toReminderAgreementBody({ body: req.body });
+  await setReminderAgreement({ numeroCredito, ...body, by: panelActorOf({ authUser: req.authUser }), now: new Date() });
+  return respondRow({ res, numeroCredito });
+}
+
+/** PUT /api/portfolio/:numeroCredito/reminder-benefit   body: { benefit } → el renglón con el beneficio guardado. */
+export async function reminderBenefitHandler(req: Request, res: Response) {
+  const numeroCredito = toPortfolioCreditNumber({ params: req.params });
+  const body = toReminderBenefitBody({ body: req.body });
+  await setReminderBenefit({ numeroCredito, ...body });
+  return respondRow({ res, numeroCredito });
 }
 
 /**

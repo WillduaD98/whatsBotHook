@@ -7,7 +7,7 @@ import type { CreditNumber } from "./credit.types.js";
 import type { InvalidDataCode } from "./domainError.types.js";
 import type { IncomingMessageContext } from "./incomingMessage.types.js";
 import type { ConversationSlots } from "./slots.types.js";
-import type { BusinessPhoneNumberId, IncomingContent, WaId } from "./whatsapp.types.js";
+import type { BusinessPhoneNumberId, IncomingContent, TemplateSender, WaId } from "./whatsapp.types.js";
 
 /** Nombre de una plantilla del piloto, tal como está dada de alta en Meta (`PILOTO_TEMPLATES`). */
 export type PilotoTemplateName = (typeof PILOTO_TEMPLATES)[number];
@@ -213,6 +213,8 @@ export type SendPilotoTemplateInput = {
 export type PilotoTemplateWithClientInput = SendPilotoTemplateInput & {
   client: PilotoClientData;
   numeroCredito?: CreditNumber | undefined;
+  /** Quién la manda; sin él, una persona del panel (spec-50 E3: el barrido no deja la hora del equipo). */
+  sentBy?: TemplateSender | undefined;
 };
 
 /**

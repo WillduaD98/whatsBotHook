@@ -47,7 +47,7 @@ export async function createCoverageCity(input: CoverageCityCreateInput): Promis
 
 /** Escribe una ciudad: solo si su `active` es el indicado (activar/desactivar condicional). */
 function writeCity(input: AreaWriteByIdInput): Promise<CoverageCityLean | null> {
-  return CoverageCity.findOneAndUpdate(toAreaWriteFilter(input), { $set: input.set }, { new: true }).lean<CoverageCityLean>();
+  return CoverageCity.findOneAndUpdate(toAreaWriteFilter(input), { $set: input.set }, { returnDocument: "after" }).lean<CoverageCityLean>();
 }
 
 /** Cambio de una ciudad (nombre y/o activo) y su registro. */

@@ -7,6 +7,7 @@ import type { Types } from "mongoose";
 import type { CREDIT_PAYMENT_CLOSERS, CREDIT_PAYMENT_KINDS, CREDIT_STREAK_CHANGES } from "../shared/creditPayment.constants.js";
 import type { CreditPaymentProgress, CreditProgressBase, CsvPaymentProgress } from "./creditProgress.types.js";
 import type { CalendarDay } from "./date.types.js";
+import type { ReminderPrefsLean } from "./reminderPrefs.types.js";
 
 /** Cómo se aplicó un pago: `PROOF` (comprobante validado) o `PHYSICAL` ("Pago físico"). */
 export type CreditPaymentKind = (typeof CREDIT_PAYMENT_KINDS)[number];
@@ -104,6 +105,8 @@ export type CreditPaymentLean = Omit<CreditPaymentState, "progressBase" | "settl
   progressBase?: CreditProgressBase | null;
   settledAt?: Date | null;
   progress?: CreditPaymentProgress | null;
+  /** Preferencias del recordatorio (spec-50 E2); faltan en los documentos de antes (ver `reminderPrefsOf`). */
+  reminderPrefs?: ReminderPrefsLean | null;
 };
 
 /** Entrada de las piezas puras que solo leen el estado de la cartera. */

@@ -168,6 +168,31 @@ describe('3 intentos fallidos por WhatsApp en las últimas 24 h', () => {
     expect(clienteMocks.creditFindOne).not.toHaveBeenCalled();
   });
 
+  // spec-52 (cambio declarado): el largo equivocado cuenta como intento; al 3º, el tope.
+  it('3 intentos de largo equivocado ("123", "12345678901", "12-3") → el 3º da el tope y regresa al menú, sin consultar la base', async () => {
+    for (const text of ['123', '12345678901']) await runFrom({ waId: WAID, stage: ESPERA_NUM, type: 'text', text, slots: {} });
+    clearSends();
+    const result = await runFrom({ waId: WAID, stage: ESPERA_NUM, type: 'text', text: '12-3', slots: {} });
+    expect(result).toEqual({ handled: true, goToMainMenu: true });
+    expect([sentTexts(), verificationAttempts.length]).toEqual([[MAX_ATTEMPTS_NO_TEL], 3]);
+    expect(clienteMocks.creditFindOne).not.toHaveBeenCalled();
+  });
+
+  it.each(['123', '12345678901', '999999'])('spec-52: con el tope, %j (con dígitos, cualquier largo) → el texto del tope, sin otro intento', async (text) => {
+    await failAttempts({ count: 3, waId: WAID });
+    clearSends();
+    await runFrom({ waId: WAID, stage: ESPERA_NUM, type: 'text', text, slots: {} });
+    expect([sentTexts(), verificationAttempts.length]).toEqual([[MAX_ATTEMPTS_NO_TEL], 3]);
+  });
+
+  // spec-52 (b), decisión del Arquitecto: queda como hoy (casi no se alcanza: al tope el cliente vuelve al menú).
+  it('spec-52: con el tope, un texto sin dígitos ("hola") → vuelve a pedir el número, sin otro intento', async () => {
+    await failAttempts({ count: 3, waId: WAID });
+    clearSends();
+    await runFrom({ waId: WAID, stage: ESPERA_NUM, type: 'text', text: 'hola', slots: {} });
+    expect([sentTexts(), verificationAttempts.length]).toEqual([[ASK_NUMERO], 3]);
+  });
+
   it('ventana móvil: 1 fallo a T0 y 2 a T0+1h; a las 24 h y 1 s del primero solo vence ese → el siguiente fallo es el 3º', async () => {
     await failAttempts({ count: 1, waId: WAID });
     vi.setSystemTime(new Date(T0.getTime() + HOUR_MS));

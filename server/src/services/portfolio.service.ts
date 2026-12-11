@@ -1,38 +1,33 @@
 // La pantalla Cartera (spec-18 B1): leer la pestaña con sus conteos (una sola consulta) y sus comprobantes por revisar
 // (spec-37, en proofLink.service), el renglón de un crédito tras una acción, si un teléfono tiene pagos atrasados
-// (detección de morosos, spec-35), y las acciones "Pago físico", "Actualizar monto" y "Recordatorio" (este con la
-// plantilla que elige el servidor por los días de atraso, mandada con `sendPaymentReminder`). Sin req/res: lo llama
+// (detección de morosos, spec-35), y las acciones "Pago físico", "Actualizar monto" y "Recordatorio" (este con el
+// núcleo de dueReminder.service, spec-50 E2, y reclamado en la bitácora antes de mandar, E3 R1). Sin req/res: lo llama
 // portfolio.controller.
 import { PortfolioError } from "../errors/PortfolioErrores.js";
-import { amountDueOf } from "../mappers/creditPaymentAmount.mapper.js";
-import { portfolioReminderPlanFor, toPortfolioPage, toReminderFields } from "../mappers/portfolio.mapper.js";
+import { manualReminderActionOf, manualReminderKey } from "../mappers/paymentReminderTurn.mapper.js";
+import { toPortfolioPage } from "../mappers/portfolio.mapper.js";
 import { Credit } from "../models/Credit.js";
 import { CreditPayment } from "../models/CreditPayment.js";
-import type { CreditLean } from "../types/credit.types.js";
-import type { AmountDueChangeInput, CreditPaymentLean, PhysicalPaymentInput } from "../types/creditPayment.types.js";
+import type { AmountDueChangeInput, PhysicalPaymentInput } from "../types/creditPayment.types.js";
+import type { DueReminderPrepareInput } from "../types/dueReminder.types.js";
 import { PORTFOLIO_LATE_TAB } from "../shared/creditPayment.constants.js";
-import { PILOTO_REMINDER_BENEFIT_TEMPLATE } from "../shared/portfolio.constants.js";
 import type {
   CreditPaymentOutcomeInput,
-  GenericReminderSendInput,
   LatePaymentLookupInput,
-  PilotoReminderSendInput,
   PortfolioFacetLean,
   PortfolioPageLean,
   PortfolioReadInput,
-  PortfolioReminderInput,
   PortfolioReminderRowLean,
   PortfolioRowLean,
   PortfolioRowReadInput,
   PortfolioRowWithProofs
 } from "../types/portfolio.types.js";
-import { daysBetween, formatSpanishDay, todayInMexico } from "../utils/fecha.js";
+import { todayInMexico } from "../utils/fecha.js";
 import { waIdVariants } from "../utils/normalize.js";
-import { findClienteCreditoByWaId } from "./clienteCredito.service.js";
-import { requireClientTemplate } from "./clientTemplateLimit.service.js";
 import { changeAmountDue, registerPhysicalPayment } from "./creditPayment.service.js";
-import { sendPaymentReminder } from "./paymentReminder.service.js";
-import { sendPilotoTemplateWithClient } from "./pilotoTemplates.service.js";
+import { requireClientTemplate } from "./clientTemplateLimit.service.js";
+import { prepareDueReminder, sendPreparedToMeta } from "./dueReminder.service.js";
+import { claimManualReminder, readReminderStatus, sendClaimedReminder } from "./paymentReminderLog.service.js";
 import { buildLastReminderStages, buildPortfolioPipeline, buildPortfolioRowStages, buildStreakStages } from "./portfolioPipeline.js";
 import { readPendingProofCounts } from "./proofLink.service.js";
 
@@ -104,63 +99,26 @@ export async function recordAmountChange(input: AmountDueChangeInput): Promise<v
 }
 
 /**
- * Plantilla del piloto (spec-27), con todo de la Cartera: el monto que toca, la fecha en español, el nombre del
- * crédito y la racha, el nivel y el límite del perfil del piloto. La de 2 días antes exige el beneficio elegido (400);
- * sin monto por cobrar o sin perfil del piloto → 409, antes de armar o enviar nada.
+ * "Recordatorio" (spec-18, spec-27, spec-50): prepara y manda seguido con el núcleo de dueReminder.service, con el
+ * pago que vio el panel. La plantilla sale de los días hábiles respecto del pago y el beneficio de la de 2 días antes,
+ * de las preferencias del crédito. Antes de llamar a Meta (spec-50 E3 R1, F1 y "Reenvío manual" de WD): lee la fila
+ * del turno de hoy que usa esa plantilla y, si no se puede mandar (`manualReminderActionOf`), 409 sin gastar el tope;
+ * luego el tope de 3 plantillas por hora (429) y el reclamo atómico (si pierde la carrera, el mismo 409). El día del
+ * pago ya enviado se reenvía sin fila. Ya en Meta valen las reglas del barrido (enviado, rechazado o incierto) y el
+ * error sale igual que antes. Los demás errores son los de `prepareDueReminder`.
  */
-async function sendPilotoReminder(input: PilotoReminderSendInput): Promise<void> {
-  const { credit, waId, payment, template, benefit } = input;
-  const needsBenefit = template === PILOTO_REMINDER_BENEFIT_TEMPLATE;
-  if (needsBenefit && !benefit) throw new PortfolioError({ portfolioCode: "FALTA_BENEFICIO_RECORDATORIO" });
-  const amountDue = amountDueOf({ cycle: payment });
-  if (amountDue <= 0) throw new PortfolioError({ portfolioCode: "SIN_MONTO_POR_COBRAR" });
-  const cliente = await findClienteCreditoByWaId({ waId });
-  if (!cliente) throw new PortfolioError({ portfolioCode: "SIN_DATOS_PILOTO" });
-  await sendPilotoTemplateWithClient({
-    waId,
-    numeroCredito: credit.numeroCredito,
-    client: { name: credit.nombre, streak: cliente.racha, level: cliente.nivel, limit: cliente.limite },
-    template: {
-      name: template,
-      amount: String(amountDue),
-      dueDate: formatSpanishDay({ day: payment.dueDay }),
-      ...(needsBenefit && benefit && { benefit })
-    }
-  });
-}
-
-/**
- * Aviso genérico de atraso (spec-18): nombre, fecha, monto que toca, CLABE y referencia; con su crédito, para que la
- * tarjeta muestre su estado de entrega (spec-40).
- */
-async function sendGenericReminder(input: GenericReminderSendInput): Promise<void> {
-  const { credit, waId, payment, reminderKind } = input;
-  await sendPaymentReminder({ waId, kind: reminderKind, fields: toReminderFields({ credit, payment }), numeroCredito: credit.numeroCredito });
-}
-
-/**
- * "Recordatorio" (spec-18, spec-27): con el pago que vio el panel (409 si ya cambió o si el crédito ya está liquidado,
- * spec-42: no tiene pago por cobrar) y su crédito activo (404 si no hay; 409 si no tiene teléfono), decide por los días
- * respecto del pago: faltan más de 2 → 409 "aún no toca"; de −2 al
- * día de pago → la plantilla del piloto; con atraso → el aviso genérico. Se guarda en el historial del chat con su
- * crédito (spec-40). Un rechazo de Meta deja el mensaje "failed" y sale con su error (502 en el aviso genérico, el
- * PilotoError de siempre en el piloto); otra falla de Meta sube (§9). Antes de mandar cuenta en el tope de 3 por hora
- * del cliente: si ya los tiene, 429 sin mandar (spec-48).
- */
-export async function sendPortfolioReminder(input: PortfolioReminderInput): Promise<void> {
-  const [payment, credit] = await Promise.all([
-    CreditPayment.findOne({ numeroCredito: input.numeroCredito }).lean<CreditPaymentLean>(),
-    Credit.findOne({ numeroCredito: input.numeroCredito, activo: true }).lean<CreditLean>()
-  ]);
-  if (!payment || !credit) throw new PortfolioError({ portfolioCode: "CARTERA_NO_ENCONTRADA" });
-  if (payment.settledAt) throw new PortfolioError({ portfolioCode: "CREDITO_LIQUIDADO" });
-  if (payment.dueDay !== input.dueDay) throw new PortfolioError({ portfolioCode: "PAGO_YA_CAMBIO" });
-  if (!credit.waId) throw new PortfolioError({ portfolioCode: "SIN_TELEFONO" });
-  const plan = portfolioReminderPlanFor({ lateDays: daysBetween({ from: payment.dueDay, to: todayInMexico({ now: new Date() }) }) });
-  if (plan.kind === "NOT_YET") throw new PortfolioError({ portfolioCode: "RECORDATORIO_AUN_NO" });
-  requireClientTemplate({ waId: credit.waId });
-  const sendInput = { credit, waId: credit.waId, payment, benefit: input.benefit };
-  return plan.kind === "PILOTO"
-    ? sendPilotoReminder({ ...sendInput, template: plan.template })
-    : sendGenericReminder({ ...sendInput, reminderKind: plan.reminderKind });
+export async function sendPortfolioReminder(input: DueReminderPrepareInput): Promise<void> {
+  const { numeroCredito, dueDay, now } = input;
+  const prepared = await prepareDueReminder(input);
+  const key = manualReminderKey({ numeroCredito, prepared, dueDay, now });
+  const action = key ? manualReminderActionOf({ turn: key.turn, status: await readReminderStatus({ key }) }) : null;
+  if (action?.kind === "BLOCKED") throw new PortfolioError({ portfolioCode: action.code });
+  requireClientTemplate({ waId: prepared.message.waId });
+  if (!key || action?.kind === "RESEND") return sendPreparedToMeta({ prepared, sentBy: "TEAM" });
+  if (!(await claimManualReminder({ key, now }))) {
+    const lost = manualReminderActionOf({ turn: key.turn, status: "ENVIANDO" });
+    if (lost.kind === "BLOCKED") throw new PortfolioError({ portfolioCode: lost.code });
+  }
+  const sent = await sendClaimedReminder({ key, prepared, sentBy: "TEAM" });
+  if (sent.kind === "FAILED") throw sent.error;
 }

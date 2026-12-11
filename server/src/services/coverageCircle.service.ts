@@ -48,7 +48,7 @@ export async function updateCoverageCircle(input: CoverageCirclePatchInput): Pro
     updated = await CoverageCircle.findOneAndUpdate(
       { _id: input.id },
       { $set: { ...fields, ...toNameSet({ name }) } },
-      { new: true }
+      { returnDocument: "after" }
     ).lean<CoverageCircleLean>();
   } catch (error) {
     throw translateDuplicate({ error, duplicateError: "ZONA_REPETIDA" });

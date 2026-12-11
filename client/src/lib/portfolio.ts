@@ -1,6 +1,6 @@
-// Cartera en el panel (spec-18 B1): las llamadas al servidor (la pestaña, "Pago físico", "Actualizar monto" y
-// "Recordatorio") con la respuesta revisada por su schema, y los textos de cada renglón (con el estado de entrega de
-// su último recordatorio, spec-40) y de sus diálogos.
+// Cartera en el panel (spec-18 B1): las llamadas al servidor (la pestaña, "Pago físico", "Actualizar monto",
+// "Recordatorio", "Con acuerdo" y el beneficio guardado, spec-50 E2) con la respuesta revisada por su schema, y los
+// textos de cada renglón (con el estado de entrega de su último recordatorio, spec-40) y de sus diálogos.
 import { portfolioPageSchema, portfolioRowSchema } from '../schemas/portfolio.schema';
 import type { ApiOutcome } from '../types/api.types';
 import type { PaymentReminderField, PaymentReminderKind } from '../types/paymentReminder.types';
@@ -20,6 +20,8 @@ import type {
   PortfolioRowInput,
   PortfolioRowOutcome,
   PortfolioTabOption,
+  ReminderAgreementRequestInput,
+  ReminderBenefitRequestInput,
   ReminderDeliveryStatus,
   ReminderKindName
 } from '../types/portfolio.types';
@@ -28,7 +30,7 @@ import { readApiErrorMessage, readSchemaResponse } from './apiResponse';
 import { shortDateTime, shortWeekDay } from './chatDates';
 import { notDeliveredText } from './message';
 import { formatPesos } from './pilotoPanel';
-import { PORTFOLIO_REMINDER_NOT_YET_MESSAGE } from './portfolioReminder';
+import { PORTFOLIO_REMINDER_NON_WORKING_DAY_MESSAGE, PORTFOLIO_REMINDER_NOT_YET_MESSAGE } from './portfolioReminder';
 
 /** Las 4 pestañas, en orden (Renovaciones se cruza con las otras, spec-42). */
 export const PORTFOLIO_TABS: readonly PortfolioTabOption[] = [
@@ -61,12 +63,13 @@ const REMINDER_KIND_NAMES: Readonly<Record<PaymentReminderKind, ReminderKindName
 
 /**
  * Nombre claro de cada plantilla del piloto del recordatorio (spec-27): el de "se enviará:" y la frase del diálogo con
- * los datos que lleva (los pone el servidor desde la Cartera; el operador solo elige el beneficio de la de 2 días antes).
+ * los datos que lleva (los pone el servidor desde la Cartera; el beneficio de la de 2 días antes es el guardado en el
+ * crédito, spec-50 E2).
  */
 const PILOTO_REMINDER_NAMES: Readonly<Record<PilotoReminderTemplate, ReminderKindName>> = {
   faltan_dos_dias_pago_racha: {
     label: 'no rompas tu racha (2 días antes)',
-    inSentence: 'el aviso "no rompas tu racha" de 2 días antes con su nombre, el monto, su racha y el beneficio que elijas'
+    inSentence: 'el aviso "no rompas tu racha" de 2 días antes con su nombre, el monto, su racha y el beneficio guardado'
   },
   streak_alert: { label: 'aviso de mañana con su racha', inSentence: 'el aviso de mañana con su nombre, el monto, la fecha y su racha' },
   due_date_action: { label: 'aviso de hoy con su racha', inSentence: 'el aviso de hoy con su nombre, el monto, la fecha y su racha' }
@@ -128,16 +131,29 @@ export function updateCreditPhone(input: CreditPhoneRequestInput): Promise<Portf
 }
 
 /**
- * "Recordatorio": el servidor elige la plantilla y la manda (con el beneficio, si se eligió). 204 → enviado; 401 →
- * sesión vencida; rechazo (400/404/409, o 502 si WhatsApp no lo aceptó, spec-40) → su texto, con `reloadList` si no
- * fue de validación.
+ * "Con acuerdo" (spec-50 E2): activarlo o quitarlo; responde el renglón como quedó. Quién lo activó lo pone el
+ * servidor desde la sesión.
+ */
+export function updateReminderAgreement(input: ReminderAgreementRequestInput): Promise<PortfolioRowOutcome> {
+  return sendRowAction({ ...input, path: 'agreement', method: 'PUT', body: { on: input.on } });
+}
+
+/** El beneficio guardado de la plantilla de 2 días antes (spec-50 E2); responde el renglón como quedó. */
+export function updateReminderBenefit(input: ReminderBenefitRequestInput): Promise<PortfolioRowOutcome> {
+  return sendRowAction({ ...input, path: 'reminder-benefit', method: 'PUT', body: { benefit: input.benefit } });
+}
+
+/**
+ * "Recordatorio": el servidor elige la plantilla y la manda (con el beneficio guardado del crédito, spec-50 E2). 204 →
+ * enviado; 401 → sesión vencida; rechazo (400/404/409, o 502 si WhatsApp no lo aceptó, spec-40) → su texto, con
+ * `reloadList` si no fue de validación.
  */
 export async function sendPortfolioReminder(input: PortfolioReminderRequestInput): Promise<PortfolioReminderOutcome> {
   const response = await apiFetch({
     path: `/api/portfolio/${encodeURIComponent(input.numeroCredito)}/reminder`,
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ dueDay: input.dueDay, ...(input.benefit && { benefit: input.benefit }) }),
+    body: JSON.stringify({ dueDay: input.dueDay }),
     token: input.authToken
   });
   if (response.status === 204) return { status: 'ok', data: null };
@@ -222,11 +238,13 @@ export function lastReminderLabel(input: PortfolioRowInput): string | null {
 
 /**
  * Lo que se mandará con "Recordatorio", con su nombre claro ("se enviará: aviso de atraso"), o el aviso de que aún no
- * toca (es el texto visible junto al botón deshabilitado, spec-27).
+ * toca o de que hoy no es día hábil (es el texto visible junto al botón deshabilitado, spec-27, spec-50).
  */
 export function reminderLabel(input: PortfolioRowInput): string {
   const { reminder } = input.row;
   switch (reminder.kind) {
+    case 'DIA_INHABIL':
+      return PORTFOLIO_REMINDER_NON_WORKING_DAY_MESSAGE;
     case 'NOT_YET':
       return PORTFOLIO_REMINDER_NOT_YET_MESSAGE;
     case 'PILOTO':
@@ -242,6 +260,7 @@ export function reminderLabel(input: PortfolioRowInput): string {
  */
 export function reminderDialogText(input: PortfolioRowInput): string {
   const { reminder } = input.row;
+  if (reminder.kind === 'DIA_INHABIL') return PORTFOLIO_REMINDER_NON_WORKING_DAY_MESSAGE;
   if (reminder.kind === 'NOT_YET') return PORTFOLIO_REMINDER_NOT_YET_MESSAGE;
   if (reminder.kind === 'PILOTO') return `Se le enviará por WhatsApp ${PILOTO_REMINDER_NAMES[reminder.template].inSentence}.`;
   const words = reminder.fields.map((field) => REMINDER_FIELD_WORDS[field]);

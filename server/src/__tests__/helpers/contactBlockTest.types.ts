@@ -48,8 +48,8 @@ export type ContactBlockFilterFixture = {
   $or?: ContactBlockFilterFixture[];
 };
 
-/** Opciones de `findOneAndUpdate`: devolver el documento de antes (`new: false`) o el de después (`new: true`). */
-export type ContactBlockFindOneAndUpdateOptionsFixture = { new?: boolean };
+/** Opciones de `findOneAndUpdate`: devolver el documento de antes (`returnDocument: 'before'`, el default de Mongo) o el de después (`returnDocument: 'after'`). */
+export type ContactBlockFindOneAndUpdateOptionsFixture = { returnDocument?: 'before' | 'after' };
 
 /** Lo que la BD falsa lee del pipeline del aviso: el `$match` y el tope de la lista del `$facet`. */
 export type AutoBlockNoticeStageFixture = {

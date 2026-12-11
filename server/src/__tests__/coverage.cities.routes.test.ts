@@ -133,7 +133,7 @@ describe('PATCH /api/coverage/cities/:id', () => {
     expect(db.city.findOneAndUpdate).toHaveBeenCalledWith(
       expect.anything(),
       { $set: { name: 'León de los Aldama', nameKey: 'leon de los aldama' } },
-      { new: true }
+      { returnDocument: 'after' }
     );
     expectChangeLogged({ action: 'UPDATE', entity: 'CITY', entityId: LEON_ID, summaryIncludes: 'León de los Aldama' });
   });

@@ -1,11 +1,11 @@
 // Schemas de Zod de lo que manda el servidor a la pantalla "Cartera" (spec-18 B1): la pestaña con su página, los
 // conteos de las 4 pestañas (con Renovaciones, spec-42), lo pendiente de los atrasados y los comprobantes por revisar
-// (spec-37), el último recordatorio (spec-40), el avance y la racha (spec-42) de cada renglón, y el renglón de un
-// crédito tras una acción. Sus types salen con `z.output` en types/portfolio.types.ts. Sin topes `.max()`: lo que
-// manda el servidor no se limita (CLAUDE.md §4).
+// (spec-37), el último recordatorio (spec-40), el avance y la racha (spec-42) y las preferencias del recordatorio
+// (spec-50 E2) de cada renglón, y el renglón de un crédito tras una acción. Sus types salen con `z.output` en
+// types/portfolio.types.ts. Sin topes `.max()`: lo que manda el servidor no se limita (CLAUDE.md §4).
 import { z } from 'zod';
 import { PAYMENT_REMINDER_REQUIRED_FIELDS } from '../lib/paymentReminder';
-import { PILOTO_REMINDER_TEMPLATES } from '../lib/portfolioReminder';
+import { PILOTO_REMINDER_BENEFITS, PILOTO_REMINDER_TEMPLATES } from '../lib/portfolioReminder';
 import { deliveryErrorSchema } from './message.schema';
 
 /** Pestañas de la Cartera: vence hoy, atrasados, al corriente y Renovaciones (spec-42, se cruza con las otras). */
@@ -28,10 +28,20 @@ export const portfolioProgressSchema = z.object({
 export const portfolioReminderKindSchema = z.enum(['antes', 'hoy', 'atraso', 'atraso2', 'atrasolargo']);
 
 /**
- * Lo que hará "Recordatorio" (spec-27): aún no toca (botón deshabilitado), la plantilla del piloto (y si pide elegir el
- * beneficio) o el aviso genérico de atraso con los datos que manda.
+ * Las preferencias del recordatorio del crédito (spec-50 E2): "Con acuerdo" (quién y cuándo, ISO; `null` si no) y el
+ * beneficio de la plantilla de 2 días antes.
+ */
+export const reminderPrefsSchema = z.object({
+  withAgreement: z.object({ by: z.string(), at: z.string() }).nullable(),
+  benefit: z.enum(PILOTO_REMINDER_BENEFITS)
+});
+
+/**
+ * Lo que hará "Recordatorio" (spec-27, spec-50): hoy no es día hábil o aún no toca (botón deshabilitado), la plantilla
+ * del piloto (y si lleva el beneficio guardado) o el aviso genérico de atraso con los datos que manda.
  */
 export const portfolioReminderSchema = z.discriminatedUnion('kind', [
+  z.object({ kind: z.literal('DIA_INHABIL') }),
   z.object({ kind: z.literal('NOT_YET') }),
   z.object({ kind: z.literal('PILOTO'), template: z.enum(PILOTO_REMINDER_TEMPLATES), needsBenefit: z.boolean() }),
   z.object({
@@ -84,6 +94,7 @@ export const portfolioRowSchema = z.object({
   shortfall: z.object({ dueDay: z.string(), amount: z.number() }).nullable(),
   nextDueDay: z.string(),
   reminder: portfolioReminderSchema,
+  reminderPrefs: reminderPrefsSchema,
   lastReminder: portfolioLastReminderSchema.nullable()
 });
 

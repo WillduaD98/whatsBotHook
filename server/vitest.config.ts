@@ -3,7 +3,7 @@ import { configDefaults, defineConfig } from 'vitest/config';
 // Un proyecto por grupo de tests con su preparación compartida (spec-03c): los `vi.mock` de setupFiles aplican a
 // cada archivo del proyecto, así ningún archivo repite el bloque. Cada test cae en UN solo proyecto.
 // incomingMessage.mapper.test.ts es puro: queda en "unit".
-const ESCALERA_TESTS = ['src/__tests__/incomingMessage.{text,buttons,prep,campaign,funnel,unknown,ai,blocked,closed,mediaQuota,inboundLimit}.test.ts'];
+const ESCALERA_TESTS = ['src/__tests__/incomingMessage.{text,buttons,prep,campaign,funnel,unknown,ai,blocked,closed,mediaQuota,inboundLimit,reminderClock}.test.ts'];
 const CLIENTES_TESTS = [
   'src/__tests__/cliente.flow.*.test.ts',
   'src/__tests__/piloto.services.test.ts',
@@ -12,7 +12,7 @@ const CLIENTES_TESTS = [
   'src/__tests__/{messages,messages.templates,messages.chatPage,conversations}.routes.test.ts',
   'src/__tests__/messages.paymentReminder.test.ts',
   // spec-18 B1: las rutas de la Cartera (el recordatorio sale por la misma frontera de WhatsApp).
-  'src/__tests__/portfolio{,ReminderDays,Phone,Settled}.routes.test.ts',
+  'src/__tests__/portfolio{,ReminderDays,Phone,Settled,NonWorkingDays,ReminderPrefs,NotSentReminders,ManualReminderLog}.routes.test.ts',
   'src/__tests__/{attention,attentionRejectedProof,mainMenu}.flow.test.ts',
   'src/__tests__/piloto.citas.routes.test.ts',
   // spec-12 ronda 5d: el flujo de renovación, sobre la misma frontera falsa.
