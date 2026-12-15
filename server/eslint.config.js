@@ -5,8 +5,7 @@ import { defineConfig } from "eslint/config";
 import tseslint from "typescript-eslint";
 
 export default defineConfig(
-  // src/server.ts: archivo legado comentado, excluido del tsconfig (build y tests) → typed linting no lo puede parsear (R33).
-  { ignores: ["dist/**", "node_modules/**", "src/server.ts"] },
+  { ignores: ["dist/**", "node_modules/**"] },
   {
     files: ["src/**/*.ts"],
     languageOptions: {

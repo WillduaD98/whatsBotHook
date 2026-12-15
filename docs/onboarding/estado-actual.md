@@ -268,3 +268,13 @@ Orden acordado con WD (2026-12-02): spec-06 ✅ → spec-07 ✅ → 1 (eliminar 
 - 2026-12-15 spec-55 E3b-1 PASA (protección 2 + racha por persona; 5552). Sigue E3b-2.
 - 2026-12-15 spec-55 E3b-2 PASA (captura en el servidor + cotización; 5587). Sigue E3b-3 (panel). Pendiente de WD: freno de cotización A/B.
 - 2026-12-15 spec-55 E3b COMPLETA (E3b-1/2/3 PASA; 5589). Listo para deploy junto con spec-56 E1+E2.
+- 2026-12-15 spec-57 (partir archivos grandes) en BORRADOR por pedido de WD; inventario despachado. Edición después del commit de WD.
+- Corrección (spec-57): la nota del backlog "partir portfolio.mapper (349)" era del archivo de test; el mapper tiene 250 líneas y ya está partido. Se cierra esa nota.
+- 2026-12-15 spec-57 = limpieza de los 19 errores legados de lint:all del servidor (WD: "dale"). Archivos al borde: se parten cuando se toquen.
+- 2026-12-15 spec-57 PASA (limpieza legada: lint:all del servidor en 0; scripts viejos borrados; 5591). Deploy: solo el servidor, sin pasos especiales.
+- 2026-12-15 spec-58 (limpieza del panel) abierto por WD; inventario despachado.
+- 2026-12-15 spec-58 cerrado sin cambios (panel limpio; WD no quiere reglas nuevas en la config). Se mide la deuda legada del servidor.
+- 2026-12-15 spec-59 (últimos restos de deuda legada): medido; propuesta a WD.
+- 2026-12-15 WD: spec-59 solo con ClaimedEvent + borrar server.ts; los 2 límites a backlog. Luego, ningún trabajo nuevo.
+- 2026-12-15 spec-59 reducido por WD (B): solo borrar server.ts + 3 referencias. Backlog: webhookWorker completo (ClaimedEvent, *Input, Zod en readPayload, el cron de 5 s) y los 2 límites sueltos.
+- 2026-12-15 spec-59 PASA. Fin de la tanda: WD sube spec-57 + spec-59 y deja esta versión corriendo. No hay nada en curso.

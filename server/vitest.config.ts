@@ -59,6 +59,8 @@ const NUMERO_CLIENTE_TESTS = ['src/__tests__/{clientNumberMigration.service,clie
 const APP_TESTS = [
   'src/__tests__/app.{cors,uploads,webhook}.test.ts',
   'src/__tests__/asyncHandler.test.ts',
+  // spec-57: la conexión a la BD lee la URI de config/env.
+  'src/__tests__/db.config.test.ts',
   'src/__tests__/api.removedRoutes.test.ts',
   'src/__tests__/limits.app.test.ts',
   'src/__tests__/loginRateLimit.app.test.ts',
