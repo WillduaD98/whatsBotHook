@@ -65,7 +65,7 @@ describe('PilotoError', () => {
     {
       code: 'CREDITO_NO_ENCONTRADO',
       status: 404,
-      message: 'El numeroCredito de este cliente del piloto no existe en Créditos: cárgalo con nombre, CLABE y referencia'
+      message: 'El NumeroCredito de este cliente del piloto no existe en Créditos: cárgalo con nombre, CLABE y referencia'
     },
     { code: 'MONTO_INVALIDO', status: 400, message: 'Escribe el monto del pago (ej. 750)' },
     { code: 'FALTA_FECHA', status: 400, message: 'Escribe la fecha de vencimiento (ej. vie 30 oct)' },
@@ -76,13 +76,9 @@ describe('PilotoError', () => {
       status: 409,
       message: 'Este cliente tiene límite 0 (renovación no autorizada): no se le puede mandar el gancho de renovación'
     },
-    {
-      code: 'FALTA_IMAGEN_GANCHO',
-      status: 409,
-      message: 'Falta la imagen del gancho: súbela en el panel 🔥 Piloto antes de mandar prox_credito_gancho'
-    },
-    { code: 'IMAGEN_GANCHO_INVALIDA', status: 400, message: 'Selecciona una imagen JPG o PNG (máx. 5 MB) para el gancho' },
-    { code: 'STATUS_CITA_INVALIDO', status: 400, message: 'Estado de cita inválido (usa pendiente_confirmacion o pendiente_fecha)' },
+    // spec-55 E2 (cambio declarado): sin imagen única del gancho; FALTA_IMAGEN_GANCHO e IMAGEN_GANCHO_INVALIDA se van.
+    // spec-55 E3a R2 (cambio declarado, texto aprobado por WD): ya no lista los estados.
+    { code: 'STATUS_CITA_INVALIDO', status: 400, message: 'Estado de cita inválido.' },
     {
       code: 'META_VARIABLES_NO_COINCIDEN',
       status: 409,
@@ -155,6 +151,25 @@ describe('ProspectPanelError y ProspectNotifyFailedError (spec-12)', () => {
       status: 502,
       code: 'PROSPECT_NOTIFY_FAILED',
       message: 'No pudimos avisarle al cliente por WhatsApp. La solicitud sigue pendiente; intenta confirmar de nuevo.'
+    });
+  });
+});
+
+// spec-55 E2 ("Respuestas de WD para E2", (4)): el gancho manual sin la imagen del nivel → 409 con el número del nivel;
+// el motivo de la subida fallida, con su texto aprobado.
+describe('PilotoError · la imagen del nivel del gancho (spec-55 E2)', () => {
+  it('FALTA_IMAGEN_NIVEL del nivel 3 → 409 con el texto de WD', () => {
+    const error = new PilotoError({ pilotoCode: 'FALTA_IMAGEN_NIVEL', levelNumber: 3 });
+    expect({ status: error.status, code: error.code, message: error.message }).toStrictEqual({
+      status: 409, code: 'FALTA_IMAGEN_NIVEL', message: 'Falta la imagen del nivel 3: súbela en 🔥 Piloto → Niveles del cliente antes de mandar el gancho.'
+    });
+  });
+
+  // "Status del manual cuando falla la subida" (Arquitecto): 502, la falla es de Meta en medio, no del usuario.
+  it('SUBIDA_IMAGEN_FALLO → 502 "No se pudo subir la imagen a WhatsApp"', () => {
+    const error = new PilotoError({ pilotoCode: 'SUBIDA_IMAGEN_FALLO' });
+    expect({ status: error.status, code: error.code, message: error.message }).toStrictEqual({
+      status: 502, code: 'SUBIDA_IMAGEN_FALLO', message: 'No se pudo subir la imagen a WhatsApp'
     });
   });
 });

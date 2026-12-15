@@ -89,6 +89,8 @@ const CONVERSATION_DTO = {
   // spec-16: el nombre y el número del CSV de créditos de ese teléfono; sin crédito, null.
   creditName: null,
   creditNumber: null,
+  // spec-56 E1c (cambio declarado): el número de cliente del crédito de su teléfono (null si no tiene).
+  clientNumber: null,
   // spec-35 (cambio declarado): el sello del chat; sin bloqueo → null.
   block: null
 };
@@ -125,7 +127,7 @@ describe('GET /api/conversations · lista de chats', () => {
       {
         id: '64b7f0c2a1b2c3d4e5f60a02', waId: '525598765432', stage: 'start', verificationStatus: 'NONE',
         lastMessageText: '', lastMessageType: 'text', lastMessageDirection: '', updatedAt: '2026-10-01T08:05:00.000Z',
-        creditName: null, creditNumber: null, block: null
+        creditName: null, creditNumber: null, clientNumber: null, block: null
       }
     ]);
   });
@@ -140,11 +142,11 @@ describe('GET /api/conversations · lista de chats', () => {
     };
     const other = { ...withName, _id: new Types.ObjectId('64b7f0c2a1b2c3d4e5f60a03'), waId: '525598765432', attention: undefined };
     m.conversationAggregate.mockResolvedValue([withName, other]);
-    m.creditAggregate.mockResolvedValue([{ _id: SAVED_WAID, creditName: 'Ana Ruiz', creditNumber: '000123' }]);
+    m.creditAggregate.mockResolvedValue([{ _id: SAVED_WAID, creditName: 'Ana Ruiz', creditNumber: '000123', clientNumber: '0123' }]);
     const result = await panelRequest({ method: 'GET', path: '/conversations' });
     const [first, second] = JSON.parse(result.text);
     expect(first).toStrictEqual({
-      ...CONVERSATION_DTO, lastMessageText: 'Hola', lastMessageType: 'text', lastMessageDirection: 'incoming', creditName: 'Ana Ruiz', creditNumber: '000123'
+      ...CONVERSATION_DTO, lastMessageText: 'Hola', lastMessageType: 'text', lastMessageDirection: 'incoming', creditName: 'Ana Ruiz', creditNumber: '000123', clientNumber: '0123'
     });
     expect([second.creditName, second.creditNumber]).toStrictEqual([null, null]);
     expect(m.creditAggregate).toHaveBeenCalledTimes(1);
@@ -153,7 +155,7 @@ describe('GET /api/conversations · lista de chats', () => {
 
   it.each(['clabe', 'referencia', 'attentionName', 'prospectName', 'name'])('el DTO del chat no trae %s', async (field) => {
     m.conversationAggregate.mockResolvedValue([{ ...CONVERSATION_DOC, attention: { status: 'QUEUED', name: 'Pedro' } }]);
-    m.creditAggregate.mockResolvedValue([{ _id: SAVED_WAID, creditName: 'Ana Ruiz', creditNumber: '000123' }]);
+    m.creditAggregate.mockResolvedValue([{ _id: SAVED_WAID, creditName: 'Ana Ruiz', creditNumber: '000123', clientNumber: '0123' }]);
     const [chat] = JSON.parse((await panelRequest({ method: 'GET', path: '/conversations' })).text);
     expect(chat).not.toHaveProperty(field);
   });
@@ -195,9 +197,9 @@ describe('PATCH /api/conversations/:waId · el asesor cambia el estado del chat'
   // spec-16 "Inventario" (5): el PATCH lee el crédito de ese teléfono (`[waId]`) después de escribir.
   it('el teléfono está en el CSV → la conversación actualizada sale con creditName y creditNumber', async () => {
     m.conversationFindOneAndUpdate.mockResolvedValue(CONVERSATION_DOC);
-    m.creditAggregate.mockResolvedValue([{ _id: SAVED_WAID, creditName: 'Ana Ruiz', creditNumber: '000123' }]);
+    m.creditAggregate.mockResolvedValue([{ _id: SAVED_WAID, creditName: 'Ana Ruiz', creditNumber: '000123', clientNumber: '0123' }]);
     const result = await panelRequest({ method: 'PATCH', path: `/conversations/${PANEL_WAID}`, json: { stage: 'CLIENTE:MENU' } });
-    expect(parseJson(result.text)).toStrictEqual({ ...CONVERSATION_DTO, creditName: 'Ana Ruiz', creditNumber: '000123' });
+    expect(parseJson(result.text)).toStrictEqual({ ...CONVERSATION_DTO, creditName: 'Ana Ruiz', creditNumber: '000123', clientNumber: '0123' });
     expect(m.creditAggregate.mock.calls[0]?.[0][0]).toStrictEqual({ $match: { waId: { $in: [SAVED_WAID] } } });
   });
 

@@ -46,9 +46,10 @@ describe('GET /api/portfolio/reminders/not-sent', () => {
     expect([result.status, parseJson(result.text)]).toStrictEqual([200, {
       day: '2026-12-16',
       items: [
-        { numeroCredito: '000456', turn: 'ANTES_2', reason: 'FALTAN_DATOS', missingFields: ['racha'], metaReason: null, at: AT.toISOString() },
-        { numeroCredito: '000123', turn: 'DIA_TARDE', reason: 'META_RECHAZO', missingFields: [], metaReason: '131026: Message undeliverable', at: AT.toISOString() },
-        { numeroCredito: '000900', turn: 'MOROSO', reason: 'SIN_TELEFONO', missingFields: [], metaReason: null, at: AT.toISOString() }
+        // spec-55 E2 (cambio declarado): cada renglón lleva `level` (null salvo el gancho sin imagen del nivel).
+        { numeroCredito: '000456', turn: 'ANTES_2', reason: 'FALTAN_DATOS', missingFields: ['racha'], metaReason: null, level: null, at: AT.toISOString() },
+        { numeroCredito: '000123', turn: 'DIA_TARDE', reason: 'META_RECHAZO', missingFields: [], metaReason: '131026: Message undeliverable', level: null, at: AT.toISOString() },
+        { numeroCredito: '000900', turn: 'MOROSO', reason: 'SIN_TELEFONO', missingFields: [], metaReason: null, level: null, at: AT.toISOString() }
       ]
     }]);
   });

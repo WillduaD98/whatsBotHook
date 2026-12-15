@@ -17,7 +17,7 @@ import type {
   VisitDayPostInput
 } from '../types/prospect.types';
 import { apiFetch } from './api';
-import { readApiErrorMessage, readSchemaResponse } from './apiResponse';
+import { readDialogRejection, readRejectableSchemaResponse, readSchemaResponse } from './apiResponse';
 import { WHATSAPP_FREE_TEXT_WINDOW_MS } from './limits';
 
 /** Mensaje si la confirmación llega con una forma inesperada. */
@@ -35,9 +35,6 @@ export const WINDOW_CLOSED_TEXT = 'Pasaron 24 horas desde su último mensaje: Wh
  */
 export const VISIT_NOTICE_FAILED_TEXT =
   'No pudimos avisarle al cliente por WhatsApp. La solicitud sigue pendiente; intenta confirmar de nuevo.';
-
-/** Respuestas del servidor que traen un mensaje para mostrar tal cual: día pasado, no existe, ya atendida, 24 h. */
-const REJECTION_STATUSES: readonly number[] = [400, 404, 409];
 
 /** Desde este código HTTP la respuesta es falla del servidor (5xx). */
 const FIRST_SERVER_ERROR_STATUS = 500;
@@ -88,7 +85,8 @@ async function isNotifyFailed(input: ApiErrorMessageInput): Promise<boolean> {
  */
 export async function confirmProspectVisit(input: ConfirmVisitRequestInput): Promise<ConfirmVisitOutcome> {
   const response = await postVisitDay({ ...input, action: 'confirm' });
-  if (REJECTION_STATUSES.includes(response.status)) return { status: 'rejected', message: await readApiErrorMessage({ response }) };
+  const rejection = await readDialogRejection({ response });
+  if (rejection) return rejection;
   if (await isNotifyFailed({ response })) return { status: 'rejected', message: VISIT_NOTICE_FAILED_TEXT };
   return readSchemaResponse({ response, schema: visitWithNoticeSchema, invalidMessage: CONFIRM_VISIT_ERROR_MESSAGE });
 }
@@ -111,8 +109,7 @@ async function postVisitDay(input: VisitDayPostInput): Promise<Response> {
  */
 export async function rescheduleProspectVisit(input: ConfirmVisitRequestInput): Promise<ConfirmVisitOutcome> {
   const response = await postVisitDay({ ...input, action: 'reschedule' });
-  if (REJECTION_STATUSES.includes(response.status)) return { status: 'rejected', message: await readApiErrorMessage({ response }) };
-  return readSchemaResponse({ response, schema: visitWithNoticeSchema, invalidMessage: RESCHEDULE_VISIT_ERROR_MESSAGE });
+  return readRejectableSchemaResponse({ response, schema: visitWithNoticeSchema, invalidMessage: RESCHEDULE_VISIT_ERROR_MESSAGE });
 }
 
 /** Hoy en México (`YYYY-MM-DD`): el día más temprano que se puede elegir para la visita. */

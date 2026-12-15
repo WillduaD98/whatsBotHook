@@ -1,25 +1,30 @@
-// Types del perfil de crédito del cliente (piloto de renovación): plazos y niveles permitidos, persistido, filas del
+// Types del perfil de crédito del cliente (piloto de renovación): plazos permitidos, persistido, filas del
 // CSV, validación, carga y búsquedas. Solo types (§2); los valores viven en shared/clienteCredito.constants.ts.
 import type { InferSchemaType, Types } from "mongoose";
 import type { ClienteCreditoSchema } from "../models/ClienteCredito.js";
-import type { NIVELES_CONFIANZA, PLAZOS_SEMANAS } from "../shared/clienteCredito.constants.js";
-import type { CreditLean, CreditPhoneCsvRow, UpsertCreditsError, UpsertCreditsResult } from "./credit.types.js";
+import type { PLAZOS_SEMANAS } from "../shared/clienteCredito.constants.js";
+import type {
+  ClientNumberCsvRow,
+  CreditLean,
+  CreditPhoneCsvRow,
+  UpsertCreditsError,
+  UpsertCreditsResult
+} from "./credit.types.js";
+import type { ClientNumber, CreditNumber } from "./creditNumber.types.js";
 import type { WaId } from "./whatsapp.types.js";
 
 /** Plazo (en semanas) que se le puede autorizar a un cliente: uno de `PLAZOS_SEMANAS`. */
 export type PlazoSemanas = (typeof PLAZOS_SEMANAS)[number];
-
-/** Nivel de confianza del cliente: uno de `NIVELES_CONFIANZA` (1 Arranque → 4 Socio). */
-export type NivelConfianza = (typeof NIVELES_CONFIANZA)[number];
 
 /** Perfil tal como sale de BD con `.lean()`: derivado del schema para no re-tiparlo a mano. */
 export type ClienteCreditoLean = InferSchemaType<typeof ClienteCreditoSchema> & { _id: Types.ObjectId };
 
 /**
  * Columnas del piloto tal como llegan en el CSV de créditos (todo texto, sin validar), con los dos teléfonos de la
- * fila (spec-16). `racha` se acepta y se ignora: la calcula el sistema con los pagos (spec-33).
+ * fila (spec-16) y su número de cliente si el archivo es del formato nuevo (spec-56). `racha` se acepta y se ignora: la
+ * calcula el sistema con los pagos (spec-33).
  */
-export type ClienteCreditoCsvRow = CreditPhoneCsvRow & {
+export type ClienteCreditoCsvRow = CreditPhoneCsvRow & ClientNumberCsvRow & {
   numeroCredito?: string;
   limite?: string;
   plazos?: string;
@@ -30,14 +35,17 @@ export type ClienteCreditoCsvRow = CreditPhoneCsvRow & {
 
 /**
  * Perfil ya validado, listo para escribir. nivel/renovaciones vacíos en el CSV no se tocan (al crear usan su default);
- * la racha nunca la pone el CSV (spec-33: un perfil nuevo empieza en 0).
+ * la racha nunca la pone el CSV (spec-33: un perfil nuevo empieza en 0). `numeroCliente` solo con el formato nuevo
+ * (spec-56), ya en solo dígitos.
  */
 export type ClienteCreditoInput = {
   waId: WaId;
-  numeroCredito: string;
+  numeroCredito: CreditNumber;
+  numeroCliente?: ClientNumber;
   limite: number;
   plazos: PlazoSemanas[];
-  nivel?: NivelConfianza;
+  /** Nivel del catálogo (spec-55 E1): entero desde 1, ya revisado con `isLoyaltyLevelNumber`. */
+  nivel?: number;
   renovaciones?: number;
 };
 
@@ -55,7 +63,7 @@ export type PlazosForLimitInput = CsvCellInput & {
 };
 
 /** Campos obligatorios de una fila del piloto ya validados (base del perfil). */
-type ClienteCreditoRequiredFields = Pick<ClienteCreditoInput, "waId" | "numeroCredito" | "limite" | "plazos">;
+type ClienteCreditoRequiredFields = Pick<ClienteCreditoInput, "waId" | "numeroCredito" | "numeroCliente" | "limite" | "plazos">;
 
 /** Resultado de validar los campos obligatorios: los campos listos o el motivo por el que se omite la fila. */
 export type ClienteCreditoRequiredOutcome =
@@ -97,8 +105,20 @@ export type ClienteCreditoLookupInput = {
 /** Filtro base de las búsquedas por cliente: el waId ya normalizado (52 + 10 dígitos). */
 export type ClienteCreditoWaIdFilter = Pick<ClienteCreditoLean, "waId">;
 
+/** Filtro del perfil activo: el waId normalizado y `activo: true`. */
+export type ClienteCreditoActiveFilter = ClienteCreditoWaIdFilter & { activo: true };
+
 /** Perfil del piloto y su crédito del catálogo; cada uno `null` si no existe. */
 export type ClienteWithCredit = {
   cliente: ClienteCreditoLean | null;
   credit: CreditLean | null;
+};
+
+/**
+ * Entrada de `toPilotoClientData` (spec-55 E2): el crédito (de él sale el nombre) y el perfil del piloto (racha, nivel
+ * y límite). Solo los campos que se usan, para que sirva con cualquier lectura de ambos.
+ */
+export type PilotoClientSourceInput = {
+  credit: Pick<CreditLean, "nombre">;
+  cliente: Pick<ClienteCreditoLean, "racha" | "nivel" | "limite">;
 };

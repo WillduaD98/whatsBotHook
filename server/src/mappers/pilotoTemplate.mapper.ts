@@ -4,10 +4,12 @@
 import { PilotoError } from "../errors/PilotoErrores.js";
 import { MAX_PILOTO_BENEFIT_LENGTH } from "../shared/limits.constants.js";
 import { PILOTO_TEMPLATES } from "../shared/pilotoTemplates.constants.js";
+import type { PilotoClientSourceInput } from "../types/clienteCredito.types.js";
 import type { TextInput } from "../types/text.types.js";
 import type {
   BuiltPilotoTemplate,
   PilotoAmountAndDueDate,
+  PilotoClientData,
   PilotoTemplateBuildInput,
   PilotoTemplateInput,
   PilotoTemplateName,
@@ -16,6 +18,15 @@ import type {
 import { formatMiles, formatPesos, parseMonto } from "../utils/money.js";
 import { splitWords } from "../utils/normalize.js";
 import { collapseRepeatedSpaces, hasLineBreakOrTab } from "../utils/textPatterns.js";
+
+/**
+ * Los datos del cliente para las plantillas del piloto: el nombre de su crédito y la racha, el nivel y el límite de su
+ * perfil del piloto. La única forma de armarlos (panel, recordatorios y gancho).
+ */
+export function toPilotoClientData(input: PilotoClientSourceInput): PilotoClientData {
+  const { credit, cliente } = input;
+  return { name: credit.nombre, streak: cliente.racha, level: cliente.nivel, limit: cliente.limite };
+}
 
 /** Valida el nombre de plantilla que manda el panel (sin espacios a los lados); uno que no es del piloto → 400. */
 export function parsePilotoTemplateName(input: PilotoTemplateNameInput): PilotoTemplateName {

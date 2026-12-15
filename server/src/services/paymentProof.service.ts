@@ -6,17 +6,20 @@ import { isValidObjectId, type QueryFilter } from "mongoose";
 import { env } from "../config/env.js";
 import { PaymentProofError } from "../errors/PaymentProofErrores.js";
 import { sendButtonsAndLog, sendTextAndLog } from "../flows/_shared.js";
+import { proofTranslationsOf, typedProofNumbers } from "../mappers/clientNumberTranslation.mapper.js";
 import { creditContactOf } from "../mappers/credit.mapper.js";
 import { linkedCreditNumbers } from "../mappers/creditPayment.mapper.js";
 import {
   buildRejectedMessage,
   buildValidatedMessage,
   rejectedProofButton,
+  toProofLinkedCredit,
   toReviewChanges,
   toReviewResult
 } from "../mappers/paymentProof.mapper.js";
 import { PaymentProof } from "../models/PaymentProof.js";
 import { PAYMENT_PROOF_STATUS } from "../shared/paymentProof.constants.js";
+import type { ProofLinks } from "../types/creditPayment.types.js";
 import type { CalendarDay } from "../types/date.types.js";
 import type { ListPage } from "../types/pagination.types.js";
 import type {
@@ -30,7 +33,7 @@ import type {
   PaymentProofReviewOutcome,
   PanelPaymentProofDiscardInput,
   PanelPaymentProofReviewInput,
-  ProofPhoneCreditInput,
+  ProofLinksReadInput,
   ProofReviewApplyInput,
   RejectedPaymentDayInput,
   RejectedProofLean,
@@ -42,7 +45,8 @@ import { createLogger } from "../utils/logger.js";
 import { normalizeTo } from "../utils/normalize.js";
 import { toSafeErrorFields } from "../utils/safeError.js";
 import { releasePendingReceipt } from "./clienteConversation.service.js";
-import { readCreditNamesByWaId } from "./credit.service.js";
+import { readClientNumberTranslations } from "./clientNumberTranslation.service.js";
+import { readClientNumbersByCreditNumber, readCreditNamesByWaId } from "./credit.service.js";
 import { applyProofReviewSafely, findProofPaymentDay, isProofTargetSettled, readDuePayments } from "./creditPayment.service.js";
 import { readScopedProofs } from "./proofLink.service.js";
 
@@ -75,21 +79,31 @@ export async function receivePaymentProof(input: CreatePaymentProofInput): Promi
 }
 
 /**
- * Los comprobantes con el crédito ligado a su teléfono (spec-16) y el pago que toca de su crédito (spec-18: el número
- * que mandó el cliente, o el de su teléfono): una lectura de cada cosa para toda la lista.
+ * Los comprobantes con el crédito ligado a su teléfono (spec-16), el pago que toca de su crédito (spec-18: el número
+ * que mandó el cliente, o el de su teléfono) y el crédito al que quedó ligado con su número de cliente (spec-56 E1c):
+ * una lectura de cada cosa para toda la lista.
  */
 async function withCreditContacts(input: PaymentProofCreditsInput): Promise<PaymentProofDtoInput[]> {
-  const contacts = await readCreditNamesByWaId({ waIds: input.proofs.map((proof) => proof.waId) });
+  const [contacts, allTranslations] = await Promise.all([
+    readCreditNamesByWaId({ waIds: input.proofs.map((proof) => proof.waId) }),
+    readClientNumberTranslations({ typed: typedProofNumbers({ proofs: input.proofs }) })
+  ]);
   const linked = input.proofs.map((proof) => {
     const creditContact = creditContactOf({ contacts, waId: proof.waId });
-    const [numeroCredito] = linkedCreditNumbers({ proofNumber: proof.numeroCredito, phoneCreditNumber: creditContact?.creditNumber ?? null });
-    return { proof, creditContact, numeroCredito };
+    const translations = proofTranslationsOf({ translations: allTranslations, waId: proof.waId });
+    const numbers = linkedCreditNumbers({ proofNumber: proof.numeroCredito, phoneCreditNumber: creditContact?.creditNumber ?? null, translations });
+    return { proof, creditContact, numbers };
   });
-  const duePayments = await readDuePayments({ numerosCredito: linked.flatMap((item) => (item.numeroCredito ? [item.numeroCredito] : [])) });
-  return linked.map(({ proof, creditContact, numeroCredito }) => ({
+  const numerosCredito = [...new Set(linked.flatMap((item) => item.numbers))];
+  const [duePayments, clientNumbers] = await Promise.all([
+    readDuePayments({ numerosCredito }),
+    readClientNumbersByCreditNumber({ numerosCredito })
+  ]);
+  return linked.map(({ proof, creditContact, numbers }) => ({
     proof,
     creditContact,
-    duePayment: (numeroCredito && duePayments.get(numeroCredito)) || null
+    duePayment: (numbers[0] && duePayments.get(numbers[0])) || null,
+    linkedCredit: toProofLinkedCredit({ numbers, withPayment: duePayments, clientNumbers })
   }));
 }
 
@@ -202,14 +216,24 @@ async function rejectIfSettledTarget(input: PanelPaymentProofReviewInput): Promi
   if (input.status !== PAYMENT_PROOF_STATUS.VALIDADO) return;
   const proof = await PaymentProof.findById(input.id).lean<PaymentProofLean>();
   if (!proof || proof.status === PAYMENT_PROOF_STATUS.DESCARTADO) return;
-  const phoneCreditNumber = await readPhoneCreditNumber({ waId: proof.waId });
-  if (await isProofTargetSettled({ proof, phoneCreditNumber })) throw new PaymentProofError({ paymentProofCode: "CREDITO_LIQUIDADO" });
+  const links = await readProofLinks({ proof });
+  if (await isProofTargetSettled({ proof, ...links })) throw new PaymentProofError({ paymentProofCode: "CREDITO_LIQUIDADO" });
 }
 
-/** El número del crédito ligado al teléfono del comprobante (spec-16), o `null` si no tiene. */
-async function readPhoneCreditNumber(input: ProofPhoneCreditInput): Promise<string | null> {
-  const contacts = await readCreditNamesByWaId({ waIds: [input.waId] });
-  return creditContactOf({ contacts, waId: input.waId })?.creditNumber ?? null;
+/**
+ * Lo que liga un comprobante a sus créditos, leído en paralelo: el número del crédito de su teléfono (spec-16; `null`
+ * si no tiene) y, si mandó un número, sus traducciones de número de cliente (spec-56 E1c).
+ */
+async function readProofLinks(input: ProofLinksReadInput): Promise<ProofLinks> {
+  const { waId, numeroCredito } = input.proof;
+  const [contacts, translations] = await Promise.all([
+    readCreditNamesByWaId({ waIds: [waId] }),
+    readClientNumberTranslations({ typed: numeroCredito ? [{ waId, number: numeroCredito }] : [] })
+  ]);
+  return {
+    phoneCreditNumber: creditContactOf({ contacts, waId })?.creditNumber ?? null,
+    translations: proofTranslationsOf({ translations, waId })
+  };
 }
 
 /**
@@ -235,8 +259,7 @@ async function computeRejectedPaymentDay(input: RejectedPaymentDayInput): Promis
   const proof = await PaymentProof.findById(input.review.id).lean<PaymentProofLean>();
   if (!proof) return null;
   if (proof.status === PAYMENT_PROOF_STATUS.RECHAZADO) return proof.rejectedPaymentDay ?? null;
-  const phoneCreditNumber = await readPhoneCreditNumber({ waId: proof.waId });
-  return findProofPaymentDay({ proof, phoneCreditNumber });
+  return findProofPaymentDay({ proof, ...(await readProofLinks({ proof })) });
 }
 
 /**
@@ -260,7 +283,7 @@ async function applyReviewToPortfolio(input: ProofReviewApplyInput): Promise<voi
   const { previous, review } = input;
   await applyProofReviewSafely({
     proof: previous,
-    phoneCreditNumber: await readPhoneCreditNumber({ waId: previous.waId }),
+    ...(await readProofLinks({ proof: previous })),
     validatedAmount: review.status === PAYMENT_PROOF_STATUS.VALIDADO ? review.monto : null,
     username: review.username,
     now: new Date()

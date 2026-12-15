@@ -28,9 +28,11 @@ import type {
 import { apiFetch } from './api';
 import { readApiErrorMessage, readSchemaResponse } from './apiResponse';
 import { shortDateTime, shortWeekDay } from './chatDates';
+import { CLIENT_NUMBER_LABEL, CREDIT_NUMBER_LABEL, creditNumberLabel } from './contactName';
 import { notDeliveredText } from './message';
 import { formatPesos } from './pilotoPanel';
 import { PORTFOLIO_REMINDER_NON_WORKING_DAY_MESSAGE, PORTFOLIO_REMINDER_NOT_YET_MESSAGE } from './portfolioReminder';
+import { todayInMexico } from './prospect';
 
 /** Las 4 pestañas, en orden (Renovaciones se cruza con las otras, spec-42). */
 export const PORTFOLIO_TABS: readonly PortfolioTabOption[] = [
@@ -182,13 +184,20 @@ export function portfolioRowName(input: PortfolioRowInput): string {
   return input.row.creditName || input.row.waId || input.row.numeroCredito;
 }
 
-/** Atraso: "Vence hoy", "1 día", "8 días", "—" (al corriente) o "Liquidado" (ya cubrió su último pago, spec-42). */
+/**
+ * Atraso, en días hábiles (spec-50 E4, textos de WD): "Vence hoy", "Vencido el vie 11 dic" (en "Vence hoy" pero su
+ * pago ya pasó: fin de semana o festivo sin 1 día hábil de atraso), "1 día hábil", "8 días hábiles", "—" (al
+ * corriente) o "Liquidado" (ya cubrió su último pago, spec-42).
+ */
 export function lateDaysLabel(input: PortfolioRowInput): string {
-  const { tab, lateDays } = input.row;
+  const { tab, lateDays, dueDay } = input.row;
   if (tab === 'settled') return 'Liquidado';
-  if (tab === 'today') return 'Vence hoy';
+  if (tab === 'today') {
+    const overdue = dueDay < todayInMexico({ now: new Date() });
+    return overdue ? `Vencido el ${shortWeekDay({ day: dueDay })}` : 'Vence hoy';
+  }
   if (tab === 'current') return '—';
-  return lateDays === 1 ? '1 día' : `${lateDays} días`;
+  return lateDays === 1 ? '1 día hábil' : `${lateDays} días hábiles`;
 }
 
 /** Lo aplicado al pago: "Sin comprobante", "1 validado · $600.00" y, si hubo, "Pago físico · $X". */
@@ -268,10 +277,13 @@ export function reminderDialogText(input: PortfolioRowInput): string {
   return `Se le enviará por WhatsApp ${REMINDER_KIND_NAMES[reminder.reminderKind].inSentence}${list ? ` con ${list}` : ''}.`;
 }
 
-/** El renglón de contexto de los diálogos: "Crédito 104233 · pago del lun 30 nov". */
+/** El renglón de contexto de los diálogos: "NumeroCredito 104233 · pago del lun 30 nov". */
 export function dialogContext(input: PortfolioRowInput): string {
-  return `Crédito ${input.row.numeroCredito} · pago del ${shortWeekDay({ day: input.row.dueDay })}`;
+  return `${creditNumberLabel({ creditNumber: input.row.numeroCredito })} · pago del ${shortWeekDay({ day: input.row.dueDay })}`;
 }
+
+/** Etiqueta y placeholder del buscador de la Cartera (spec-56 E1c; aprobado por WD 2026-12-15). */
+export const PORTFOLIO_SEARCH_LABEL = `Buscar por nombre, ${CREDIT_NUMBER_LABEL} o ${CLIENT_NUMBER_LABEL}`;
 
 /** El monto escrito en un diálogo como número; `NaN` si no es un número. */
 export function readAmountText(input: AmountTextInput): number {

@@ -1,6 +1,6 @@
 // Types de la bitácora de recordatorios de pago (spec-50 E3): sus turnos, estados y motivos, la fila guardada, qué
-// turnos tocan en cada ventana, qué hace el barrido con cada pago y lo que ve el panel en "Recordatorios no enviados".
-// Solo types (§2).
+// turnos tocan en cada ventana, qué hace el barrido con cada pago (y con el gancho de renovación, spec-55 E2) y lo que
+// ve el panel en "Recordatorios no enviados". Solo types (§2).
 import type { Types } from "mongoose";
 import type {
   PAYMENT_REMINDER_LOG_STATUSES,
@@ -10,7 +10,8 @@ import type {
   PAYMENT_REMINDER_WINDOWS,
   PILOTO_PROFILE_MISSING_FIELD
 } from "../shared/paymentReminderLog.constants.js";
-import type { CreditNumber } from "./credit.types.js";
+import type { CreditLean } from "./credit.types.js";
+import type { CreditNumber } from "./creditNumber.types.js";
 import type { CreditPaymentLean } from "./creditPayment.types.js";
 import type { CalendarDay } from "./date.types.js";
 import type { DueReminderOutcome, PreparedDueReminder } from "./dueReminder.types.js";
@@ -60,6 +61,10 @@ export type PaymentReminderLogLean = PaymentReminderLogKey & {
   metaReason: string | null;
   source: PaymentReminderSource;
   claimedAt: Date | null;
+  /** El nivel del cliente si el motivo es `FALTA_IMAGEN_NIVEL` (spec-55 E2); `null` o ausente (filas de antes) si no aplica. */
+  level?: number | null;
+  /** Solo en el gancho reclamado, enviado o incierto: el "una sola vez por crédito" (spec-55 E2). */
+  hookOnceKey?: CreditNumber;
   createdAt: Date;
   updatedAt: Date;
 };
@@ -176,12 +181,19 @@ export type PaymentReminderWindowInput = {
 
 /**
  * Qué se puede hacer con un pago después de prepararlo: nada (liquidado, ya pagado, aún no toca…: no va al reporte),
- * todavía no se puede (sin teléfono o faltan datos: se reintenta en la ventana) o está listo para mandar. Lleva el
- * teléfono del cliente cuando se conoce, para revisar antes que nada si está bloqueado (E3 R1, M1).
+ * todavía no se puede (sin teléfono, faltan datos o, en el gancho, falta la imagen del nivel `level`: se reintenta en
+ * la ventana) o está listo para mandar. Lleva el teléfono del cliente cuando se conoce, para revisar antes que nada si
+ * está bloqueado (E3 R1, M1).
  */
 export type SweepReadiness =
   | { kind: "SKIP" }
-  | { kind: "NOT_READY"; reason: "SIN_TELEFONO" | "FALTAN_DATOS"; missingFields: ReminderMissingField[]; waId: WaId | null }
+  | {
+      kind: "NOT_READY";
+      reason: "SIN_TELEFONO" | "FALTAN_DATOS" | "FALTA_IMAGEN_NIVEL";
+      missingFields: ReminderMissingField[];
+      waId: WaId | null;
+      level?: number;
+    }
   | { kind: "READY"; prepared: PreparedDueReminder; waId: WaId };
 
 /** Entrada de `sweepReadinessOf`: lo que dio la preparación y el pago (para saber si ya está cubierto). */
@@ -190,10 +202,14 @@ export type SweepReadinessInput = {
   payment: CreditPaymentLean;
 };
 
-/** Por qué no salió un envío que ya empezó con Meta: rechazo de Meta (con su motivo) o no se sabe si llegó. */
+/**
+ * Por qué no salió un envío ya reclamado: rechazo de Meta (con su motivo), no se sabe si llegó o, en el gancho, no se
+ * pudo subir la imagen o ya no estaba, con el nivel del cliente (no salió ningún mensaje: se reintenta, spec-55 E2).
+ */
 export type ReminderSendFailure = {
-  reason: "META_RECHAZO" | "ENVIO_INCIERTO";
+  reason: "META_RECHAZO" | "ENVIO_INCIERTO" | "SUBIDA_IMAGEN_FALLO" | "FALTA_IMAGEN_NIVEL";
   metaReason: string | null;
+  level?: number | undefined;
 };
 
 /** Entrada de `sendFailureOf`: el error que salió al mandar. */
@@ -212,12 +228,13 @@ export type ReminderLogKeyInput = {
 };
 
 /**
- * Entrada de `markReminderPending` y `recordReminderNotSent`: la fila, por qué no sale y los datos que faltan (vacío
- * si no es por datos).
+ * Entrada de `markReminderPending` y `recordReminderNotSent`: la fila, por qué no sale, los datos que faltan (vacío
+ * si no es por datos) y, si falta la imagen del nivel, cuál (spec-55 E2).
  */
 export type ReminderNotSentWriteInput = ReminderLogKeyInput & {
   reason: PaymentReminderNotSentReason;
   missingFields: readonly ReminderMissingField[];
+  level?: number | undefined;
 };
 
 /** Entrada de `claimReminder`: la fila y el momento del reclamo. */
@@ -225,11 +242,12 @@ export type PaymentReminderClaimInput = ReminderLogKeyInput & {
   now: Date;
 };
 
-/** Entrada de `finishReminder`: la fila reclamada y en qué quedó. */
+/** Entrada de `finishReminder`: la fila reclamada, en qué quedó y, si faltó la imagen del nivel, cuál (spec-55 E2). */
 export type ReminderFinishInput = ReminderLogKeyInput & {
   status: Extract<PaymentReminderLogStatus, "ENVIADO" | "NO_ENVIADO" | "OMITIDO">;
   reason: PaymentReminderNotSentReason | null;
   metaReason: string | null;
+  level?: number | undefined;
 };
 
 /** Entrada de `closeReminderWindow`: el día y los turnos de la ventana que cerró. */
@@ -288,6 +306,104 @@ export type ClaimedReminderSendInput = ReminderLogKeyInput & {
 /** Cómo quedó un envío ya reclamado: salió, o falló con el error original y cómo quedó su fila. */
 export type ClaimedReminderSendOutcome = { kind: "SENT" } | { kind: "FAILED"; error: unknown; failure: ReminderSendFailure };
 
+/**
+ * Entrada de `runClaimedSend`: la fila ya reclamada y el envío a correr (el de un recordatorio preparado o el del
+ * gancho manual, que regresa el mensaje guardado).
+ */
+export type ClaimedSendRunInput<T> = ReminderLogKeyInput & {
+  send: () => Promise<T>;
+};
+
+/** Cómo quedó un envío reclamado (`runClaimedSend`): salió con lo que regresó el envío, o falló (como el de arriba). */
+export type ClaimedSendRunOutcome<T> = { kind: "SENT"; value: T } | { kind: "FAILED"; error: unknown; failure: ReminderSendFailure };
+
+/** Lo que aparta el reclamo del gancho (`hookOnceKey`), o nada en los demás turnos. */
+export type RenewalHookOnceFields = Pick<PaymentReminderLogLean, "hookOnceKey">;
+
+/** Una fila que tiene apartado el gancho de un crédito, leída solo con su `hookOnceKey` (`readHookOnceCredits`). */
+export type RenewalHookOnceLean = Required<RenewalHookOnceFields>;
+
+/** Entrada de las lecturas del "una sola vez" del gancho de un crédito (spec-55 E2). */
+export type RenewalHookOnceInput = {
+  numeroCredito: CreditNumber;
+};
+
+/** Entrada de `readHookOnceCredits`: los créditos a los que les toca el gancho. */
+export type RenewalHookOnceCreditsInput = {
+  creditNumbers: readonly CreditNumber[];
+};
+
+/**
+ * Entrada de `selectHookTargets` (spec-55 E2): los pagos sin liquidar, el teléfono (normalizado; `null` = sin
+ * teléfono) de cada crédito activo (uno inactivo no aparece), los créditos que ya tienen su gancho, los teléfonos con
+ * algo atrasado, las filas de hoy de la mañana y hoy.
+ */
+export type RenewalHookTargetsInput = {
+  payments: readonly CreditPaymentLean[];
+  waIdByCredit: ReadonlyMap<CreditNumber, WaId | null>;
+  onceCredits: ReadonlySet<CreditNumber>;
+  lateWaIds: ReadonlySet<WaId>;
+  rows: readonly PaymentReminderLogRow[];
+  today: CalendarDay;
+};
+
+/** Entrada de `isHookDue`: un pago sin liquidar leído en la pasada. */
+export type RenewalHookPaymentInput = {
+  payment: CreditPaymentLean;
+};
+
+/** Entrada de `renewalHookDuePayments`: los pagos sin liquidar leídos en la pasada. */
+export type RenewalHookPaymentsInput = {
+  payments: readonly CreditPaymentLean[];
+};
+
+/** Un crédito activo leído para el gancho: su número y su teléfono (`readHookCreditWaIds`). */
+export type RenewalHookCreditLean = Pick<CreditLean, "numeroCredito" | "waId">;
+
+/** El crédito activo del gancho con el nombre del cliente, para armar la plantilla (`readHookReadiness`). */
+export type RenewalHookNamedCreditLean = Pick<CreditLean, "numeroCredito" | "waId" | "nombre">;
+
+/** El pago vigente de un crédito leído solo con su día (la clave de la fila del gancho manual). */
+export type RenewalHookPaymentDayLean = Pick<CreditPaymentLean, "dueDay">;
+
+/** Entrada de `manualHookKey`: el crédito del cliente y el momento del envío manual. */
+export type ManualHookKeyInput = RenewalHookOnceInput & {
+  now: Date;
+};
+
+/** Entrada de `isHookEligible`: el pago, lo leído en la pasada y los créditos que ya tienen fila de gancho hoy. */
+export type RenewalHookCandidateInput = {
+  payment: CreditPaymentLean;
+  pass: RenewalHookTargetsInput;
+  touchedToday: ReadonlySet<CreditNumber>;
+};
+
+/** Entrada de `preferredHookPayment`: el crédito ya elegido para ese teléfono, el otro y los que tienen fila hoy. */
+export type RenewalHookPreferenceInput = {
+  current: CreditPaymentLean;
+  candidate: CreditPaymentLean;
+  touchedToday: ReadonlySet<CreditNumber>;
+};
+
+/** Entrada de `readHookTargets`: los pagos sin liquidar, las filas de hoy de la mañana, hoy y el momento actual. */
+export type RenewalHookPassInput = {
+  payments: readonly CreditPaymentLean[];
+  rows: readonly PaymentReminderLogRow[];
+  today: CalendarDay;
+  now: Date;
+};
+
+/** Entrada de `windowTargets`: la ventana del barrido con los pagos y las filas de hoy ya leídos. */
+export type ReminderWindowTargetsInput = SweepWindowInput & {
+  payments: readonly CreditPaymentLean[];
+  rows: readonly PaymentReminderLogRow[];
+};
+
+/** Entrada de `manualHookActionOf`: el estado de la fila que ya tiene el gancho de ese crédito (`null` = ninguna). */
+export type ManualHookActionInput = {
+  onceStatus: PaymentReminderLogStatus | null;
+};
+
 /** El documento del arranque de los recordatorios automáticos (spec-50 E3 R1): desde qué día manda el barrido. */
 export type PaymentReminderSettingsLean = {
   key: string;
@@ -305,13 +421,17 @@ export type NotSentQueryInput = {
   today: CalendarDay;
 };
 
-/** Un recordatorio no enviado para el panel: crédito, turno, motivo, datos que faltan y el motivo de Meta. */
+/**
+ * Un recordatorio no enviado para el panel: crédito, turno, motivo, datos que faltan, el motivo de Meta y el nivel sin
+ * imagen (gancho, spec-55 E2; `null` si no aplica).
+ */
 export type PaymentReminderNotSentDto = {
   numeroCredito: CreditNumber;
   turn: PaymentReminderTurn;
   reason: PaymentReminderNotSentReason;
   missingFields: ReminderMissingField[];
   metaReason: string | null;
+  level: number | null;
   at: string;
 };
 

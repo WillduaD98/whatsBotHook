@@ -32,6 +32,8 @@ const CREDIT_DTO = {
   nombre: 'Ana Ruiz',
   clabe: '012180001234567890',
   referencia: 'REF-9',
+  // spec-56 E1c (cambio declarado): el número de cliente, null si el crédito todavía no lo tiene.
+  numeroCliente: null,
   activo: true
 };
 
@@ -47,12 +49,12 @@ describe('toCreditFields (validación de una fila)', () => {
   });
 
   it.each([
-    [{ numeroCredito: 'CR-', nombre: 'Ana', clabe: 'C', referencia: 'R' }, 'numeroCredito vacío o inválido'],
-    [{ nombre: 'Ana', clabe: 'C', referencia: 'R' }, 'numeroCredito vacío o inválido'],
+    [{ numeroCredito: 'CR-', nombre: 'Ana', clabe: 'C', referencia: 'R' }, 'NumeroCredito vacío o inválido'],
+    [{ nombre: 'Ana', clabe: 'C', referencia: 'R' }, 'NumeroCredito vacío o inválido'],
     [{ numeroCredito: '1', nombre: '   ', clabe: 'C', referencia: 'R' }, 'nombre requerido'],
     [{ numeroCredito: '1', nombre: 'Ana', referencia: 'R' }, 'clabe requerida'],
     [{ numeroCredito: '1', nombre: 'Ana', clabe: 'C', referencia: '' }, 'referencia requerida'],
-    [{}, 'numeroCredito vacío o inválido'],
+    [{}, 'NumeroCredito vacío o inválido'],
     [{ numeroCredito: '1' }, 'nombre requerido']
   ])('%j → omitida: %j (la primera columna que falta)', (row, reason) => {
     expect(toCreditFields(row)).toEqual({ ok: false, reason });
@@ -124,10 +126,10 @@ describe('toCreditListInput (paginación y búsqueda del panel)', () => {
 });
 
 describe('toCreditDto / toCreditListDto (salida al panel, D-a)', () => {
-  it('lean → exactamente los 6 campos de la tabla, con id string y sin _id/__v/fechas', () => {
+  it('lean → exactamente los 7 campos de la tabla (con numeroCliente, spec-56 E1c), con id string y sin _id/__v/fechas', () => {
     const dto = toCreditDto(CREDIT_LEAN);
     expect(dto).toStrictEqual(CREDIT_DTO);
-    expect(Object.keys(dto).sort()).toEqual(['activo', 'clabe', 'id', 'nombre', 'numeroCredito', 'referencia']);
+    expect(Object.keys(dto).sort()).toEqual(['activo', 'clabe', 'id', 'nombre', 'numeroCliente', 'numeroCredito', 'referencia']);
   });
 
   it('crédito inactivo conserva activo=false', () => {

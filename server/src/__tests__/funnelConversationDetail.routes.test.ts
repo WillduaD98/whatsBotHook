@@ -47,7 +47,7 @@ describe('GET /api/funnel/conversation/:conversationId · la ficha', () => {
     const conversation = { ...CONTACT_CONVERSATION, waId: CLIENT_WAID };
     funnelBoardDb.conversation.byIdLean.mockResolvedValue({ waId: CLIENT_WAID });
     givenContactConversation({ conversation, inAttention: null });
-    funnelBoardDb.creditAggregate.mockResolvedValue([{ _id: CLIENT_WAID, creditName: 'Ana Ruiz', creditNumber: '000123' }]);
+    funnelBoardDb.creditAggregate.mockResolvedValue([{ _id: CLIENT_WAID, creditName: 'Ana Ruiz', creditNumber: '000123', clientNumber: null }]);
 
     const result = await funnelRequest({ method: 'GET', path: PATH });
 

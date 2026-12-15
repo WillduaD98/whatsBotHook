@@ -24,6 +24,15 @@ export const duePaymentSchema = z.object({
 });
 
 /**
+ * El crédito al que quedó ligado el comprobante (spec-56 E1c; el primero de sus créditos ligados con cartera) y su
+ * número de cliente (`null` si no tiene).
+ */
+export const proofLinkedCreditSchema = z.object({
+  creditNumber: z.string(),
+  clientNumber: z.string().nullable()
+});
+
+/**
  * Un comprobante: su archivo (ruta privada, se pide con sesión), su estado, el monto con que se validó (`null` si no),
  * cuándo llegó (ISO), quién y cuándo lo descartó (spec-40; `null` si no), el crédito ligado a su teléfono y su pago
  * que toca (`null` si no tiene cartera).
@@ -41,7 +50,8 @@ export const paymentProofSchema = z.object({
   discardedAt: z.string().nullable(),
   creditName: z.string().nullable(),
   creditNumber: z.string().nullable(),
-  duePayment: duePaymentSchema.nullable()
+  duePayment: duePaymentSchema.nullable(),
+  linkedCredit: proofLinkedCreditSchema.nullable()
 });
 
 /** Respuesta de `GET /api/payment-proofs`: la página de comprobantes y cuántos hay en total. */

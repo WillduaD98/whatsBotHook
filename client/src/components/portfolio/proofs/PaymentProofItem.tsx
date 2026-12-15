@@ -1,11 +1,12 @@
 // Un comprobante en la ventana de la Cartera (spec-37): su archivo, cuándo llegó, con qué monto se validó, su estado y
 // los botones para cambiarlo; si está pendiente, también "Descartar" (spec-40). Uno descartado ya no se cambia: muestra
-// "Descartado · quién · fecha". En "Sin crédito ligado" muestra además de quién es (nombre, teléfono y crédito).
+// "Descartado · quién · fecha". En "Sin crédito ligado" muestra además de quién es (nombre, teléfono y su
+// NumeroCliente o NumeroCredito: el del crédito ligado o, si no quedó ligado, el que tecleó; spec-56 E1c).
 import React from 'react';
 import { BUTTON_BASE_CLASS } from '../../../lib/buttons';
 import { shortDateTime } from '../../../lib/chatDates';
 import { contactName, contactPhoneHint } from '../../../lib/contactName';
-import { PAYMENT_PROOF_MANUAL_STATUSES, PAYMENT_PROOF_STATUS_LABELS, discardedLine } from '../../../lib/paymentProof';
+import { PAYMENT_PROOF_MANUAL_STATUSES, PAYMENT_PROOF_STATUS_LABELS, discardedLine, proofLinkedCreditLabel } from '../../../lib/paymentProof';
 import { formatPesos } from '../../../lib/pilotoPanel';
 import type { PaymentProofActionsProps, PaymentProofItemProps, PaymentProofOwnerProps } from '../../../types/paymentProof.types';
 import { PaymentProofMedia } from './PaymentProofMedia';
@@ -13,14 +14,15 @@ import { PaymentProofMedia } from './PaymentProofMedia';
 /** Borde y texto de los botones "Marcar …" y "Descartar". */
 const STATUS_BUTTON_CLASS = `${BUTTON_BASE_CLASS} tw:min-h-9 tw:rounded-lg tw:border tw:border-line-strong tw:bg-transparent tw:px-3 tw:text-xs tw:text-ink tw:disabled:opacity-50`;
 
-/** Quién lo mandó: su nombre (o teléfono), el teléfono si hay nombre y el crédito que dio o el de su teléfono. */
+/** Quién lo mandó: su nombre (o teléfono), el teléfono si hay nombre y su crédito (el ligado o el que tecleó). */
 const PaymentProofOwner: React.FC<PaymentProofOwnerProps> = ({ proof }) => {
   const phoneHint = contactPhoneHint(proof);
+  const linked = proofLinkedCreditLabel({ proof });
   return (
     <p className="tw:m-0 tw:text-sm tw:text-ink">
       {contactName(proof)}
       {phoneHint && <span className="tw:text-muted"> · {phoneHint}</span>}
-      <span className="tw:text-muted"> · crédito {proof.numeroCredito ?? proof.creditNumber ?? '—'}</span>
+      {linked && <span className="tw:text-muted"> · {linked}</span>}
     </p>
   );
 };

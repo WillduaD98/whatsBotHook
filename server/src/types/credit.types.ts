@@ -6,15 +6,8 @@ import type { Credit } from "../models/Credit.js";
 import type { CreditPaymentCsvRow, CsvPayment, CsvPaymentWrite } from "./creditPayment.types.js";
 import type { CsvPaymentProgress } from "./creditProgress.types.js";
 import type { ListPage, PageQueryInput, PageWindow } from "./pagination.types.js";
+import type { ClientNumber, CreditNumber } from "./creditNumber.types.js";
 import type { WaId } from "./whatsapp.types.js";
-
-/**
- * Número de crédito del cliente (el `numeroCredito` del CSV de Créditos y de ClienteCredito): con él se ligan el
- * perfil del piloto, los datos de pago, los comprobantes y las citas de renovación. Hoy lo usa renovacion.types;
- * clienteCredito, cliente, credit y paymentProof.types lo repiten como `string` y se pasan a este type en su tarea
- * propia (deuda escrita en spec-12).
- */
-export type CreditNumber = string;
 
 /** Entrada de `isValidCreditNumber` (spec-21): el número de crédito ya en solo dígitos (`normalizeCreditNumber`). */
 export type CreditNumberInput = {
@@ -36,6 +29,14 @@ export type CreditRow = {
 export type CreditRowColumn = keyof CreditRow;
 
 /**
+ * La columna "Número de cliente" del CSV con el formato nuevo (spec-56): texto sin validar. En la primera carga es el
+ * número de crédito de hoy.
+ */
+export type ClientNumberCsvRow = {
+  numeroCliente?: string;
+};
+
+/**
  * Las dos columnas de teléfono del CSV (spec-16): `NumeroWhatsapp` (52 + 10 dígitos) y `waId` (puede venir con el
  * "1" de 521). Texto sin validar; puede faltar cualquiera.
  */
@@ -46,9 +47,9 @@ export type CreditPhoneCsvRow = {
 
 /**
  * Una fila del CSV tal como la recibe la carga del catálogo: sus columnas, sus teléfonos (spec-16) y su pago que toca
- * (spec-18: "Fecha de pago" y "Monto").
+ * (spec-18: "Fecha de pago" y "Monto"), y su número de cliente si el archivo es del formato nuevo (spec-56).
  */
-export type CreditCsvLoadRow = CreditRow & CreditPhoneCsvRow & CreditPaymentCsvRow;
+export type CreditCsvLoadRow = CreditRow & CreditPhoneCsvRow & CreditPaymentCsvRow & ClientNumberCsvRow;
 
 /**
  * Teléfono de una fila ya resuelto (spec-16): el `WaId` (52 + 10 dígitos) o `null` si la fila no trae teléfono; o el
@@ -58,9 +59,10 @@ export type RowWaIdOutcome = { ok: true; waId: WaId | null } | { ok: false; reas
 
 /**
  * Fila ya validada: número de crédito normalizado a dígitos y los demás campos recortados, todos con valor. `waId`
- * solo si la fila trajo teléfono (si no, no se manda y no borra el que ya estaba).
+ * solo si la fila trajo teléfono (si no, no se manda y no borra el que ya estaba). `numeroCliente` solo si el archivo
+ * es del formato nuevo (spec-56), ya en solo dígitos; con el formato viejo no se manda y no borra el guardado.
  */
-export type CreditUpsertFields = Required<CreditRow> & { waId?: WaId };
+export type CreditUpsertFields = Required<CreditRow> & { waId?: WaId; numeroCliente?: ClientNumber };
 
 /**
  * Resultado de validar una fila: los campos listos para escribir, su pago (spec-18; `null` si la fila no trae fecha ni
@@ -113,10 +115,14 @@ export type UpsertCreditsInput = {
   rows: readonly CreditCsvLoadRow[];
 };
 
-/** Nombre y número del crédito ligado a un teléfono, para mostrar en el panel (spec-16). */
+/**
+ * Nombre y número del crédito ligado a un teléfono, para mostrar en el panel (spec-16), con su número de cliente
+ * (spec-56 E1c; `null` si todavía no tiene).
+ */
 export type CreditContact = {
   creditName: string;
-  creditNumber: string;
+  creditNumber: CreditNumber;
+  clientNumber: ClientNumber | null;
 };
 
 /** Una fila de la lectura por teléfonos: el teléfono (`_id` del `$group`) y su crédito para mostrar. */
@@ -182,12 +188,34 @@ export type CreditListResult = ListPage<CreditLean>;
 /** Crédito tal como lo ve el panel: solo lo que muestra la tabla más su `id` (sin `_id`, `__v` ni fechas). */
 export type CreditDto = {
   id: string;
-  numeroCredito: string;
+  numeroCredito: CreditNumber;
+  /** Su número de cliente (spec-56 E1c); `null` si todavía no tiene. */
+  numeroCliente: ClientNumber | null;
   nombre: string;
   clabe: string;
   referencia: string;
   activo: boolean;
 };
 
+/** Entrada de `readClientNumbersByCreditNumber`: los números de crédito cuyo número de cliente se lee (spec-56 E1c). */
+export type CreditClientNumbersInput = {
+  numerosCredito: readonly CreditNumber[];
+};
+
+/** Lo que se lee de un crédito para saber su número de cliente: su número y el de cliente (spec-56 E1c). */
+export type CreditClientNumberLean = Pick<CreditLean, "numeroCredito" | "numeroCliente">;
+
 /** Respuesta de `GET /api/credits`. */
 export type CreditListDto = ListPage<CreditDto>;
+
+/**
+ * Código de cada error de la carga de créditos (texto y código HTTP en errors/CreditsErrores.ts): `FORMATO_ANTERIOR` =
+ * llegó un archivo sin "Número de cliente" cuando ya hay créditos con él (spec-56 E1b); `CARGA_EN_CURSO` = otra carga
+ * tiene la marca vigente, o la pasada en curso de los barridos no terminó a tiempo (spec-56 E1b-1).
+ */
+export type CreditsErrorCode = "FORMATO_ANTERIOR" | "CARGA_EN_CURSO";
+
+/** Entrada de `CreditsError`: qué desenlace de error fue. */
+export type CreditsErrorInput = {
+  creditsCode: CreditsErrorCode;
+};

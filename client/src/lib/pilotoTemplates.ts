@@ -23,7 +23,7 @@ export const PILOTO_TEMPLATES = [
   },
   { id: 'streak_alert', label: 'Mañana toca (día −1)', ayuda: 'Recordatorio con su racha. Sin botones.', campos: ['monto', 'fecha'] },
   { id: 'due_date_action', label: 'Hoy toca (día 0)', ayuda: 'Pago de hoy con botones: Ya pagué / Pásame los datos / Necesito ayuda.', campos: ['monto', 'fecha'] },
-  { id: 'prox_credito_gancho', label: 'Gancho renovación', ayuda: 'Imagen + racha, nivel y límite. Su botón abre el flujo de renovación.', campos: [] }
+  { id: 'prox_credito_gancho', label: 'Gancho renovación', ayuda: 'Imagen de su nivel + racha, nivel y límite. Su botón abre el flujo de renovación.', campos: [] }
 ] as const;
 
 /** Cómo se nombra cada dato en el aviso de faltantes. */

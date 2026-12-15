@@ -2,8 +2,8 @@
 // aplicar en el perfil y marca el reinicio automático de los pagos que ya empezaron su 3.er día hábil sin cubrir (solo
 // los de `CREDIT_STREAK_AUTO_RESET_START_DAY` en adelante, y nunca los de un crédito liquidado, spec-42). Es
 // idempotente y seguro con varias instancias: la marca se escribe con la concurrencia de la cartera (`revision`, solo
-// una gana) y el perfil no aplica dos veces la misma clave. Si un tic falla a la mitad, el siguiente lo completa. El
-// log solo lleva conteos.
+// una gana) y el perfil no aplica dos veces la misma clave. Si un tic falla a la mitad, el siguiente lo completa. Con
+// una carga de créditos en curso se salta el tic (spec-56 E1b-1). El log solo lleva conteos.
 import cron from "node-cron";
 import { autoResetCutoffDay, markAutomaticReset } from "../mappers/creditStreak.mapper.js";
 import { CreditPayment } from "../models/CreditPayment.js";
@@ -15,6 +15,7 @@ import { createLogger } from "../utils/logger.js";
 import { toSafeErrorFields } from "../utils/safeError.js";
 import { mutateCreditPayment } from "./creditPayment.service.js";
 import { retryPendingStreakEffects } from "./creditStreak.service.js";
+import { isCreditsUploadLockActive } from "./creditsUploadLock.service.js";
 
 const log = createLogger("credit-streak-sweep");
 
@@ -54,11 +55,23 @@ async function sweepStreaks(): Promise<void> {
   if (retried > 0 || reviewed > 0) log.info("Barrido de la racha", { retried, reviewed });
 }
 
-/** Una pasada periódica: si falla, se loguea sin datos personales y el siguiente tic la vuelve a intentar. */
+/**
+ * Hay una pasada corriendo (spec-56 E1b-1): la carga de créditos espera a que termine antes de cambiar números. Se
+ * prende antes de revisar la marca, así una pasada que empezó justo antes de la toma también se espera.
+ */
+export function isCreditStreakSweepRunning(): boolean {
+  return sweepRunning;
+}
+
+/**
+ * Una pasada periódica: si falla, se loguea sin datos personales y el siguiente tic la vuelve a intentar. Con una
+ * carga de créditos en curso (marca vigente) salta el ciclo completo (spec-56 E1b-1).
+ */
 async function sweepSafely(): Promise<void> {
   if (sweepRunning) return;
   sweepRunning = true;
   try {
+    if (await isCreditsUploadLockActive({ now: new Date() })) return;
     await sweepStreaks();
   } catch (error: unknown) {
     log.error("Falló el barrido de la racha", { error: toSafeErrorFields(error) });

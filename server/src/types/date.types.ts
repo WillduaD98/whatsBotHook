@@ -83,3 +83,15 @@ export type WeeklyDueDays = {
   scheduledDay: CalendarDay;
   dueDay: CalendarDay;
 };
+
+/** Por qué no se puede mover una cita a un día: ya pasó, o es el mismo que ya tiene. */
+export type DayChangeProblem = "PAST_DAY" | "SAME_DAY";
+
+/**
+ * Entrada de `dayChangeProblemOf`: el día nuevo, el que tiene hoy la cita (`null` = aún no se sabe o no tiene) y el
+ * momento actual.
+ */
+export type DayChangeInput = NowInput & {
+  toDay: CalendarDay;
+  fromDay: CalendarDay | null;
+};

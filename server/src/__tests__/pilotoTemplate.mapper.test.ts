@@ -1,13 +1,23 @@
 // Tests del armado de las plantillas del piloto: el orden de bodyParams debe ser el de las variables dadas de alta en Meta
 // (PILOTO_DROGA_DEL_PAGO.md §2). Si Meta recibe otro orden o número de parámetros, el cliente ve datos cruzados o falla el envío.
 import { describe, it, expect } from 'vitest';
-import { buildPilotoTemplate, parsePilotoTemplateName } from '../mappers/pilotoTemplate.mapper';
+import { buildPilotoTemplate, parsePilotoTemplateName, toPilotoClientData } from '../mappers/pilotoTemplate.mapper';
 import { PilotoError } from '../errors/PilotoErrores';
 import type { PilotoClientData } from '../types/piloto.types';
 
 const maria: PilotoClientData = { name: 'María López', streak: 7, level: 2, limit: 10000 };
 // Nombre tal como viene en BD: "APELLIDO PATERNO APELLIDO MATERNO PRIMER NOMBRE SEGUNDO NOMBRE".
 const clienteBd: PilotoClientData = { ...maria, name: 'LOPEZ HERNANDEZ MARIA GUADALUPE' };
+
+// spec-55 E2 R1: los datos del cliente para las plantillas del piloto, una sola forma de armarlos (panel, recordatorios y
+// gancho): el nombre del crédito y la racha, el nivel y el límite del perfil.
+describe('toPilotoClientData', () => {
+  it('nombre del crédito + racha, nivel y límite del perfil', () => {
+    expect(toPilotoClientData({ credit: { nombre: 'RUIZ LOPEZ ANA MARIA' }, cliente: { racha: 4, nivel: 2, limite: 8000 } })).toStrictEqual({
+      name: 'RUIZ LOPEZ ANA MARIA', streak: 4, level: 2, limit: 8000
+    });
+  });
+});
 
 describe('parsePilotoTemplateName', () => {
   it.each([['faltan_dos_dias_pago_racha'], ['streak_alert'], ['due_date_action'], ['prox_credito_gancho']])('acepta %s', (name) => {

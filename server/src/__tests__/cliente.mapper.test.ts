@@ -69,9 +69,9 @@ describe('mensajes del flujo de cliente', () => {
   it.each([
     [
       TEL,
-      `No pudimos encontrar tu número de crédito después de 3 intentos. Comunícate al ${TEL} de lunes a viernes de 8:30 a.m. a 5:30 p.m. y con gusto te ayudamos.`
+      `No pudimos encontrar tu número de cliente después de 3 intentos. Comunícate al ${TEL} de lunes a viernes de 8:30 a.m. a 5:30 p.m. y con gusto te ayudamos.`
     ],
-    ['  ', 'No pudimos encontrar tu número de crédito después de 3 intentos.']
+    ['  ', 'No pudimos encontrar tu número de cliente después de 3 intentos.']
   ])('tope de intentos (rareza #6), tel %j → %j', (contactTel, expected) => {
     expect(buildMaxAttemptsMessage({ contactTel })).toBe(expected);
   });

@@ -1,21 +1,17 @@
-// Modelo Mongoose del catálogo de créditos (`Credit`): número de crédito (llave única, solo dígitos), nombre del
-// titular, su teléfono (spec-16; corregible a mano desde la Cartera, spec-41) y datos de pago (CLABE y referencia) que
+// Modelo Mongoose del catálogo de créditos (`Credit`): número de crédito (llave única, solo dígitos), número de
+// cliente (spec-56), nombre del titular, su teléfono (spec-16; corregible a mano desde la Cartera, spec-41) y datos de pago (CLABE y referencia) que
 // el bot comparte al cliente.
 import mongoose from "mongoose";
-import { normalizeCreditNumber } from "../utils/normalize.js";
 
 const CreditSchema = new mongoose.Schema(
   {
-    numeroCredito: {
-      type: String,
-      required: true,
-      unique: true,
-      index: true,
-      trim: true,
-      // Se guarda en su forma canónica (solo dígitos), la misma con la que se busca. Callback de Mongoose (contrato
-      // del framework): aquí entra el valor crudo y se envuelve en el *Input.
-      set: (value: unknown) => normalizeCreditNumber({ text: String(value ?? "") })
-    },
+    // Forma canónica (solo dígitos, `normalizeCreditNumber`), la misma con la que se busca. El modelo no la arma: cada
+    // entrada (CSV, ruta del panel, bot, comprobante) normaliza antes de escribir o buscar (spec-56, sin setter).
+    numeroCredito: { type: String, required: true, unique: true, index: true, trim: true },
+    // Número de cliente (spec-56): el que ve el cliente; varios créditos (renovaciones) lo comparten, así que no es
+    // único. Sale del CSV con el formato nuevo; los créditos de antes no lo tienen. Misma forma canónica (solo dígitos)
+    // que `numeroCredito`, también normalizada en la entrada.
+    numeroCliente: { type: String, index: true, trim: true },
     nombre: { type: String, required: true, trim: true },
     clabe: { type: String, required: true, trim: true },
     referencia: { type: String, required: true, trim: true },

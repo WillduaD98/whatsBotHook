@@ -27,9 +27,10 @@ const EN_REVISION = '⏳ Tu comprobante sigue en revisión. En breve lo validare
  * spec-52 (texto nuevo aprobado por WD): ya no dice cuántos dígitos tiene el número; sin asteriscos; los botones con
  * sus títulos de siempre.
  */
+// spec-56 E2 (cambio declarado, "WD APRUEBA los textos de E2"): "…y escribe tu número de cliente…".
 const NO_ACTIVE_CREDIT =
   'No encontramos un crédito ligado a este número de WhatsApp. Si ya eres cliente, toca 💳 Datos para pagar o 🧾 Ya pagué ' +
-  'y escribe tu número de crédito. Si no eres cliente, toca ↩️ Menú principal.';
+  'y escribe tu número de cliente. Si no eres cliente, toca ↩️ Menú principal.';
 /** Foto o PDF que no se pudo descargar (rareza #10). */
 const MEDIA_NOT_RECEIVED = 'No pudimos recibir tu foto, intenta de nuevo';
 const MEDIA_URL = '/api/media/525512345678-1-img.jpg';

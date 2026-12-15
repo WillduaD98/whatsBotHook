@@ -1,11 +1,20 @@
 // Formas del CSV de Créditos (catálogo de Credit + columnas opcionales del piloto ClienteCredito) y las entradas
 // de su mapper. Solo types (§2).
 import type { ClienteCreditoCsvRow, ClienteCreditoLoadSummary } from "./clienteCredito.types.js";
-import type { CreditCatalogLoadResult, CreditRowColumn, UpsertCreditsError, UpsertCreditsResult } from "./credit.types.js";
+import type {
+  ClientNumberCsvRow,
+  CreditCatalogLoadResult,
+  CreditRowColumn,
+  UpsertCreditsError,
+  UpsertCreditsResult
+} from "./credit.types.js";
 import type { CreditPaymentCsvRow } from "./creditPayment.types.js";
 
-/** Cada columna conocida del CSV: las del Credit (obligatorias), las del piloto y las del pago (spec-18, opcionales). */
-export type CreditsCsvColumn = CreditRowColumn | keyof ClienteCreditoCsvRow | keyof CreditPaymentCsvRow;
+/**
+ * Cada columna conocida del CSV: las del Credit (obligatorias), las del piloto, las del pago (spec-18, opcionales) y
+ * el número de cliente (spec-56, el formato nuevo).
+ */
+export type CreditsCsvColumn = CreditRowColumn | keyof ClienteCreditoCsvRow | keyof CreditPaymentCsvRow | keyof ClientNumberCsvRow;
 
 /** Columna de cada posición del encabezado; `null` = columna desconocida (se ignora). */
 type CreditsCsvHeaderColumns = Array<CreditsCsvColumn | null>;
@@ -57,6 +66,11 @@ export type CsvHeaderInput = {
 export type CreditsCsvHeaderOutcome =
   | { ok: true; columns: CreditsCsvHeaderColumns }
   | { ok: false; missing: CreditRowColumn[] };
+
+/** Entrada de `readCreditsCsvFile`: el archivo que dejó multer en `req.file` (puede faltar). */
+export type CreditsCsvFileInput = {
+  file: Pick<Express.Multer.File, "buffer"> | undefined;
+};
 
 /** Resultado de leer el CSV completo: las filas preparadas, o el mensaje (400) de por qué no se puede cargar. */
 export type CreditsCsvReadOutcome = { ok: true; prepared: CreditsCsvPrepared } | { ok: false; message: string };

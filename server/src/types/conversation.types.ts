@@ -5,6 +5,7 @@ import type { InferSchemaType, Types } from "mongoose";
 import type { Conversation } from "../models/Conversation.js";
 import type { ContactBlockDto, ContactBlockSummaryLean } from "./contactBlock.types.js";
 import type { CreditContact } from "./credit.types.js";
+import type { ClientNumber } from "./creditNumber.types.js";
 import type { ConversationSlots } from "./slots.types.js";
 import type { WaId } from "./whatsapp.types.js";
 
@@ -98,6 +99,8 @@ export type ConversationDto = {
   creditName: string | null;
   /** Número del crédito de ese titular (el activo más reciente); `null` igual que `creditName`. */
   creditNumber: string | null;
+  /** Número de cliente de ese crédito (spec-56 E1c); `null` si no tiene o no hay crédito. */
+  clientNumber: ClientNumber | null;
   /** Su bloqueo activo para el sello rojo del chat (spec-35); `null` si no está bloqueado. */
   block: ContactBlockDto | null;
 };

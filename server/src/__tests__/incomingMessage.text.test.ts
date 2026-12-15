@@ -152,6 +152,18 @@ describe('E23–E27 · botones del menú, números, "solo…" y entrada al flujo
   });
 });
 
+// spec-56 E2: desde su menú de cliente (la oferta a quien ya no tiene crédito activo) "Quiero un crédito" no lo
+// atiende el flujo de cliente ({ handled: false }) y entra al prospecto como desde el menú principal.
+describe('spec-56 E2 · "Quiero un crédito" desde el menú de cliente', () => {
+  it('CLIENTE:menu + MENU_CREDITO → el flujo de cliente lo deja pasar → enterProspectFlow, sin "no te entendí"', async () => {
+    const { run, m } = await withConversation({ stage: 'CLIENTE:menu' });
+    m.handleClienteFlow.mockResolvedValue({ handled: false });
+    await run(interactiveMsg('MENU_CREDITO', 'Quiero un crédito'));
+    expect([m.handleClienteFlow.mock.calls.length, m.enterProspectFlow.mock.calls]).toStrictEqual([1, [[{ waId: WAID, opts: SEND_OPTS }]]]);
+    expect(m.sendText).not.toHaveBeenCalled();
+  });
+});
+
 describe('E28–E29 · flujo de prospectos y asesor', () => {
   it('E28 stage PROSPECTO: números van a handleProspectFlow (no a E25); goToMainMenu → menú', async () => {
     const { run, m } = await withConversation({ stage: 'PROSPECTO' });

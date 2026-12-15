@@ -8,6 +8,7 @@ import type { TextInput } from "../types/text.types.js";
 import type { WaId } from "../types/whatsapp.types.js";
 import type {
   AdjustCsvSummaryInput,
+  CreditsCsvFileInput,
   CreditsCsvHeaderOutcome,
   CreditsCsvLoadSummary,
   CreditsCsvPrepared,
@@ -121,6 +122,16 @@ export function readCreditsCsv(input: TextInput): CreditsCsvReadOutcome {
   const header = readCsvHeader({ headerRow });
   if (!header.ok) return { ok: false, message: `Encabezados faltantes: ${header.missing.join(", ")}` };
   return { ok: true, prepared: prepareCsvRows({ columns: header.columns, dataRows }) };
+}
+
+/**
+ * El archivo subido (carga y vista previa): sin archivo, el mismo 400 de siempre ("file is required"); con archivo, se
+ * lee como CSV (`readCreditsCsv`).
+ */
+export function readCreditsCsvFile(input: CreditsCsvFileInput): CreditsCsvReadOutcome {
+  const { file } = input;
+  if (!file || !Buffer.isBuffer(file.buffer)) return { ok: false, message: "file is required" };
+  return readCreditsCsv({ text: file.buffer.toString("utf8") });
 }
 
 /**

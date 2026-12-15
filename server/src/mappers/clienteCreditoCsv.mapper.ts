@@ -11,11 +11,15 @@ import type {
   PlazoSemanas,
   PlazosForLimitInput
 } from "../types/clienteCredito.types.js";
-import { CREDIT_PHONE_REASONS } from "../shared/credit.constants.js";
+import { CREDIT_MISSING_COLUMN_REASONS, CREDIT_PHONE_REASONS } from "../shared/credit.constants.js";
+import { MAX_LOYALTY_LEVEL_NUMBER } from "../shared/limits.constants.js";
+import { MIN_LOYALTY_LEVEL } from "../shared/loyaltyLevel.constants.js";
+import { isCapturedLoyaltyLevel } from "../utils/loyaltyLevel.js";
 import { parseMonto } from "../utils/money.js";
 import { normalizeCreditNumber, splitListCell } from "../utils/normalize.js";
 import { isUnsignedInteger } from "../utils/textPatterns.js";
-import { isNivelConfianza, isPlazoSemanas } from "./clienteCredito.mapper.js";
+import { isPlazoSemanas } from "./clienteCredito.mapper.js";
+import { toClientNumberField } from "./credit.mapper.js";
 import { resolveRowWaId } from "./creditsCsv.mapper.js";
 
 /**
@@ -50,10 +54,16 @@ function parseOptionalInteger(input: CsvCellInput): number | undefined | null {
   return isUnsignedInteger({ text: trimmed }) ? Number(trimmed) : null;
 }
 
-/** Número de crédito, teléfono, límite y plazos: el primero inválido da el motivo del rechazo. */
+/** Motivo del CSV para un nivel que no es un entero de 1 a 24 (texto aprobado por WD, spec-55 E1). */
+const CSV_LEVEL_REASON = `nivel debe ser un entero de ${MIN_LOYALTY_LEVEL} a ${MAX_LOYALTY_LEVEL_NUMBER}`;
+
+/**
+ * Número de crédito, teléfono, límite y plazos: el primero inválido da el motivo del rechazo. Con el formato nuevo
+ * (spec-56) lleva también el número de cliente en solo dígitos; su largo ya lo revisó la decisión de la fila.
+ */
 function parseRequiredFields(input: ClienteCreditoCsvRow): ClienteCreditoRequiredOutcome {
   const numeroCredito = normalizeCreditNumber({ text: input.numeroCredito ?? "" });
-  if (!numeroCredito) return { ok: false, reason: "numeroCredito vacío o inválido" };
+  if (!numeroCredito) return { ok: false, reason: CREDIT_MISSING_COLUMN_REASONS.numeroCredito };
 
   // El mismo teléfono que va al Credit de la fila (spec-16); el piloto sí lo exige.
   const phone = resolveRowWaId(input);
@@ -68,7 +78,7 @@ function parseRequiredFields(input: ClienteCreditoCsvRow): ClienteCreditoRequire
   const plazos = parsePlazosForLimit({ cell: input.plazos, limite });
   if (!plazos) return { ok: false, reason: "plazos inválidos (usa 4|8|12|16)" };
 
-  return { ok: true, fields: { numeroCredito, waId, limite, plazos } };
+  return { ok: true, fields: { numeroCredito, ...toClientNumberField(input), waId, limite, plazos } };
 }
 
 /**
@@ -77,9 +87,7 @@ function parseRequiredFields(input: ClienteCreditoCsvRow): ClienteCreditoRequire
  */
 function parseOptionalFields(input: ClienteCreditoCsvRow): ClienteCreditoOptionalOutcome {
   const nivel = parseOptionalInteger({ cell: input.nivel });
-  if (nivel === null || (nivel !== undefined && !isNivelConfianza(nivel))) {
-    return { ok: false, reason: "nivel debe ser 1, 2, 3 o 4" };
-  }
+  if (nivel === null || (nivel !== undefined && !isCapturedLoyaltyLevel({ value: nivel }))) return { ok: false, reason: CSV_LEVEL_REASON };
 
   const renovaciones = parseOptionalInteger({ cell: input.renovaciones });
   if (renovaciones === null) return { ok: false, reason: "renovaciones debe ser un entero mayor o igual a 0" };

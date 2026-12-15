@@ -15,14 +15,19 @@ import type {
   ProofReviewOrderInput,
   ProofScopeMatchInput
 } from "../types/proofLink.types.js";
+import { proofTranslationsOf } from "./clientNumberTranslation.mapper.js";
 import { creditContactOf } from "./credit.mapper.js";
 import { linkedCreditNumbers, proofCandidateNumbers } from "./creditPayment.mapper.js";
 
-/** Los créditos ligados a un comprobante, en orden: el número que mandó y el crédito de su teléfono (spec-16). */
+/**
+ * Los créditos ligados a un comprobante, en orden: el número que mandó (traducido si es su número de cliente, spec-56
+ * E1c) y el crédito de su teléfono (spec-16).
+ */
 export function linkedNumbersOfProof(input: ProofLinkedNumbersInput): string[] {
   const { proof, contacts } = input;
   const phoneCreditNumber = creditContactOf({ contacts, waId: proof.waId })?.creditNumber ?? null;
-  return linkedCreditNumbers({ proofNumber: proof.numeroCredito, phoneCreditNumber });
+  const translations = proofTranslationsOf({ translations: input.translations, waId: proof.waId });
+  return linkedCreditNumbers({ proofNumber: proof.numeroCredito, phoneCreditNumber, translations });
 }
 
 /** Qué crédito tiene ya aplicado cada comprobante (id → crédito), en el pago que toca o en uno cerrado. */

@@ -1,5 +1,6 @@
 // Transformaciones puras de la pantalla Cartera (spec-18 B1): lectura de la consulta, la ruta y los cuerpos (Zod,
-// §17), el renglón para el panel con su estado calculado contra hoy (vence hoy / atrasado con sus días / al corriente,
+// §17), el hoy y el último día hábil de una lectura (spec-50 E4), el renglón para el panel con su estado contra hoy
+// (la pestaña que calculó el aggregate; los días hábiles de atraso, spec-50 E4;
 // el aviso "Actualizar monto", lo pendiente, sus comprobantes y los por revisar (spec-37), el siguiente pago, su avance
 // y su racha, spec-42), la plantilla sugerida del recordatorio (su plan, en paymentReminderPlan.mapper, spec-50), sus
 // preferencias ("Con acuerdo" y el beneficio, spec-50) y el estado de entrega del último que se mandó (spec-40).
@@ -32,13 +33,21 @@ import type {
   PortfolioReminderDto,
   PortfolioRowDto,
   PortfolioRowDtoInput,
-  PortfolioRowTab,
+  PortfolioRowLookupInput,
   PortfolioTab,
   ReminderFieldsInput,
   ReminderDayOffsetInput
 } from "../types/portfolio.types.js";
+import type { NowInput } from "../types/date.types.js";
 import type { PaymentReminderFields } from "../types/paymentReminder.types.js";
-import { daysBetween, formatSpanishDay, nextWeeklyDueDay } from "../utils/fecha.js";
+import {
+  countBusinessDaysAfter,
+  daysBetween,
+  formatSpanishDay,
+  nextWeeklyDueDay,
+  nthBusinessDayBackInMexico,
+  todayInMexico
+} from "../utils/fecha.js";
 import { formatMiles, round2 } from "../utils/money.js";
 import { normalizeCreditNumber } from "../utils/normalize.js";
 import { readPageWindow } from "../utils/pagination.js";
@@ -97,11 +106,23 @@ export function toReminderFields(input: ReminderFieldsInput): PaymentReminderFie
   };
 }
 
-/** La pestaña de un pago frente a hoy; un crédito liquidado (spec-42) no tiene pestaña de fecha. */
-function tabOf(input: PortfolioRowDtoInput): PortfolioRowTab {
-  if (input.row.settledAt) return PORTFOLIO_SETTLED_TAB;
-  if (input.row.dueDay === input.today) return "today";
-  return input.row.dueDay < input.today ? "late" : "current";
+/**
+ * Lo que necesita una lectura de la Cartera para la pestaña (spec-50 E4): hoy en México y el último día hábil que no
+ * pasa de hoy (hoy mismo si es hábil). Una vez por lectura; lo usan el panel y la detección de morosos.
+ */
+export function portfolioLookupOf(input: NowInput): PortfolioRowLookupInput {
+  const today = todayInMexico(input);
+  return { today, lastBusinessDay: nthBusinessDayBackInMexico({ day: today, count: 1 }) };
+}
+
+/**
+ * Días hábiles de atraso de un renglón en "Atrasados" (spec-50 E4): los hábiles después de su pago hasta hoy
+ * (vie → lun = 1). Fuera de "Atrasados", 0. El tope son los días naturales: nunca hay más hábiles que eso.
+ */
+function lateDaysOf(input: PortfolioRowDtoInput): number {
+  const { row, today } = input;
+  if (row.tab !== "late") return 0;
+  return countBusinessDaysAfter({ from: row.dueDay, to: today, limit: daysBetween({ from: row.dueDay, to: today }) });
 }
 
 /** La suma de los pagos aplicados de un tipo. */
@@ -131,22 +152,26 @@ function reminderOf(input: ReminderDayOffsetInput): PortfolioReminderDto {
 }
 
 /**
- * Un renglón de la Cartera con su estado calculado contra hoy (hora de México), su avance y su racha (spec-42).
+ * Un renglón de la Cartera con su estado contra hoy (hora de México), su avance y su racha (spec-42). La pestaña es la
+ * que calculó el aggregate (spec-50 E4, sin copiar la regla); "Actualizar monto" la sigue.
  */
 export function toPortfolioRowDto(input: PortfolioRowDtoInput): PortfolioRowDto {
   const { row, today, pendingProofs } = input;
-  const tab = tabOf(input);
-  const daysPast = daysBetween({ from: row.dueDay, to: today });
-  const lateDays = tab === "late" ? daysPast : 0;
+  const { tab } = row;
+  const lateDays = lateDaysOf(input);
   const proofs = row.applications.filter((application) => application.kind === "PROOF");
   const lastChange = row.amountChanges.at(-1);
   return {
     numeroCredito: row.numeroCredito,
     creditName: row.creditName,
+    clientNumber: row.clientNumber,
     waId: row.waId,
     tab,
     progress: row.progress ?? null,
     streak: row.streak,
+    level: row.level,
+    levelName: row.levelName,
+    levelReward: row.levelReward,
     dueDay: row.dueDay,
     lateDays,
     originalAmount: row.originalAmount,

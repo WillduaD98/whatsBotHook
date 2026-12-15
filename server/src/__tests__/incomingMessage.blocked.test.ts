@@ -8,7 +8,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { givenContactBlock } from './helpers/contactBlockStore.js';
 import { incomingMocks } from './helpers/incomingMessageMocks.js';
-import { expectOnlyFlow, imageMsg, loadSubject, SEND_OPTS, textMsg, WAID } from './helpers/incomingMessageFixtures.js';
+import { expectOnlyFlow, imageMsg, interactiveMsg, loadSubject, SEND_OPTS, textMsg, WAID } from './helpers/incomingMessageFixtures.js';
 import type { IncomingSubject } from './helpers/incomingMessage.types.js';
 
 const NEUTRAL_TEXT = 'Por el momento no podemos continuar con tu solicitud. Gracias por tu interés.';
@@ -63,5 +63,18 @@ describe('spec-35 · un moroso bloqueado que escribe para pagar sigue con la cob
     await run(textMsg('1'));
     expectOnlyFlow(m, 'handleClienteFlow');
     expectNotTreatedAsBlocked();
+  });
+
+  // spec-56 E2 ("Para el reporte final a WD", L489): sin crédito activo recibe la oferta en su menú de cliente; si toca
+  // "Quiero un crédito", su flujo de cliente no lo atiende ({ handled: false }, cliente.flow.phoneRecognition.test.ts) y
+  // la escalera lo lleva a la entrada del prospecto, que es donde vive el bloqueo de siempre (el mensaje neutro,
+  // prospect.block.flow.test.ts): bloqueado, NO se le cuela por el menú de cliente.
+  it('en su menú de cliente toca "Quiero un crédito" → a la entrada del prospecto (donde está el bloqueo de siempre)', async () => {
+    subject = await loadSubject(incomingMocks, { stage: 'CLIENTE:menu', lastIntent: '', slots: SLOTS });
+    const { run, m } = subject;
+    m.handleClienteFlow.mockResolvedValue({ handled: false });
+    await run(interactiveMsg('MENU_CREDITO', 'Quiero un crédito'));
+    expect(m.enterProspectFlow.mock.calls).toStrictEqual([[{ waId: WAID, opts: SEND_OPTS }]]);
+    expect(m.sendText.mock.calls.filter(([send]) => send.text === NEUTRAL_TEXT)).toStrictEqual([]);
   });
 });

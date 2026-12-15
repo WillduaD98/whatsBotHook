@@ -69,7 +69,7 @@ describe('GET /api/funnel?tab=asesor · tarjetas', () => {
   // spec-16 "Corrección de WD": el título es el nombre del CSV (creditName) o el número; el nombre que dio al pedir
   // atención sigue en `attention.name` (el panel lo muestra como dato, nunca como título).
   it.each([
-    ['con CSV', [{ _id: '525511111111', creditName: 'Ana Ruiz', creditNumber: '000123' }], 'Ana Ruiz'],
+    ['con CSV', [{ _id: '525511111111', creditName: 'Ana Ruiz', creditNumber: '000123', clientNumber: null }], 'Ana Ruiz'],
     ['sin CSV', [], null]
   ])('cliente en atención que dijo llamarse "Ana", %s → creditName %j; displayName null; attention.name "Ana"', async (_label, credits, creditName) => {
     funnelBoardDb.conversation.listLean.mockResolvedValue([NEWEST]);

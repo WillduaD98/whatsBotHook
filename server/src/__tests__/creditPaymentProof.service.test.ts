@@ -31,7 +31,7 @@ const OPEN = {
   appliedTotal: 0, applications: [], amountChanges: [], history: [], shortfall: null, streakEffects: [], progressBase: null, settledAt: null
 };
 const PENDING_PROOF = { _id: PROOF_ID, waId: WAID, numeroCredito: NUMERO, createdAt: ARRIVED, status: 'pendiente' };
-const VALIDATE_300 = { proof: PENDING_PROOF, phoneCreditNumber: null, validatedAmount: 300, username: 'ana', now: NOW };
+const VALIDATE_300 = { proof: PENDING_PROOF, phoneCreditNumber: null, translations: new Map(), validatedAmount: 300, username: 'ana', now: NOW };
 const APPLIED_300 = { kind: 'PROOF', proofId: PROOF_ID.toString(), amount: 300, paidOn: '2026-12-07', onTime: true, by: 'ana', at: NOW };
 
 beforeEach(() => {

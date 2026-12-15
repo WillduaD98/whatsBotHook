@@ -48,7 +48,7 @@ describe('upsertCredits · filas inválidas', () => {
       keptCoveredPayments: 0, keptProgress: 0,
       errores: [
         { fila: 0, motivo: 'clabe requerida' },
-        { fila: 1, motivo: 'numeroCredito vacío o inválido' }
+        { fila: 1, motivo: 'NumeroCredito vacío o inválido' }
       ]
     });
     expect(bulkWrite).not.toHaveBeenCalled();
@@ -164,10 +164,11 @@ describe('upsertCredits · fallas nuestras suben tal cual (§9)', () => {
 
 describe('readCreditNamesByWaId · el crédito de varios teléfonos', () => {
   it('una sola consulta con los teléfonos normalizados y sin repetir → nombre y número por teléfono', async () => {
-    aggregate.mockResolvedValue([{ _id: '525512345678', creditName: 'Ana Ruiz', creditNumber: '000123' }]);
+    aggregate.mockResolvedValue([{ _id: '525512345678', creditName: 'Ana Ruiz', creditNumber: '000123', clientNumber: null }]);
     const contacts = await readCreditNamesByWaId({ waIds: ['5215512345678', '525512345678', '525598765432'] });
     expect(aggregate.mock.calls).toStrictEqual([[buildCreditNamePipeline({ waIds: ['525512345678', '525598765432'] })]]);
-    expect([...contacts]).toStrictEqual([['525512345678', { creditName: 'Ana Ruiz', creditNumber: '000123' }]]);
+    // spec-56 E1c (cambio declarado): con su número de cliente (null si no tiene).
+    expect([...contacts]).toStrictEqual([['525512345678', { creditName: 'Ana Ruiz', creditNumber: '000123', clientNumber: null }]]);
   });
 
   it('sin teléfonos → no consulta', async () => {

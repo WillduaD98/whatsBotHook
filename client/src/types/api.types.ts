@@ -51,6 +51,33 @@ export type QuietFetchHookInput<TData> = ApiAccessInput & {
   fetchOnce: (input: Pick<ApiAccessInput, 'authToken'>) => Promise<ApiOutcome<TData>>;
 };
 
+/** Entrada de `useApiRequest`: qué hacer si la sesión venció y el mensaje si la llamada falla sin texto propio. */
+export type ApiRequestHookInput = Pick<ApiAccessInput, 'onUnauthorized'> & {
+  errorMessage: string;
+};
+
+/** Entrada de `run` de `useApiRequest` (y base de otras acciones del panel): la llamada al servidor que se manda. */
+export type ApiRequestRunInput<TData> = {
+  request: () => Promise<ApiOutcome<TData>>;
+};
+
+/**
+ * Una llamada al servidor a la vez, con su estado: si está en curso, su error y el último dato. `run` devuelve el dato
+ * (o `null` si falló o venció la sesión); `reset` borra el dato y el error.
+ */
+export type ApiRequestState<TData> = {
+  busy: boolean;
+  error: string | null;
+  data: TData | null;
+  run: (input: ApiRequestRunInput<TData>) => Promise<TData | null>;
+  reset: () => void;
+};
+
+/** Entrada de `ApiResponseError`: el texto que respondió el servidor, para mostrarlo tal cual. */
+export type ApiResponseErrorInput = {
+  message: string;
+};
+
 /** El servidor rechazó lo que se mandó (400) con un mensaje claro para mostrar en el panel. */
 export type ApiRejection = { status: 'rejected'; message: string };
 

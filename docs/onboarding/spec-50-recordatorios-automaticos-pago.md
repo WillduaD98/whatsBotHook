@@ -360,4 +360,16 @@ Para cada crédito **no liquidado** con el pago pendiente, `d = dueDay`, en el d
   - (i) el bloqueo de moroso desde el primer día hábil de atraso;
   - (ii) en la columna "Atraso", "N días" o "N días hábiles";
   - (iii) el renglón de un pago ya vencido que sigue en "Vence hoy" (fin de semana o festivo). Propuesta: "Venció el {día corto}", por ejemplo "Venció el vie 11 dic"; la pestaña conserva su nombre.
+- **Respuestas de WD (2026-12-12, vía su celular):**
+  - (i) WD: "ya te había dicho mi respuesta" (línea 6: "fines de semana y festivos no cobramos", y "NADA APLICA si no es dia habil oficial"). **Decisión:** el bloqueo automático de moroso (spec-35, `blockedAsLateClient` → `hasLatePayment`) sigue a la pestaña "Atrasados". Arranca el **primer día hábil de atraso**, nunca en sábado, domingo ni festivo. Ejemplo: pago el viernes 11; el sábado 12 y el domingo 13 no se bloquea; desde el lunes 14 sí. Los "3 o más días" de WD (línea 6) son la plantilla de cobranza (turno MOROSO, ya en E3), no este bloqueo.
+  - (ii) WD: "3 hábiles". **Texto de la columna "Atraso":** "{N} días hábiles"; con 1, "1 día hábil".
+  - (iii) WD: "vencido el viernes". **Texto del renglón** de un pago vencido que sigue en "Hoy" (fin de semana o festivo): "Vencido el {día corto}", por ejemplo "Vencido el vie 11 dic". La pestaña conserva su nombre.
+  - spec-54 queda en pausa: WD, "después de este paso, no decido nada de momento".
+  - No se instala nada.
 - **E4:** se agrega `tab: PortfolioRowTab` a `PortfolioRowLean`, porque el aggregate ya lo trae. Los tests del mapper arman `tab` a mano en cada fila; es un cambio declarado. La regla de la pestaña se prueba en el corte L (función pura) y en las etapas literales del pipeline.
+- **PASA E4 (Revisor, 2026-12-12, ronda 1):** 5063/5063 en 3 corridas (base 5041, +22). Toolchain limpio en server y client; no se instaló nada.
+  - Una sola regla de pestaña (tabExpression con L); tabOf eliminado. hasLatePayment, latePending y los conteos salen del mismo pipeline.
+  - Textos aprobados por WD, exactos: "1 día hábil", "{N} días hábiles", "Vencido el {shortWeekDay}" (reusado de chatDates).
+  - Único esperado ajustado, declarado: pago del sáb 05/12 visto el mar 08/12 → lateDays de 3 a 2.
+  - Observación no bloqueante, al backlog: `lateDaysLabel` (client/src/lib/portfolio.ts:195) decide "Vencido el…" frente a "Vence hoy" con el reloj del navegador. Futuro: que el DTO del renglón traiga el dato.
+- **WD aprueba E4 (2026-12-12, vía su celular):** "Me parecen bien". Él hace commit y deploy.

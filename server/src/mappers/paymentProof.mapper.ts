@@ -2,6 +2,7 @@
 // crédito o de "Sin crédito ligado", spec-37, revisión y descarte, spec-40; con Zod, §17), cuándo y qué se le avisa al
 // cliente, sus mensajes y la salida al panel (lean → DTO).
 import { INVALID_DATA_MESSAGE } from "../errors/DomainError.js";
+import { CREDIT_NUMBER_LABEL } from "../shared/credit.constants.js";
 import {
   PAYMENT_PROOF_REVIEW_STATUSES,
   PAYMENT_PROOF_STATUS,
@@ -33,6 +34,8 @@ import type {
   PaymentProofReviewResult,
   PaymentProofScope,
   PaymentProofScopeQueryInput,
+  ProofLinkedCredit,
+  ProofLinkedCreditInput,
   RejectedMessageInput,
   RejectedProofButtonReadInput,
   RejectedProofReasonInput,
@@ -43,6 +46,7 @@ import { formatShortWeekDay } from "../utils/fecha.js";
 import { normalizeCreditNumber } from "../utils/normalize.js";
 import { readPageWindow } from "../utils/pagination.js";
 import { isValidCreditNumber } from "./credit.mapper.js";
+import { firstLinkedPayment } from "./creditPayment.mapper.js";
 
 /** Mensaje (400) cuando el estado no es uno de los que acepta la revisión (sin `descartado`: mismo texto que antes). */
 const INVALID_STATUS_MESSAGE = `status debe ser uno de: ${PAYMENT_PROOF_REVIEW_STATUSES.join(", ")}`;
@@ -51,7 +55,7 @@ const INVALID_STATUS_MESSAGE = `status debe ser uno de: ${PAYMENT_PROOF_REVIEW_S
 const INVALID_MONTO_MESSAGE = "monto es obligatorio al validar y debe ser un número mayor que 0";
 
 /** Mensaje (400) cuando la consulta de la lista no pide exactamente un crédito válido o "Sin crédito ligado". */
-const INVALID_LIST_QUERY_MESSAGE = "Pide los comprobantes de un numeroCredito válido o unlinked=true (solo uno)";
+const INVALID_LIST_QUERY_MESSAGE = `Pide los comprobantes de un ${CREDIT_NUMBER_LABEL} válido o unlinked=true (solo uno)`;
 
 /** Qué pidió la consulta ya revisada: un crédito (solo dígitos, de 4 a 10) o "Sin crédito ligado"; `null` si no sirve. */
 function toProofScope(input: PaymentProofScopeQueryInput): PaymentProofScope | null {
@@ -179,8 +183,20 @@ export function toPaymentProofDto(input: PaymentProofDtoInput): PaymentProofDto 
     ...toDiscardFields(input),
     creditName: creditContact?.creditName ?? null,
     creditNumber: creditContact?.creditNumber ?? null,
-    duePayment: input.duePayment
+    duePayment: input.duePayment,
+    linkedCredit: input.linkedCredit
   };
+}
+
+/**
+ * El crédito al que quedó ligado un comprobante (spec-56 E1c): el primero de sus créditos ligados que tiene cartera (la
+ * misma regla que la Cartera, spec-37, con `firstLinkedPayment`), con su número de cliente; `null` si ninguno tiene.
+ */
+export function toProofLinkedCredit(input: ProofLinkedCreditInput): ProofLinkedCredit | null {
+  const payments = [...input.withPayment.keys()].map((numeroCredito) => ({ numeroCredito }));
+  const linked = firstLinkedPayment({ numbers: input.numbers, payments });
+  if (!linked) return null;
+  return { creditNumber: linked.numeroCredito, clientNumber: input.clientNumbers.get(linked.numeroCredito) ?? null };
 }
 
 /** Página de comprobantes para el panel, con cada uno ya como DTO. */

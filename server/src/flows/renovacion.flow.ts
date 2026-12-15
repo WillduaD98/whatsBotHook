@@ -1,4 +1,5 @@
-// Flujo de renovación del piloto (stages RENOVACION:*): monto → plazo → cuota estimada → cita para mañana.
+// Flujo de renovación del piloto (stages RENOVACION:*): monto → plazo → cuota estimada → cita para mañana. Con una
+// renovación en curso no se abre otra; si su cita sigue sin confirmar, puede cambiarle la fecha (spec-55 E3c).
 // Entra por el botón "Calcular mi próximo crédito" del gancho (directo a monto) o escribiendo "renovar" (pasa por la oferta).
 // El perfil (límite, plazos, tasa) se relee de BD en cada mensaje; si algo no cuadra, pasa a asesor y no agenda.
 import {
@@ -9,15 +10,20 @@ import {
   buildAmountAboveLimitText,
   buildAppointmentBookedText,
   buildAskAmountText,
+  buildChangedAppointmentText,
   buildOfferText,
   buildTermList,
   buildWeeklyPaymentText,
+  CHANGE_DATE_BUTTONS,
   EXIT_TEXT,
   NOT_AUTHORIZED_TEXT,
   OFFER_BUTTONS,
+  OPEN_CONFIRMED_APPOINTMENT_TEXT,
+  OPEN_UNCONFIRMED_APPOINTMENT_TEXT,
   RENEWAL_BUTTONS,
   SCHEDULE_BUTTONS
 } from "../mappers/renovacionMensajes.mapper.js";
+import { isUnconfirmedAppointment } from "../mappers/renovacionCita.mapper.js";
 import {
   buildRenewalRequest,
   isRenewalAuthorized,
@@ -28,15 +34,24 @@ import {
 } from "../mappers/renovacion.mapper.js";
 import { findClienteCreditoByWaId, findClienteWithCredit } from "../services/clienteCredito.service.js";
 import { updateConversationState } from "../services/context.service.js";
-import { saveRenewalAppointment } from "../services/renovacionCita.service.js";
+import {
+  findOpenRenewalAppointment,
+  findUnconfirmedAppointment,
+  rescheduleAppointmentByClient,
+  saveRenewalAppointment
+} from "../services/renovacionCita.service.js";
 import { CONVERSATION_START_INTENT, CONVERSATION_START_STAGE } from "../shared/conversation.constants.js";
 import { RENEWAL_APPOINTMENT_STATUS, RENEWAL_SLOT_KEY, RENEWAL_STAGES } from "../shared/renovacion.constants.js";
 import type { FlowStepResult } from "../types/flow.types.js";
 import type { SendOptions } from "../types/whatsapp.types.js";
 import type {
   EnterRenewalInput,
+  RenewalAppointmentChangeInput,
+  RenewalAppointmentLean,
+  RenewalAppointmentRefChangeInput,
   RenewalAppointmentSaveInput,
   RenewalContext,
+  RenewalOpenAppointmentInput,
   RenewalExitInput,
   RenewalFlowInput,
   RenewalNotAuthorizedInput,
@@ -178,8 +193,76 @@ async function handleSchedule(context: RenewalContext): Promise<void> {
   return askAppointment(context);
 }
 
-/** Paso cita: "Agendar" guarda la cita para mañana, "Otro día" guarda la solicitud sin fecha; otra cosa repite. */
+/**
+ * Ya tiene una renovación en curso (spec-55 E3c): si su cita sigue sin confirmar, el texto A con "Cambiar fecha" y el
+ * paso `cambiar_fecha` con esa cita; si ya está confirmada o por confirmar renovación, el texto B sin dejar paso.
+ */
+async function answerOpenAppointment(input: RenewalOpenAppointmentInput): Promise<void> {
+  const { context, appointment } = input;
+  if (!isUnconfirmedAppointment({ appointment })) {
+    await exitFlow(context);
+    return sendTextAndLog({ waId: context.waId, text: OPEN_CONFIRMED_APPOINTMENT_TEXT, opts: context.opts });
+  }
+  await goToStep({ context, stage: RENEWAL_STAGES.CHANGE_DATE, slots: { appointmentId: appointment._id.toString() } });
+  return sendButtonsAndLog({ waId: context.waId, body: OPEN_UNCONFIRMED_APPOINTMENT_TEXT, buttons: CHANGE_DATE_BUTTONS, opts: context.opts });
+}
+
+/** La cita del slot, vuelta a buscar: que sea de este teléfono y siga sin confirmar (nunca se confía en el id). */
+async function findSlotAppointment(context: RenewalContext): Promise<RenewalAppointmentLean | null> {
+  const { appointmentId } = context.slots;
+  return appointmentId ? findUnconfirmedAppointment({ waId: context.waId, id: appointmentId }) : null;
+}
+
+/**
+ * Paso `cambiar_fecha` (solo llega con el botón "Cambiar fecha"; otra entrada ya salió del flujo): con su cita aún sin
+ * confirmar, la pregunta de la cita para ESA cita. Si ya no se puede (la confirmaron o cerraron en medio), se le
+ * contesta con lo que tenga ahora abierto, o se cierra el flujo.
+ */
+async function handleChangeDate(context: RenewalContext): Promise<void> {
+  const appointment = await findSlotAppointment(context);
+  if (appointment) {
+    await goToStep({ context, stage: RENEWAL_STAGES.APPOINTMENT, slots: { appointmentId: appointment._id.toString() } });
+    return askAppointment(context);
+  }
+  const open = await findOpenRenewalAppointment({ waId: context.waId });
+  if (open) return answerOpenAppointment({ context, appointment: open });
+  await exitFlow(context);
+  return sendTextAndLog({ waId: context.waId, text: EXIT_TEXT, opts: context.opts });
+}
+
+/**
+ * El cliente eligió mañana u otro día para SU cita (spec-55 E3c): se cambia esa misma cita si sigue sin confirmar
+ * (sin duplicarla; monto y plazo intactos), se cierra el flujo y se le contesta como al agendar. Si la confirmaron en
+ * medio, el texto B.
+ */
+async function changeAppointmentDate(input: RenewalAppointmentChangeInput): Promise<void> {
+  const { context, appointmentId, status } = input;
+  const isBooked = status === RENEWAL_APPOINTMENT_STATUS.PENDING_CONFIRMATION;
+  const appointmentDate = isBooked ? tomorrowInMexico({ now: new Date() }) : null;
+  const changed = await rescheduleAppointmentByClient({ waId: context.waId, id: appointmentId, status, appointmentDate });
+  await exitFlow(context);
+  await sendTextAndLog({ waId: context.waId, text: buildChangedAppointmentText({ appointment: changed }), opts: context.opts });
+}
+
+/** Paso cita de una cita que ya existe ("Cambiar fecha"): "Agendar" → mañana, "Otro día" → sin fecha; otra cosa repite. */
+async function handleAppointmentChange(input: RenewalAppointmentRefChangeInput): Promise<void> {
+  const { context, appointmentId } = input;
+  if (context.interactiveBtnId === RENEWAL_BUTTONS.BOOK.id) {
+    return changeAppointmentDate({ context, appointmentId, status: RENEWAL_APPOINTMENT_STATUS.PENDING_CONFIRMATION });
+  }
+  if (context.interactiveBtnId === RENEWAL_BUTTONS.ANOTHER_DAY.id) {
+    return changeAppointmentDate({ context, appointmentId, status: RENEWAL_APPOINTMENT_STATUS.PENDING_DATE });
+  }
+  return askAppointment(context);
+}
+
+/**
+ * Paso cita: "Agendar" guarda la cita para mañana, "Otro día" guarda la solicitud sin fecha; otra cosa repite. Si el
+ * paso viene de "Cambiar fecha", cambia esa cita en lugar de crear otra (spec-55 E3c).
+ */
 async function handleAppointment(context: RenewalContext): Promise<void> {
+  const { appointmentId } = context.slots;
+  if (appointmentId) return handleAppointmentChange({ context, appointmentId });
   const request = buildRenewalRequest({ slots: context.slots, client: context.client });
   if (!request) return handOffToAdvisor(context);
   if (context.interactiveBtnId === RENEWAL_BUTTONS.BOOK.id) {
@@ -197,7 +280,8 @@ const HANDLER_BY_STAGE: Record<RenewalStage, RenewalStepHandler> = {
   [RENEWAL_STAGES.AMOUNT]: handleAmount,
   [RENEWAL_STAGES.TERM]: handleTerm,
   [RENEWAL_STAGES.SCHEDULE]: handleSchedule,
-  [RENEWAL_STAGES.APPOINTMENT]: handleAppointment
+  [RENEWAL_STAGES.APPOINTMENT]: handleAppointment,
+  [RENEWAL_STAGES.CHANGE_DATE]: handleChangeDate
 };
 
 /** Paso que atiende el stage guardado en la conversación (texto libre), o `undefined` si no es de renovación. */
@@ -208,7 +292,8 @@ function handlerForStage(input: RenewalStageLookupInput): RenewalStepHandler | u
 
 /**
  * Entrada al flujo. Sin perfil en el piloto no hay límite ni plazos que ofrecer → lo atiende un asesor. Sin límite
- * (NO RENOVACIÓN) se avisa y se cierra. Quien tocó el gancho ya vio racha, nivel y límite: se salta la oferta.
+ * (NO RENOVACIÓN) se avisa y se cierra. Con una renovación en curso no se abre otra (spec-55 E3c). Quien tocó el gancho
+ * ya vio racha, nivel y límite: se salta la oferta.
  */
 export async function enterRenewal(input: EnterRenewalInput): Promise<void> {
   const { waId } = input;
@@ -226,6 +311,8 @@ export async function enterRenewal(input: EnterRenewalInput): Promise<void> {
     opts
   };
   if (!isRenewalAuthorized({ client })) return closeWithoutRenewal(context);
+  const open = await findOpenRenewalAppointment({ waId });
+  if (open) return answerOpenAppointment({ context, appointment: open });
   if (input.entry === "TEMPLATE") return askAmount(context);
 
   await goToStep({ context, stage: RENEWAL_STAGES.OFFER, slots: {} });
@@ -233,10 +320,18 @@ export async function enterRenewal(input: EnterRenewalInput): Promise<void> {
   return sendButtonsAndLog({ waId, body, buttons: OFFER_BUTTONS, opts });
 }
 
-/** Máquina de estados RENOVACION:*. "menu"/"0"/"regresar" por texto lo saca en cualquier paso. */
+/**
+ * Máquina de estados RENOVACION:*. "menu"/"0"/"regresar" por texto lo saca en cualquier paso. En `cambiar_fecha`, lo
+ * que no sea el botón "Cambiar fecha" cierra el flujo y el mensaje sigue su camino normal (spec-55 E3c: así ese paso
+ * nunca se queda atorado).
+ */
 export async function handleRenewalFlow(input: RenewalFlowInput): Promise<FlowStepResult> {
   const handler = handlerForStage({ stage: input.stage });
   if (!handler) return { handled: false };
+  if (input.stage === RENEWAL_STAGES.CHANGE_DATE && input.interactiveBtnId !== RENEWAL_BUTTONS.CHANGE_DATE.id) {
+    await exitFlow({ waId: input.waId, baseSlots: input.slots ?? {} });
+    return { handled: false };
+  }
 
   if (input.type !== "interactive" && isMenuExitWord({ text: input.text })) {
     return { handled: true, goToMainMenu: true };

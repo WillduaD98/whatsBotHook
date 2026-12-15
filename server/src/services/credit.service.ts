@@ -1,10 +1,13 @@
 // Acceso a datos del catálogo de créditos (`Credit`): búsqueda de un crédito activo (también solo si es del WhatsApp
 // que escribe, spec-48), carga masiva desde el CSV (con su pago que toca, spec-18), listado paginado del panel, el
-// crédito de varios teléfonos a la vez (spec-16) y si un teléfono tiene crédito (spec-43).
+// crédito de varios teléfonos a la vez (spec-16), si un teléfono tiene crédito (spec-43) y el número de cliente de
+// varios créditos a la vez (spec-56 E1c).
 import { classifyCreditRows, toCreditContactsByWaId, toCreditSearchFilter } from "../mappers/credit.mapper.js";
 import { Credit } from "../models/Credit.js";
 import type { BulkWriteSummary } from "../types/bulkWrite.types.js";
 import type {
+  CreditClientNumberLean,
+  CreditClientNumbersInput,
   CreditContact,
   CreditContactRow,
   CreditContactsInput,
@@ -17,6 +20,7 @@ import type {
   CreditCatalogLoadResult,
   UpsertCreditsInput
 } from "../types/credit.types.js";
+import type { ClientNumber, CreditNumber } from "../types/creditNumber.types.js";
 import { runBulkWrite, toLoadSummary, toUpsertOperation } from "../utils/bulkWrite.js";
 import type { WaId, WaIdInput } from "../types/whatsapp.types.js";
 import { normalizeCreditNumber, normalizeTo, waIdVariants } from "../utils/normalize.js";
@@ -99,4 +103,19 @@ export async function readCreditNamesByWaId(input: CreditContactsInput): Promise
   if (waIds.length === 0) return new Map();
   const rows = await Credit.aggregate<CreditContactRow>(buildCreditNamePipeline({ waIds }));
   return toCreditContactsByWaId({ rows });
+}
+
+/**
+ * El número de cliente de cada crédito activo de una lista (spec-56 E1c; `null` si no tiene), en UNA sola consulta;
+ * sin números no se consulta. Lo usa la lista de comprobantes para su crédito ligado.
+ */
+export async function readClientNumbersByCreditNumber(
+  input: CreditClientNumbersInput
+): Promise<ReadonlyMap<CreditNumber, ClientNumber | null>> {
+  if (input.numerosCredito.length === 0) return new Map();
+  const credits = await Credit.find(
+    { numeroCredito: { $in: [...input.numerosCredito] }, activo: true },
+    { _id: 0, numeroCredito: 1, numeroCliente: 1 }
+  ).lean<CreditClientNumberLean[]>();
+  return new Map(credits.map((credit) => [credit.numeroCredito, credit.numeroCliente ?? null]));
 }

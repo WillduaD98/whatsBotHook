@@ -1,6 +1,6 @@
 // Types de los tests de la pantalla Cartera (spec-18 B1). Solo types (CLAUDE.md §2).
 import type { CreditPaymentLean } from '../../types/creditPayment.types.js';
-import type { PortfolioReminderRowLean } from '../../types/portfolio.types.js';
+import type { PortfolioReminderRowLean, PortfolioRowTab } from '../../types/portfolio.types.js';
 import type { ReminderPrefsLean } from '../../types/reminderPrefs.types.js';
 import type { PanelJsonBody, PanelMethod } from './panelRoutes.types.js';
 
@@ -25,6 +25,14 @@ export type PortfolioRowFixture = PortfolioReminderRowLean;
 export type PaymentAtInput = {
   dueDay: string;
   overrides?: Partial<CreditPaymentFixture>;
+};
+
+/**
+ * Entrada de `rowAt` (portfolio.mapper y portfolio.routes): el pago y la pestaña que le puso el aggregate (spec-50 E4:
+ * el mapper ya no la calcula, la lee del renglón).
+ */
+export type PortfolioRowAtInput = PaymentAtInput & {
+  tab: PortfolioRowTab;
 };
 
 /**

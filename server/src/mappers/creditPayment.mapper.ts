@@ -78,11 +78,13 @@ export function firstLinkedPayment<TPayment extends Pick<CreditPaymentLean, "num
 }
 
 /**
- * Los créditos a los que se aplica un comprobante, en orden (spec-18): el número que mandó el cliente (solo dígitos) y
- * el del crédito de su teléfono (spec-16), sin vacíos ni repetidos.
+ * Los créditos a los que se aplica un comprobante, en orden (spec-18): el número que mandó el cliente (solo dígitos;
+ * si es su número de cliente, su crédito sin liquidar, spec-56 E1c) y el del crédito de su teléfono (spec-16), sin
+ * vacíos ni repetidos.
  */
 export function linkedCreditNumbers(input: LinkedCreditNumberInput): string[] {
-  const fromProof = normalizeCreditNumber({ text: input.proofNumber ?? "" });
+  const typed = normalizeCreditNumber({ text: input.proofNumber ?? "" });
+  const fromProof = input.translations.get(typed) ?? typed;
   return [...new Set([fromProof, input.phoneCreditNumber ?? ""].filter((number) => number !== ""))];
 }
 

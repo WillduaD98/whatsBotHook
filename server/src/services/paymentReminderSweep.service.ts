@@ -3,16 +3,20 @@
 // abierta (9:00 a 12:00 o 18:00 a 20:00) o cierra una vez la que ya pasó. A cada pago le toca a lo más un turno por
 // ventana; se prepara con el mismo núcleo del botón manual (`readDueReminder`) y todo lo que puede fallar antes de Meta
 // pasa antes del reclamo. Ya empezada la llamada a Meta, la fila nunca se vuelve a reclamar (P4 corregido). Sale desde
-// el número por defecto, guardado en el chat, sin dejar la hora del equipo (Q1, Q2). Sin traslape: si una pasada sigue
-// corriendo, la siguiente se salta. Una pasada que falla solo se loguea, sin datos personales: nunca tumba el bot.
+// el número por defecto, guardado en el chat, sin dejar la hora del equipo (Q1, Q2). En la ventana de la mañana, después
+// de los recordatorios de pago, va el gancho de renovación (spec-55 E2, renewalHook.service), con el mismo reclamo,
+// tope y reporte. Sin traslape: si una pasada sigue corriendo, la siguiente se salta; con una carga de créditos en
+// curso también (spec-56 E1b-1). Una pasada que falla solo se loguea, sin datos personales: nunca tumba el bot.
 import cron from "node-cron";
 import { openTargets, sweepCountsOf, targetsWithoutRow } from "../mappers/paymentReminderLog.mapper.js";
 import { selectReminderTargets, sweepReadinessOf, turnsOfWindow, windowPhaseAt } from "../mappers/paymentReminderTurn.mapper.js";
 import { PAYMENT_REMINDER_SWEEP_EVERY_MINUTES } from "../shared/limits.constants.js";
-import { PAYMENT_REMINDER_WINDOWS } from "../shared/paymentReminderLog.constants.js";
+import { PAYMENT_REMINDER_WINDOWS, RENEWAL_HOOK_TURN } from "../shared/paymentReminderLog.constants.js";
 import type { CalendarDay } from "../types/date.types.js";
 import type {
   ClosedReminderWindows,
+  ReminderTarget,
+  ReminderWindowTargetsInput,
   SweepReadiness,
   SweepReadyTargetInput,
   SweepTargetInput,
@@ -23,6 +27,7 @@ import { isBusinessDayInMexico, minuteOfDayInMexico, todayInMexico } from "../ut
 import { createLogger } from "../utils/logger.js";
 import { toSafeErrorFields } from "../utils/safeError.js";
 import { consumeClientTemplateOrLog } from "./clientTemplateLimit.service.js";
+import { isCreditsUploadLockActive } from "./creditsUploadLock.service.js";
 import { readDueReminder } from "./dueReminder.service.js";
 import { loadCalendarOverrides } from "./nonWorkingDay.service.js";
 import {
@@ -38,6 +43,7 @@ import {
   sendClaimedReminder
 } from "./paymentReminderLog.service.js";
 import { hasProofToday, isBlockedContact, readUnsettledPayments } from "./paymentReminderTargets.service.js";
+import { readHookReadiness, readHookTargets } from "./renewalHook.service.js";
 
 const log = createLogger("payment-reminder-sweep");
 
@@ -59,11 +65,20 @@ let closedToday: ClosedReminderWindows = { day: "", windows: [] };
  */
 let activeFrom: CalendarDay = "9999-12-31";
 
-/** Prepara el recordatorio de un pago con el núcleo del botón manual y dice qué se puede hacer con él. */
-async function readinessOfTarget(input: SweepTargetInput): Promise<SweepReadiness> {
+/**
+ * Prepara lo de un pago: el recordatorio con el núcleo del botón manual o, en el turno del gancho, el gancho de su
+ * crédito (spec-55 E2), y dice qué se puede hacer con él.
+ */
+async function preparedReadiness(input: SweepTargetInput): Promise<SweepReadiness> {
   const { key, payment } = input.target;
+  if (key.turn === RENEWAL_HOOK_TURN) return readHookReadiness(input);
   const outcome = await readDueReminder({ numeroCredito: key.numeroCredito, dueDay: key.dueDay, now: input.now });
-  const readiness = sweepReadinessOf({ outcome, payment });
+  return sweepReadinessOf({ outcome, payment });
+}
+
+/** Lo preparado de un pago (`preparedReadiness`); si el número del cliente está bloqueado, nada (no va al reporte). */
+async function readinessOfTarget(input: SweepTargetInput): Promise<SweepReadiness> {
+  const readiness = await preparedReadiness(input);
   if (readiness.kind === "SKIP" || !readiness.waId) return readiness;
   return (await isBlockedContact({ waId: readiness.waId })) ? { kind: "SKIP" } : readiness;
 }
@@ -95,7 +110,8 @@ async function sendTarget(input: SweepTargetInput): Promise<SweepTargetResult> {
   const readiness = await readinessOfTarget(input);
   if (readiness.kind === "SKIP") return "SKIPPED";
   if (readiness.kind === "NOT_READY") {
-    await markReminderPending({ key: input.target.key, reason: readiness.reason, missingFields: readiness.missingFields });
+    const { reason, missingFields, level } = readiness;
+    await markReminderPending({ key: input.target.key, reason, missingFields, level });
     return "PENDING";
   }
   return sendReadyTarget({ ...input, prepared: readiness.prepared });
@@ -111,12 +127,23 @@ async function closeTarget(input: SweepTargetInput): Promise<void> {
   const readiness = await readinessOfTarget(input);
   if (readiness.kind === "SKIP") return;
   if (readiness.kind === "NOT_READY") {
-    await recordReminderNotSent({ key, reason: readiness.reason, missingFields: readiness.missingFields });
+    await recordReminderNotSent({ key, reason: readiness.reason, missingFields: readiness.missingFields, level: readiness.level });
     return;
   }
   const { waId } = readiness;
   if (key.turn === "DIA_TARDE" && (await hasProofToday({ numeroCredito: key.numeroCredito, waId, now: input.now }))) return;
   await recordReminderNotSent({ key, reason: "FUERA_DE_VENTANA", missingFields: [] });
+}
+
+/**
+ * A qué pagos les toca un turno de esa ventana y, si es la del gancho (la mañana), después de ellos, los créditos a
+ * los que hoy les toca el gancho de renovación (spec-55 E2: primero los recordatorios de pago).
+ */
+async function windowTargets(input: ReminderWindowTargetsInput): Promise<ReminderTarget[]> {
+  const { payments, rows, today, window, now } = input;
+  const paymentTargets = selectReminderTargets({ payments, today, window });
+  if (!turnsOfWindow({ window }).includes(RENEWAL_HOOK_TURN)) return paymentTargets;
+  return [...paymentTargets, ...(await readHookTargets({ payments, rows, today, now }))];
 }
 
 /** La ventana abierta: atiende uno por uno los pagos que todavía no tienen su turno reclamado o terminado. */
@@ -126,7 +153,7 @@ async function sendWindow(input: SweepWindowInput): Promise<void> {
     readUnsettledPayments({ day: today }),
     readReminderRows({ day: today, turns: turnsOfWindow({ window }) })
   ]);
-  const targets = openTargets({ targets: selectReminderTargets({ payments, today, window }), rows });
+  const targets = openTargets({ targets: await windowTargets({ ...input, payments, rows }), rows });
   const results: SweepTargetResult[] = [];
   for (const target of targets) results.push(await sendTarget({ target, now: new Date() }));
   const counts = sweepCountsOf({ results });
@@ -143,7 +170,7 @@ async function closeWindowOnce(input: SweepWindowInput): Promise<void> {
   const turns = turnsOfWindow({ window });
   await closeReminderWindow({ day: today, turns });
   const [payments, rows] = await Promise.all([readUnsettledPayments({ day: today }), readReminderRows({ day: today, turns })]);
-  const targets = targetsWithoutRow({ targets: selectReminderTargets({ payments, today, window }), rows });
+  const targets = targetsWithoutRow({ targets: await windowTargets({ ...input, payments, rows }), rows });
   for (const target of targets) await closeTarget({ target, now: input.now });
   closedToday = { day: today, windows: closedToday.day === today ? [...closedToday.windows, window] : [window] };
 }
@@ -168,11 +195,23 @@ async function sweepPaymentReminders(): Promise<void> {
   }
 }
 
-/** Una pasada que no tumba nada y no se encima con otra: si falla, se loguea sin datos personales. */
+/**
+ * Hay una pasada corriendo (spec-56 E1b-1): la carga de créditos espera a que termine antes de cambiar números. Se
+ * prende antes de revisar la marca, así una pasada que empezó justo antes de la toma también se espera.
+ */
+export function isPaymentReminderSweepRunning(): boolean {
+  return running;
+}
+
+/**
+ * Una pasada que no tumba nada y no se encima con otra: si falla, se loguea sin datos personales. Con una carga de
+ * créditos en curso (marca vigente) salta el ciclo completo, gancho incluido (spec-56 E1b-1).
+ */
 async function sweepSafely(): Promise<void> {
   if (running) return;
   running = true;
   try {
+    if (await isCreditsUploadLockActive({ now: new Date() })) return;
     await sweepPaymentReminders();
   } catch (error: unknown) {
     log.error("Falló el barrido de recordatorios de pago", { error: toSafeErrorFields(error) });

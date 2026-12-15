@@ -45,6 +45,8 @@ export const CONTACT_CONVERSATION_DTO = {
   // spec-16: sin crédito en el CSV.
   creditName: null,
   creditNumber: null,
+  // spec-56 E1c: el número de cliente del crédito de su teléfono (null si no tiene).
+  clientNumber: null,
   // spec-35 (cambio declarado): sin bloqueo → null.
   block: null
 };

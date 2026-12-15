@@ -66,18 +66,23 @@ export const portfolioLastReminderSchema = z.object({
 });
 
 /**
- * Un renglón de la Cartera: el crédito, su pago que toca, su estado calculado, lo de sus acciones, su último
- * recordatorio (spec-40), su avance (`null` sin las columnas del CSV) y su racha (`null` sin exactamente un perfil del
- * piloto, spec-42). La plantilla sugerida trae los datos que manda (los decide el servidor; aquí solo se revisa que
+ * Un renglón de la Cartera: el crédito (con su número de cliente, `null` si no tiene, spec-56), su pago que toca, su estado calculado, lo de sus acciones, su último
+ * recordatorio (spec-40), su avance (`null` sin las columnas del CSV), su racha y su nivel (`null` sin exactamente un
+ * perfil del piloto, spec-42 y spec-55 E3a) y el nombre y la recompensa de ese nivel (`null` si no está en el
+ * catálogo; sin recompensa, ""). La plantilla sugerida trae los datos que manda (los decide el servidor; aquí solo se revisa que
  * sean nombres de dato conocidos).
  */
 export const portfolioRowSchema = z.object({
   numeroCredito: z.string(),
   creditName: z.string(),
+  clientNumber: z.string().nullable(),
   waId: z.string().nullable(),
   tab: portfolioRowTabSchema,
   progress: portfolioProgressSchema.nullable(),
   streak: z.number().int().nonnegative().nullable(),
+  level: z.number().int().positive().nullable(),
+  levelName: z.string().nullable(),
+  levelReward: z.string().nullable(),
   dueDay: z.string(),
   lateDays: z.number(),
   originalAmount: z.number(),

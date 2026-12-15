@@ -4,7 +4,7 @@
 // (toAppointmentStatusFilter); las funciones reciben `*Input` (ajuste mecánico de la llamada, sin cambiar esperados).
 import { describe, it, expect } from 'vitest';
 import { Types } from 'mongoose';
-import { toAppointmentStatusFilter, toRenewalAppointmentDtos } from '../mappers/renovacionCita.mapper';
+import { renewalEffectOf, toAppointmentStatusChange, toAppointmentStatusFilter, toRenewalAppointmentDtos } from '../mappers/renovacionCita.mapper';
 import { PilotoError } from '../errors/PilotoErrores';
 import type { RenewalAppointmentLean } from '../types/renovacion.types';
 
@@ -22,6 +22,8 @@ const cita: RenewalAppointmentLean = {
   cuotaSemanal: 1200,
   fechaCita: '2026-10-30',
   status: 'pendiente_confirmacion',
+  // spec-55 E3a (cambio declarado): la marca de un solo uso de "Renovado"; una cita nueva no la tiene puesta.
+  renewalApplied: false,
   createdAt: creada,
   updatedAt: creada
 };
@@ -52,6 +54,16 @@ describe('toRenewalAppointmentDtos', () => {
     const otroDia: RenewalAppointmentLean = { ...cita, status: 'pendiente_fecha', fechaCita: null };
     expect(toRenewalAppointmentDtos({ appointments: [otroDia], credits: [] })[0]).not.toHaveProperty('fechaCita');
   });
+
+  // spec-55 E3b-3 (cambio declarado): el crédito capturado al marcar "Renovado" sale solo si la cita lo tiene.
+  it('cita sin capturar (capturedCreditNumber null, como la guarda el modelo) → la llave no sale', () => {
+    expect(toRenewalAppointmentDtos({ appointments: [{ ...cita, capturedCreditNumber: null }], credits: [] })[0]).not.toHaveProperty('capturedCreditNumber');
+  });
+
+  it('cita capturada → capturedCreditNumber con el número capturado', () => {
+    const captured: RenewalAppointmentLean = { ...cita, status: 'renovado', renewalApplied: true, capturedCreditNumber: '7777' };
+    expect(toRenewalAppointmentDtos({ appointments: [captured], credits: [] })[0]).toMatchObject({ status: 'renovado', capturedCreditNumber: '7777' });
+  });
 });
 
 describe('toAppointmentStatusFilter', () => {
@@ -59,7 +71,8 @@ describe('toAppointmentStatusFilter', () => {
     expect(toAppointmentStatusFilter({ value })).toBeUndefined();
   });
 
-  it.each([['pendiente_confirmacion'], ['pendiente_fecha']])('acepta %s', (status) => {
+  // spec-55 E3a: los tres estados nuevos también se filtran.
+  it.each([['pendiente_confirmacion'], ['pendiente_fecha'], ['por_confirmar_renovacion'], ['renovado'], ['no_renovo']])('acepta %s', (status) => {
     expect(toAppointmentStatusFilter({ value: status })).toBe(status);
   });
 
@@ -73,5 +86,45 @@ describe('toAppointmentStatusFilter', () => {
     ['un objeto', { status: 'pendiente_fecha' }]
   ])('%s es error del que llama', (_label, value) => {
     expect(() => toAppointmentStatusFilter({ value })).toThrow(PilotoError);
+  });
+});
+
+// spec-55 E3a (inventario: Zod strict `{status}`, el `:id` como ObjectId): el cambio de estado que pide el panel.
+describe('toAppointmentStatusChange', () => {
+  const ID = '6720f0a1b2c3d4e5f6a7b8c9';
+
+  it.each([['pendiente_confirmacion'], ['pendiente_fecha'], ['por_confirmar_renovacion'], ['renovado'], ['no_renovo']])('%s → el id y el estado', (status) => {
+    expect(toAppointmentStatusChange({ params: { id: ID }, body: { status } })).toStrictEqual({ id: ID, status });
+  });
+
+  it.each([['no es ObjectId', 'abc'], ['vacío', ''], ['24 caracteres que no son hex', 'zzzzzzzzzzzzzzzzzzzzzzzz']])('id %s → 400 DATOS_INVALIDOS', (_label, id) => {
+    expect(() => toAppointmentStatusChange({ params: { id }, body: { status: 'renovado' } })).toThrow(expect.objectContaining({ status: 400, code: 'DATOS_INVALIDOS' }));
+  });
+
+  // E3a R1: los parámetros de la ruta también son estrictos.
+  it('un parámetro de más en la ruta → 400 DATOS_INVALIDOS', () => {
+    expect(() => toAppointmentStatusChange({ params: { id: ID, extra: 'x' }, body: { status: 'renovado' } })).toThrow(expect.objectContaining({ status: 400, code: 'DATOS_INVALIDOS' }));
+  });
+
+  it.each([
+    ['un estado que no existe', { status: 'confirmada' }],
+    ['una llave de más', { status: 'renovado', renewalApplied: true }],
+    ['sin estado', {}],
+    ['el estado no es texto', { status: 3 }]
+  ])('%s → 400 STATUS_CITA_INVALIDO', (_label, body) => {
+    expect(() => toAppointmentStatusChange({ params: { id: ID }, body })).toThrow(expect.objectContaining({ status: 400, code: 'STATUS_CITA_INVALIDO' }));
+  });
+});
+
+// spec-55 E3a ("Bordes de E3a" 2 y 3): solo la marca de "Renovado" tiene efecto; ponerla suma, quitarla resta, y si no
+// cambia (doble clic, o entre otros estados) no pasa nada.
+describe('renewalEffectOf', () => {
+  it.each([
+    [false, true, 'APPLY'],
+    [true, false, 'UNDO'],
+    [true, true, 'NONE'],
+    [false, false, 'NONE']
+  ] as const)('antes %j, después %j → %s', (wasApplied, isApplied, effect) => {
+    expect(renewalEffectOf({ wasApplied, isApplied })).toBe(effect);
   });
 });

@@ -235,3 +235,36 @@ Orden acordado con WD (2026-12-02): spec-06 ✅ → spec-07 ✅ → 1 (eliminar 
 - 2026-12-11 spec-50 E1 PASA FINAL (calendario único y Días inhábiles, 4860/4860). E2 en edición.
 - 2026-12-11 spec-50 E2 PASA FINAL (4916/4916). E3 en edición.
 - 2026-12-11 spec-50 E3 PASA FINAL (barrido automático, bitácora, reporte; 5041/5041). E4 (pestaña Atrasados en días hábiles) a inventario.
+- 2026-12-12 spec-50 E4 PASA FINAL ("Atrasados", días de atraso y bloqueo de moroso en días hábiles; 5063/5063). spec-50 completo. spec-54 en pausa por decisión de WD.
+- Backlog: el texto "Vencido el…" del panel usa el reloj del navegador (client/src/lib/portfolio.ts:195); pasar el dato en el DTO del renglón.
+- 2026-12-12 WD aprueba spec-50 E4 ("Me parecen bien"); él hace commit y deploy. Nada nuevo despachado; spec-54 en pausa.
+- 2026-12-14 spec-55 (niveles y gancho de renovación) APROBADO por WD; E1 (catálogo de niveles) con OK DE EDICIÓN.
+- 2026-12-14 spec-55 E1 PASA FINAL (catálogo de niveles en el panel; 5180/5180). Sigue E2 (gancho automático).
+- 2026-12-14 spec-55 E2 PASA FINAL (gancho de renovación automático; 5243/5243). Sigue E3 (estados de la cita y subida de nivel); falta el nombre del estado de control.
+- 2026-12-14 spec-55 E3a PASA FINAL (estados de la cita y subida de nivel; 5292/5292). E3c en edición.
+- Backlog: 5 copias viejas de REJECTION_STATUSES en client/src/lib/ → readRejectableSchemaResponse (spec-55 E3c) cuando se toquen.
+- 2026-12-14 spec-55 E3c PASA FINAL (cita abierta en el bot, "Cambiar fecha", reagendar en el panel con aviso; 5333/5333). Sigue E3b (captura del crédito nuevo; falta reformular con WD qué fuente manda). Propuesta a WD pendiente: recordatorio de visita de prospectos (no-shows).
+- **Prospectos que no llegan a la visita (2026-12-14):** WD: "no, de momento no ahgamos nada al respecto. sigamos con lo que estabamos haciendo". La investigación quedó entregada en el chat. Hipótesis de WD pendiente de revisar: prospectos del fin de semana que se enfrían para el lunes.
+- 2026-12-14 spec-56 (Número de cliente) en BORRADOR, con el inventario del Implementador; esperando decisiones de WD. spec-55 E3b va después de spec-56.
+- 2026-12-15 spec-56 APROBADO por WD ("mandalo"). E1 (número de cliente y la primera carga con vista previa) despachada: foto del Revisor y luego edición.
+- **2026-12-15, PUNTO DE RETORNO (WD hace /clear a todas las terminales):** el detalle está en spec-56, secciones "Formato del CSV nuevo" y "Punto de retorno".
+  - spec-56 E1a (vista previa del número de cliente): IMPL LISTO R1; faltan TESTS LISTOS R1, la revisión R2 y que WD apruebe sus textos y la tabla de columnas del CSV nuevo.
+  - Después siguen E1b, E1c, E2 y E3 de spec-56, y luego spec-55 E3b.
+  - Sesiones: Arquitecto `whatsbothook-be`, Implementador `whatsbothook-cd`, Tests `whatsbothook-fe`, Revisor `whatsbothook-ed`.
+  - Protocolo: foto del Revisor + inventario → decisiones y textos a WD → OK DE EDICIÓN → IMPL LISTO → TESTS LISTOS → PASA → reporte a WD.
+- 2026-12-15 spec-56 E1a PASA FINAL (vista previa del número de cliente; 5389/5389). No se despliega sola. Sigue E1b.
+- 2026-12-15 spec-56 E1b-2 TESTS LISTOS (5412), espera al Revisor. WD aprobó el candado in-house y los textos de Aplicar. Sigue E1b-1 (candado), después E1b-3 (panel).
+- 2026-12-15 spec-56 E1b-2 PASA (aplicar en el servidor; 5412). Sigue E1b-1 (candado) y después E1b-3 (panel).
+- 2026-12-15 spec-56 E1b-1 PASA (candado; 5483). Sigue E1b-3 (panel). Pendiente de WD: cómo cuenta "Se actualizaron".
+- Backlog (tarea propia después de spec-56): ~15 pantallas del panel muestran "Failed to fetch" si se cae la red; pasarlas a ApiResponseError + errorMessage de la pantalla.
+- 2026-12-15 spec-56 E1b-3 PASA: E1b completa (5483). Sigue E1c; deploy E1a+E1b+E1c juntos. Pendiente de WD: conteo de "Se actualizaron".
+- 2026-12-15 spec-56 E1c-1 PASA (traducción en el servidor; 5512). Sigue E1c-2 (panel). Backlog: partir portfolio.mapper (349 líneas en crudo, ESLint 0).
+- 2026-12-15 WD aprobó los textos NumeroCredito/NumeroCliente en todo el panel. E2: el bot reconoce por WhatsApp en "Soy cliente" y pide el NumeroCliente solo si el WhatsApp no está registrado.
+- 2026-12-15 spec-56 E1 COMPLETA (E1a+E1b+E1c PASA; 5523). Lista para deploy junto con lo pendiente. Sigue E2.
+- 2026-12-15 WD aprobó los textos de spec-56 E2 ("número de cliente" en el bot; mensaje de crédito no activo). E3b: el crédito viejo siempre liquidado antes de renovar.
+- 2026-12-15 spec-56 E2 PASA (bot reconoce por WhatsApp; 5543). Deploy E1+E2 juntos. Siguen E3 y spec-55 E3b.
+- 2026-12-15 spec-56 E3 descartada: nivel y racha ya son por persona. spec-55 E3b: inventario listo, 5 preguntas a WD.
+- 2026-12-15 WD aprobó spec-55 E3b completa (captura al marcar Renovado; protecciones; textos). Despachada.
+- 2026-12-15 spec-55 E3b-1 PASA (protección 2 + racha por persona; 5552). Sigue E3b-2.
+- 2026-12-15 spec-55 E3b-2 PASA (captura en el servidor + cotización; 5587). Sigue E3b-3 (panel). Pendiente de WD: freno de cotización A/B.
+- 2026-12-15 spec-55 E3b COMPLETA (E3b-1/2/3 PASA; 5589). Listo para deploy junto con spec-56 E1+E2.

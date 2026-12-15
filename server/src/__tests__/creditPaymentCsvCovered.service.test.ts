@@ -93,7 +93,7 @@ describe('writeCsvPayments · un CSV con la fecha de un pago ya cubierto', () =>
 describe('UNCHANGED · los llamadores lo tratan como antes', () => {
   it('un comprobante validado otra vez (nada que cambiar) cuenta como aplicado: sin "sin crédito ligado"', async () => {
     const proof = { _id: new Types.ObjectId(), waId: '525512345678', numeroCredito: NUMERO, createdAt: new Date('2026-12-14T16:00:00.000Z'), status: 'pendiente' };
-    const review = { proof, phoneCreditNumber: null, validatedAmount: 300, username: 'ana', now: NOW };
+    const review = { proof, phoneCreditNumber: null, translations: new Map(), validatedAmount: 300, username: 'ana', now: NOW };
     givenCreditPayment({ numeroCredito: NUMERO, state: ADVANCED_BY_PAYMENT });
     await applyProofReviewSafely(review);
     vi.mocked(process.stdout.write).mockClear();

@@ -4,6 +4,7 @@
 import { apiFetch } from './api';
 import { readSchemaResponse } from './apiResponse';
 import { shortDateTime, shortWeekDay } from './chatDates';
+import { clientNumberLabel, creditNumberLabel } from './contactName';
 import { formatPesos } from './pilotoPanel';
 import { paymentProofListSchema, paymentProofSchema } from '../schemas/paymentProof.schema';
 import type { ApiOutcome } from '../types/api.types';
@@ -89,6 +90,19 @@ export function discardedLine(input: PaymentProofInput): string {
   const { proof } = input;
   const when = proof.discardedAt ? shortDateTime({ date: proof.discardedAt }) : '—';
   return `Descartado · ${proof.discardedBy ?? '—'} · ${when}`;
+}
+
+/**
+ * El crédito junto al dueño (spec-56 E1c, aprobado por WD 2026-12-15). Si quedó ligado: "NumeroCliente NNNN" si ese
+ * crédito tiene número de cliente; si no, "NumeroCredito NNNN". Si no quedó ligado: "NumeroCredito NNNN" con lo que
+ * tecleó el cliente; `null` si no tecleó nada (no se muestra).
+ */
+export function proofLinkedCreditLabel(input: PaymentProofInput): string | null {
+  const { linkedCredit, numeroCredito } = input.proof;
+  if (linkedCredit) {
+    return clientNumberLabel({ clientNumber: linkedCredit.clientNumber }) ?? creditNumberLabel({ creditNumber: linkedCredit.creditNumber });
+  }
+  return numeroCredito ? creditNumberLabel({ creditNumber: numeroCredito }) : null;
 }
 
 /**

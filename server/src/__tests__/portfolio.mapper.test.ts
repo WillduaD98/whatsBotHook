@@ -1,6 +1,6 @@
 // Piezas puras de la pantalla Cartera (mappers/portfolio.mapper.ts, spec-18 B1), sin BD. Esperados desde spec-18:
 // - Regla 3: estados contra hoy (hora de México): al corriente (fecha posterior), vence hoy (es hoy), atrasado con sus
-//   días (07/12 → el 08/12 lleva 1 día).
+//   días (07/12 → el 08/12 lleva 1 día). spec-50 E4: la pestaña la pone el aggregate y los días son hábiles.
 // - Regla 5: el aviso "Actualizar monto" desde el día 1 de atraso, nunca el día de la fecha; se quita por hoy al
 //   actualizar ("Inventario B1": atrasado y `amountUpdatedDay` ≠ hoy). Lo que toca = el actualizado o el original.
 // - "Respuestas de WD" (regla 2) y "Motivos exactos" (3): el siguiente pago +7; un festivo pasa al siguiente día hábil
@@ -11,9 +11,10 @@
 //   `reminder` es la unión NOT_YET / PILOTO (needsBenefit solo en −2) / GENERIC (el genérico de atraso con sus datos).
 // - "Diseño técnico": entradas con Zod; forma inválida → 400 "Revisa los datos e intenta de nuevo.".
 import { Types } from 'mongoose';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
 import { portfolioReminderPlanFor, reminderKindFor } from '../mappers/paymentReminderPlan.mapper.js';
 import {
+  portfolioLookupOf,
   toAmountUpdateBody,
   toLastReminderDto,
   toPhysicalPaymentBody,
@@ -25,22 +26,25 @@ import {
   toPortfolioRowDto,
   toReminderFields
 } from '../mappers/portfolio.mapper.js';
-import type { CreditPaymentFixture, PaymentAtInput, PortfolioRowFixture } from './helpers/portfolioTest.types.js';
+import { setCalendarOverrides } from '../utils/calendarOverrides.js';
+import type { CreditPaymentFixture, PortfolioRowAtInput, PortfolioRowFixture } from './helpers/portfolioTest.types.js';
 
 const TODAY = '2026-12-08';
 const AT = new Date('2026-12-08T17:00:00.000Z');
 const INVALID = expect.objectContaining({ status: 400, code: 'DATOS_INVALIDOS', message: 'Revisa los datos e intenta de nuevo.' });
 
-/** El renglón de un crédito con ese día que toca (sin nada aplicado). */
-function rowAt(input: PaymentAtInput): PortfolioRowFixture {
+/** El renglón de un crédito con ese día que toca (sin nada aplicado) y la pestaña que le puso el aggregate. */
+function rowAt(input: PortfolioRowAtInput): PortfolioRowFixture {
   const payment: CreditPaymentFixture = {
     _id: new Types.ObjectId(), numeroCredito: '000123', revision: 0, scheduledDay: input.dueDay, dueDay: input.dueDay, originalAmount: 750,
     currentAmount: null, amountUpdatedDay: null, appliedTotal: 0, applications: [], amountChanges: [], history: [], shortfall: null,
     updatedAt: AT, ...input.overrides
   };
   // spec-40: el aggregate deja `lastReminder` en cada renglón (null si nunca se le mandó uno desde la Cartera).
-  // spec-42: y su racha del piloto (null sin un único perfil).
-  return { ...payment, creditName: 'Ana Ruiz', waId: '525512345678', lastReminder: null, streak: null };
+  // spec-42: y su racha del piloto (null sin un único perfil). spec-55 E3a (cambio declarado): y su nivel con el nombre y
+  // la recompensa del catálogo (null sin perfil único).
+  // spec-50 E4 (cambio declarado): la pestaña la calcula el aggregate (portfolioPipeline.test.ts); el mapper la lee.
+  return { ...payment, creditName: 'Ana Ruiz', clientNumber: null, waId: '525512345678', lastReminder: null, streak: null, tab: input.tab, level: null, levelName: null, levelReward: null };
 }
 
 describe('reminderKindFor · plantilla por días de atraso', () => {
@@ -69,30 +73,33 @@ describe('portfolioReminderPlanFor · qué hace "Recordatorio" por días respect
 });
 
 describe('toPortfolioRowDto · el renglón con su estado contra hoy', () => {
+  // spec-50 E4: hoy martes 8 es hábil, así que el último día hábil es hoy y todo lo anterior va en "Atrasados" (la
+  // pestaña la pone el aggregate). Los días de atraso del renglón cuentan días HÁBILES después del pago hasta hoy.
   it.each([
     // spec-27: el panel recibe qué hará el botón; solo la de −2 pide elegir el beneficio.
-    ['2026-12-11', { tab: 'current', lateDays: 0, needsAmountUpdate: false, reminder: { kind: 'NOT_YET' } }],
-    ['2026-12-10', { tab: 'current', lateDays: 0, needsAmountUpdate: false, reminder: { kind: 'PILOTO', template: 'faltan_dos_dias_pago_racha', needsBenefit: true } }],
-    ['2026-12-09', { tab: 'current', lateDays: 0, needsAmountUpdate: false, reminder: { kind: 'PILOTO', template: 'streak_alert', needsBenefit: false } }],
-    ['2026-12-08', { tab: 'today', lateDays: 0, needsAmountUpdate: false, reminder: { kind: 'PILOTO', template: 'due_date_action', needsBenefit: false } }],
-    ['2026-12-07', { tab: 'late', lateDays: 1, needsAmountUpdate: true, reminder: { kind: 'GENERIC', reminderKind: 'atraso', template: 'pago_atrasado' } }],
-    ['2026-12-06', { tab: 'late', lateDays: 2, needsAmountUpdate: true, reminder: { kind: 'GENERIC', reminderKind: 'atraso2', template: 'regulariza_tu_pago' } }],
-    // spec-50 E2 (cambio declarado): el recordatorio cuenta días HÁBILES; la pestaña y `lateDays` siguen en naturales. Pago
-    // el sábado 5 → hábiles de atraso el lunes 7 (1) y hoy martes 8 (2): `regulariza_tu_pago`.
-    ['2026-12-05', { tab: 'late', lateDays: 3, needsAmountUpdate: true, reminder: { kind: 'GENERIC', reminderKind: 'atraso2', template: 'regulariza_tu_pago' } }]
-  ])('fecha %j → %j', (dueDay, state) => {
-    expect(toPortfolioRowDto({ row: rowAt({ dueDay }), today: TODAY, pendingProofs: 0 })).toMatchObject(state);
+    ['2026-12-11', 'current', { lateDays: 0, needsAmountUpdate: false, reminder: { kind: 'NOT_YET' } }],
+    ['2026-12-10', 'current', { lateDays: 0, needsAmountUpdate: false, reminder: { kind: 'PILOTO', template: 'faltan_dos_dias_pago_racha', needsBenefit: true } }],
+    ['2026-12-09', 'current', { lateDays: 0, needsAmountUpdate: false, reminder: { kind: 'PILOTO', template: 'streak_alert', needsBenefit: false } }],
+    ['2026-12-08', 'today', { lateDays: 0, needsAmountUpdate: false, reminder: { kind: 'PILOTO', template: 'due_date_action', needsBenefit: false } }],
+    ['2026-12-07', 'late', { lateDays: 1, needsAmountUpdate: true, reminder: { kind: 'GENERIC', reminderKind: 'atraso', template: 'pago_atrasado' } }],
+    // spec-50 E4 (cambio declarado): domingo 6 → hábiles de atraso: lunes 7 y martes 8 = 2 (no cambia).
+    ['2026-12-06', 'late', { lateDays: 2, needsAmountUpdate: true, reminder: { kind: 'GENERIC', reminderKind: 'atraso2', template: 'regulariza_tu_pago' } }],
+    // spec-50 E4 (cambio declarado): pago el sábado 5 → hábiles de atraso el lunes 7 (1) y hoy martes 8 (2): lateDays
+    // 2 (eran 3 naturales), igual que el recordatorio de E2.
+    ['2026-12-05', 'late', { lateDays: 2, needsAmountUpdate: true, reminder: { kind: 'GENERIC', reminderKind: 'atraso2', template: 'regulariza_tu_pago' } }]
+  ] as const)('fecha %j en la pestaña %j → %j', (dueDay, tab, state) => {
+    expect(toPortfolioRowDto({ row: rowAt({ dueDay, tab }), today: TODAY, pendingProofs: 0 })).toMatchObject({ tab, ...state });
   });
 
   // spec-50 E2 (WD): en un día inhábil el renglón no anuncia ninguna plantilla; el sábado después de un pago del viernes
   // no es atraso (el botón se ve deshabilitado con el texto aprobado).
   it('sábado 12 de diciembre con pago el viernes 11 → reminder DIA_INHABIL', () => {
-    expect(toPortfolioRowDto({ row: rowAt({ dueDay: '2026-12-11' }), today: '2026-12-12', pendingProofs: 0 }).reminder).toStrictEqual({ kind: 'DIA_INHABIL' });
+    expect(toPortfolioRowDto({ row: rowAt({ dueDay: '2026-12-11', tab: 'today' }), today: '2026-12-12', pendingProofs: 0 }).reminder).toStrictEqual({ kind: 'DIA_INHABIL' });
   });
 
   it('atrasado y ya actualizado hoy → sin aviso; lo que toca es el monto actualizado y su último cambio en ISO', () => {
     const change = { by: 'ana', at: AT, from: 750, to: 900 };
-    const row = rowAt({ dueDay: '2026-12-07', overrides: { currentAmount: 900, amountUpdatedDay: TODAY, amountChanges: [change] } });
+    const row = rowAt({ dueDay: '2026-12-07', tab: 'late', overrides: { currentAmount: 900, amountUpdatedDay: TODAY, amountChanges: [change] } });
     expect(toPortfolioRowDto({ row, today: TODAY, pendingProofs: 0 })).toMatchObject({
       needsAmountUpdate: false, originalAmount: 750, currentAmount: 900, amountDue: 900, pending: 900,
       lastAmountChange: { by: 'ana', at: '2026-12-08T17:00:00.000Z', from: 750, to: 900 }
@@ -100,7 +107,7 @@ describe('toPortfolioRowDto · el renglón con su estado contra hoy', () => {
   });
 
   it('actualizado ayer y sigue atrasado → el aviso vuelve hoy', () => {
-    const row = rowAt({ dueDay: '2026-12-06', overrides: { currentAmount: 900, amountUpdatedDay: '2026-12-07' } });
+    const row = rowAt({ dueDay: '2026-12-06', tab: 'late', overrides: { currentAmount: 900, amountUpdatedDay: '2026-12-07' } });
     expect(toPortfolioRowDto({ row, today: TODAY, pendingProofs: 0 }).needsAmountUpdate).toBe(true);
   });
 
@@ -112,11 +119,12 @@ describe('toPortfolioRowDto · el renglón con su estado contra hoy', () => {
       { ...application, kind: 'PHYSICAL' as const, amount: 50 }
     ];
     const shortfall = { dueDay: '2026-12-01', amount: 120 };
-    const row = rowAt({ dueDay: '2026-12-09', overrides: { appliedTotal: 350.5, applications, shortfall } });
+    const row = rowAt({ dueDay: '2026-12-09', tab: 'current', overrides: { appliedTotal: 350.5, applications, shortfall } });
     // spec-37 (cambio declarado): el renglón lleva cuántos comprobantes por revisar le cuenta la regla de la liga.
     expect(toPortfolioRowDto({ row, today: TODAY, pendingProofs: 2 })).toStrictEqual({
       pendingProofs: 2,
-      numeroCredito: '000123', creditName: 'Ana Ruiz', waId: '525512345678', tab: 'current', dueDay: '2026-12-09', lateDays: 0,
+      // spec-56 E1c (cambio declarado): el número de cliente del crédito, junto al nombre (null si no tiene).
+      numeroCredito: '000123', creditName: 'Ana Ruiz', clientNumber: null, waId: '525512345678', tab: 'current', dueDay: '2026-12-09', lateDays: 0,
       originalAmount: 750, currentAmount: null, amountDue: 750, appliedTotal: 350.5, pending: 399.5, needsAmountUpdate: false,
       proofCount: 2, proofTotal: 300.5, physicalTotal: 50, lastAmountChange: null, shortfall, nextDueDay: '2026-12-16',
       reminder: { kind: 'PILOTO', template: 'streak_alert', needsBenefit: false },
@@ -126,16 +134,80 @@ describe('toPortfolioRowDto · el renglón con su estado contra hoy', () => {
       progress: null,
       streak: null,
       // spec-50 E2 (cambio declarado): las preferencias de recordatorio; sin guardar → el beneficio por defecto y sin acuerdo.
-      reminderPrefs: { benefit: 'diferentes plazos en tu próximo crédito', withAgreement: null }
+      reminderPrefs: { benefit: 'diferentes plazos en tu próximo crédito', withAgreement: null },
+      // spec-55 E3a (cambio declarado): el nivel del perfil y su nombre y recompensa del catálogo; sin perfil → null.
+      level: null, levelName: null, levelReward: null
     });
+  });
+
+  // spec-55 E3a ("Bordes de E3a" 7): el renglón lleva el nivel y, del catálogo, su nombre y su recompensa ("" se queda "").
+  it.each([
+    ['nivel 3 en el catálogo', { level: 3, levelName: 'Confianza', levelReward: 'aumento pequeño de monto' }],
+    ['nivel 1 con recompensa vacía', { level: 1, levelName: 'Arranque', levelReward: '' }],
+    ['nivel 7 fuera del catálogo', { level: 7, levelName: null, levelReward: null }]
+  ])('%s → %j', (_label, levelFields) => {
+    const row = { ...rowAt({ dueDay: '2026-12-09', tab: 'current' }), ...levelFields };
+    expect(toPortfolioRowDto({ row, today: TODAY, pendingProofs: 0 })).toMatchObject(levelFields);
   });
 
   it.each([
     ['su día normal +7 cae en festivo (lun 16/11/2026) → el siguiente día hábil, mar 17/11/2026', '2026-11-09', '2026-11-17'],
     ['la semana siguiente vuelve a su día (desde el lunes 16/11, no desde el martes 17)', '2026-11-16', '2026-11-23']
   ])('siguiente pago: %s', (_label, scheduledDay, nextDueDay) => {
-    const row = rowAt({ dueDay: scheduledDay, overrides: { scheduledDay } });
+    const row = rowAt({ dueDay: scheduledDay, tab: 'late', overrides: { scheduledDay } });
     expect(toPortfolioRowDto({ row, today: TODAY, pendingProofs: 0 }).nextDueDay).toBe(nextDueDay);
+  });
+});
+
+// spec-50 E4 (Bordes 1–4 y 7, WD 2026-12-12): atrasado ⇔ el pago es anterior al último día hábil que no pasa de hoy
+// (hoy mismo si es hábil). Un pago vencido sin 1 día hábil de atraso (fin de semana o festivo) sigue en "Hoy", sin días
+// de atraso ni "Actualizar monto". Un día que agrega WD cuenta igual que un festivo.
+describe('portfolioLookupOf · hoy y el último día hábil de la lectura (spec-50 E4)', () => {
+  afterEach(() => {
+    setCalendarOverrides({ overrides: [] });
+  });
+
+  it.each([
+    ['martes 8/12/2026 (hábil) → él mismo', '2026-12-08T12:00:00-06:00', { today: '2026-12-08', lastBusinessDay: '2026-12-08' }],
+    ['sábado 12/12 → viernes 11', '2026-12-12T12:00:00-06:00', { today: '2026-12-12', lastBusinessDay: '2026-12-11' }],
+    ['domingo 13/12 → viernes 11', '2026-12-13T12:00:00-06:00', { today: '2026-12-13', lastBusinessDay: '2026-12-11' }],
+    ['lunes 14/12 → él mismo', '2026-12-14T12:00:00-06:00', { today: '2026-12-14', lastBusinessDay: '2026-12-14' }],
+    ['sábado 14/03/2026 → viernes 13', '2026-03-14T12:00:00-06:00', { today: '2026-03-14', lastBusinessDay: '2026-03-13' }],
+    ['lunes 16/03/2026, festivo → viernes 13', '2026-03-16T12:00:00-06:00', { today: '2026-03-16', lastBusinessDay: '2026-03-13' }],
+    ['martes 17/03/2026 → él mismo', '2026-03-17T12:00:00-06:00', { today: '2026-03-17', lastBusinessDay: '2026-03-17' }],
+    ['23:30 del domingo 13/12 en México (ya lunes en UTC) → viernes 11', '2026-12-14T05:30:00.000Z', { today: '2026-12-13', lastBusinessDay: '2026-12-11' }]
+  ])('%s', (_label, now, lookup) => {
+    expect(portfolioLookupOf({ now: new Date(now) })).toStrictEqual(lookup);
+  });
+
+  it('lunes 14/12 agregado por WD como inhábil → cuenta como festivo: viernes 11; el martes 15, él mismo', () => {
+    setCalendarOverrides({ overrides: [{ day: '2026-12-14', kind: 'AGREGAR' }] });
+    expect(portfolioLookupOf({ now: new Date('2026-12-14T12:00:00-06:00') }).lastBusinessDay).toBe('2026-12-11');
+    expect(portfolioLookupOf({ now: new Date('2026-12-15T12:00:00-06:00') }).lastBusinessDay).toBe('2026-12-15');
+  });
+});
+
+describe('toPortfolioRowDto · días hábiles de atraso y "Actualizar monto" (spec-50 E4)', () => {
+  afterEach(() => {
+    setCalendarOverrides({ overrides: [] });
+  });
+
+  it.each([
+    { label: 'pago el viernes 11, sábado 12 → sigue en "Hoy"', dueDay: '2026-12-11', tab: 'today', today: '2026-12-12', state: { lateDays: 0, needsAmountUpdate: false } },
+    { label: 'pago el viernes 11, domingo 13 → sigue en "Hoy"', dueDay: '2026-12-11', tab: 'today', today: '2026-12-13', state: { lateDays: 0, needsAmountUpdate: false } },
+    { label: 'pago el viernes 11, lunes 14 → 1 día hábil', dueDay: '2026-12-11', tab: 'late', today: '2026-12-14', state: { lateDays: 1, needsAmountUpdate: true } },
+    { label: 'pago el viernes 11, martes 15 → 2 días hábiles', dueDay: '2026-12-11', tab: 'late', today: '2026-12-15', state: { lateDays: 2, needsAmountUpdate: true } },
+    { label: 'pago el sábado 5, domingo 6 → sigue en "Hoy"', dueDay: '2026-12-05', tab: 'today', today: '2026-12-06', state: { lateDays: 0, needsAmountUpdate: false } },
+    { label: 'pago el sábado 5, lunes 7 → 1 día hábil', dueDay: '2026-12-05', tab: 'late', today: '2026-12-07', state: { lateDays: 1, needsAmountUpdate: true } },
+    { label: 'pago el viernes 13/03/2026, lunes 16 festivo → sigue en "Hoy"', dueDay: '2026-03-13', tab: 'today', today: '2026-03-16', state: { lateDays: 0, needsAmountUpdate: false } },
+    { label: 'pago el viernes 13/03/2026, martes 17 → 1 día hábil', dueDay: '2026-03-13', tab: 'late', today: '2026-03-17', state: { lateDays: 1, needsAmountUpdate: true } }
+  ] as const)('$label', ({ dueDay, tab, today, state }) => {
+    expect(toPortfolioRowDto({ row: rowAt({ dueDay, tab }), today, pendingProofs: 0 })).toMatchObject({ tab, ...state });
+  });
+
+  it('pago el viernes 11 con el lunes 14 agregado por WD → el martes 15 lleva 1 día hábil', () => {
+    setCalendarOverrides({ overrides: [{ day: '2026-12-14', kind: 'AGREGAR' }] });
+    expect(toPortfolioRowDto({ row: rowAt({ dueDay: '2026-12-11', tab: 'late' }), today: '2026-12-15', pendingProofs: 0 }).lateDays).toBe(1);
   });
 });
 
@@ -146,12 +218,12 @@ describe('toPortfolioRowDto · el renglón con su estado contra hoy', () => {
 describe('toPortfolioRowDto · avance y racha (spec-42)', () => {
   it('con avance y un perfil → el avance tal cual y su racha (también 0)', () => {
     const progress = { totalPayments: 8, paymentsMade: 5, remainingPayments: 3, balance: 1200 };
-    const row = { ...rowAt({ dueDay: '2026-12-09' }), progress, streak: 0 };
+    const row = { ...rowAt({ dueDay: '2026-12-09', tab: 'current' }), progress, streak: 0 };
     expect(toPortfolioRowDto({ row, today: TODAY, pendingProofs: 0 })).toMatchObject({ progress, streak: 0 });
   });
 
   it('sin avance ni perfil único → null y null', () => {
-    expect(toPortfolioRowDto({ row: rowAt({ dueDay: '2026-12-09' }), today: TODAY, pendingProofs: 0 })).toMatchObject({ progress: null, streak: null });
+    expect(toPortfolioRowDto({ row: rowAt({ dueDay: '2026-12-09', tab: 'current' }), today: TODAY, pendingProofs: 0 })).toMatchObject({ progress: null, streak: null });
   });
 });
 
@@ -194,7 +266,7 @@ describe('toPortfolioPage / toPortfolioPageDto', () => {
   it('la página: conteos de las 3 pestañas (0 si no vinieron), lo pendiente redondeado y los comprobantes por revisar', () => {
     const query = { tab: 'late' as const, q: '', page: 2, pageSize: 10, skip: 10, withProofs: false };
     const proofCounts = { byCredit: new Map([['000123', 2], ['000456', 1]]), portfolioTotal: 3, unlinkedTotal: 4 };
-    const page = { items: [rowAt({ dueDay: '2026-12-07' })], total: 11, tabCounts: [{ _id: 'late' as const, count: 11 }], latePending: 1000.004, renewalCount: 3, proofCounts };
+    const page = { items: [rowAt({ dueDay: '2026-12-07', tab: 'late' })], total: 11, tabCounts: [{ _id: 'late' as const, count: 11 }], latePending: 1000.004, renewalCount: 3, proofCounts };
     const dto = toPortfolioPageDto({ query, page, today: TODAY });
     expect(dto).toMatchObject({
       tab: 'late', total: 11, page: 2, pageSize: 10, tabCounts: { today: 0, late: 11, current: 0, renewals: 3 }, latePending: 1000, // spec-42: + Renovaciones (cruzada)
@@ -215,7 +287,7 @@ describe('toPortfolioPage / toPortfolioPageDto', () => {
 
   it('un renglón sin comprobantes por revisar → 0', () => {
     const query = { tab: 'late' as const, q: '', page: 1, pageSize: 10, skip: 0, withProofs: false };
-    const page = { items: [rowAt({ dueDay: '2026-12-07' })], total: 1, tabCounts: [], latePending: 0, renewalCount: 0, proofCounts: { byCredit: new Map(), portfolioTotal: 0, unlinkedTotal: 0 } };
+    const page = { items: [rowAt({ dueDay: '2026-12-07', tab: 'late' })], total: 1, tabCounts: [], latePending: 0, renewalCount: 0, proofCounts: { byCredit: new Map(), portfolioTotal: 0, unlinkedTotal: 0 } };
     expect(toPortfolioPageDto({ query, page, today: TODAY }).items.map((item) => item.pendingProofs)).toStrictEqual([0]);
   });
 });
@@ -223,7 +295,7 @@ describe('toPortfolioPage / toPortfolioPageDto', () => {
 describe('toReminderFields · los datos del recordatorio', () => {
   it('nombre, fecha en español, monto que toca (el actualizado), CLABE y referencia', () => {
     const credit = { numeroCredito: '000123', nombre: 'Ana Ruiz', clabe: '012345678901234567', referencia: 'REF-0042', activo: true, _id: new Types.ObjectId() };
-    const payment = rowAt({ dueDay: '2026-12-07', overrides: { currentAmount: 1250 } });
+    const payment = rowAt({ dueDay: '2026-12-07', tab: 'late', overrides: { currentAmount: 1250 } });
     expect(toReminderFields({ credit, payment })).toStrictEqual({
       nombre: 'Ana Ruiz', fecha: 'lunes 7 de diciembre', monto: '1,250', clabe: '012345678901234567', referencia: 'REF-0042'
     });

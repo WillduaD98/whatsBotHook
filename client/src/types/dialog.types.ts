@@ -24,6 +24,22 @@ export type DialogActionsProps = {
   onConfirm: () => Promise<void>;
 };
 
+/**
+ * Props de la ventana "Reagendar" compartida (visitas, spec-45; citas de renovación, spec-55 E3c): si está abierta, su
+ * título, el nombre del selector para el lector de pantalla, el día elegido, el envío, el texto del rechazo y cerrar.
+ */
+export type RescheduleDialogProps = {
+  open: boolean;
+  title: string;
+  dayLabel: string;
+  day: string;
+  setDay: (day: string) => void;
+  saving: boolean;
+  error: string | null;
+  close: () => void;
+  submit: () => Promise<void>;
+};
+
 /** Respuesta de lo que manda un diálogo: hecho (con su dato), sesión vencida o rechazado por el servidor con su texto. */
 export type DialogSubmitOutcome<TData> = ApiOutcome<TData> | ApiRejection;
 

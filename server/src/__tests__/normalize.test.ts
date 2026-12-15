@@ -1,7 +1,7 @@
 // Tests puros de utils/normalize.ts (spec-01 Tarea 0e). Sin I/O ni mocks. El esperado sale de la regla de cada helper:
 // - normalizeText: minúsculas, sin acentos, letras repetidas a máximo 2, signos → espacio, espacios colapsados + trim.
-// - normalizeCreditNumber: solo dígitos (spec-05 E1: recibe TextInput). Un valor crudo que no es texto (número,
-//   null/undefined) ya no entra por la firma: lo convierte el setter de numeroCredito de los modelos → "" si falta.
+// - normalizeCreditNumber: solo dígitos (spec-05 E1: recibe TextInput). spec-56 E1a R3 (Opción A, cambio declarado):
+//   se borró el setter de los modelos; la forma canónica la da cada entrada (creditNumberEntries.test.ts).
 // - normalizeTo: "521" + 10 dígitos (13 en total) → "52" + esos 10; cualquier otro valor, igual.
 // Además: los services de origen re-exportan la MISMA función (los importadores legado no cambian).
 // spec-03b (normalizaciones del bot, antes en mappers/incomingText.mapper.ts; sus casos se movieron aquí sin cambio):
@@ -29,8 +29,6 @@ import {
   splitListCell,
   splitWords
 } from '../utils/normalize.js';
-import { ClienteCredito } from '../models/ClienteCredito.js';
-import { Credit } from '../models/Credit.js';
 import { normalizeText as routerNormalizeText } from '../services/router.service.js';
 
 describe('normalizeText · acentos', () => {
@@ -215,20 +213,6 @@ describe('normalizeCreditNumber · solo dígitos', () => {
     ['', '']
   ])('%j → %j (los ceros a la izquierda se conservan: es texto, no número)', (text, expected) => {
     expect(normalizeCreditNumber({ text })).toBe(expected);
-  });
-});
-
-// Los casos de valor crudo (número, null/undefined) que antes probaba normalizeCreditNumber pasan al setter de los
-// modelos, que es por donde hoy entra un valor sin tipo (spec-05 E1). Sin BD: solo se construye el documento.
-describe('setter de numeroCredito en los modelos (Credit, ClienteCredito)', () => {
-  it.each([
-    [12345, '12345'],
-    ['CR-000.123', '000123'],
-    [null, ''],
-    [undefined, '']
-  ])('%j → %j', (numeroCredito, expected) => {
-    expect(new Credit({ numeroCredito }).numeroCredito).toBe(expected);
-    expect(new ClienteCredito({ numeroCredito }).numeroCredito).toBe(expected);
   });
 });
 

@@ -56,6 +56,9 @@ export type StreakProfileFixture = {
   numeroCredito: string;
   racha: number;
   streakEffects: StreakAppliedKeyFixture[];
+  /** spec-55 E3b-1: el NumeroCliente del perfil (la persona); sin él, solo se le encuentra por su crédito. */
+  numeroCliente?: string;
+  waId?: string;
 };
 
 /** Un efecto ya aplicado en el perfil (lo que guarda `ClienteCredito.streakEffects`). */
@@ -65,12 +68,44 @@ export type StreakAppliedKeyFixture = Pick<CreditStreakEffect, 'key' | 'change'>
 export type GivenStreakProfileInput = {
   numeroCredito: string;
   racha: number;
+  numeroCliente?: string;
+  waId?: string;
 };
 
 /** Filtro de la escritura de la racha: el crédito y que el perfil todavía no tenga esa clave. */
 export type StreakProfileFilterFixture = {
-  numeroCredito: string;
+  numeroCredito?: string;
+  numeroCliente?: string;
   'streakEffects.key': { $ne: string };
+};
+
+/** Filtro de las lecturas del perfil por persona (spec-55 E3b-1): por su crédito o por su NumeroCliente. */
+export type StreakProfileLookupFixture = {
+  numeroCredito?: string;
+  numeroCliente?: string;
+};
+
+/** Entrada de `isProfileOf`: el perfil guardado y el filtro de la lectura o de la escritura. */
+export type StreakProfileMatchInput = {
+  profile: StreakProfileFixture;
+  filter: StreakProfileLookupFixture;
+};
+
+/** Un crédito de Credit para la búsqueda del perfil por persona (spec-55 E3b-1): su NumeroCliente y su teléfono. */
+export type StreakCreditFixture = {
+  numeroCredito: string;
+  numeroCliente?: string;
+  waId?: string;
+};
+
+/** Entrada de `givenStreakCredit`: el crédito tal como lo guarda la app. */
+export type GivenStreakCreditInput = {
+  credit: StreakCreditFixture;
+};
+
+/** Filtro de `Credit.findOne` de la búsqueda por persona: el número de crédito del efecto. */
+export type StreakCreditFilterFixture = {
+  numeroCredito: string;
 };
 
 /** La expresión de Mongo con que el service calcula la racha nueva (spec-33, `STREAK_BY_CHANGE`). */

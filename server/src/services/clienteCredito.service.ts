@@ -7,6 +7,7 @@ import { ClienteCredito } from "../models/ClienteCredito.js";
 import type { BulkWriteSummary } from "../types/bulkWrite.types.js";
 import type { KnownClientInput } from "../types/closedProspect.types.js";
 import type {
+  ClienteCreditoActiveFilter,
   ClienteCreditoInput,
   ClienteCreditoLean,
   ClienteCreditoLoadSummary,
@@ -20,14 +21,22 @@ import { runBulkWrite, toLoadSummary, toUpsertOperation } from "../utils/bulkWri
 import { normalizeTo } from "../utils/normalize.js";
 import { existsCreditForWaId, findCreditByNumber } from "./credit.service.js";
 
-/** Filtro base por cliente: normaliza el waId para que "521…" y "52…" encuentren el mismo documento. */
-function clienteWaIdFilter(input: ClienteCreditoLookupInput): ClienteCreditoWaIdFilter {
+/**
+ * Filtro base por cliente: normaliza el waId para que "521…" y "52…" encuentren el mismo documento. Lo usan también
+ * las escrituras del perfil por teléfono (quitar "Renovado", spec-55 E3a).
+ */
+export function clienteWaIdFilter(input: ClienteCreditoLookupInput): ClienteCreditoWaIdFilter {
   return { waId: normalizeTo({ waId: input.waId.trim() }) };
+}
+
+/** Filtro del perfil ACTIVO del cliente: el base más `activo: true` (leerlo, y marcar "Renovado", spec-55 E3a). */
+export function activeClienteFilter(input: ClienteCreditoLookupInput): ClienteCreditoActiveFilter {
+  return { ...clienteWaIdFilter(input), activo: true };
 }
 
 /** Perfil activo del cliente (por su waId normalizado). */
 export async function findClienteCreditoByWaId(input: ClienteCreditoLookupInput): Promise<ClienteCreditoLean | null> {
-  return ClienteCredito.findOne({ ...clienteWaIdFilter(input), activo: true }).lean<ClienteCreditoLean>();
+  return ClienteCredito.findOne(activeClienteFilter(input)).lean<ClienteCreditoLean>();
 }
 
 /**
@@ -62,10 +71,14 @@ export async function findClienteWithCredit(input: ClienteCreditoLookupInput): P
   return { cliente, credit };
 }
 
-/** Upsert por waId: crea el perfil o actualiza solo los campos que vinieron en el CSV. */
+/**
+ * Upsert por waId: crea el perfil o actualiza los campos que vinieron en el CSV. `nivel` y `renovaciones` solo se
+ * escriben al crear el perfil (WD, spec-55 E3a): en uno que ya existe los mueve "Renovado" en el panel, no el CSV.
+ */
 function toProfileUpsert(input: ClienteCreditoInput) {
-  const { waId, ...fields } = input;
-  return toUpsertOperation({ filter: { waId }, fields });
+  const { waId, nivel, renovaciones, ...fields } = input;
+  const insertOnly = { ...(nivel !== undefined && { nivel }), ...(renovaciones !== undefined && { renovaciones }) };
+  return toUpsertOperation({ filter: { waId }, fields, insertOnly });
 }
 
 /** Escribe los perfiles válidos de una vez. */

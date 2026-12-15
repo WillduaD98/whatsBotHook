@@ -14,7 +14,6 @@ export type ClienteMockedModule =
   | 'credit'
   | 'clienteCredito'
   | 'paymentProof'
-  | 'gancho'
   | 'sleep'
   | 'paths'
   | 'renovacionCita'

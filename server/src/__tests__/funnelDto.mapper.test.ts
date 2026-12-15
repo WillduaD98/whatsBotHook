@@ -152,7 +152,7 @@ describe('tarjetas y columnas para el panel', () => {
   });
 
   it('tarjeta sin persona en el embudo (cliente cargado) → sin etapa, sin fecha, nunca atorada, sin movimientos ni detalle', () => {
-    const card = { lead: null, waId: LEAD_WAID, prospect: null, cityName: null, campaignKeyword: null, conversationId: null, conversation: null, pending: null, creditContact: { creditName: 'Ana Ruiz', creditNumber: '000123' }, lastMessage: null, coverage: null, block: null, blockAttention: null, lastUserInteractionAt: null };
+    const card = { lead: null, waId: LEAD_WAID, prospect: null, cityName: null, campaignKeyword: null, conversationId: null, conversation: null, pending: null, creditContact: { creditName: 'Ana Ruiz', creditNumber: '000123', clientNumber: null }, lastMessage: null, coverage: null, block: null, blockAttention: null, lastUserInteractionAt: null };
     expect(toFunnelCardDto({ card, now: ENTERED, withPendingMessages: false })).toStrictEqual({
       leadId: null, stage: null, lostReason: null, stageEnteredAt: null, stale: false, allowedMoves: [], conversationId: null,
       waId: LEAD_WAID, displayName: null, campaignKeyword: null, prospect: NO_DETAIL, attention: null, lastMessage: null, block: null, blockAttention: null, pendingConfirmation: null,
@@ -192,7 +192,7 @@ describe('tarjetas y columnas para el panel', () => {
       cityNameByWaId: new Map([[LEAD_WAID, 'León']]),
       campaignByWaId: new Map([[LEAD_WAID, 'SURTIR']]),
       conversationIdByWaId: new Map([[LEAD_WAID, CONVERSATION_ID]]),
-      creditContactByWaId: new Map([[LEAD_WAID, { creditName: 'Ana Ruiz', creditNumber: '000123' }]]),
+      creditContactByWaId: new Map([[LEAD_WAID, { creditName: 'Ana Ruiz', creditNumber: '000123', clientNumber: null }]]),
       // spec-32: la ciudad y zona de cobertura de cada tarjeta.
       coverageByWaId: new Map([[LEAD_WAID, { cityName: 'León', zoneName: 'Col. Centro' }]]),
       // spec-35: sin bloqueo → la tarjeta lleva `block: null`.
@@ -205,7 +205,7 @@ describe('tarjetas y columnas para el panel', () => {
     const columns = toFunnelColumns({ rows, keys: ['NUEVO', 'CALIFICANDO'], support, lastMessageByWaId });
     expect(columns).toStrictEqual([
       { key: 'NUEVO', count: 0, cards: [] },
-      { key: 'CALIFICANDO', count: 7, cards: [{ lead, waId: LEAD_WAID, prospect: PROSPECT, cityName: 'León', campaignKeyword: 'SURTIR', conversationId: CONVERSATION_ID, conversation: null, pending: null, creditContact: { creditName: 'Ana Ruiz', creditNumber: '000123' }, lastMessage: { direction: 'incoming', at: ENTERED }, coverage: { cityName: 'León', zoneName: 'Col. Centro' }, block: null, blockAttention: null, lastUserInteractionAt: null }] }
+      { key: 'CALIFICANDO', count: 7, cards: [{ lead, waId: LEAD_WAID, prospect: PROSPECT, cityName: 'León', campaignKeyword: 'SURTIR', conversationId: CONVERSATION_ID, conversation: null, pending: null, creditContact: { creditName: 'Ana Ruiz', creditNumber: '000123', clientNumber: null }, lastMessage: { direction: 'incoming', at: ENTERED }, coverage: { cityName: 'León', zoneName: 'Col. Centro' }, block: null, blockAttention: null, lastUserInteractionAt: null }] }
     ]);
     const tabCounts = { prospectos: 7, perdidos: 0, clientes: 0, asesor: 0 };
     const dto = toFunnelBoardDto({ tab: 'prospectos', board: { columns, tabCounts, pendingConfirmationCount: 0 }, now: ENTERED });

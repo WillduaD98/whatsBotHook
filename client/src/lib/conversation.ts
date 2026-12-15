@@ -14,7 +14,7 @@ import type {
   ConversationUpdateRequestInput
 } from '../types/conversation.types';
 import { readSchemaResponse } from './apiResponse';
-import { contactPhoneHint, creditNumberLabel } from './contactName';
+import { clientNumberLabel, contactPhoneHint, creditNumberLabel } from './contactName';
 import { digitsOnly, toSingleLine } from './text';
 
 /** Mensaje si la lista de chats llega con una forma inesperada. */
@@ -78,13 +78,14 @@ export function conversationPreview(input: ConversationPreviewInput): string {
 
 /**
  * Debajo del nombre en el encabezado del chat (spec-16): su número si arriba va su nombre, "crédito NNNNNN" si tiene
- * crédito ligado, si está con un asesor o con el bot y, si está bloqueado, su sello (spec-35); separados por " · ".
+ * crédito ligado, junto a él su número de cliente si tiene (spec-56 E1c), si está con un asesor o con el bot y, si está bloqueado, su sello (spec-35); separados por " · ".
  */
 export function chatHeaderSubtitle(input: ChatHeaderSubtitleInput): string {
   const { conversation, stage } = input;
   const parts = [
     contactPhoneHint(conversation),
     conversation.creditNumber ? creditNumberLabel({ creditNumber: conversation.creditNumber }) : null,
+    clientNumberLabel({ clientNumber: conversation.clientNumber }),
     stage === 'ASESOR' ? 'Modo asesor' : 'Bot activo',
     conversation.block ? contactBlockSealText({ block: conversation.block }) : null
   ];

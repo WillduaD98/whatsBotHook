@@ -81,16 +81,27 @@ describe('"Recordatorios no enviados" del día', () => {
     };
   }
 
+  // spec-55 E2 (cambio declarado): cada renglón lleva `level` (el nivel sin imagen, o null).
   it('en el orden de los turnos y luego por crédito; con los datos que faltan, el motivo de Meta y la hora ISO', () => {
     const rows = [notSentRow({ numeroCredito: '000900', turn: 'MOROSO', reason: 'SIN_TELEFONO' }), notSentRow({ numeroCredito: '000456', turn: 'DIA_TARDE', reason: 'FUERA_DE_VENTANA' }), notSentRow({ numeroCredito: '000123', turn: 'ANTES_2', reason: 'FALTAN_DATOS' }), notSentRow({ numeroCredito: '000100', turn: 'MOROSO', reason: 'META_RECHAZO' })];
     expect(toNotSentListDto({ day: TODAY, rows })).toStrictEqual({
       day: TODAY,
       items: [
-        { numeroCredito: '000123', turn: 'ANTES_2', reason: 'FALTAN_DATOS', missingFields: ['clabe', 'referencia'], metaReason: null, at: '2026-12-16T18:00:00.000Z' },
-        { numeroCredito: '000456', turn: 'DIA_TARDE', reason: 'FUERA_DE_VENTANA', missingFields: [], metaReason: null, at: '2026-12-16T18:00:00.000Z' },
-        { numeroCredito: '000100', turn: 'MOROSO', reason: 'META_RECHAZO', missingFields: [], metaReason: '131026: Message undeliverable', at: '2026-12-16T18:00:00.000Z' },
-        { numeroCredito: '000900', turn: 'MOROSO', reason: 'SIN_TELEFONO', missingFields: [], metaReason: null, at: '2026-12-16T18:00:00.000Z' }
+        { numeroCredito: '000123', turn: 'ANTES_2', reason: 'FALTAN_DATOS', missingFields: ['clabe', 'referencia'], metaReason: null, level: null, at: '2026-12-16T18:00:00.000Z' },
+        { numeroCredito: '000456', turn: 'DIA_TARDE', reason: 'FUERA_DE_VENTANA', missingFields: [], metaReason: null, level: null, at: '2026-12-16T18:00:00.000Z' },
+        { numeroCredito: '000100', turn: 'MOROSO', reason: 'META_RECHAZO', missingFields: [], metaReason: '131026: Message undeliverable', level: null, at: '2026-12-16T18:00:00.000Z' },
+        { numeroCredito: '000900', turn: 'MOROSO', reason: 'SIN_TELEFONO', missingFields: [], metaReason: null, level: null, at: '2026-12-16T18:00:00.000Z' }
       ]
     });
+  });
+
+  // spec-55 E2 (WD): el gancho sin la imagen del nivel va al reporte con su nivel ("Falta la imagen del nivel 3"), después
+  // de los turnos de pago.
+  it('gancho sin la imagen del nivel 3 → al final, con reason FALTA_IMAGEN_NIVEL y level 3', () => {
+    const rows = [{ ...notSentRow({ numeroCredito: '000777', turn: 'GANCHO_RENOVACION', reason: 'FALTA_IMAGEN_NIVEL' }), level: 3 }, notSentRow({ numeroCredito: '000900', turn: 'MOROSO', reason: 'SIN_TELEFONO' })];
+    expect(toNotSentListDto({ day: TODAY, rows }).items.map((item) => [item.turn, item.reason, item.level])).toStrictEqual([
+      ['MOROSO', 'SIN_TELEFONO', null],
+      ['GANCHO_RENOVACION', 'FALTA_IMAGEN_NIVEL', 3]
+    ]);
   });
 });

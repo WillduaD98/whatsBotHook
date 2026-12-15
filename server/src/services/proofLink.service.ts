@@ -10,6 +10,7 @@ import {
   toPendingProofCounts,
   toProofOwners
 } from "../mappers/proofLink.mapper.js";
+import { typedProofNumbers } from "../mappers/clientNumberTranslation.mapper.js";
 import { Credit } from "../models/Credit.js";
 import { CreditPayment } from "../models/CreditPayment.js";
 import { PaymentProof } from "../models/PaymentProof.js";
@@ -29,6 +30,7 @@ import type {
   ScopedProofsOutcome
 } from "../types/proofLink.types.js";
 import { waIdListVariants } from "../utils/normalize.js";
+import { readClientNumberTranslations } from "./clientNumberTranslation.service.js";
 import { readCreditNamesByWaId } from "./credit.service.js";
 import { proofOwnerFilter } from "./creditPaymentFilters.js";
 
@@ -38,8 +40,14 @@ import { proofOwnerFilter } from "./creditPaymentFilters.js";
  */
 export async function readProofCreditTargets(input: ProofLinksInput): Promise<ProofCreditTargets> {
   if (input.proofs.length === 0) return new Map();
-  const contacts = await readCreditNamesByWaId({ waIds: input.proofs.map((proof) => proof.waId) });
-  const linked = input.proofs.map((proof) => ({ proofId: proof._id.toString(), linkedNumbers: linkedNumbersOfProof({ proof, contacts }) }));
+  const [contacts, translations] = await Promise.all([
+    readCreditNamesByWaId({ waIds: input.proofs.map((proof) => proof.waId) }),
+    readClientNumberTranslations({ typed: typedProofNumbers(input) })
+  ]);
+  const linked = input.proofs.map((proof) => ({
+    proofId: proof._id.toString(),
+    linkedNumbers: linkedNumbersOfProof({ proof, contacts, translations })
+  }));
   const [ownerRows, withPortfolio] = await Promise.all([
     CreditPayment.find(proofOwnerFilter({ proofIds: linked.map((item) => item.proofId) }), { numeroCredito: 1, applications: 1, history: 1 }).lean<
       ProofOwnerRowLean[]

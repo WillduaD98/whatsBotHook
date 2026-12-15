@@ -10,10 +10,19 @@
 //   numeroCredito, monto, plazoSemanas, cuotaSemanal, status, createdAt (ISO). No salen _id, __v, tasaSemanal ni
 //   updatedAt (hoy sale tasaSemanal). Un nombre o una fechaCita que no hay (hoy null) no salen (WD 2026-12-03).
 import { Types } from 'mongoose';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+
+// spec-55 E3c: el registro del cambio de fecha y el aviso al cliente (panelNotice.service, frontera de WhatsApp; su
+// regla de las 24 h la fijan sus propios tests): solo en el caso que gana.
+const dateChanges = vi.hoisted(() => ({ create: vi.fn((_doc: object) => Promise.resolve({})) }));
+const notices = vi.hoisted(() => ({ sendPanelNotice: vi.fn((_input: object) => Promise.resolve({ status: 'SENT', reason: 'WINDOW_CLOSED', metaCode: null, metaTitle: null })) }));
+vi.mock('../models/RenewalAppointmentDateChange.js', () => ({ RenewalAppointmentDateChange: dateChanges }));
+vi.mock('../services/panelNotice.service.js', () => notices);
+
 import { clienteMocks as m } from './helpers/clienteModuleMocks.js';
 import { parseJson } from './helpers/json.js';
 import { panelRequest } from './helpers/panelRoutesHarness.js';
+import { findAppointmentById, findOneAndUpdateAppointment, givenAppointment, resetAppointments } from './helpers/renewalAppointmentStore.js';
 
 const CREADA = new Date('2026-10-29T18:00:00.000Z');
 
@@ -36,7 +45,8 @@ const CITA_LEAN = {
 /** Otra cita del mismo crédito (para revisar que Créditos se consulta con números sin repetir). */
 const CITA_MISMO_CREDITO = { ...CITA_LEAN, _id: new Types.ObjectId('6720f0a1b2c3d4e5f6a7b8ca') };
 
-const INVALID_STATUS = { message: 'Estado de cita inválido (usa pendiente_confirmacion o pendiente_fecha)', code: 'STATUS_CITA_INVALIDO' };
+// spec-55 E3a R2 (cambio declarado, "Textos de E3a aprobados por WD"): el texto ya no lista estados.
+const INVALID_STATUS = { message: 'Estado de cita inválido.', code: 'STATUS_CITA_INVALIDO' };
 
 describe('GET /api/piloto/citas · consultas', () => {
   it('sin token → 401 sin tocar la BD', async () => {
@@ -123,5 +133,91 @@ describe('spec-08 · DTO de cita (WD)', () => {
       ],
       total: 1
     });
+  });
+});
+
+// spec-55 E3a (inventario): PATCH /api/piloto/citas/:id/status, privada; id que no es ObjectId → 400 sin tocar la BD;
+// Zod strict {status}; la cita que no existe → 404 "La cita ya no existe." (el efecto en el perfil:
+// renewalAppointmentStatus.service.test.ts).
+describe('PATCH /api/piloto/citas/:id/status · el estado de la cita', () => {
+  const PATH = '/piloto/citas/6720f0a1b2c3d4e5f6a7b8c9/status';
+  const BAD_STATUS = { message: 'Estado de cita inválido.', code: 'STATUS_CITA_INVALIDO' };
+
+  it('sin token → 401 sin tocar la BD', async () => {
+    expect((await panelRequest({ method: 'PATCH', path: PATH, json: { status: 'renovado' }, authorization: null })).status).toBe(401);
+    expect(m.renovacionCitaFindById).not.toHaveBeenCalled();
+  });
+
+  it('id que no es ObjectId → 400 DATOS_INVALIDOS sin tocar la BD', async () => {
+    const result = await panelRequest({ method: 'PATCH', path: '/piloto/citas/abc/status', json: { status: 'renovado' } });
+    expect([result.status, parseJson(result.text)]).toStrictEqual([400, { message: 'Revisa los datos e intenta de nuevo.', code: 'DATOS_INVALIDOS' }]);
+    expect(m.renovacionCitaFindById).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['un estado que no existe', { status: 'confirmada' }],
+    ['una llave de más', { status: 'renovado', renewalApplied: true }]
+  ])('%s → 400 STATUS_CITA_INVALIDO sin tocar la BD', async (_label, json) => {
+    const result = await panelRequest({ method: 'PATCH', path: PATH, json });
+    expect([result.status, parseJson(result.text)]).toStrictEqual([400, BAD_STATUS]);
+    expect(m.renovacionCitaFindById).not.toHaveBeenCalled();
+  });
+
+  it('la cita no existe → 404 "La cita ya no existe."', async () => {
+    const result = await panelRequest({ method: 'PATCH', path: PATH, json: { status: 'no_renovo' } });
+    expect([result.status, parseJson(result.text)]).toStrictEqual([404, { message: 'La cita ya no existe.', code: 'CITA_NO_ENCONTRADA' }]);
+  });
+});
+
+// spec-55 E3c (inventario): PATCH /api/piloto/citas/:id/date, privada; body estricto { day }; día pasado → 400 antes de
+// leer la cita (texto de spec-45); 404 si no existe; si gana → la cita del panel con el resultado del aviso
+// (renewalAppointmentReschedule.flow.test.ts fija estado, registro y aviso).
+describe('PATCH /api/piloto/citas/:id/date · reagendar', () => {
+  const ID = '6720f0a1b2c3d4e5f6a7b8c9';
+  const PATH = `/piloto/citas/${ID}/date`;
+  const INVALID = { message: 'Revisa los datos e intenta de nuevo.', code: 'DATOS_INVALIDOS' };
+
+  afterEach(() => {
+    vi.useRealTimers();
+    resetAppointments();
+  });
+
+  it('sin token → 401 sin tocar la BD', async () => {
+    expect((await panelRequest({ method: 'PATCH', path: PATH, json: { day: '2026-12-21' }, authorization: null })).status).toBe(401);
+    expect(m.renovacionCitaFindById).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['id que no es ObjectId', '/piloto/citas/abc/date', { day: '2026-12-21' }],
+    ['una llave de más', PATH, { day: '2026-12-21', status: 'renovado' }],
+    ['sin día', PATH, {}],
+    ['día con otro formato', PATH, { day: '21/12/2026' }]
+  ])('%s → 400 DATOS_INVALIDOS sin tocar la BD', async (_label, path, json) => {
+    const result = await panelRequest({ method: 'PATCH', path, json });
+    expect([result.status, parseJson(result.text)]).toStrictEqual([400, INVALID]);
+    expect(m.renovacionCitaFindById).not.toHaveBeenCalled();
+  });
+
+  it('día pasado → 400 "Elige un día de hoy en adelante." sin leer la cita', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-12-14T12:00:00-06:00'));
+    const result = await panelRequest({ method: 'PATCH', path: PATH, json: { day: '2026-12-13' } });
+    expect([result.status, parseJson(result.text)]).toStrictEqual([400, { message: 'Elige un día de hoy en adelante.', code: 'DIA_PASADO' }]);
+    expect(m.renovacionCitaFindById).not.toHaveBeenCalled();
+  });
+
+  it('la cita no existe → 404 "La cita ya no existe."', async () => {
+    const result = await panelRequest({ method: 'PATCH', path: PATH, json: { day: '2099-01-05' } });
+    expect([result.status, parseJson(result.text)]).toStrictEqual([404, { message: 'La cita ya no existe.', code: 'CITA_NO_ENCONTRADA' }]);
+  });
+
+  it('gana → 200 con la cita del panel (pendiente de fecha → cita_confirmada, el día nuevo) y `notice`', async () => {
+    givenAppointment({ appointment: { _id: new Types.ObjectId(ID), status: 'pendiente_fecha', fechaCita: null } });
+    m.renovacionCitaFindById.mockImplementation(findAppointmentById);
+    m.renovacionCitaFindOneAndUpdate.mockImplementation(findOneAndUpdateAppointment);
+    const result = await panelRequest({ method: 'PATCH', path: PATH, json: { day: '2099-01-05' } });
+    expect(result.status).toBe(200);
+    expect(parseJson(result.text)).toMatchObject({ id: ID, fechaCita: '2099-01-05', status: 'cita_confirmada', notice: { status: 'SENT', reason: 'WINDOW_CLOSED', metaCode: null, metaTitle: null } });
+    expect(dateChanges.create).toHaveBeenCalledTimes(1);
   });
 });

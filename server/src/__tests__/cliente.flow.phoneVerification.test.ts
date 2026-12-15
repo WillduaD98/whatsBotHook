@@ -18,15 +18,16 @@ const { clienteMocks, OUT_IDS, savedMessages, statePatches, testEnv, withCatalog
 
 const ESPERA_NUM = 'CLIENTE:espera_num_credito';
 const WAID_521 = '5215512345678';
-const ASK_NUMERO = 'Escribe tu número de crédito';
+// spec-56 E2 (cambio declarado, "WD APRUEBA los textos de E2"): "número de cliente" en lo que pide y en el tope.
+const ASK_NUMERO = 'Escribe tu número de cliente';
 const ASK_RECEIPT = 'Envíame la foto o el PDF de tu comprobante de pago.';
 const NOT_FOUND = 'No encontramos ese número, verifícalo.';
 const CONTACTO_TEL = '55 1234 5678';
 /** Tope de 3 intentos (texto con horario decidido por WD el 2026-12-02). */
 const MAX_ATTEMPTS_WITH_TEL =
-  `No pudimos encontrar tu número de crédito después de 3 intentos. Comunícate al ${CONTACTO_TEL} ` +
+  `No pudimos encontrar tu número de cliente después de 3 intentos. Comunícate al ${CONTACTO_TEL} ` +
   'de lunes a viernes de 8:30 a.m. a 5:30 p.m. y con gusto te ayudamos.';
-const MAX_ATTEMPTS_NO_TEL = 'No pudimos encontrar tu número de crédito después de 3 intentos.';
+const MAX_ATTEMPTS_NO_TEL = 'No pudimos encontrar tu número de cliente después de 3 intentos.';
 const DATOS_PAGO_TEXTS = [
   'Cuenta CLABE a depositar: 012180001234567890',
   'Número de referencia (concepto): REF-123',

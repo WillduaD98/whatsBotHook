@@ -12,6 +12,7 @@ import type {
 } from "../schemas/portfolio.schema.js";
 import type { PORTFOLIO_RENEWALS_TAB, PORTFOLIO_SETTLED_TAB, PORTFOLIO_TABS } from "../shared/creditPayment.constants.js";
 import type { PILOTO_REMINDER_TEMPLATES_BY_DAYS_LEFT } from "../shared/portfolio.constants.js";
+import type { ClientNumber } from "./creditNumber.types.js";
 import type { CreditPaymentApplication, CreditPaymentLean, CreditPaymentMutateOutcome, CreditPaymentShortfall } from "./creditPayment.types.js";
 import type { CreditPaymentProgress } from "./creditProgress.types.js";
 import type { CalendarDay } from "./date.types.js";
@@ -51,15 +52,36 @@ export type PortfolioQuery = {
   withProofs: boolean;
 };
 
-/** Entrada de las etapas de un renglón de la Cartera: el día de hoy en México (para su pestaña). */
+/**
+ * Entrada de las etapas de un renglón de la Cartera: el día de hoy en México y el último día hábil que no pasa de hoy
+ * (`lastBusinessDay`, hoy mismo si es hábil). Atrasado ⇔ su pago es anterior a ese día (spec-50 E4: un pago vencido
+ * sin 1 día hábil de atraso se queda en "Vence hoy"). Se calcula una vez por lectura (`portfolioLookupOf`).
+ */
 export type PortfolioRowLookupInput = {
   today: CalendarDay;
+  lastBusinessDay: CalendarDay;
 };
 
 /** Entrada de `hasLatePayment` (spec-35): el teléfono que escribe y el momento (de ahí sale "hoy" en México). */
 export type LatePaymentLookupInput = {
   waId: WaId;
   now: Date;
+};
+
+/** Entrada de `readLateWaIds` (spec-55 E2): los teléfonos a revisar y el momento (de ahí sale "hoy" en México). */
+export type LateWaIdsInput = {
+  waIds: readonly WaId[];
+  now: Date;
+};
+
+/**
+ * Entrada de `readLateRows`: los teléfonos ya en todas sus variantes, el momento y, si basta con saber si hay alguno,
+ * cuántos leer como mucho.
+ */
+export type LateRowsReadInput = {
+  waIds: readonly WaId[];
+  now: Date;
+  limit?: number | undefined;
 };
 
 /** Entrada de la búsqueda de la Cartera: el texto ya recortado (vacío = sin filtro). */
@@ -95,10 +117,16 @@ export type PortfolioRowReadInput = PortfolioRowLookupInput & {
   numeroCredito: string;
 };
 
-/** Un renglón de la Cartera como sale del aggregate: el pago y su crédito (nombre, teléfono). */
+/**
+ * Un renglón de la Cartera como sale del aggregate: el pago, su crédito (nombre, teléfono) y su pestaña de fecha
+ * (calculada una sola vez en `buildPortfolioRowStages`, spec-50 E4).
+ */
 export type PortfolioRowLean = CreditPaymentLean & {
   creditName: string;
+  /** El número de cliente de su crédito (spec-56 E1c); `null` si todavía no tiene. */
+  clientNumber: ClientNumber | null;
   waId: WaId | null;
+  tab: PortfolioRowTab;
 };
 
 /**
@@ -112,12 +140,16 @@ export type PortfolioLastReminderLean = {
 };
 
 /**
- * Un renglón de la página o de una acción, con su último recordatorio de la Cartera (spec-40; `null` si no tiene) y la
- * racha del perfil del piloto (spec-42; `null` si no hay exactamente un perfil con su número y su teléfono).
+ * Un renglón de la página o de una acción, con su último recordatorio de la Cartera (spec-40; `null` si no tiene), la
+ * racha y el nivel del perfil del piloto (spec-42 y spec-55 E3a; `null` si no hay exactamente un perfil con su número y
+ * su teléfono) y el nombre y la recompensa de ese nivel (`null` si no está en el catálogo; sin recompensa, `""`).
  */
 export type PortfolioReminderRowLean = PortfolioRowLean & {
   lastReminder: PortfolioLastReminderLean | null;
   streak: number | null;
+  level: number | null;
+  levelName: string | null;
+  levelReward: string | null;
 };
 
 /** Entrada de `toLastReminderDto`: el último recordatorio del renglón, si tiene. */
@@ -278,12 +310,19 @@ export type PortfolioAmountChangeDto = {
 export type PortfolioRowDto = {
   numeroCredito: string;
   creditName: string;
+  /** El número de cliente de su crédito, junto al nombre (spec-56 E1c); `null` si todavía no tiene. */
+  clientNumber: ClientNumber | null;
   waId: string | null;
   tab: PortfolioRowTab;
   /** El avance del crédito (spec-42): `null` si el CSV no trajo "Pagos totales" y "Pagos realizados". */
   progress: CreditPaymentProgress | null;
   /** La racha del perfil del piloto (spec-42): `null` si no hay exactamente un perfil con su número y su teléfono. */
   streak: number | null;
+  /** El nivel del perfil del piloto (spec-55 E3a): `null` en el mismo caso que la racha. */
+  level: number | null;
+  /** Nombre y recompensa del nivel, del catálogo: `null` si el nivel no está en él; sin recompensa, `""`. */
+  levelName: string | null;
+  levelReward: string | null;
   dueDay: CalendarDay;
   lateDays: number;
   originalAmount: number;

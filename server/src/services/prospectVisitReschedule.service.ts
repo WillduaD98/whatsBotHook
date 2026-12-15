@@ -8,10 +8,10 @@ import { ProspectVisitChange } from "../models/ProspectVisitChange.js";
 import { panelActor } from "../mappers/changeActor.mapper.js";
 import { FUNNEL_VISIT_SCHEDULED_STAGE } from "../shared/funnel.constants.js";
 import { PROSPECT_VISIT_CONFIRMED } from "../shared/prospect.constants.js";
-import type { CalendarDay } from "../types/date.types.js";
+import { dayChangeProblemOf } from "../mappers/dayChange.mapper.js";
+import type { CalendarDay, DayChangeInput, DayChangeProblem } from "../types/date.types.js";
 import type { ProspectLean } from "../types/prospect.types.js";
-import type { ConfirmProspectVisitInput, ScheduledVisitCheckInput } from "../types/prospectPanel.types.js";
-import { isBeforeTodayInMexico } from "../utils/fecha.js";
+import type { ConfirmProspectVisitInput, ProspectPanelErrorCode, ScheduledVisitCheckInput } from "../types/prospectPanel.types.js";
 import { findProspectByIdOrThrow } from "./prospectPanel.service.js";
 
 /**
@@ -27,6 +27,18 @@ async function scheduledVisitDayOrThrow(input: ScheduledVisitCheckInput): Promis
   return prospect.visitDate;
 }
 
+/** Código de error de las visitas por cada problema de la regla del día compartida (spec-55 E3c). */
+const VISIT_DAY_PROBLEM_CODE: Readonly<Record<DayChangeProblem, ProspectPanelErrorCode>> = {
+  PAST_DAY: "DIA_PASADO",
+  SAME_DAY: "MISMO_DIA"
+};
+
+/** La regla del día (`dayChangeProblemOf`) con los errores de las visitas: día pasado → 400, el mismo día → 400. */
+function requireVisitDayChange(input: DayChangeInput): void {
+  const problem = dayChangeProblemOf(input);
+  if (problem) throw new ProspectPanelError({ prospectPanelCode: VISIT_DAY_PROBLEM_CODE[problem] });
+}
+
 /**
  * "Reagendar": día pasado → 400 DIA_PASADO; no existe → 404; no está agendada → 409 CITA_YA_CAMBIO; el mismo día →
  * 400 MISMO_DIA (sin escribir ni avisar). Cambia el día con una escritura condicional al día leído: si otro lo cambió
@@ -34,10 +46,10 @@ async function scheduledVisitDayOrThrow(input: ScheduledVisitCheckInput): Promis
  */
 export async function rescheduleProspectVisit(input: ConfirmProspectVisitInput): Promise<ProspectLean> {
   const { id, visitDate, actor, now } = input;
-  if (isBeforeTodayInMexico({ day: visitDate, now })) throw new ProspectPanelError({ prospectPanelCode: "DIA_PASADO" });
+  requireVisitDayChange({ toDay: visitDate, fromDay: null, now });
   const prospect = await findProspectByIdOrThrow({ id });
   const fromDay = await scheduledVisitDayOrThrow({ prospect });
-  if (fromDay === visitDate) throw new ProspectPanelError({ prospectPanelCode: "MISMO_DIA" });
+  requireVisitDayChange({ toDay: visitDate, fromDay, now });
   const rescheduled = await Prospect.findOneAndUpdate(
     { _id: prospect._id, outcome: PROSPECT_VISIT_CONFIRMED, visitDate: fromDay },
     { $set: { visitDate } },

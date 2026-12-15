@@ -13,12 +13,16 @@ export type FakeReminderLogFilter = {
   day?: string;
   status?: PaymentReminderLogStatus | { $nin: PaymentReminderLogStatus[] };
   claimedAt?: { $lt: Date };
+  /** spec-55 E2: el "una sola vez" del gancho (igual o `$in`). */
+  hookOnceKey?: string | { $in: string[] };
 };
 
 /** Escritura: `$set` y, al insertar con upsert, `$setOnInsert`. */
 export type FakeReminderLogUpdate = {
   $set?: Partial<FakeReminderLogRow>;
   $setOnInsert?: Partial<FakeReminderLogRow>;
+  /** spec-55 E2: suelta el "una sola vez" del gancho. */
+  $unset?: { hookOnceKey?: 1 };
 };
 
 /** Opciones de `updateOne` (upsert). */

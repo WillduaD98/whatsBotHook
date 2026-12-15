@@ -21,13 +21,16 @@ export const PILOTO_PAYMENT_BUTTONS = {
   AYUDA: "Necesito ayuda"
 } as const;
 
+/** La plantilla del gancho de renovación (spec-55): lleva la imagen del nivel del cliente y su bitácora propia. */
+export const RENEWAL_HOOK_TEMPLATE = "prox_credito_gancho" as const;
+
 /** Botón de prox_credito_gancho que abre el flujo de renovación (texto con acentos, como en Meta). */
 export const PILOTO_HOOK_BUTTON = "Calcular mi próximo crédito";
 
 /**
  * Formatos que Meta acepta en el encabezado de imagen de una plantilla (JPG y PNG), con la extensión con que se guarda
- * la imagen del gancho. Única fuente de los formatos: de sus llaves salen el type `HookImageMimeType`, la validación de
- * lo que sube el panel y el orden en que se busca la imagen vigente (primero JPG, después PNG). El tope de tamaño es
+ * la imagen de cada nivel (el encabezado de su gancho, spec-55). Única fuente de los formatos: de sus llaves salen el
+ * type `HookImageMimeType`, la validación de lo que sube el panel y el orden en que se busca la imagen vigente (primero JPG, después PNG). El tope de tamaño es
  * `MAX_HOOK_IMAGE_SIZE_BYTES` (shared/limits.constants.ts).
  */
 export const HOOK_IMAGE_FORMATS = { "image/jpeg": "jpg", "image/png": "png" } as const;

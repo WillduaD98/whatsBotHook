@@ -1,7 +1,10 @@
-// Textos, botones y lista que el bot manda en cada paso del flujo de renovación (puro, sin envío).
+// Textos, botones y lista que el bot manda en cada paso del flujo de renovación, y a quien ya tiene una renovación en
+// curso o a quien el panel le cambia el día de su cita (spec-55 E3c). Puro, sin envío.
 // Tono "de calle" del spec (PILOTO_DROGA_DEL_PAGO.md §1 y §3). Títulos de botón ≤ 20 caracteres (límite de Meta).
-import { RENEWAL_TERM_OPTION_PREFIX } from "../shared/renovacion.constants.js";
+import { RENEWAL_APPOINTMENT_STATUS, RENEWAL_TERM_OPTION_PREFIX } from "../shared/renovacion.constants.js";
 import type {
+  AppointmentRescheduledTextInput,
+  ChangedAppointmentTextInput,
   RenewalLimitTextInput,
   RenewalOfferTextInput,
   RenewalRequestTextInput,
@@ -11,7 +14,7 @@ import type {
 import type { MenuButton, WhatsAppListInput } from "../types/whatsapp.types.js";
 import { formatPesos } from "../utils/money.js";
 import { calculateWeeklyPayment } from "./cuota.mapper.js";
-import { clientTerms } from "./renovacion.mapper.js";
+import { clientTerms, requestOfAppointment } from "./renovacion.mapper.js";
 
 /** Botones del flujo de renovación (ids y títulos tal como los recibe el bot de vuelta al tocarlos). */
 export const RENEWAL_BUTTONS = {
@@ -20,8 +23,27 @@ export const RENEWAL_BUTTONS = {
   SCHEDULE: { id: "RENOV_PROGRAMAR", title: "Sí, programar ✅" },
   LATER: { id: "RENOV_LUEGO", title: "Luego" },
   BOOK: { id: "RENOV_AGENDAR", title: "Sí, agéndala 📅" },
-  ANOTHER_DAY: { id: "RENOV_OTRO_DIA", title: "Otro día" }
+  ANOTHER_DAY: { id: "RENOV_OTRO_DIA", title: "Otro día" },
+  CHANGE_DATE: { id: "RENOV_CAMBIAR_FECHA", title: "Cambiar fecha" }
 } as const satisfies Record<string, MenuButton>;
+
+/** Botón de quien ya tiene una cita sin confirmar (spec-55 E3c). */
+export const CHANGE_DATE_BUTTONS: MenuButton[] = [RENEWAL_BUTTONS.CHANGE_DATE];
+
+/**
+ * Ya tiene una cita que nadie ha confirmado (texto A, aprobado por WD, spec-55 E3c): no se abre otra renovación; con
+ * el botón puede cambiarle la fecha.
+ */
+export const OPEN_UNCONFIRMED_APPOINTMENT_TEXT =
+  "Ya tienes una renovación en curso; un asesor te confirmará tu cita pronto. Si quieres cambiar la fecha, toca el botón.";
+
+/** Ya tiene una cita confirmada o por confirmar su renovación (texto B, aprobado por WD, spec-55 E3c): sin botón. */
+export const OPEN_CONFIRMED_APPOINTMENT_TEXT = "Ya tienes una renovación en curso; un asesor te contacta pronto.";
+
+/** Aviso al cliente cuando el panel le cambia el día de su cita de renovación (aprobado por WD, spec-55 E3c). */
+export function buildAppointmentRescheduledText(input: AppointmentRescheduledTextInput): string {
+  return `📅 Cambiamos tu cita de renovación para el *${input.dayText}*. Un asesor te contactará ese día.`;
+}
 
 /** Botones de la oferta (quien entró escribiendo "renovar"). */
 export const OFFER_BUTTONS: MenuButton[] = [RENEWAL_BUTTONS.CALCULATE, RENEWAL_BUTTONS.NOT_NOW];
@@ -118,6 +140,19 @@ export function buildWeeklyPaymentText(input: RenewalRequestTextInput): string {
     `${LEVEL_HOOK_TEXT}\n\n` +
     `¿Quieres programar tu renovación?`
   );
+}
+
+/**
+ * La respuesta al cambiarle la fecha a su cita (spec-55 E3c), igual que al agendarla: para mañana, la confirmación con
+ * su resumen (monto, plazo y cuota guardados en la cita); "otro día", `ANOTHER_DAY_TEXT`. Si ya no se pudo cambiar (la
+ * confirmaron en medio) o la cita guardada no se puede leer, el texto B.
+ */
+export function buildChangedAppointmentText(input: ChangedAppointmentTextInput): string {
+  const { appointment } = input;
+  if (!appointment) return OPEN_CONFIRMED_APPOINTMENT_TEXT;
+  if (appointment.status === RENEWAL_APPOINTMENT_STATUS.PENDING_DATE) return ANOTHER_DAY_TEXT;
+  const request = requestOfAppointment({ appointment });
+  return request ? buildAppointmentBookedText({ request }) : OPEN_CONFIRMED_APPOINTMENT_TEXT;
 }
 
 /** Confirmación de la cita agendada para mañana, con el resumen de la solicitud. */

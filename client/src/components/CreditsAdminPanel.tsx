@@ -1,19 +1,28 @@
 // Panel de créditos: carga del catálogo por CSV (con las columnas opcionales del piloto) y búsqueda por número de
-// crédito. Solo arma las secciones; el estado vive en useCreditSearch/useCreditUpload y las llamadas en lib/credit.
-import React from 'react';
+// crédito. Solo arma las secciones y guarda el archivo elegido; el resto del estado vive en
+// useCreditSearch/useCreditUpload/useCreditPreview y las llamadas en lib/credit.
+import React, { useState } from 'react';
 import { CreditsCsvUpload } from './credits/CreditsCsvUpload';
 import { CreditsSearchSection } from './credits/CreditsSearchSection';
 import { useCreditSearch } from './credits/useCreditSearch';
+import { useCreditPreview } from './credits/useCreditPreview';
 import { useCreditUpload } from './credits/useCreditUpload';
 import type { AdminPanelProps } from '../types/api.types';
 
 /** Carga el catálogo de créditos por CSV y lista/busca los créditos cargados. */
 export const CreditsAdminPanel: React.FC<AdminPanelProps> = ({ onNavigate, authToken, onUnauthorized }) => {
   const search = useCreditSearch({ authToken, onUnauthorized });
-  // Al terminar una carga se repite la búsqueda que está escrita, para ver los créditos recién cargados.
+  // El archivo elegido lo comparten la vista previa y la carga (el navegador lo conserva; spec-56).
+  const [file, setFile] = useState<File | null>(null);
+  const preview = useCreditPreview({ authToken, onUnauthorized, file });
+  // Con vista previa del archivo, la carga es "Aplicar". Al terminar se repite la búsqueda que está escrita, para ver
+  // los créditos recién cargados.
   const upload = useCreditUpload({
     authToken,
     onUnauthorized,
+    file,
+    setFile,
+    applying: preview.preview !== null,
     onUploaded: () => search.runSearch({ numeroCredito: search.query })
   });
 
@@ -29,7 +38,7 @@ export const CreditsAdminPanel: React.FC<AdminPanelProps> = ({ onNavigate, authT
         </div>
       </div>
 
-      <CreditsCsvUpload upload={upload} />
+      <CreditsCsvUpload upload={upload} preview={preview} />
       <CreditsSearchSection search={search} />
     </div>
   );

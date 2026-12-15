@@ -1,4 +1,5 @@
-// Campo de un diálogo de la Cartera (fecha o monto): etiqueta arriba y la caja de texto con los números alineados.
+// Campo de un diálogo de la Cartera (fecha o monto) y de "Capturar crédito nuevo" (spec-55 E3b-3; también el
+// NumeroCredito como texto): etiqueta arriba y la caja de texto con los números alineados.
 import React, { useId } from 'react';
 import type { PortfolioFieldProps } from '../../types/portfolio.types';
 

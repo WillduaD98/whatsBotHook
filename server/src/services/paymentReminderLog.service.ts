@@ -2,17 +2,21 @@
 // reclamarlo de forma atómica (la clave única impide mandar dos veces), terminarlo, regresarlo a pendiente si el tope
 // por hora no dejó llegar a Meta, pasar a "no sabemos si salió" lo reclamado hace mucho, cerrar una ventana, leer el
 // estado de un turno y reclamar el envío manual antes de Meta (Bordes 7, E3 R1), mandar un turno reclamado y
-// terminarlo, el día de arranque del barrido (R1) y leer "Recordatorios no enviados". Sin datos personales. Lo llaman
-// el barrido y la Cartera.
+// terminarlo, el día de arranque del barrido (R1) y leer "Recordatorios no enviados". Del gancho de renovación
+// (spec-55 E2), además, su "una sola vez por crédito" (`hookOnceKey`). Sin datos personales. Lo llaman el barrido, la
+// Cartera y el gancho manual.
 import { sendFailureOf } from "../mappers/paymentReminderTurn.mapper.js";
 import { PaymentReminderLog } from "../models/PaymentReminderLog.js";
 import { PaymentReminderSettings } from "../models/PaymentReminderSettings.js";
 import { PAYMENT_REMINDER_NOT_SENT_MAX_ROWS, PAYMENT_REMINDER_SENDING_STALE_MS } from "../shared/limits.constants.js";
-import { PAYMENT_REMINDER_SETTINGS_KEY } from "../shared/paymentReminderLog.constants.js";
+import { PAYMENT_REMINDER_SETTINGS_KEY, RENEWAL_HOOK_TURN } from "../shared/paymentReminderLog.constants.js";
+import type { CreditNumber } from "../types/creditNumber.types.js";
 import type { CalendarDay, NowInput } from "../types/date.types.js";
 import type {
   ClaimedReminderSendInput,
   ClaimedReminderSendOutcome,
+  ClaimedSendRunInput,
+  ClaimedSendRunOutcome,
   NotSentRemindersInput,
   PaymentReminderClaimInput,
   PaymentReminderLogLean,
@@ -26,6 +30,10 @@ import type {
   ReminderRowsInput,
   ReminderStaleInput,
   ReminderWindowCloseInput,
+  RenewalHookOnceCreditsInput,
+  RenewalHookOnceFields,
+  RenewalHookOnceInput,
+  RenewalHookOnceLean,
   UniqueRowWriteInput
 } from "../types/paymentReminderLog.types.js";
 import { momentBefore, nextBusinessDayInMexico } from "../utils/fecha.js";
@@ -51,24 +59,33 @@ async function writeUnlessTaken(input: UniqueRowWriteInput): Promise<boolean> {
 }
 
 /**
- * Deja el turno `PENDIENTE` con su motivo (sin teléfono o faltan datos): se reintenta en la ventana y al cerrarla queda
- * en el reporte. Si la fila ya está reclamada o terminada, no la toca.
+ * Deja el turno `PENDIENTE` con su motivo (sin teléfono, faltan datos o, en el gancho, falta la imagen del nivel): se
+ * reintenta en la ventana y al cerrarla queda en el reporte. Si la fila ya está reclamada o terminada, no la toca.
  */
 export async function markReminderPending(input: ReminderNotSentWriteInput): Promise<void> {
-  const { key, reason, missingFields } = input;
+  const { key, reason, missingFields, level } = input;
   await writeUnlessTaken({
     write: () =>
       PaymentReminderLog.updateOne(
         { ...key, status: "PENDIENTE" },
-        { $set: { reason, missingFields: [...missingFields] }, $setOnInsert: { source: "AUTOMATICO" } },
+        { $set: { reason, missingFields: [...missingFields], level: level ?? null }, $setOnInsert: { source: "AUTOMATICO" } },
         { upsert: true }
       )
   });
 }
 
 /**
+ * Lo que aparta el "una sola vez por crédito" al reclamar el gancho (spec-55 E2): su `hookOnceKey`, cuyo índice único
+ * hace fallar el reclamo (11000) si otra fila del crédito ya lo tiene. Los demás turnos no apartan nada.
+ */
+function hookOnceFieldsOf(input: ReminderLogKeyInput): RenewalHookOnceFields {
+  return input.key.turn === RENEWAL_HOOK_TURN ? { hookOnceKey: input.key.numeroCredito } : {};
+}
+
+/**
  * Reclama el turno para mandarlo (`ENVIANDO`, con la hora): solo si no hay fila o sigue `PENDIENTE`. `true` si esta
- * pasada lo tomó; `false` si ya estaba reclamado o terminado (nunca sale dos veces).
+ * pasada lo tomó; `false` si ya estaba reclamado o terminado, o si el gancho de ese crédito ya está apartado (nunca
+ * sale dos veces).
  */
 export async function claimReminder(input: PaymentReminderClaimInput): Promise<boolean> {
   const { key, now } = input;
@@ -77,7 +94,7 @@ export async function claimReminder(input: PaymentReminderClaimInput): Promise<b
       PaymentReminderLog.updateOne(
         { ...key, status: "PENDIENTE" },
         {
-          $set: { status: "ENVIANDO", claimedAt: now, reason: null, missingFields: [] },
+          $set: { status: "ENVIANDO", claimedAt: now, reason: null, missingFields: [], level: null, ...hookOnceFieldsOf(input) },
           $setOnInsert: { source: "AUTOMATICO", metaReason: null }
         },
         { upsert: true }
@@ -87,20 +104,27 @@ export async function claimReminder(input: PaymentReminderClaimInput): Promise<b
 
 /**
  * Regresa a `PENDIENTE` un turno reclamado que no llegó a Meta (el tope de 3 plantillas por hora, P4 corregido): se
- * reintenta en la ventana y, al cerrarla, queda `TOPE_PLANTILLAS` en el reporte.
+ * reintenta en la ventana y, al cerrarla, queda `TOPE_PLANTILLAS` en el reporte. El gancho suelta su "una sola vez".
  */
 export async function returnReminderToPending(input: ReminderNotSentWriteInput): Promise<void> {
   const { key, reason, missingFields } = input;
   await PaymentReminderLog.updateOne(
     { ...key, status: "ENVIANDO" },
-    { $set: { status: "PENDIENTE", reason, missingFields: [...missingFields], claimedAt: null } }
+    { $set: { status: "PENDIENTE", reason, missingFields: [...missingFields], claimedAt: null }, $unset: { hookOnceKey: 1 } }
   );
 }
 
-/** Termina un turno reclamado: enviado, no enviado (con su motivo y el de Meta) u omitido (llegó comprobante). */
+/**
+ * Termina un turno reclamado: enviado, no enviado (con su motivo y el de Meta) u omitido (llegó comprobante). Un gancho
+ * no enviado con un motivo que se reintenta suelta su "una sola vez" (spec-55 E2); enviado o incierto, lo conserva.
+ */
 export async function finishReminder(input: ReminderFinishInput): Promise<void> {
-  const { key, status, reason, metaReason } = input;
-  await PaymentReminderLog.updateOne({ ...key, status: "ENVIANDO" }, { $set: { status, reason, metaReason } });
+  const { key, status, reason, metaReason, level } = input;
+  const releasesHook = status === "NO_ENVIADO" && reason !== "ENVIO_INCIERTO";
+  await PaymentReminderLog.updateOne(
+    { ...key, status: "ENVIANDO" },
+    { $set: { status, reason, metaReason, level: level ?? null }, ...(releasesHook && { $unset: { hookOnceKey: 1 } }) }
+  );
 }
 
 /**
@@ -137,10 +161,17 @@ export async function closeReminderWindow(input: ReminderWindowCloseInput): Prom
 
 /** Anota un turno que se quedó sin mandar al cerrar la ventana (no tenía fila). Si ya existía, no la toca. */
 export async function recordReminderNotSent(input: ReminderNotSentWriteInput): Promise<void> {
-  const { key, reason, missingFields } = input;
+  const { key, reason, missingFields, level } = input;
   await writeUnlessTaken({
     write: () =>
-      PaymentReminderLog.create({ ...key, status: "NO_ENVIADO", reason, missingFields: [...missingFields], source: "AUTOMATICO" })
+      PaymentReminderLog.create({
+        ...key,
+        status: "NO_ENVIADO",
+        reason,
+        missingFields: [...missingFields],
+        level: level ?? null,
+        source: "AUTOMATICO"
+      })
   });
 }
 
@@ -161,22 +192,33 @@ export async function claimManualReminder(input: PaymentReminderClaimInput): Pro
     write: () =>
       PaymentReminderLog.updateOne(
         { ...key, status: { $nin: ["ENVIADO", "ENVIANDO"] } },
-        { $set: { status: "ENVIANDO", claimedAt: now, reason: null, missingFields: [], metaReason: null, source: "MANUAL" } },
+        {
+          $set: {
+            status: "ENVIANDO",
+            claimedAt: now,
+            reason: null,
+            missingFields: [],
+            metaReason: null,
+            level: null,
+            source: "MANUAL",
+            ...hookOnceFieldsOf(input)
+          }
+        },
         { upsert: true }
       )
   });
 }
 
 /**
- * Manda a Meta un turno ya reclamado (`ENVIANDO`) y lo termina (P4 corregido): `ENVIADO`, o `NO_ENVIADO` con
- * `META_RECHAZO` (código y título de Meta) o `ENVIO_INCIERTO` (timeout, red, BD: se loguea sin datos personales).
- * Nunca se vuelve a reclamar. Si falla, regresa el error original para que el botón manual lo responda igual que
- * antes; el barrido solo lo cuenta.
+ * Corre el envío de un turno ya reclamado (`ENVIANDO`) y lo termina (P4 corregido): `ENVIADO`, o `NO_ENVIADO` con
+ * `META_RECHAZO` (código y título de Meta), con un motivo del gancho que se reintenta (spec-55 E2) o `ENVIO_INCIERTO`
+ * (timeout, red, BD: se loguea sin datos personales). Nunca se vuelve a reclamar. Si falla, regresa el error original.
  */
-export async function sendClaimedReminder(input: ClaimedReminderSendInput): Promise<ClaimedReminderSendOutcome> {
-  const { key, prepared, sentBy } = input;
+export async function runClaimedSend<T>(input: ClaimedSendRunInput<T>): Promise<ClaimedSendRunOutcome<T>> {
+  const { key, send } = input;
+  let value: T;
   try {
-    await sendPreparedToMeta({ prepared, sentBy });
+    value = await send();
   } catch (error: unknown) {
     const failure = sendFailureOf({ error });
     if (failure.reason === "ENVIO_INCIERTO") log.error("Envío de recordatorio incierto", { error: toSafeErrorFields(error) });
@@ -184,7 +226,35 @@ export async function sendClaimedReminder(input: ClaimedReminderSendInput): Prom
     return { kind: "FAILED", error, failure };
   }
   await finishReminder({ key, status: "ENVIADO", reason: null, metaReason: null });
-  return { kind: "SENT" };
+  return { kind: "SENT", value };
+}
+
+/**
+ * Manda a Meta un recordatorio preparado cuyo turno ya está reclamado y lo termina (`runClaimedSend`). Si falla,
+ * regresa el error original para que el botón manual lo responda igual que antes; el barrido solo lo cuenta.
+ */
+export async function sendClaimedReminder(input: ClaimedReminderSendInput): Promise<ClaimedReminderSendOutcome> {
+  const { key, prepared, sentBy } = input;
+  const outcome = await runClaimedSend({ key, send: () => sendPreparedToMeta({ prepared, sentBy }) });
+  return outcome.kind === "SENT" ? { kind: "SENT" } : outcome;
+}
+
+/**
+ * El estado de la fila que tiene apartado el gancho de ese crédito (reclamado, enviado o incierto, spec-55 E2), o
+ * `null` si ninguna lo tiene.
+ */
+export async function readHookOnceStatus(input: RenewalHookOnceInput): Promise<PaymentReminderLogStatus | null> {
+  const row = await PaymentReminderLog.findOne({ hookOnceKey: input.numeroCredito }, { status: 1 }).lean<PaymentReminderLogStatusLean>();
+  return row ? row.status : null;
+}
+
+/** De esos créditos, los que ya tienen su gancho apartado (reclamado, enviado o incierto, spec-55 E2). */
+export async function readHookOnceCredits(input: RenewalHookOnceCreditsInput): Promise<Set<CreditNumber>> {
+  const held = await PaymentReminderLog.find(
+    { hookOnceKey: { $in: [...input.creditNumbers] } },
+    { hookOnceKey: 1 }
+  ).lean<RenewalHookOnceLean[]>();
+  return new Set(held.map((row) => row.hookOnceKey));
 }
 
 /**

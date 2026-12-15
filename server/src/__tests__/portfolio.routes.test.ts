@@ -18,7 +18,7 @@ vi.mock('../models/CreditPayment.js', () => board.fakeCreditPaymentModule);
 import { clienteMocks as m, savedMessages } from './helpers/clienteModuleMocks.js';
 import { metaRejectionWithBody, metaTimeout } from './helpers/metaRejection.js';
 import { PORTFOLIO_PANEL_USER, portfolioRequest } from './helpers/portfolioRoutesHarness.js';
-import type { CreditPaymentFixture, PaymentAtInput, PortfolioRowFixture } from './helpers/portfolioTest.types.js';
+import type { CreditPaymentFixture, PaymentAtInput, PortfolioRowAtInput, PortfolioRowFixture } from './helpers/portfolioTest.types.js';
 
 const { creditPaymentDb: db, resetCreditPaymentDb } = board;
 const NOW = new Date('2026-12-08T18:00:00.000Z');
@@ -40,11 +40,12 @@ function paymentAt(input: PaymentAtInput): CreditPaymentFixture {
   };
 }
 
-/** El renglón leído del aggregate: el pago más el nombre y el teléfono del crédito activo. */
-function rowAt(input: PaymentAtInput): PortfolioRowFixture {
+/** El renglón leído del aggregate: el pago, el nombre y el teléfono del crédito activo y su pestaña (spec-50 E4). */
+function rowAt(input: PortfolioRowAtInput): PortfolioRowFixture {
   // spec-40: el aggregate deja `lastReminder` en cada renglón (null si nunca se le mandó uno desde la Cartera).
-  // spec-42: y su racha del piloto (null sin un único perfil).
-  return { ...paymentAt(input), creditName: 'Ana Ruiz', waId: WAID, lastReminder: null, streak: null };
+  // spec-42: y su racha del piloto (null sin un único perfil). spec-55 E3a (cambio declarado): y su nivel con el nombre y
+  // la recompensa del catálogo (null sin perfil único).
+  return { ...paymentAt(input), creditName: 'Ana Ruiz', clientNumber: null, waId: WAID, lastReminder: null, streak: null, tab: input.tab, level: null, levelName: null, levelReward: null };
 }
 
 beforeEach(() => {
@@ -79,7 +80,8 @@ describe('GET /api/portfolio · la pestaña', () => {
       { $unwind: '$credit' },
       { $match: { 'credit.activo': true } }
     ]);
-    const inTab = { $match: { tab: 'late', $or: [{ creditName: { $regex: 'A\\.n\\*', $options: 'i' } }, { numeroCredito: { $regex: 'A\\.n\\*' } }] } };
+    // spec-56 E1c ("Bordes de E1c" 1, cambio declarado): el mismo texto busca también en el número de cliente.
+    const inTab = { $match: { tab: 'late', $or: [{ creditName: { $regex: 'A\\.n\\*', $options: 'i' } }, { numeroCredito: { $regex: 'A\\.n\\*' } }, { clientNumber: { $regex: 'A\\.n\\*' } }] } };
     // spec-21 "B corregida": ordena por largo y luego por texto (= numérico), y el largo no sale. Después del tope
     // viene el último recordatorio de cada renglón (spec-40, portfolioPipeline.test.ts).
     const items = [
@@ -97,7 +99,7 @@ describe('GET /api/portfolio · la pestaña', () => {
 
   it('la respuesta: renglones con su estado, los conteos de las 3 pestañas (0 si no hay) y lo pendiente de los atrasados', async () => {
     db.aggregate.mockResolvedValue([{
-      items: [rowAt({ dueDay: '2026-12-07' })], total: [{ count: 1 }], tabCounts: [{ _id: 'late', count: 1 }], renewalCount: [{ count: 1 }], latePending: [{ total: 750 }]
+      items: [rowAt({ dueDay: '2026-12-07', tab: 'late' })], total: [{ count: 1 }], tabCounts: [{ _id: 'late', count: 1 }], renewalCount: [{ count: 1 }], latePending: [{ total: 750 }]
     }]);
     const body = JSON.parse((await portfolioRequest({ method: 'GET', path: '/portfolio?tab=late' })).text);
     // spec-42: Renovaciones cuenta aparte y se cruza con las de fecha (el atrasado también cuenta ahí).
@@ -121,7 +123,7 @@ describe('POST /api/portfolio/:numeroCredito/physical-payment · "Pago físico"'
     db.foundLean.mockResolvedValue(paymentAt({ dueDay: '2026-12-07' }));
     db.updatedLean.mockResolvedValue(paymentAt({ dueDay: '2026-12-07', overrides: { revision: 1 } }));
     const applied = { kind: 'PHYSICAL' as const, proofId: null, amount: 300, paidOn: '2026-12-08', onTime: false, by: PORTFOLIO_PANEL_USER, at: NOW };
-    db.aggregate.mockResolvedValue([rowAt({ dueDay: '2026-12-07', overrides: { appliedTotal: 300, applications: [applied] } })]);
+    db.aggregate.mockResolvedValue([rowAt({ dueDay: '2026-12-07', tab: 'late', overrides: { appliedTotal: 300, applications: [applied] } })]);
     const json = { dueDay: '2026-12-07', paidOn: '2026-12-08', amount: 300, username: 'otro', numeroCredito: '999' };
     const result = await portfolioRequest({ method: 'POST', path: `/portfolio/CR-${NUMERO}/physical-payment`, json });
     expect(result.status).toBe(200);
@@ -160,7 +162,7 @@ describe('PATCH /api/portfolio/:numeroCredito/amount · "Actualizar monto"', () 
   it('el monto nuevo con quién (del token), cuándo, de y a; quita el aviso por hoy', async () => {
     db.foundLean.mockResolvedValue(paymentAt({ dueDay: '2026-12-07' }));
     db.updatedLean.mockResolvedValue(paymentAt({ dueDay: '2026-12-07', overrides: { revision: 1 } }));
-    db.aggregate.mockResolvedValue([rowAt({ dueDay: '2026-12-07', overrides: { currentAmount: 900, amountUpdatedDay: '2026-12-08' } })]);
+    db.aggregate.mockResolvedValue([rowAt({ dueDay: '2026-12-07', tab: 'late', overrides: { currentAmount: 900, amountUpdatedDay: '2026-12-08' } })]);
     const result = await portfolioRequest({ method: 'PATCH', path: `/portfolio/${NUMERO}/amount`, json: { dueDay: '2026-12-07', amount: 900, username: 'otro' } });
     expect(result.status).toBe(200);
     const [[, update]] = db.findOneAndUpdate.mock.calls;
@@ -280,7 +282,7 @@ describe('GET /api/portfolio · los comprobantes por revisar', () => {
     ]);
     db.distinct.mockResolvedValue([NUMERO]);
     m.creditDistinct.mockResolvedValue([NUMERO]);
-    db.aggregate.mockResolvedValue([{ items: [rowAt({ dueDay: '2026-12-07' })], total: [{ count: 1 }], tabCounts: [{ _id: 'late', count: 1 }], renewalCount: [], latePending: [] }]);
+    db.aggregate.mockResolvedValue([{ items: [rowAt({ dueDay: '2026-12-07', tab: 'late' })], total: [{ count: 1 }], tabCounts: [{ _id: 'late', count: 1 }], renewalCount: [], latePending: [] }]);
   }
 
   it('cada renglón con los suyos; el total de la Cartera y "Sin crédito ligado"; solo se leen los pendientes, una vez', async () => {
@@ -298,7 +300,7 @@ describe('GET /api/portfolio · los comprobantes por revisar', () => {
   });
 
   it('sin comprobantes por revisar → 0 en todo', async () => {
-    db.aggregate.mockResolvedValue([{ items: [rowAt({ dueDay: '2026-12-07' })], total: [{ count: 1 }], tabCounts: [], renewalCount: [], latePending: [] }]);
+    db.aggregate.mockResolvedValue([{ items: [rowAt({ dueDay: '2026-12-07', tab: 'late' })], total: [{ count: 1 }], tabCounts: [], renewalCount: [], latePending: [] }]);
     const body = JSON.parse((await portfolioRequest({ method: 'GET', path: '/portfolio?tab=late' })).text);
     expect([body.items[0].pendingProofs, body.pendingProofsTotal, body.unlinkedPendingProofs]).toStrictEqual([0, 0, 0]);
   });

@@ -82,6 +82,7 @@ export function toNotSentListDto(input: NotSentListDtoInput): PaymentReminderNot
       reason,
       missingFields: row.missingFields,
       metaReason: row.metaReason,
+      level: row.level ?? null,
       at: row.updatedAt.toISOString()
     }));
   return { day: input.day, items };

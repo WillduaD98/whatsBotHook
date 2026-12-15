@@ -2,11 +2,11 @@
 // (spec-05 Fase 1b; inventario R1, T1–T9, S1–S4). Fija el comportamiento ACTUAL, rarezas incluidas ("rareza #N" del
 // inventario). Corren reales pilotoRacha.flow, pilotoTemplates.service, clienteCredito.service, credit.service,
 // context.service y los mappers puros; solo se aísla la frontera: modelos, envío de WhatsApp, config, la pausa entre
-// mensajes y `findHookImage` (lee uploads/ del disco del server; aquí apunta a un archivo temporal real).
+// mensajes y el disco de uploads (tmp dir del proyecto). spec-55 E2 (cambio declarado): el gancho lleva la imagen del
+// NIVEL del cliente (uploads/piloto/niveles/nivel-<n>), sin respaldo a otro nivel (WD); sin ella → 409 FALTA_IMAGEN_NIVEL.
 import fs from 'fs/promises';
-import os from 'os';
 import path from 'path';
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 // Frontera aislada: setup/clientes.setup.ts (proyecto vitest "clientes", spec-03c).
 import * as harness from './helpers/clienteModuleMocks.js';
@@ -19,6 +19,7 @@ import { bulkWriteFailure } from './helpers/bulkWriteFailure.js';
 import { CREDIT, PILOTO, STREAK_PREVIEW, STREAK_TEMPLATE } from './helpers/pilotoFixtures.js';
 import { SEND_OPTS, WAID } from './helpers/incomingMessageFixtures.js';
 import { parseJson } from './helpers/json.js';
+import type { GivenLevelImageInput } from './helpers/loyaltyLevelTest.types.js';
 
 const { clienteMocks, OUT_IDS, savedMessages, statePatches, withCatalog } = harness;
 
@@ -49,16 +50,18 @@ const GANCHO_PREVIEW =
   'Si renuevas y llegas a *3 créditos seguidos bien pagados*, al tercero *subes* de nivel por tu buen comportamiento y te pueden abrir *mejores condiciones*.\n\n' +
   '💰 Tu nuevo límite disponible: *$8,000.*\n' +
   '¿Listo para cargar tu siguiente Tanda?';
-const GANCHO_BYTES = Buffer.from('imagen-del-gancho');
-let ganchoDir = '';
+const GANCHO_BYTES = Buffer.from('imagen-del-nivel-2');
+/** Carpeta de las imágenes de los niveles en el tmp de uploads del proyecto. */
+const LEVELS_DIR = path.join(harness.tmpUploads.uploadsPath, 'piloto', 'niveles');
 
-beforeAll(async () => {
-  ganchoDir = await fs.mkdtemp(path.join(os.tmpdir(), 'gancho-'));
-  await fs.writeFile(path.join(ganchoDir, 'prox_credito_gancho.jpg'), GANCHO_BYTES);
-});
+/** Deja la imagen de ese nivel en disco (como la sube el panel). */
+async function givenLevelImage(input: GivenLevelImageInput): Promise<void> {
+  await fs.mkdir(LEVELS_DIR, { recursive: true });
+  await fs.writeFile(path.join(LEVELS_DIR, `nivel-${input.number}.${input.extension}`), GANCHO_BYTES);
+}
 
-afterAll(async () => {
-  await fs.rm(ganchoDir, { recursive: true, force: true });
+beforeEach(async () => {
+  await fs.rm(LEVELS_DIR, { recursive: true, force: true });
 });
 
 beforeEach(() => {
@@ -106,9 +109,12 @@ describe('T1–T4 · sendPilotoTemplateToClient: validaciones antes de enviar', 
     expect(clienteMocks.sendTemplate).not.toHaveBeenCalled();
   });
 
-  it('T4 · gancho sin imagen → FALTA_IMAGEN_GANCHO (409) sin subir ni enviar', async () => {
+  it('T4 · gancho del nivel 2 sin su imagen (aunque el 1 tenga) → 409 FALTA_IMAGEN_NIVEL con el nivel, sin subir ni enviar', async () => {
     withCatalog({ clientes: [PILOTO], credits: [CREDIT] });
-    await expect(sendPilotoTemplateToClient({ waId: WAID, template: GANCHO })).rejects.toMatchObject({ code: 'FALTA_IMAGEN_GANCHO', status: 409 });
+    await givenLevelImage({ number: 1, extension: 'png' });
+    await expect(sendPilotoTemplateToClient({ waId: WAID, template: GANCHO })).rejects.toMatchObject({
+      code: 'FALTA_IMAGEN_NIVEL', status: 409, message: 'Falta la imagen del nivel 2: súbela en 🔥 Piloto → Niveles del cliente antes de mandar el gancho.'
+    });
     expect(clienteMocks.uploadImageMedia).not.toHaveBeenCalled();
     expect(clienteMocks.sendTemplate).not.toHaveBeenCalled();
   });
@@ -142,22 +148,34 @@ describe('T5–T9 · sendPilotoTemplateToClient: envío y registro', () => {
     expect(clienteMocks.sendTemplate).toHaveBeenCalledWith({ to: WAID, template: sent });
   });
 
-  it('T5 · gancho con imagen → la sube en cada envío (bytes del archivo) y guarda la imagen en el historial', async () => {
+  it('T5 · gancho con la imagen de su nivel (2) → la sube en cada envío (bytes del archivo) y la guarda en el historial', async () => {
     withCatalog({ clientes: [PILOTO], credits: [CREDIT] });
-    const imagen = { path: path.join(ganchoDir, 'prox_credito_gancho.jpg'), filename: 'prox_credito_gancho.jpg', mimeType: 'image/jpeg', url: '/uploads/piloto/prox_credito_gancho.jpg?v=1' };
-    clienteMocks.findHookImage.mockResolvedValue(imagen);
+    await givenLevelImage({ number: 2, extension: 'jpg' });
 
     await sendPilotoTemplateToClient({ waId: WAID, template: GANCHO });
 
-    expect(clienteMocks.uploadImageMedia).toHaveBeenCalledWith({ buffer: GANCHO_BYTES, filename: imagen.filename, mimeType: 'image/jpeg' });
+    expect(clienteMocks.uploadImageMedia).toHaveBeenCalledWith({ buffer: GANCHO_BYTES, filename: 'nivel-2.jpg', mimeType: 'image/jpeg' });
     expect(clienteMocks.sendTemplate).toHaveBeenCalledWith({ to: WAID, template: {
       name: 'prox_credito_gancho',
       bodyParams: GANCHO_BODY_PARAMS,
       headerImageId: 'media-gancho-1'
     } });
     expect(savedMessages()).toMatchObject([
-      { text: GANCHO_PREVIEW, type: 'template', mediaUrl: imagen.url, mimeType: 'image/jpeg', metadata: { template: 'prox_credito_gancho', variables: GANCHO_BODY_PARAMS } }
+      { text: GANCHO_PREVIEW, type: 'template', mimeType: 'image/jpeg', metadata: { template: 'prox_credito_gancho', variables: GANCHO_BODY_PARAMS } }
     ]);
+    expect(String(savedMessages()[0]?.mediaUrl).startsWith('/uploads/piloto/niveles/nivel-2.jpg?v=')).toBe(true);
+  });
+
+  // spec-55 E2 (orden cupo → claim → subida → envío; "Status del manual cuando falla la subida"): si WhatsApp no recibe
+  // la imagen, ningún mensaje sale → 502 SUBIDA_IMAGEN_FALLO.
+  it('T5b · la subida de la imagen falla → 502 SUBIDA_IMAGEN_FALLO, sin mandar la plantilla', async () => {
+    withCatalog({ clientes: [PILOTO], credits: [CREDIT] });
+    await givenLevelImage({ number: 2, extension: 'jpg' });
+    clienteMocks.uploadImageMedia.mockRejectedValue(new Error('socket hang up'));
+    await expect(sendPilotoTemplateToClient({ waId: WAID, template: GANCHO })).rejects.toMatchObject({
+      status: 502, code: 'SUBIDA_IMAGEN_FALLO', message: 'No se pudo subir la imagen a WhatsApp'
+    });
+    expect(clienteMocks.sendTemplate).not.toHaveBeenCalled();
   });
 
   it('T7 · Meta rechaza (cuerpo de Graph) → PilotoError con su código y detalle; rareza #19 (arreglada en E2): warn del logger, sin console', async () => {

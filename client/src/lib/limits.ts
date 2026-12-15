@@ -121,3 +121,22 @@ export const CHAT_LOAD_OLDER_THRESHOLD_PX = 80;
 
 /** A esta distancia del final (px) o menos se considera que el asesor está abajo: un mensaje nuevo baja la vista. */
 export const CHAT_AT_BOTTOM_THRESHOLD_PX = 120;
+
+/**
+ * Número más alto de nivel que se puede dar de alta en el catálogo (spec-55 E1, WD: 24). Espejo de
+ * `MAX_LOYALTY_LEVEL_NUMBER` de `server/src/shared/limits.constants.ts`: si cambia allá, se cambia aquí.
+ */
+export const MAX_LOYALTY_LEVEL_NUMBER = 24;
+
+/** Largo máximo del nombre de un nivel. Espejo de `MAX_LOYALTY_LEVEL_NAME_LENGTH` del servidor. */
+export const MAX_LOYALTY_LEVEL_NAME_LENGTH = 40;
+
+/** Largo máximo de la recompensa de un nivel. Espejo de `MAX_LOYALTY_LEVEL_REWARD_LENGTH` del servidor. */
+export const MAX_LOYALTY_LEVEL_REWARD_LENGTH = 200;
+
+/**
+ * Espera (ms) después del último cambio en "Capturar crédito nuevo" antes de pedir la cuota y el primer pago al
+ * servidor (spec-55 E3b-3): una cotización al terminar de escribir, nunca una por tecla. Cuida el contador
+ * `RENEWAL_QUOTE` del servidor.
+ */
+export const RENEWAL_QUOTE_DEBOUNCE_MS = 500;

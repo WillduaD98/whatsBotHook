@@ -4,9 +4,25 @@
 
 /**
  * Turnos de un pago (spec-50, sección 1): 2 y 1 días hábiles antes, el día del pago a las 9:00 y a las 18:00, 1 y 2
- * días hábiles de atraso y moroso (3 o más, todos los días hábiles). En este orden se lista el reporte.
+ * días hábiles de atraso y moroso (3 o más, todos los días hábiles); y el gancho de renovación (spec-55 E2, a las
+ * 9:00, una vez por crédito). En este orden se lista el reporte.
  */
-export const PAYMENT_REMINDER_TURNS = ["ANTES_2", "ANTES_1", "DIA_MANANA", "DIA_TARDE", "ATRASO_1", "ATRASO_2", "MOROSO"] as const;
+export const PAYMENT_REMINDER_TURNS = [
+  "ANTES_2",
+  "ANTES_1",
+  "DIA_MANANA",
+  "DIA_TARDE",
+  "ATRASO_1",
+  "ATRASO_2",
+  "MOROSO",
+  "GANCHO_RENOVACION"
+] as const;
+
+/**
+ * Turno del gancho de renovación (spec-55 E2): sale en la ventana de la mañana, después de los recordatorios de pago,
+ * y su reclamo aparta el "una sola vez por crédito" (`hookOnceKey`).
+ */
+export const RENEWAL_HOOK_TURN = "GANCHO_RENOVACION";
 
 /**
  * Turnos del día del pago (`due_date_action`): una persona puede reenviarlos a mano aunque ya hayan salido (WD, spec-50
@@ -25,7 +41,8 @@ export const PAYMENT_REMINDER_LOG_STATUSES = ["PENDIENTE", "ENVIANDO", "ENVIADO"
 
 /**
  * Por qué no salió (o aún no sale, si la fila sigue `PENDIENTE`): sin teléfono, faltan datos, tope de 3 plantillas por
- * hora, Meta lo rechazó, se cerró la ventana sin mandarlo o no se sabe si salió (P4 corregido).
+ * hora, Meta lo rechazó, se cerró la ventana sin mandarlo o no se sabe si salió (P4 corregido); del gancho (spec-55
+ * E2), falta la imagen del nivel del cliente o no se pudo subir a WhatsApp.
  */
 export const PAYMENT_REMINDER_NOT_SENT_REASONS = [
   "SIN_TELEFONO",
@@ -33,7 +50,9 @@ export const PAYMENT_REMINDER_NOT_SENT_REASONS = [
   "TOPE_PLANTILLAS",
   "META_RECHAZO",
   "FUERA_DE_VENTANA",
-  "ENVIO_INCIERTO"
+  "ENVIO_INCIERTO",
+  "FALTA_IMAGEN_NIVEL",
+  "SUBIDA_IMAGEN_FALLO"
 ] as const;
 
 /** Llave del único documento de `PaymentReminderSettings` (el día desde el que el barrido manda, spec-50 E3 R1). */

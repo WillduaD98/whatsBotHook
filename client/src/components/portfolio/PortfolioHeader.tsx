@@ -4,6 +4,7 @@
 import React from 'react';
 import { ArrowLeft, BellOff, CalendarOff, Search } from 'lucide-react';
 import { BUTTON_BASE_CLASS } from '../../lib/buttons';
+import { PORTFOLIO_SEARCH_LABEL } from '../../lib/portfolio';
 import type { PortfolioHeaderProps } from '../../types/portfolio.types';
 import { PortfolioProofCounters } from './PortfolioProofCounters';
 
@@ -28,13 +29,13 @@ export const PortfolioHeader: React.FC<PortfolioHeaderProps> = ({ list, proofs, 
         className="tw:flex tw:h-11 tw:items-center tw:gap-2 tw:rounded-xl tw:border tw:border-line tw:bg-surface tw:px-3 tw:text-muted"
       >
         <Search size={18} aria-hidden="true" />
-        <label htmlFor="portfolio-search" className="tw:sr-only">Buscar por nombre o crédito</label>
+        <label htmlFor="portfolio-search" className="tw:sr-only">{PORTFOLIO_SEARCH_LABEL}</label>
         <input
           id="portfolio-search"
           type="search"
           value={list.query}
           onChange={(event) => list.setQuery({ query: event.target.value })}
-          placeholder="Buscar por nombre o crédito"
+          placeholder={PORTFOLIO_SEARCH_LABEL}
           className="tw:w-56 tw:border-0 tw:bg-transparent tw:text-sm tw:text-ink tw:outline-none"
         />
       </form>

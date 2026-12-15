@@ -3,7 +3,8 @@
 // cubierto por pagos después de la carga (y el último, si se liquidó), y al saldo se le resta cada pago aplicado
 // después de la carga. Deshacer un comprobante quita su pago y su cobertura, así que el avance se corrige solo y
 // validar → rechazar → validar nunca cuenta doble. También: si el CSV trae menos pagos de los que ya lleva el sistema,
-// se conserva lo del sistema (borde 3), y cuándo un crédito queda liquidado (P6).
+// se conserva lo del sistema (borde 3), cuándo un crédito queda liquidado (P6) y cuándo le toca el gancho de
+// renovación (spec-55 E2).
 import type {
   ClosedProgressInput,
   CreditPaymentState,
@@ -61,6 +62,19 @@ export function paymentProgressOf(input: CreditPaymentStateOnlyInput): CreditPay
 export function isLastPayment(input: CreditPaymentStateOnlyInput): boolean {
   const progress = paymentProgressOf(input);
   return progress !== null && progress.remainingPayments <= 1;
+}
+
+/**
+ * Toca el gancho de renovación (spec-55 E2): crédito sin liquidar, con avance y pagos por hacer, y le falta 1 pago o
+ * su saldo ya cabe en una cuota (la programada del pago vigente, `originalAmount`). Sin avance, con 0 restantes o
+ * liquidado, no. Es otra regla que la pestaña "Renovaciones" (2 o menos, 0 incluido).
+ */
+export function isRenewalHookDue(input: CreditPaymentStateOnlyInput): boolean {
+  const { state } = input;
+  const progress = paymentProgressOf(input);
+  if (state.settledAt || !progress || progress.remainingPayments <= 0) return false;
+  if (progress.remainingPayments === 1) return true;
+  return progress.balance !== null && progress.balance <= state.originalAmount;
 }
 
 /**

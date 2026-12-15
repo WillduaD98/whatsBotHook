@@ -7,6 +7,7 @@ import { panelActorOf } from "../mappers/authUser.mapper.js";
 import { toCreditPhoneBody } from "../mappers/creditPhone.mapper.js";
 import {
   toAmountUpdateBody,
+  portfolioLookupOf,
   toPhysicalPaymentBody,
   toPortfolioCreditNumber,
   toPortfolioPageDto,
@@ -25,7 +26,6 @@ import {
 import { changeCreditPhone } from "../services/creditPhone.service.js";
 import { setReminderAgreement, setReminderBenefit } from "../services/reminderPrefs.service.js";
 import type { PortfolioRowResponseInput } from "../types/portfolio.types.js";
-import { todayInMexico } from "../utils/fecha.js";
 
 /**
  * GET /api/portfolio?tab=today|late|current&page&pageSize&q&withProofs=true → la pestaña, sus conteos, lo pendiente
@@ -33,16 +33,16 @@ import { todayInMexico } from "../utils/fecha.js";
  */
 export async function getPortfolioHandler(req: Request, res: Response) {
   const query = toPortfolioQuery({ query: req.query });
-  const today = todayInMexico({ now: new Date() });
-  const page = await readPortfolioPage({ ...query, today });
-  return res.status(200).json(toPortfolioPageDto({ query, page, today }));
+  const lookup = portfolioLookupOf({ now: new Date() });
+  const page = await readPortfolioPage({ ...query, ...lookup });
+  return res.status(200).json(toPortfolioPageDto({ query, page, today: lookup.today }));
 }
 
 /** El renglón del crédito como quedó tras una acción. */
 async function respondRow(input: PortfolioRowResponseInput) {
-  const today = todayInMexico({ now: new Date() });
-  const read = await readPortfolioRow({ numeroCredito: input.numeroCredito, today });
-  return input.res.status(200).json(toPortfolioRowDto({ ...read, today }));
+  const lookup = portfolioLookupOf({ now: new Date() });
+  const read = await readPortfolioRow({ numeroCredito: input.numeroCredito, ...lookup });
+  return input.res.status(200).json(toPortfolioRowDto({ ...read, today: lookup.today }));
 }
 
 /** POST /api/portfolio/:numeroCredito/physical-payment   body: { dueDay, paidOn, amount } → el renglón. */

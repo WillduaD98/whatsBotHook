@@ -1,6 +1,7 @@
 // Types de la liga comprobante → crédito de la Cartera (spec-37): lo que se lee para ligar muchos comprobantes a la
 // vez con la misma regla con que se aplican (spec-18: el crédito que ya lo tiene aplicado, o el primero ligado con
 // cartera), los conteos de "por revisar" y el alcance de la lista de comprobantes del panel. Solo types (§2).
+import type { ClientNumberTranslations } from "./clientNumber.types.js";
 import type { CreditContact, CreditLean } from "./credit.types.js";
 import type { CreditPaymentLean } from "./creditPayment.types.js";
 import type { PaymentProofLean, PaymentProofScope } from "./paymentProof.types.js";
@@ -29,6 +30,8 @@ export type ProofOwnersInput = {
 export type ProofLinkedNumbersInput = {
   proof: ProofLinkLean;
   contacts: ReadonlyMap<WaId, CreditContact>;
+  /** Las traducciones de número de cliente de todos los teléfonos de la lista (spec-56 E1c). */
+  translations: ClientNumberTranslations;
 };
 
 /**

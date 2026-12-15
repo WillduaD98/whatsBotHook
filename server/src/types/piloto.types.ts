@@ -3,7 +3,7 @@ import type { z } from "zod";
 import type { metaErrorResponseSchema } from "../schemas/metaErrorResponse.schema.js";
 import type { HOOK_IMAGE_FORMATS, PILOTO_PAYMENT_BUTTONS, PILOTO_TEMPLATES } from "../shared/pilotoTemplates.constants.js";
 import type { ConversationStage } from "./conversation.types.js";
-import type { CreditNumber } from "./credit.types.js";
+import type { CreditNumber } from "./creditNumber.types.js";
 import type { InvalidDataCode } from "./domainError.types.js";
 import type { IncomingMessageContext } from "./incomingMessage.types.js";
 import type { ConversationSlots } from "./slots.types.js";
@@ -15,7 +15,7 @@ export type PilotoTemplateName = (typeof PILOTO_TEMPLATES)[number];
 /** Botón de pago de la plantilla due_date_action, por su clave (`YA_PAGUE`, `DATOS_PAGO`, `AYUDA`). */
 export type PilotoPaymentButton = keyof typeof PILOTO_PAYMENT_BUTTONS;
 
-/** Formato aceptado de la imagen del encabezado del gancho (una llave de `HOOK_IMAGE_FORMATS`: JPG o PNG). */
+/** Formato aceptado de la imagen de nivel, el encabezado del gancho (una llave de `HOOK_IMAGE_FORMATS`: JPG o PNG). */
 export type HookImageMimeType = keyof typeof HOOK_IMAGE_FORMATS;
 
 /** Código de cada error del piloto (texto y código HTTP en errors/PilotoErrores.ts). */
@@ -29,9 +29,24 @@ export type PilotoErrorCode =
   | "FALTA_BENEFICIO"
   | "BENEFICIO_INVALIDO"
   | "RENOVACION_NO_AUTORIZADA"
-  | "FALTA_IMAGEN_GANCHO"
-  | "IMAGEN_GANCHO_INVALIDA"
+  | "FALTA_IMAGEN_NIVEL"
+  | "SUBIDA_IMAGEN_FALLO"
   | "STATUS_CITA_INVALIDO"
+  | "CITA_NO_ENCONTRADA"
+  | "CREDITO_SIN_LIQUIDAR"
+  | "SIN_PERFIL_PILOTO"
+  | "DIA_PASADO"
+  | "MISMO_DIA"
+  | "CITA_YA_CAMBIO"
+  | "CITA_CERRADA"
+  | "NUMERO_CREDITO_INVALIDO"
+  | "NUMERO_CREDITO_EXISTE"
+  | "DESEMBOLSO_FIN_DE_SEMANA"
+  | "PLAZO_NO_PERMITIDO"
+  | "MONTO_FUERA_DE_LIMITE"
+  | "NIVEL_DUPLICADO"
+  | "NIVEL_EN_USO"
+  | "NIVEL_NO_ENCONTRADO"
   | "META_VARIABLES_NO_COINCIDEN"
   | "META_PLANTILLA_NO_EXISTE"
   | "META_TEXTO_MUY_LARGO"
@@ -45,6 +60,8 @@ export type PilotoErrorCode =
 export type PilotoErrorInput = {
   pilotoCode: PilotoErrorCode;
   metaDetail?: string | undefined;
+  /** El nivel del que se habla (spec-55): llena el `{N}` del texto ("Ya existe el nivel 3.", "Falta la imagen del nivel 3…"). */
+  levelNumber?: number | undefined;
 };
 
 /** Body de error de Graph ya validado con `metaErrorResponseSchema` (schemas/metaErrorResponse.schema.ts). */
@@ -100,6 +117,12 @@ export type PilotoClientData = {
   limit: number;
 };
 
+/** Los datos del piloto de un cliente y el número de su crédito activo (`loadPilotoClient`, spec-55 E2). */
+export type PilotoClientWithCredit = {
+  client: PilotoClientData;
+  numeroCredito: CreditNumber;
+};
+
 /**
  * Entrada de `buildStreakExplanation` (y de su cierre): la racha actual del cliente según su perfil del piloto, o
  * `null` si no tiene perfil (el cierre va sin la línea de la racha).
@@ -127,29 +150,15 @@ export type BuiltPilotoTemplate = {
   preview: string;
 };
 
-/** Imagen fija del encabezado de prox_credito_gancho tal como está guardada en el server (uploads/piloto/). */
-export type HookImage = {
-  path: string;
-  filename: string;
-  mimeType: HookImageMimeType;
-  /** Ruta pública con `?v=<fecha de modificación>` para que el panel no muestre una versión vieja en caché. */
-  url: string;
-};
-
-/** Entrada de `hookImageFilename`: el formato de la imagen (de él sale la extensión del archivo). */
-export type HookImageFormatInput = {
-  mimeType: HookImageMimeType;
-};
-
-/** Entrada de `modifiedAt`: la ruta del archivo de la imagen del gancho en el disco del server. */
-export type HookImagePathInput = {
-  filePath: string;
-};
-
-/** Entrada de `saveHookImage`: los bytes de la imagen que subió el operador y su formato (ya validado). */
-export type HookImageSaveInput = {
+/** La imagen de nivel que subió el panel ya revisada (`toUploadedImage`): sus bytes y su formato JPG/PNG. */
+export type UploadedImage = {
   buffer: Buffer;
   mimeType: HookImageMimeType;
+};
+
+/** Entrada de `toUploadedImage`: el archivo que dejó multer (o nada, si no vino). */
+export type UploadedImageInput = {
+  file: Pick<Express.Multer.File, "mimetype" | "buffer"> | undefined;
 };
 
 /**

@@ -304,10 +304,13 @@ export type PortfolioDialogBodyProps = PortfolioRowInput & {
   actions: PortfolioActionsState;
 };
 
-/** Props de un campo de un diálogo: su etiqueta, su valor y cómo cambiarlo. */
+/**
+ * Props de un campo de un diálogo (Cartera y "Capturar crédito nuevo", spec-55 E3b-3): su etiqueta, su tipo, su valor
+ * y cómo cambiarlo.
+ */
 export type PortfolioFieldProps = {
   label: string;
-  type: 'date' | 'number' | 'tel';
+  type: 'date' | 'number' | 'tel' | 'text';
   value: string;
   onChange: (input: AmountTextInput) => void;
 };

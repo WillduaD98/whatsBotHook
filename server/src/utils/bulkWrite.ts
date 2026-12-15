@@ -35,12 +35,17 @@ export function readPartialBulkWrite(input: BulkWriteErrorInput): BulkWriteSumma
   };
 }
 
-/** Operación de `bulkWrite` que crea el documento o actualiza esos campos, buscándolo por la llave dada. */
-export function toUpsertOperation<TFilter, TFields>(input: UpsertOperationInput<TFilter, TFields>) {
+/**
+ * Operación de `bulkWrite` que crea el documento o actualiza esos campos, buscándolo por la llave dada. Los de
+ * `insertOnly` van en `$setOnInsert`: solo se escriben al crear (si no hay ninguno, no se manda `$setOnInsert`).
+ */
+export function toUpsertOperation<TFilter, TFields, TInsertOnly extends object = never>(input: UpsertOperationInput<TFilter, TFields, TInsertOnly>) {
+  const { insertOnly } = input;
+  const hasInsertOnly = insertOnly !== undefined && Object.keys(insertOnly).length > 0;
   return {
     updateOne: {
       filter: input.filter,
-      update: { $set: input.fields },
+      update: { $set: input.fields, ...(hasInsertOnly && { $setOnInsert: insertOnly }) },
       upsert: true,
       setDefaultsOnInsert: true
     }

@@ -3,7 +3,7 @@
 // import del archivo de test y dotenv neutralizado para que ningún test cargue el .env real (CLAUDE.md §14).
 // Si un archivo necesita un valor particular que mueve su esperado (p.ej. un token marcado para revisar que no se
 // filtra), lo sobreescribe en su propio archivo con un comentario de por qué: corre después de este setup.
-import { vi } from 'vitest';
+import { beforeEach, vi } from 'vitest';
 
 vi.hoisted(() => {
   process.env.VERIFY_TOKEN = 'test-verify-token';
@@ -20,3 +20,11 @@ vi.hoisted(() => {
 });
 
 vi.mock('dotenv', () => ({ default: { config: () => ({ parsed: {} }) } }));
+// spec-56 E1b-1: la marca de "carga de créditos en curso" (helpers/systemFlagStore.ts) que leen el 409 de las rutas
+// del panel y los barridos. Cada caso arranca sin marca (ninguna carga en curso).
+const systemFlags = await vi.hoisted(async () => import('../helpers/systemFlagStore.js'));
+vi.mock('../../models/SystemFlag.js', () => systemFlags.fakeSystemFlagModule);
+
+beforeEach(() => {
+  systemFlags.resetSystemFlags();
+});

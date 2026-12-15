@@ -13,7 +13,7 @@ import {
   PLACED_FREQUENCIES
 } from "../shared/funnel.constants.js";
 import { PLACED_AMOUNT_MAX } from "../shared/limits.constants.js";
-import { isValidObjectId } from "mongoose";
+import { objectIdStringSchema } from "./common.schema.js";
 
 /** Query de la lista del tablero: la pestaña (`prospectos`, `perdidos`, `clientes` o `asesor`). */
 export const funnelBoardQuerySchema = z.object({ tab: z.enum(FUNNEL_TABS) });
@@ -46,5 +46,5 @@ export const funnelMoveBodySchema = z
  * (misma regla que la ficha, A1).
  */
 export const funnelConversationParamsSchema = z.object({
-  conversationId: z.string().refine((value) => isValidObjectId(value))
+  conversationId: objectIdStringSchema
 });

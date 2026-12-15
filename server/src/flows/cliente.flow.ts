@@ -1,6 +1,7 @@
 // Flujo de "cliente": menú y máquina de estados para quienes ya tienen un crédito con nosotros (datos de pago y
-// comprobantes, con verificación por número de crédito: el crédito debe estar registrado al mismo WhatsApp que escribe,
-// spec-48). Sin opción de asesor. Invocado desde services/incomingSteps (activeFlows.step para cualquier stage
+// comprobantes, con verificación por número de crédito o de cliente: el crédito debe estar registrado al mismo WhatsApp
+// que escribe, spec-48 y spec-56 E1c; si su WhatsApp tiene un solo crédito sin liquidar, se le reconoce sin pedirle
+// número, spec-56 E2). Sin opción de asesor. Invocado desde services/incomingSteps (activeFlows.step para cualquier stage
 // "CLIENTE:*") y desde los flujos del piloto.
 import { env } from "../config/env.js";
 import { clearReplacesPending, mergeClienteSlots, readClienteSlots } from "../mappers/cliente.mapper.js";
@@ -10,11 +11,13 @@ import { isLeaveFlowCommand } from "../mappers/incomingText.mapper.js";
 import { isFileMessageType } from "../mappers/messageType.mapper.js";
 import { countRecentFailedVerifications, recordFailedVerification } from "../services/clienteVerification.service.js";
 import { updateConversationState } from "../services/context.service.js";
-import { findCreditForPhone } from "../services/credit.service.js";
+import { findCreditForPhoneOrClient, findUnsettledCreditForPhone } from "../services/clientNumberTranslation.service.js";
 import { receivePaymentProof } from "../services/paymentProof.service.js";
 import {
   ASK_CREDIT_NUMBER_TEXT,
   ASK_RECEIPT_TEXT,
+  CLIENTE_ALL_SETTLED_BUTTONS,
+  CLIENTE_ALL_SETTLED_TEXT,
   CLIENTE_BUTTON_IDS,
   CLIENTE_INTENT,
   CLIENTE_MENU_BODY_TEXT,
@@ -29,6 +32,7 @@ import {
 } from "../shared/cliente.constants.js";
 import { CONVERSATION_START_INTENT, CONVERSATION_START_STAGE } from "../shared/conversation.constants.js";
 import { MAX_CLIENTE_VERIFICATION_ATTEMPTS } from "../shared/limits.constants.js";
+import { APPLY_MENU_BUTTON } from "../shared/prospectMessages.constants.js";
 import type {
   ClienteContext,
   ClienteContextInput,
@@ -50,6 +54,9 @@ import { sendButtonsAndLog, sendTextAndLog } from "./_shared.js";
 
 /** El paso atendió el mensaje y el cliente sigue en el flujo. */
 const HANDLED_IN_FLOW: FlowStepResult = { handled: true };
+
+/** El flujo no atiende el mensaje: la escalera sigue bajando (p. ej. "Quiero un crédito" → prospectos, E27). */
+const NOT_HANDLED: FlowStepResult = { handled: false };
 
 /** El paso atendió el mensaje y el cliente sale al menú principal. */
 const HANDLED_TO_MAIN_MENU: FlowStepResult = { handled: true, goToMainMenu: true };
@@ -170,15 +177,48 @@ async function registerFailedAttempt(input: ClienteContextInput): Promise<FlowSt
   return HANDLED_IN_FLOW;
 }
 
-/** Menú de cliente: "Datos para pagar" o "Ya pagué" empiezan la verificación; "Menú principal" sale. */
+/**
+ * "Datos para pagar" o "Ya pagué" (spec-56 E2): si su WhatsApp tiene un solo crédito sin liquidar, se le reconoce
+ * directo (verificado, sin contar ni consultar intentos); si no tiene ninguno o tiene más de uno, se le pide el número
+ * como siempre (con el tope de intentos).
+ */
+async function enterWithPhoneOrNumber(input: ClientePurposeEntryInput): Promise<FlowStepResult> {
+  const outcome = await findUnsettledCreditForPhone({ waId: input.context.waId });
+  switch (outcome.kind) {
+    case "found":
+      return verifiedIdentity({ context: input.context, credit: outcome.credit, purpose: input.purpose });
+    case "allSettled":
+      return offerNewCredit(input.context);
+    case "notRegistered":
+    case "ambiguous":
+      return enterWaitingCreditNumber(input);
+  }
+}
+
+/**
+ * Registrado pero sin crédito sin liquidar (spec-56 E2, caso 1 de WD): no se le pide el número; se le ofrece solicitar
+ * un crédito ("Quiero un crédito" o "↩️ Menú principal") y sigue en el menú de cliente, que atiende esos botones.
+ */
+async function offerNewCredit(input: ClienteReplyInput): Promise<FlowStepResult> {
+  await sendButtonsAndLog({ waId: input.waId, body: CLIENTE_ALL_SETTLED_TEXT, buttons: CLIENTE_ALL_SETTLED_BUTTONS, opts: input.opts });
+  return HANDLED_IN_FLOW;
+}
+
+/**
+ * Menú de cliente: "Datos para pagar" o "Ya pagué" reconocen por WhatsApp o piden el número; "Menú principal" sale;
+ * "Quiero un crédito" (del aviso de créditos liquidados) no lo atiende este flujo: la escalera lo lleva a la entrada de
+ * prospectos (E27), igual que desde el menú principal.
+ */
 async function handleMenu(context: ClienteContext): Promise<FlowStepResult> {
   switch (context.interactiveBtnId) {
     case CLIENTE_BUTTON_IDS.MAIN_MENU:
       return HANDLED_TO_MAIN_MENU;
+    case APPLY_MENU_BUTTON.id:
+      return NOT_HANDLED;
     case CLIENTE_BUTTON_IDS.PAYMENT_DATA:
-      return enterWaitingCreditNumber({ context, purpose: CLIENTE_PURPOSES.PAYMENT_DATA });
+      return enterWithPhoneOrNumber({ context, purpose: CLIENTE_PURPOSES.PAYMENT_DATA });
     case CLIENTE_BUTTON_IDS.RECEIPT:
-      return enterWaitingCreditNumber({ context, purpose: CLIENTE_PURPOSES.RECEIPT });
+      return enterWithPhoneOrNumber({ context, purpose: CLIENTE_PURPOSES.RECEIPT });
     default:
       await sendClienteMenu(context);
       return HANDLED_IN_FLOW;
@@ -188,9 +228,9 @@ async function handleMenu(context: ClienteContext): Promise<FlowStepResult> {
 /**
  * Número de crédito escrito: sin ningún dígito (vacío, "hola", una pregunta) → se vuelve a pedir sin gastar intento
  * (spec-52); con el tope ya alcanzado → contacto y al menú (spec-48). Si no, se busca el crédito registrado a este
- * WhatsApp, solo si el largo es válido (spec-21; si no, sin consultar la base): si no hay (no existe, es de otro
- * teléfono o tiene el largo equivocado, sin distinguir ni decir el largo, spec-52) → intento fallido; si hay →
- * verificado.
+ * WhatsApp, solo si el largo es válido (spec-21; si no, sin consultar la base), por número de crédito o, si no, por
+ * número de cliente → su único crédito sin liquidar (spec-56 E1c): si no hay (no existe, es de otro teléfono, es
+ * ambiguo o tiene el largo equivocado, sin distinguir ni decir el largo, spec-52) → intento fallido; si hay → verificado.
  */
 async function handleWaitingCreditNumber(context: ClienteContext): Promise<FlowStepResult> {
   const creditNumber = normalizeCreditNumber({ text: context.text.trim() });
@@ -201,20 +241,20 @@ async function handleWaitingCreditNumber(context: ClienteContext): Promise<FlowS
   if (await isVerificationLocked(context)) return sendMaxAttempts(context);
 
   const credit = isValidCreditNumber({ numeroCredito: creditNumber })
-    ? await findCreditForPhone({ numeroCredito: creditNumber, waId: context.waId })
+    ? await findCreditForPhoneOrClient({ numeroCredito: creditNumber, waId: context.waId })
     : null;
-  return credit ? verifiedIdentity({ context, credit }) : registerFailedAttempt({ context });
+  return credit ? verifiedIdentity({ context, credit, purpose: context.cliente.purpose }) : registerFailedAttempt({ context });
 }
 
 /**
- * El crédito coincide con su WhatsApp: es el único camino que marca `clienteVerificado` (spec-48), en la misma
- * escritura que el paso siguiente (antes de enviar). "Ya pagué" pide el comprobante con el crédito en los slots;
- * "Datos para pagar" sale del flujo ANTES de mandar los datos (rareza #9: un reintento no los repite). Sin propósito
- * se trata como "Datos para pagar".
+ * El crédito coincide con su WhatsApp (tecleó su número, spec-48, o se le reconoció por su WhatsApp, spec-56 E2): es
+ * el único camino que marca `clienteVerificado`, en la misma escritura que el paso siguiente (antes de enviar). "Ya
+ * pagué" pide el comprobante con el crédito en los slots; "Datos para pagar" sale del flujo ANTES de mandar los datos
+ * (rareza #9: un reintento no los repite). Sin propósito se trata como "Datos para pagar".
  */
 async function verifiedIdentity(input: ClienteVerifiedInput): Promise<FlowStepResult> {
   const { context, credit } = input;
-  if (context.cliente.purpose === CLIENTE_PURPOSES.RECEIPT) {
+  if (input.purpose === CLIENTE_PURPOSES.RECEIPT) {
     const cliente: ClienteSlots = { numeroCredito: credit.numeroCredito, purpose: CLIENTE_PURPOSES.RECEIPT };
     const slots = mergeClienteSlots({ baseSlots: context.baseSlots, cliente });
     await updateConversationState({

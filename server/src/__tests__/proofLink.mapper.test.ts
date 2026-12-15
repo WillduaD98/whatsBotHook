@@ -19,12 +19,15 @@ import {
 } from '../mappers/proofLink.mapper.js';
 import { proofCandidateNumbers } from '../mappers/creditPayment.mapper.js';
 import { proofOwnerFilter } from '../services/creditPaymentFilters.js';
+import { creditLeanOf } from './helpers/clientNumberFixtures.js';
 import type { ProofApplicationInput, ProofAtInput } from './helpers/creditPaymentTest.types.js';
 
 const PROOF_ID = '64b7f0c2a1b2c3d4e5f60801';
 const OTHER_PROOF_ID = '64b7f0c2a1b2c3d4e5f60802';
 /** El crédito del CSV de su teléfono, guardado con el teléfono en el formato interno (como lo arma `readCreditNamesByWaId`). */
-const CONTACTS = new Map([['525512345678', { creditName: 'Ana Ruiz', creditNumber: '000777' }]]);
+const CONTACTS = new Map([['525512345678', { creditName: 'Ana Ruiz', creditNumber: '000777', clientNumber: null }]]);
+/** El crédito sin liquidar 007777 de ese teléfono, con número de cliente 001234 (spec-56 E1c). */
+const CLIENT_CREDIT = creditLeanOf({ numeroCredito: '007777', numeroCliente: '001234', waId: '525512345678' });
 
 /** Un pago aplicado con ese comprobante (como lo deja la revisión, spec-18). */
 function proofApplication(input: ProofApplicationInput) {
@@ -44,7 +47,17 @@ describe('los créditos ligados a un comprobante', () => {
     { label: 'su teléfono no está en el CSV', proof: { numeroCredito: '000123', waId: '525599990000' }, expected: ['000123'] },
     { label: 'ni número ni crédito en su teléfono', proof: { waId: '525599990000' }, expected: [] }
   ])('$label → $expected', ({ proof, expected }) => {
-    expect(linkedNumbersOfProof({ proof: { _id: new Types.ObjectId(), ...proof }, contacts: CONTACTS })).toStrictEqual(expected);
+    expect(linkedNumbersOfProof({ proof: { _id: new Types.ObjectId(), ...proof }, contacts: CONTACTS, translations: new Map() })).toStrictEqual(expected);
+  });
+
+  // spec-56 E1c (borde 8, mismo teléfono): el número de cliente se traduce con las traducciones de SU teléfono (el 521
+  // cuenta igual que el 52); las de otro teléfono no le sirven.
+  it.each([
+    { label: 'su número de cliente, traducido en su teléfono (521)', waId: '5215512345678', expected: ['007777', '000777'] },
+    { label: 'la traducción es de otro teléfono → lo tecleado', waId: '525599990000', expected: ['001234'] }
+  ])('$label → $expected', ({ waId, expected }) => {
+    const translations = new Map([['525512345678', new Map([['001234', CLIENT_CREDIT]])]]);
+    expect(linkedNumbersOfProof({ proof: { _id: new Types.ObjectId(), numeroCredito: '001234', waId }, contacts: CONTACTS, translations })).toStrictEqual(expected);
   });
 });
 

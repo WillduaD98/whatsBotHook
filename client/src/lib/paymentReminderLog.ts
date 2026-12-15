@@ -1,6 +1,7 @@
 // "Recordatorios no enviados" de la Cartera (spec-50 E3): la llamada al servidor (la lista de un día) con la respuesta
 // revisada por su schema, y los textos de cada renglón: el turno, el motivo y los datos que faltaban en español (Bordes
-// 9: nunca el nombre técnico). Todos los textos de la ventana, aprobados por WD (2026-12-11).
+// 9: nunca el nombre técnico). Todos los textos de la ventana, aprobados por WD (2026-12-11; los del gancho de
+// renovación, spec-55 E2, el 2026-12-14).
 import { paymentReminderNotSentListSchema } from '../schemas/paymentReminderLog.schema';
 import type { ApiOutcome } from '../types/api.types';
 import type {
@@ -24,7 +25,8 @@ const TURN_LABELS: Readonly<Record<PaymentReminderTurn, string>> = {
   DIA_TARDE: 'Día del pago, 18:00',
   ATRASO_1: '1 día de atraso',
   ATRASO_2: '2 días de atraso',
-  MOROSO: 'Moroso'
+  MOROSO: 'Moroso',
+  GANCHO_RENOVACION: 'Gancho de renovación'
 };
 
 /** Cómo se dice cada dato que faltaba (Bordes 9). */
@@ -65,5 +67,9 @@ export function notSentReasonText(input: NotSentReminderItemInput): string {
       return 'No salió a tiempo';
     case 'ENVIO_INCIERTO':
       return 'No sabemos si salió: revisa el chat';
+    case 'FALTA_IMAGEN_NIVEL':
+      return `Falta la imagen del nivel ${String(item.level)}`;
+    case 'SUBIDA_IMAGEN_FALLO':
+      return 'No se pudo subir la imagen a WhatsApp';
   }
 }

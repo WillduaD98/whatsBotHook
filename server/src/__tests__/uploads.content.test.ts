@@ -6,10 +6,12 @@
 // spec-09: además, los topes de tamaño (16 MB video, 5 MB CSV y gancho) y de cantidad (1 archivo) con su valor literal.
 // spec-08 (declarado): los uploads de broadcast y del consejo semanal (y su regla jpeg|png|webp con varios archivos) se
 // borraron con su código; la regla "el filtro de mimetype va antes que el contenido" se fija ahora sobre el gancho.
+// spec-55 E2 (cambio declarado): sin imagen única del gancho; el middleware se llama levelImageUploadMiddleware (imagen
+// de nivel) con la misma regla.
 import express from 'express';
 import type { RequestHandler } from 'express';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { creditsCsvUploadMiddleware, hookImageUploadMiddleware, templateVideoUploadMiddleware } from '../routes/api/uploads.js';
+import { creditsCsvUploadMiddleware, levelImageUploadMiddleware, templateVideoUploadMiddleware } from '../routes/api/uploads.js';
 import type { HttpText } from './helpers/broadcastTest.types.js';
 import { startHttpTestServer, stopHttpTestServer } from './helpers/httpTestServer.js';
 import type { HttpTestServer } from './helpers/httpTestServer.types.js';
@@ -51,7 +53,7 @@ beforeAll(async () => {
   const app = express();
   app.post('/header-video', templateVideoUploadMiddleware, recordHandler);
   app.post('/credits-csv', creditsCsvUploadMiddleware, recordHandler);
-  app.post('/gancho', hookImageUploadMiddleware, recordHandler);
+  app.post('/gancho', levelImageUploadMiddleware, recordHandler);
   testServer = await startHttpTestServer({ handler: app });
 });
 

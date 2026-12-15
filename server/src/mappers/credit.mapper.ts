@@ -5,6 +5,7 @@ import { CREDIT_MISSING_COLUMN_REASONS, CREDIT_REQUIRED_COLUMNS } from "../share
 import { CREDIT_NUMBER_MAX_LENGTH, CREDIT_NUMBER_MIN_LENGTH } from "../shared/limits.constants.js";
 import type { TextInput } from "../types/text.types.js";
 import type {
+  ClientNumberCsvRow,
   CreditDto,
   CreditLean,
   CreditListDto,
@@ -39,18 +40,28 @@ export function isValidCreditNumber(input: CreditNumberInput): boolean {
 }
 
 /**
+ * El número de cliente de la fila para guardar (spec-56), en solo dígitos: solo si el archivo trae la columna (formato
+ * nuevo); si no, nada, para no borrar el guardado. Lo usan el catálogo y el perfil del piloto.
+ */
+export function toClientNumberField(input: ClientNumberCsvRow): Pick<CreditUpsertFields, "numeroCliente"> {
+  return input.numeroCliente === undefined ? {} : { numeroCliente: normalizeCreditNumber({ text: input.numeroCliente }) };
+}
+
+/**
  * Valida una fila a cargar: número de crédito a solo dígitos, demás campos recortados. Si falta alguno, devuelve el
  * motivo de la primera columna vacía (en el orden de `CREDIT_REQUIRED_COLUMNS`). Después, su teléfono (spec-16): si
  * no es válido o sus dos columnas no coinciden, se rechaza; si no trae, se carga sin `waId` (no borra el guardado).
  * Por último, su pago (spec-18): fecha y monto válidos, ninguno (sin cartera), o se rechaza con su motivo; y su avance
- * (spec-42), que sin fecha y monto no tiene dónde guardarse (P1: se rechaza).
+ * (spec-42), que sin fecha y monto no tiene dónde guardarse (P1: se rechaza). Con el formato nuevo (spec-56) lleva
+ * también su número de cliente en solo dígitos; su largo ya lo revisó la decisión de la fila (`classifyClientNumberRows`).
  */
 export function toCreditFields(input: CreditCsvLoadRow): CreditRowOutcome {
   const fields: CreditUpsertFields = {
     numeroCredito: normalizeCreditNumber({ text: input.numeroCredito ?? "" }),
     nombre: (input.nombre ?? "").trim(),
     clabe: (input.clabe ?? "").trim(),
-    referencia: (input.referencia ?? "").trim()
+    referencia: (input.referencia ?? "").trim(),
+    ...toClientNumberField(input)
   };
   const missing = CREDIT_REQUIRED_COLUMNS.find((column) => fields[column] === "");
   if (missing) return { ok: false, reason: CREDIT_MISSING_COLUMN_REASONS[missing] };
@@ -90,12 +101,19 @@ export function toCreditListInput(input: CreditListQueryInput): CreditListInput 
 }
 
 /**
- * Filtro de la búsqueda por número de crédito: si trae dígitos se busca solo en sus dígitos; si no, el texto tal
- * cual como literal (escapado: `.` o `*` no son comodines, §24). Sin búsqueda, sin filtro.
+ * Patrón de la búsqueda por número (de crédito o de cliente, spec-56 E1c): si trae dígitos se busca solo en sus
+ * dígitos; si no, el texto tal cual como literal (escapado: `.` o `*` no son comodines, §24). Parcial: basta con que
+ * aparezca. Lo comparten Créditos y la Cartera.
  */
+export function creditNumberSearchPattern(input: TextInput): string {
+  return escapeRegex({ text: normalizeCreditNumber(input) || input.text });
+}
+
+/** Filtro de la búsqueda de Créditos: el número de crédito o el de cliente con ese patrón. Sin búsqueda, sin filtro. */
 export function toCreditSearchFilter(input: TextInput): QueryFilter<CreditLean> {
   if (!input.text) return {};
-  return { numeroCredito: { $regex: escapeRegex({ text: normalizeCreditNumber(input) || input.text }) } };
+  const pattern = creditNumberSearchPattern(input);
+  return { $or: [{ numeroCredito: { $regex: pattern } }, { numeroCliente: { $regex: pattern } }] };
 }
 
 /** Crédito para el panel: `_id` → `id` string y solo los campos que muestra la tabla. */
@@ -103,6 +121,7 @@ export function toCreditDto(input: CreditLean): CreditDto {
   return {
     id: input._id.toString(),
     numeroCredito: input.numeroCredito,
+    numeroCliente: input.numeroCliente ?? null,
     nombre: input.nombre,
     clabe: input.clabe,
     referencia: input.referencia,
@@ -122,7 +141,9 @@ export function toCreditListDto(input: CreditListResult): CreditListDto {
 
 /** Las filas leídas por teléfono → su crédito para mostrar, por teléfono (ya en la forma 52 + 10 dígitos). */
 export function toCreditContactsByWaId(input: CreditContactRowsInput): ReadonlyMap<WaId, CreditContact> {
-  return new Map(input.rows.map((row) => [row._id, { creditName: row.creditName, creditNumber: row.creditNumber }]));
+  return new Map(
+    input.rows.map((row) => [row._id, { creditName: row.creditName, creditNumber: row.creditNumber, clientNumber: row.clientNumber }])
+  );
 }
 
 /** El crédito para mostrar de ese teléfono (se normaliza: "521…" encuentra al de "52…"); `null` si no tiene. */

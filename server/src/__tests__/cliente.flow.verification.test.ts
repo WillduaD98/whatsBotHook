@@ -8,15 +8,22 @@
 // spec-52 (cambio declarado, WD): ningún texto dice cuántos dígitos tiene un número de crédito; con dígitos pero de largo
 // equivocado → el mismo "No encontramos…" y SÍ cuenta (sin consultar la base); sin ningún dígito → se vuelve a pedir y
 // no cuenta (reemplaza la rareza #3 de spec-21).
+// spec-56 E1c ("Bordes de E1c" 2): su número de cliente se traduce a su único crédito sin liquidar de su mismo teléfono y
+// cuenta como acierto; ambiguo (dos sin liquidar) cuenta como intento fallido, igual que un número desconocido.
 // Corren reales cliente.flow, context.service, credit.service y los puros; solo se aísla la
 // frontera (modelos, envío de WhatsApp, config). Los textos esperados son literales.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+// La traducción lee qué créditos están liquidados (CreditPayment): su BD falsa de siempre; aquí ninguno lo está.
+const board = await vi.hoisted(async () => import('./helpers/creditPaymentMocks.js'));
+vi.mock('../models/CreditPayment.js', () => board.fakeCreditPaymentModule);
 
 // Frontera aislada: setup/clientes.setup.ts (proyecto vitest "clientes", spec-03c).
 import * as harness from './helpers/clienteModuleMocks.js';
 import { verificationAttempts } from './helpers/verificationAttemptStore.js';
 import { handleClienteFlow } from '../flows/cliente.flow.js';
 import * as clienteConstants from '../shared/cliente.constants.js';
+import type { ClientCreditsInput } from './helpers/clientNumberTest.types.js';
 import type { ClienteFlowTestInput, FakeCredit } from './helpers/clienteModule.types.js';
 import { PHONE_NUMBER_ID, SEND_OPTS, WAID } from './helpers/incomingMessageFixtures.js';
 
@@ -24,7 +31,8 @@ const { clienteMocks, OUT_IDS, savedMessages, statePatches, withCatalog } = harn
 
 const MENU = 'CLIENTE:menu';
 const ESPERA_NUM = 'CLIENTE:espera_num_credito';
-const ASK_NUMERO = 'Escribe tu número de crédito';
+// spec-56 E2 (cambio declarado, "WD APRUEBA los textos de E2"): el bot pide el "número de cliente".
+const ASK_NUMERO = 'Escribe tu número de cliente';
 const NOT_FOUND = 'No encontramos ese número, verifícalo.';
 const CLIENTE_MENU_BODY = '👤 *Menú de cliente*\n\n¿Qué necesitas?';
 const CLIENTE_MENU_BUTTONS = [
@@ -50,6 +58,7 @@ function sentTexts(): unknown[] {
 
 beforeEach(() => {
   harness.resetClienteMocks();
+  board.resetCreditPaymentDb();
   vi.useFakeTimers({ toFake: ['Date'] });
   vi.setSystemTime(T0);
   vi.spyOn(console, 'log').mockImplementation(() => undefined);
@@ -197,5 +206,27 @@ describe('C17 · stage CLIENTE: sin handler (spec-48, decisión 6: reemplaza la 
     expect(await run({ stage: 'CLIENTE:otro', type: 'text', text: 'hola', slots: {} })).toEqual({ handled: true });
     expect(statePatches()).toEqual([{ stage: ESPERA_NUM, slots: { cliente: {} } }]);
     expect([sentTexts(), verificationAttempts]).toEqual([[ASK_NUMERO], []]);
+  });
+});
+
+describe('spec-56 E1c · su número de cliente', () => {
+  /** Sus créditos con número de cliente 1234 (de su teléfono, activos): los que encuentra la traducción. */
+  function givenClientCredits(input: ClientCreditsInput): void {
+    const credits = input.numerosCredito.map((numeroCredito) => ({ ...CREDIT, numeroCredito, numeroCliente: '1234' }));
+    clienteMocks.creditPhonesLean.mockImplementation((filter) => Promise.resolve('numeroCliente' in filter ? credits : []));
+  }
+
+  it('"12-34" con un crédito sin liquidar → acierto: no cuenta intento ni dice "No encontramos…"', async () => {
+    withCatalog({ credits: [] });
+    givenClientCredits({ numerosCredito: ['007777'] });
+    await run({ stage: ESPERA_NUM, type: 'text', text: '12-34', slots: { cliente: { purpose: 'datos_pago' } } });
+    expect([verificationAttempts, sentTexts().includes(NOT_FOUND)]).toStrictEqual([[], false]);
+  });
+
+  it('con dos créditos sin liquidar (ambiguo) → intento fallido: "No encontramos…" y pide el número', async () => {
+    withCatalog({ credits: [] });
+    givenClientCredits({ numerosCredito: ['007777', '008888'] });
+    await run({ stage: ESPERA_NUM, type: 'text', text: '1234', slots: { cliente: { purpose: 'datos_pago' } } });
+    expect([verificationAttempts, sentTexts()]).toStrictEqual([[{ waId: WAID, at: T0 }], [NOT_FOUND, ASK_NUMERO]]);
   });
 });

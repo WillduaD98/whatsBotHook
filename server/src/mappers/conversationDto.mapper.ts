@@ -36,6 +36,7 @@ export function toConversationDto(input: ConversationDtoInput): ConversationDto 
     updatedAt: conversation.updatedAt.toISOString(),
     creditName: input.creditContact?.creditName ?? null,
     creditNumber: input.creditContact?.creditNumber ?? null,
+    clientNumber: input.creditContact?.clientNumber ?? null,
     block: input.block ? toContactBlockDto({ block: input.block }) : null
   };
 }

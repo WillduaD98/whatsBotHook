@@ -160,3 +160,16 @@ describe('createApp · traversal desde marketing hacia la raíz', () => {
     expectNothingLeaked(response);
   });
 });
+
+// spec-55 E1 (Revisor, R1): la imagen de un nivel se sirve de verdad, pública como la del gancho (no es PII,
+// spec-00-F1): la URL que devuelve "Subir imagen" (/uploads/piloto/niveles/nivel-<n>.png?v=…, fijada en
+// piloto.niveles.routes.test.ts) responde la imagen sin token. La raíz de /uploads sigue cerrada (arriba).
+describe('createApp · imagen de un nivel (spec-55 E1)', () => {
+  it('GET /uploads/piloto/niveles/nivel-2.png?v=… sin token → 200 image/png con sus bytes', async () => {
+    const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64');
+    fs.mkdirSync(path.join(uploadsPath, 'piloto', 'niveles'), { recursive: true });
+    fs.writeFileSync(path.join(uploadsPath, 'piloto', 'niveles', 'nivel-2.png'), png);
+    const response = await fetch(`http://127.0.0.1:${port}/uploads/piloto/niveles/nivel-2.png?v=1765737600000`);
+    expect([response.status, response.headers.get('content-type'), Buffer.from(await response.arrayBuffer()).equals(png)]).toStrictEqual([200, 'image/png', true]);
+  });
+});

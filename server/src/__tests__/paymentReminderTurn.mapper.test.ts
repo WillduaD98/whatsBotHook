@@ -52,7 +52,8 @@ describe('el turno de cada plantilla', () => {
 
   it('los turnos de cada ventana: la tarde solo tiene el del día de pago', () => {
     expect([turnsOfWindow({ window: 'MANANA' }), turnsOfWindow({ window: 'TARDE' })]).toStrictEqual([
-      ['ANTES_2', 'ANTES_1', 'DIA_MANANA', 'ATRASO_1', 'ATRASO_2', 'MOROSO'],
+      // spec-55 E2 (cambio declarado): el gancho de renovación sale en la mañana, al final.
+      ['ANTES_2', 'ANTES_1', 'DIA_MANANA', 'ATRASO_1', 'ATRASO_2', 'MOROSO', 'GANCHO_RENOVACION'],
       ['DIA_TARDE']
     ]);
   });
@@ -119,7 +120,11 @@ describe('cómo quedó un envío que ya empezó con Meta', () => {
       label: 'Meta rechazó la plantilla del piloto', error: new PilotoError({ pilotoCode: 'META_PLANTILLA_NO_EXISTE' }),
       failure: { reason: 'META_RECHAZO', metaReason: 'Meta no encuentra la plantilla: revisa que el nombre sea exacto, que esté aprobada y el idioma (es_MX)' }
     },
-    { label: 'otro error del piloto', error: new PilotoError({ pilotoCode: 'FALTA_IMAGEN_GANCHO' }), failure: { reason: 'ENVIO_INCIERTO', metaReason: null } },
+    // spec-55 E2 (cambio declarado): FALTA_IMAGEN_GANCHO ya no existe; "otro error del piloto" se fija con otro código.
+    { label: 'otro error del piloto', error: new PilotoError({ pilotoCode: 'RENOVACION_NO_AUTORIZADA' }), failure: { reason: 'ENVIO_INCIERTO', metaReason: null } },
+    // spec-55 E2 (orden cupo → claim → subida → envío): si la imagen no subió o ya no estaba, ningún mensaje salió.
+    { label: 'no se pudo subir la imagen del gancho', error: new PilotoError({ pilotoCode: 'SUBIDA_IMAGEN_FALLO' }), failure: { reason: 'SUBIDA_IMAGEN_FALLO', metaReason: null } },
+    { label: 'falta la imagen del nivel del gancho', error: new PilotoError({ pilotoCode: 'FALTA_IMAGEN_NIVEL', levelNumber: 3 }), failure: { reason: 'FALTA_IMAGEN_NIVEL', metaReason: null, level: 3 } }, // E2 R1 (cambio declarado): con su nivel
     { label: 'timeout o red', error: new Error('timeout of 15000ms exceeded'), failure: { reason: 'ENVIO_INCIERTO', metaReason: null } },
     { label: 'algo que no es Error', error: 'falla rara', failure: { reason: 'ENVIO_INCIERTO', metaReason: null } }
   ])('$label → $failure.reason', ({ error, failure }) => {

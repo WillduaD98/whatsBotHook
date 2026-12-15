@@ -5,6 +5,7 @@ import { vi } from 'vitest';
 const fakes = await vi.hoisted(async () => import('../helpers/serverStartMocks.js'));
 vi.mock('../../config/db.js', () => ({ connectDB: fakes.serverStart.connectDB }));
 vi.mock('../../services/campaignKeyword.service.js', () => ({ seedCampaignKeywords: fakes.serverStart.seedCampaignKeywords }));
+vi.mock('../../services/loyaltyLevel.service.js', () => ({ seedLoyaltyLevels: fakes.serverStart.seedLoyaltyLevels }));
 vi.mock('../../services/nonWorkingDay.service.js', () => ({ loadCalendarOverrides: fakes.serverStart.loadCalendarOverrides }));
 vi.mock('../../services/webhookWorker.service.js', () => ({ startWebhookWorker: fakes.serverStart.startWebhookWorker }));
 vi.mock('../../services/asesorSweep.service.js', () => ({ startAsesorSweep: fakes.serverStart.startAsesorSweep }));

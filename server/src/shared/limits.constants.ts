@@ -45,8 +45,8 @@ export const MAX_TEMPLATE_VIDEO_SIZE_BYTES = 16 * 1024 * 1024;
 export const MAX_CREDITS_CSV_SIZE_BYTES = 5 * 1024 * 1024;
 
 /**
- * Tamaño máximo de la imagen del encabezado de la plantilla prox_credito_gancho (piloto): Meta acepta hasta 5 MB en el
- * encabezado de imagen de una plantilla.
+ * Tamaño máximo de la imagen de un nivel, el encabezado de la plantilla prox_credito_gancho (piloto, spec-55): Meta
+ * acepta hasta 5 MB en el encabezado de imagen de una plantilla.
  */
 export const MAX_HOOK_IMAGE_SIZE_BYTES = 5 * 1024 * 1024;
 
@@ -57,6 +57,20 @@ export const MAX_HOOK_IMAGE_SIZE_BYTES = 5 * 1024 * 1024;
  * se lee bien dentro de la plantilla.
  */
 export const MAX_PILOTO_BENEFIT_LENGTH = 60;
+
+// --- Catálogo de niveles del cliente (spec-55 E1, valores aprobados por WD) ---
+
+/**
+ * Número más alto de nivel que escribe una persona (WD: 24): el alta en el catálogo (Zod `.max`) y la columna "nivel"
+ * del CSV. El nivel que sube el sistema en cada renovación no tiene tope (`isLoyaltyLevelNumber`).
+ */
+export const MAX_LOYALTY_LEVEL_NUMBER = 24;
+
+/** Largo máximo del nombre de un nivel ("Constante"): se lee en una celda de la tabla del panel. */
+export const MAX_LOYALTY_LEVEL_NAME_LENGTH = 40;
+
+/** Largo máximo de la recompensa de un nivel: una nota corta para el equipo ("desbloquea plazos"). */
+export const MAX_LOYALTY_LEVEL_REWARD_LENGTH = 200;
 
 // --- Cobertura configurable (spec-10, valores aprobados por WD) ---
 
@@ -213,6 +227,12 @@ export const CREDIT_NUMBER_MIN_LENGTH = 4;
 
 /** Dígitos máximos de un número de crédito (WD, spec-21). */
 export const CREDIT_NUMBER_MAX_LENGTH = 10;
+
+/** Dígitos mínimos del número de cliente del CSV, ya en solo dígitos (WD, spec-56: "pueden ser de 4-10"). */
+export const CLIENT_NUMBER_MIN_LENGTH = 4;
+
+/** Dígitos máximos del número de cliente del CSV (WD, spec-56). */
+export const CLIENT_NUMBER_MAX_LENGTH = 10;
 
 /** Largo máximo del nombre completo (D1): lo que pasa del tope se recorta en silencio. */
 export const MAX_PROSPECT_FULL_NAME_LENGTH = 120;
@@ -500,6 +520,21 @@ export const PORTFOLIO_PILOTO_REMINDER_DAYS_BEFORE = 2;
 /** Cada cuántos minutos corre el barrido de los recordatorios de pago (spec-50 E3, como el de spec-53). */
 export const PAYMENT_REMINDER_SWEEP_EVERY_MINUTES = 5;
 
+/**
+ * Cuánto dura la marca de "carga de créditos en curso" sin un avance (spec-56 E1b-1): la carga la renueva después de
+ * cada crédito, así que solo vence si el proceso murió; vencida, los barridos y el panel la ignoran.
+ */
+export const CREDITS_UPLOAD_LOCK_TTL_MS = 30 * 60 * 1000;
+
+/**
+ * Cuánto espera la carga de créditos a que termine la pasada en curso de los barridos (recordatorios y racha) antes
+ * de cambiar números (spec-56 E1b-1). Si no termina, responde 409 "carga en curso" y se reintenta.
+ */
+export const CREDITS_UPLOAD_SWEEP_WAIT_MAX_MS = 2 * 60 * 1000;
+
+/** Cada cuánto revisa la carga de créditos si ya terminó la pasada en curso de los barridos (spec-56 E1b-1). */
+export const CREDITS_UPLOAD_SWEEP_POLL_MS = 1000;
+
 /** Minuto del día (hora de México) en que abre la ventana de la mañana: 9:00 justas sí salen (spec-50, Bordes 1). */
 export const PAYMENT_REMINDER_MORNING_START_MINUTE = 9 * 60;
 
@@ -580,6 +615,8 @@ const ONE_MINUTE_MS = 60 * 1000;
  * - `CREDITS_UPLOAD`: cargas del CSV de créditos por IP (cada carga escribe todo el catálogo).
  * - `BOT_INBOUND` (spec-49, WD): mensajes que el bot atiende por número (waId normalizado: 52 y 521 juntos), 20 por
  *   minuto; los de más se guardan pero el bot no los procesa.
+ * - `RENEWAL_QUOTE` (spec-55 E3b, WD 2026-12-15): cotizaciones de la cuota y el primer pago del crédito nuevo al
+ *   renovar, por usuario del panel; contador propio, aparte de las escrituras (el panel la pide al terminar de escribir).
  *
  * `maxKeys`: llaves vivas que guarda cada regla en memoria, aparte de las demás. Llena, responde 429 a una llave nueva
  * de esa regla en vez de crecer; así el tráfico sin sesión (las de login) nunca ocupa el lugar de las del panel.
@@ -593,5 +630,6 @@ export const RATE_LIMIT_RULES = {
   DOUBLE_CLICK: { windowMs: 10 * 1000, max: 1, maxKeys: 10_000 },
   CLIENT_TEMPLATES: { windowMs: 60 * ONE_MINUTE_MS, max: 3, maxKeys: 10_000 },
   CREDITS_UPLOAD: { windowMs: ONE_MINUTE_MS, max: 5, maxKeys: 1_000 },
-  BOT_INBOUND: { windowMs: ONE_MINUTE_MS, max: 20, maxKeys: 10_000 }
+  BOT_INBOUND: { windowMs: ONE_MINUTE_MS, max: 20, maxKeys: 10_000 },
+  RENEWAL_QUOTE: { windowMs: ONE_MINUTE_MS, max: 120, maxKeys: 1_000 }
 } as const;

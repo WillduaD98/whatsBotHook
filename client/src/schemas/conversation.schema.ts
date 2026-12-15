@@ -5,7 +5,8 @@ import { contactBlockDtoSchema } from './contactBlock.schema';
 
 /**
  * Una conversación como la manda el servidor: `id` en texto, fechas ISO; los opcionales pueden no venir. `creditName`
- * y `creditNumber`: el crédito ligado a su teléfono (spec-16), `null` si no tiene. `block`: su bloqueo activo para el
+ * y `creditNumber`: el crédito ligado a su teléfono (spec-16), `null` si no tiene; `clientNumber`, su número de cliente
+ * (spec-56), `null` si no tiene. `block`: su bloqueo activo para el
  * sello rojo del chat (spec-35), `null` si no está bloqueado.
  */
 export const conversationDtoSchema = z.object({
@@ -21,6 +22,7 @@ export const conversationDtoSchema = z.object({
   updatedAt: z.string(),
   creditName: z.string().nullable(),
   creditNumber: z.string().nullable(),
+  clientNumber: z.string().nullable(),
   block: contactBlockDtoSchema.nullable()
 });
 

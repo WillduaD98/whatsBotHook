@@ -1,7 +1,7 @@
 // Types de la pantalla de chat del panel (ChatWindow y sus piezas en components/chat/, spec-08 1c): props de cada
 // componente y lo que entregan sus hooks. Solo types (§25).
 import type { ChangeEventHandler, Dispatch, ReactNode, RefObject, SetStateAction } from 'react';
-import type { ApiAccessInput, ApiOutcome } from './api.types';
+import type { ApiAccessInput, ApiRequestRunInput } from './api.types';
 import type { ConversationDto } from './conversation.types';
 import type { MediaDownloadKind } from './media.types';
 import type { MessageDto } from './message.types';
@@ -110,12 +110,11 @@ export type ConversationControlsState = {
  * Entrada de `runChatAction`: la llamada y los avisos de siempre si falla (uno si el servidor respondió con error,
  * otro si no hubo conexión).
  */
-export type ChatActionInput<TData> = {
-  request: () => Promise<ApiOutcome<TData>>;
-  onUnauthorized: () => void;
-  serverErrorMessage: string;
-  connectionErrorMessage: string;
-};
+export type ChatActionInput<TData> = ApiRequestRunInput<TData> &
+  Pick<ApiAccessInput, 'onUnauthorized'> & {
+    serverErrorMessage: string;
+    connectionErrorMessage: string;
+  };
 
 /** Lo que entrega `useChatComposer`: el texto que se escribe, si se está mandando y cómo mandarlo. */
 export type ChatComposerState = {
@@ -137,7 +136,7 @@ export type SendModalState = {
 
 /** Antes de mandar desde una ventana: el envío listo, o el mensaje a mostrar si falta algo. */
 export type SendModalPrepareOutcome =
-  | { ok: true; request: () => Promise<ApiOutcome<MessageDto>> }
+  | ({ ok: true } & ApiRequestRunInput<MessageDto>)
   | { ok: false; message: string };
 
 /**
@@ -247,7 +246,7 @@ export type LabeledInputProps = {
 };
 
 /** Props del historial del chat. */
-export type MessageListProps = Pick<ApiAccessInput, 'authToken' | 'onUnauthorized'> &
+export type MessageListProps = ApiAccessInput &
   ChatScrollState & {
     messages: MessageDto[];
     loading: boolean;
@@ -255,16 +254,15 @@ export type MessageListProps = Pick<ApiAccessInput, 'authToken' | 'onUnauthorize
   };
 
 /** Props de un mensaje del historial (y de sus piezas). */
-export type MessageBubbleProps = Pick<ApiAccessInput, 'authToken' | 'onUnauthorized'> & {
+export type MessageBubbleProps = ApiAccessInput & {
   message: MessageDto;
 };
 
 /** Props de las palomitas de entrega de un mensaje saliente. */
 export type DeliveryTicksProps = Pick<MessageDto, 'status'>;
 
-
 /** Props de una imagen del historial con su liga de descarga. */
-export type ImageWithDownloadProps = Pick<ApiAccessInput, 'authToken' | 'onUnauthorized'> & {
+export type ImageWithDownloadProps = ApiAccessInput & {
   mediaUrl: string;
   alt: string;
   date: string;

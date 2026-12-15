@@ -4,15 +4,17 @@
 // - solo pagos con día de pago desde la fecha de arranque (2026-12-09, "desde hoy lo subimos"); los anteriores no;
 // - cubrirlo después del reinicio deja la racha en 1 (primer pago de una racha nueva);
 // - cada 30 minutos (STREAK_SWEEP_EVERY_MINUTES, literal); el log solo lleva conteos.
+// - spec-56 E1b-1: con la marca de carga de créditos vigente se salta la pasada completa; vencida (justo ahora), corre.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { registerPhysicalPayment } from '../services/creditPayment.service.js';
-import { startCreditStreakSweep } from '../services/creditStreakSweep.service.js';
+import { isCreditStreakSweepRunning, startCreditStreakSweep } from '../services/creditStreakSweep.service.js';
 import { sweepBoundary } from './helpers/asesorSweepMocks.js';
-import { givenStreakProfile, streaksOf } from './helpers/clienteCreditoStreakStore.js';
+import { givenStreakProfile, streakProfileDb, streaksOf } from './helpers/clienteCreditoStreakStore.js';
 import { givenCreditPayment, storedPayment } from './helpers/creditPaymentStore.js';
 import { openOn } from './helpers/creditStreakFixtures.js';
 import type { SweepTickInput } from './helpers/creditPaymentTest.types.js';
 import { loggedInfoLines } from './helpers/loggedLines.js';
+import { givenSystemFlag } from './helpers/systemFlagStore.js';
 
 const NUMERO = '000123';
 const OLD_NUMERO = '000456';
@@ -68,5 +70,23 @@ describe('startCreditStreakSweep · reinicio automático', () => {
     await tickAt({ now: '2026-12-17T18:00:00.000Z' });
     await registerPhysicalPayment({ numeroCredito: NUMERO, dueDay: '2026-12-14', paidOn: '2026-12-17', amount: 750, username: 'ana' });
     expect(streaksOf({ numeroCredito: NUMERO })).toStrictEqual([1]);
+  });
+});
+
+describe('startCreditStreakSweep · la marca de carga de créditos en curso (spec-56 E1b-1)', () => {
+  it.each([
+    { label: 'vigente el jue 17 → se salta la pasada: no reinicia ni deja log', expiresAt: '2026-12-17T18:10:00.000Z', streaks: [4], logs: 0 },
+    { label: 'vencida justo ahora → corre normal y reinicia', expiresAt: '2026-12-17T18:00:00.000Z', streaks: [0], logs: 1 }
+  ])('$label', async ({ expiresAt, streaks, logs }) => {
+    givenSystemFlag({ flag: { key: 'CREDITS_UPLOAD', ownerId: 'carga', expiresAt: new Date(expiresAt) } });
+    await tickAt({ now: '2026-12-17T18:00:00.000Z' });
+    expect([streaksOf({ numeroCredito: NUMERO }), loggedInfoLines().length]).toStrictEqual([streaks, logs]);
+  });
+
+  it('isCreditStreakSweepRunning: true durante la pasada, false al terminar', async () => {
+    const during: boolean[] = [];
+    streakProfileDb.beforeWrite.mockImplementationOnce(() => void during.push(isCreditStreakSweepRunning()));
+    await tickAt({ now: '2026-12-17T18:00:00.000Z' });
+    expect([during, isCreditStreakSweepRunning()]).toStrictEqual([[true], false]);
   });
 });

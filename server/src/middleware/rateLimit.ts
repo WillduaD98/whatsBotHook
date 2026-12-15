@@ -62,6 +62,9 @@ export const panelWhatsAppLimit = rateLimitBy({ rule: "PANEL_WHATSAPP", keyOf: p
 /** El resto de botones del panel que escriben algo, por usuario (60 por minuto). */
 export const panelClicksLimit = rateLimitBy({ rule: "PANEL_CLICKS", keyOf: panelUserKeyOf });
 
+/** La cotización del crédito nuevo al renovar, por usuario (spec-55 E3b): su propio contador, aparte de las escrituras. */
+export const renewalQuoteLimit = rateLimitBy({ rule: "RENEWAL_QUOTE", keyOf: panelUserKeyOf });
+
 /** El mismo botón para el mismo cliente, una vez cada 10 s (por usuario del panel). */
 export function doubleClickLimit(input: DoubleClickKeyInput): RequestHandler {
   return rateLimitBy({ rule: "DOUBLE_CLICK", keyOf: doubleClickKeyOf(input) });

@@ -188,6 +188,17 @@ describe('rate-limit de las rutas del panel', () => {
     expect(statuses).toStrictEqual([400, 400, 400, 400, 400, 429]);
   });
 
+  // spec-56 E1a: la vista previa del CSV nuevo es privada (sin token → 401) y lleva el mismo tope que la carga.
+  it('vista previa del CSV: sin token → 401; con token, 5 por minuto por IP y el 6º → 429', async () => {
+    const noToken = await apiRequest({ baseUrl: testServer.baseUrl, method: 'POST', path: '/credits/upload/preview', authorization: null });
+    expect(noToken.status).toBe(401);
+    const statuses = await repeatStatuses({
+      times: 6,
+      request: { method: 'POST', path: '/credits/upload/preview', authorization: panelAuthorization() }
+    });
+    expect(statuses).toStrictEqual([400, 400, 400, 400, 400, 429]);
+  });
+
   it('spec-48 (antes RAREZA, arreglada): enviar mensajes y subir créditos ya no comparten contador: tras 15 envíos, subir créditos → 400 (llega a la ruta)', async () => {
     const authorization = panelAuthorization();
     await repeatStatuses({ times: 15, request: { method: 'POST', path: '/messages/send', json: {}, authorization } });

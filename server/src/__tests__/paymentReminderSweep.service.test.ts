@@ -24,7 +24,10 @@ const fakes = vi.hoisted(() => ({
   sendPreparedToMeta: vi.fn((_input: object): Promise<void> => Promise.resolve()),
   readUnsettledPayments: vi.fn((_input: object): Promise<CreditPaymentLean[]> => Promise.resolve([])),
   isBlockedContact: vi.fn((_input: object): Promise<boolean> => Promise.resolve(false)),
-  hasProofToday: vi.fn((_input: object): Promise<boolean> => Promise.resolve(false))
+  hasProofToday: vi.fn((_input: object): Promise<boolean> => Promise.resolve(false)),
+  // spec-55 E2: el gancho de renovación va en la mañana; aquí no le toca a nadie (sus casos: paymentReminderSweep.hook.test.ts).
+  readHookTargets: vi.fn((_input: object): Promise<[]> => Promise.resolve([])),
+  readHookReadiness: vi.fn((_input: object): Promise<{ kind: 'SKIP' }> => Promise.resolve({ kind: 'SKIP' }))
 }));
 const store = await vi.hoisted(async () => import('./helpers/paymentReminderLogStore.js'));
 vi.mock('node-cron', () => ({ default: { schedule: fakes.schedule } }));
@@ -33,7 +36,11 @@ vi.mock('../services/dueReminder.service.js', () => ({ readDueReminder: fakes.re
 vi.mock('../services/paymentReminderTargets.service.js', () => ({
   readUnsettledPayments: fakes.readUnsettledPayments, isBlockedContact: fakes.isBlockedContact, hasProofToday: fakes.hasProofToday
 }));
+vi.mock('../services/renewalHook.service.js', () => ({ readHookTargets: fakes.readHookTargets, readHookReadiness: fakes.readHookReadiness }));
 vi.mock('../models/PaymentReminderLog.js', () => store.fakePaymentReminderLogModule);
+// spec-56 E1b-1: el barrido lee la marca de carga en curso (helpers/systemFlagStore.ts); sin marca, corre como siempre.
+const systemFlags = await vi.hoisted(async () => import('./helpers/systemFlagStore.js'));
+vi.mock('../models/SystemFlag.js', () => systemFlags.fakeSystemFlagModule);
 vi.mock('../models/PaymentReminderSettings.js', () => ({
   PaymentReminderSettings: { findOneAndUpdate: () => ({ lean: () => Promise.resolve({ key: 'PAYMENT_REMINDERS', activeFrom: fakes.activeFrom }) }) }
 }));
@@ -86,6 +93,7 @@ function rows() {
 }
 
 beforeEach(async () => {
+  systemFlags.resetSystemFlags();
   resetReminderLog();
   for (const fake of Object.values(fakes)) if (typeof fake === 'function') fake.mockClear();
   fakes.readDueReminder.mockReset();
@@ -105,6 +113,27 @@ beforeEach(async () => {
 afterEach(() => {
   vi.useRealTimers();
   vi.restoreAllMocks();
+});
+
+// spec-56 E1b-1 ("Bordes de E1" 5, borde 5 de E1b): con la marca de carga de créditos vigente la pasada se salta
+// completa (ni calendario, ni lectura, ni envío); vencida (justo ahora), corre normal. Mientras corre, su lector dice true.
+describe('la marca de carga de créditos en curso', () => {
+  it.each([
+    { label: 'vigente → se salta la pasada completa', expiresAt: '2026-12-16T10:10:00-06:00', calls: [0, 0, 0] },
+    { label: 'vencida justo ahora → corre normal', expiresAt: '2026-12-16T10:00:00-06:00', calls: [1, 1, 1] }
+  ])('$label', async ({ expiresAt, calls }) => {
+    systemFlags.givenSystemFlag({ flag: { key: 'CREDITS_UPLOAD', ownerId: 'carga', expiresAt: new Date(expiresAt) } });
+    await passAt({ at: '2026-12-16T10:00:00-06:00' });
+    expect([fakes.loadCalendarOverrides.mock.calls.length, fakes.readUnsettledPayments.mock.calls.length, fakes.sendPreparedToMeta.mock.calls.length]).toStrictEqual(calls);
+  });
+
+  it('isPaymentReminderSweepRunning: true durante la pasada, false al terminar', async () => {
+    const { isPaymentReminderSweepRunning } = await import('../services/paymentReminderSweep.service.js');
+    const during: boolean[] = [];
+    fakes.loadCalendarOverrides.mockImplementationOnce(() => Promise.resolve(void during.push(isPaymentReminderSweepRunning())));
+    await passAt({ at: '2026-12-16T10:00:00-06:00' });
+    expect([during, isPaymentReminderSweepRunning()]).toStrictEqual([[true], false]);
+  });
 });
 
 describe('arranque', () => {

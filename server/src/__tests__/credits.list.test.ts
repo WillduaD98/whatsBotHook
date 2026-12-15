@@ -3,9 +3,11 @@
 // - Búsqueda (D2, §24): el texto va a un `$regex` de Mongo, así que se escapa. Si trae dígitos, se busca solo en sus
 //   dígitos (normalizeCreditNumber), como antes; si no, el texto TAL CUAL: "." o "*" son literales, no comodines.
 //   Sin búsqueda, sin filtro. El mismo filtro se usa para la página y para el total.
+//   spec-56 E1c ("Bordes de E1c" 1, cambio declarado): el mismo texto y la misma regla buscan en el número de crédito
+//   Y en el número de cliente (`$or`).
 // - Paginación (igual que hoy): más recientes primero; página ≥ 1, tamaño entre 1 y 100 (20 por defecto).
 // - Respuesta (D-a, 2c-1): cada crédito con exactamente id (string), numeroCredito, nombre, clabe, referencia y
-//   activo; sin _id, __v ni fechas. Si BD falla → 500 { message: 'Error interno del servidor' } (spec-41).
+//   activo (spec-56 E1c, cambio declarado: y numeroCliente, null si no tiene); sin _id, __v ni fechas. Si BD falla → 500 { message: 'Error interno del servidor' } (spec-41).
 // Se monta el handler real en un express() efímero; solo se aísla el modelo Credit (la BD). La autenticación de la
 // ruta (requireAuth) no es la pieza bajo prueba aquí.
 import express from 'express';
@@ -97,12 +99,12 @@ describe('GET /api/credits · búsqueda sin dígitos: literal (D2)', () => {
     ['x*', 'x\\*'],
     ['(abc)+', '\\(abc\\)\\+']
   ])('%j → $regex %j (los signos se escapan)', async (search, expectedRegex) => {
-    expect(await filterFor({ text: search })).toEqual({ numeroCredito: { $regex: expectedRegex } });
+    expect(await filterFor({ text: search })).toEqual({ $or: [{ numeroCredito: { $regex: expectedRegex } }, { numeroCliente: { $regex: expectedRegex } }] });
   });
 
   it('ese $regex coincide con "a.b" literal y NO con "axb" (lo que el comodín "." aceptaría)', async () => {
     const literalDotRegex = 'a\\.b';
-    expect(await filterFor({ text: 'a.b' })).toEqual({ numeroCredito: { $regex: literalDotRegex } });
+    expect(await filterFor({ text: 'a.b' })).toEqual({ $or: [{ numeroCredito: { $regex: literalDotRegex } }, { numeroCliente: { $regex: literalDotRegex } }] });
     expect(new RegExp(literalDotRegex).test('a.b')).toBe(true);
     expect(new RegExp(literalDotRegex).test('axb')).toBe(false);
   });
@@ -110,7 +112,7 @@ describe('GET /api/credits · búsqueda sin dígitos: literal (D2)', () => {
 
 describe('GET /api/credits · búsqueda con dígitos y sin búsqueda (sin cambio)', () => {
   it('con dígitos se busca solo en los dígitos: "CR-000.123" → 000123', async () => {
-    expect(await filterFor({ text: 'CR-000.123' })).toEqual({ numeroCredito: { $regex: '000123' } });
+    expect(await filterFor({ text: 'CR-000.123' })).toEqual({ $or: [{ numeroCredito: { $regex: '000123' } }, { numeroCliente: { $regex: '000123' } }] });
   });
 
   it('sin búsqueda → sin filtro', async () => {
@@ -119,7 +121,7 @@ describe('GET /api/credits · búsqueda con dígitos y sin búsqueda (sin cambio
 
   it('la búsqueda también llega por `numeroCredito=` y se recorta', async () => {
     await getCredits({ query: `numeroCredito=${encodeURIComponent('  CR-7 ')}` });
-    expect(find).toHaveBeenCalledWith({ numeroCredito: { $regex: '7' } });
+    expect(find).toHaveBeenCalledWith({ $or: [{ numeroCredito: { $regex: '7' } }, { numeroCliente: { $regex: '7' } }] });
   });
 });
 
@@ -160,6 +162,7 @@ describe('GET /api/credits · respuesta (DTO, D-a)', () => {
         nombre: 'Ana Ruiz',
         clabe: '012180001234567890',
         referencia: 'REF-9',
+        numeroCliente: '0123',
         activo: true,
         __v: 0,
         createdAt,
@@ -179,6 +182,7 @@ describe('GET /api/credits · respuesta (DTO, D-a)', () => {
           nombre: 'Ana Ruiz',
           clabe: '012180001234567890',
           referencia: 'REF-9',
+          numeroCliente: '0123',
           activo: true
         }
       ],

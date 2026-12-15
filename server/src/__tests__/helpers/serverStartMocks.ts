@@ -7,6 +7,7 @@ import { vi } from 'vitest';
 export const serverStart = {
   connectDB: vi.fn(),
   seedCampaignKeywords: vi.fn(),
+  seedLoyaltyLevels: vi.fn(),
   // spec-50 E1: carga los días agregados y quitados del calendario (si falla, el server no arranca).
   loadCalendarOverrides: vi.fn(),
   startWebhookWorker: vi.fn(),
@@ -34,6 +35,7 @@ export function resetServerStart(): void {
   for (const fake of Object.values(serverStart)) fake.mockReset();
   serverStart.connectDB.mockResolvedValue(undefined);
   serverStart.seedCampaignKeywords.mockResolvedValue(undefined);
+  serverStart.seedLoyaltyLevels.mockResolvedValue(undefined);
   serverStart.loadCalendarOverrides.mockResolvedValue(undefined);
   serverStart.startWebhookWorker.mockResolvedValue(undefined);
   serverStart.startAsesorSweep.mockResolvedValue(undefined);

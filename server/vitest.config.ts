@@ -15,8 +15,16 @@ const CLIENTES_TESTS = [
   'src/__tests__/portfolio{,ReminderDays,Phone,Settled,NonWorkingDays,ReminderPrefs,NotSentReminders,ManualReminderLog}.routes.test.ts',
   'src/__tests__/{attention,attentionRejectedProof,mainMenu}.flow.test.ts',
   'src/__tests__/piloto.citas.routes.test.ts',
+  // spec-56 E1b-1: el 409 de "carga de créditos en curso" en las rutas de escritura del panel.
+  'src/__tests__/creditsUploadLock.routes.test.ts',
+  // spec-55 E3b-2: la cotización de la renovación sobre el router real del piloto.
+  'src/__tests__/renewalQuote.routes.test.ts',
+  // spec-55 E1: el catálogo de niveles (service y rutas del panel 🔥 Piloto), con la BD falsa de niveles del setup.
+  'src/__tests__/{loyaltyLevel.service,piloto.niveles.routes,renewalHook.manual.routes,renewalHook.service,clienteCredito.csvInsertOnly}.test.ts',
   // spec-12 ronda 5d: el flujo de renovación, sobre la misma frontera falsa.
   'src/__tests__/renovacion.flow.test.ts',
+  // spec-55 E3c: el bot con una renovación en curso y su cambio de fecha.
+  'src/__tests__/renovacion.openAppointment.flow.test.ts',
   // spec-12 ronda 5e: el menú de preguntas frecuentes, sobre la misma frontera falsa.
   'src/__tests__/faq.flow.test.ts'
 ];
@@ -44,6 +52,9 @@ const LIMPIEZA_TESTS = ['src/__tests__/prospectPurge{.run,.exclusions,.preview,S
 const ARRANQUE_TESTS = ['src/__tests__/serverStart.test.ts'];
 // Worker de la cola del webhook (spec-14, línea base): la cola en BD y el procesamiento del mensaje falsos.
 const WORKER_TESTS = ['src/__tests__/webhookWorker{.service,Start.service}.test.ts'];
+// Cambio de número y carga con el formato nuevo (spec-56 E1b-2): los seis modelos que toca y la sesión de mongoose
+// falsos (helpers/creditNumberMigrationStore.ts); services, mappers, controller y upload reales.
+const NUMERO_CLIENTE_TESTS = ['src/__tests__/{clientNumberMigration.service,clientNumberApply.routes,credits.preview,creditsUploadLock.service,clientNumberApplyLock.service,clientNumberTranslation.service,renewalCapture.service}.test.ts'];
 // Tests que importan la app o módulos con config/env: comparten el entorno de prueba y dotenv neutralizado.
 const APP_TESTS = [
   'src/__tests__/app.{cors,uploads,webhook}.test.ts',
@@ -144,6 +155,10 @@ export default defineConfig({
       },
       {
         extends: true,
+        test: { name: 'numeroCliente', include: NUMERO_CLIENTE_TESTS, setupFiles: ['src/__tests__/setup/creditNumberMigration.setup.ts', 'src/__tests__/setup/panelSession.setup.ts'] }
+      },
+      {
+        extends: true,
         test: { name: 'app', include: APP_TESTS, setupFiles: ['src/__tests__/setup/app.setup.ts', 'src/__tests__/setup/panelSession.setup.ts'] }
       },
       {
@@ -152,7 +167,7 @@ export default defineConfig({
           name: 'unit',
           setupFiles: ['src/__tests__/setup/panelSession.setup.ts'],
           include: ['src/**/*.test.ts'],
-          exclude: [...configDefaults.exclude, ...ESCALERA_TESTS, ...CLIENTES_TESTS, ...CAMPANAS_TESTS, ...COBERTURA_TESTS, ...PROSPECTOS_TESTS, ...PANEL_PROSPECTOS_TESTS, ...WEBHOOK_TESTS, ...WORKER_TESTS, ...EMBUDO_TESTS, ...ARRANQUE_TESTS, ...BARRIDO_TESTS, ...CARTERA_TESTS, ...LIMPIEZA_TESTS, ...APP_TESTS]
+          exclude: [...configDefaults.exclude, ...ESCALERA_TESTS, ...CLIENTES_TESTS, ...CAMPANAS_TESTS, ...COBERTURA_TESTS, ...PROSPECTOS_TESTS, ...PANEL_PROSPECTOS_TESTS, ...WEBHOOK_TESTS, ...WORKER_TESTS, ...EMBUDO_TESTS, ...ARRANQUE_TESTS, ...BARRIDO_TESTS, ...CARTERA_TESTS, ...LIMPIEZA_TESTS, ...APP_TESTS, ...NUMERO_CLIENTE_TESTS]
         }
       }
     ]

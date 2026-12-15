@@ -4,13 +4,15 @@
 // spec ("Bordes para Tests", "Precisiones", "Decisiones del Arquitecto" 1, 2 y 4; cambio declarado: la lista general
 // sin parámetro ya no existe):
 // - exactamente uno de `numeroCredito` o `unlinked=true`; sin ninguno, con los dos, `unlinked` distinto de "true" o el
-//   viejo `status` → 400 sin consultar la BD (sin texto aprobado: solo el status); un crédito que no existe → 404
+//   viejo `status` → 400 sin consultar la BD (texto aprobado en spec-56, punto 15); un crédito que no existe → 404
 //   "Crédito no encontrado" con code CREDITO_NO_ENCONTRADO (texto aprobado por WD);
 // - los de un crédito: los que la regla de la liga le cuenta a él (no los que cuenta otro crédito de su teléfono);
 //   "Sin crédito ligado": los que no salen en ninguna fila de la Cartera (sin crédito con cartera, o de un crédito
 //   inactivo);
 // - (d) primero los pendientes, después los más nuevos; misma paginación y tope de 100; el DTO con su monto, el
 //   crédito del CSV de su teléfono (spec-16) y sin CLABE ni referencia.
+// - spec-56 E1c (borde 8, "Bordes de E1c" 3): el número que mandó y que es su número de cliente se traduce a su único
+//   crédito sin liquidar de su mismo teléfono; ambiguo (dos sin liquidar) no se traduce y queda "Sin crédito ligado".
 import { Types } from 'mongoose';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import * as harness from './helpers/clienteModuleMocks.js';
@@ -21,6 +23,7 @@ vi.mock('../models/CreditPayment.js', () => board.fakeCreditPaymentModule);
 import { parseJson } from './helpers/json.js';
 import { getProofs } from './helpers/paymentProofRoutesHarness.js';
 import './helpers/clienteQuietReset.js';
+import type { ClientCreditsOfPhoneInput } from './helpers/clientNumberTest.types.js';
 import type { ListedProofsInput, ProofLeanInput } from './helpers/creditPaymentTest.types.js';
 
 const { clienteMocks } = harness;
@@ -50,9 +53,10 @@ describe('qué pide la lista', () => {
     { label: 'unlinked=false', query: 'unlinked=false' },
     { label: 'el viejo status', query: `numeroCredito=${CREDIT}&status=pendiente` },
     { label: 'solo el viejo status (nunca "todos")', query: 'status=pendiente' }
-  ])('$label → 400 sin consultar la BD', async ({ query }) => {
+  ])('$label → 400 con el texto de WD, sin consultar la BD', async ({ query }) => {
     const res = await getProofs({ query });
-    expect(res.status).toBe(400);
+    // spec-56 "Lista literal aprobada por WD" punto 15: ya hay texto aprobado.
+    expect([res.status, parseJson(res.text)]).toStrictEqual([400, { message: 'Pide los comprobantes de un NumeroCredito válido o unlinked=true (solo uno)' }]);
     expect([clienteMocks.paymentProofFind.mock.calls, clienteMocks.creditFind.mock.calls]).toStrictEqual([[], []]);
   });
 
@@ -125,5 +129,30 @@ describe('"Sin crédito ligado"', () => {
     clienteMocks.paymentProofLean.mockResolvedValue(proofs);
     const body = JSON.parse((await getProofs({ query: 'unlinked=true&page=2&pageSize=500' })).text);
     expect([body.page, body.pageSize, body.total, body.items.length, body.items[0].createdAt]).toStrictEqual([2, 100, 150, 50, '2026-12-01T00:49:00.000Z']);
+  });
+});
+
+describe('spec-56 E1c · el comprobante con su número de cliente', () => {
+  /** Créditos de su número de cliente 1234 (activos, de ese teléfono) para la traducción; los teléfonos de un crédito, PHONE. */
+  function givenClientCredits(input: ClientCreditsOfPhoneInput): void {
+    const credits = input.numerosCredito.map((numeroCredito) => ({ numeroCredito, numeroCliente: '1234', waId: input.waId, activo: true, nombre: 'Ana Ruiz', clabe: 'C1', referencia: 'R1' }));
+    clienteMocks.creditPhonesLean.mockImplementation((filter) => Promise.resolve('numeroCliente' in filter ? credits : 'activo' in filter ? [] : [{ waId: input.waId }]));
+    board.creditPaymentDb.distinct.mockResolvedValue([...input.numerosCredito, CREDIT]);
+    clienteMocks.creditDistinct.mockResolvedValue([...input.numerosCredito, CREDIT]);
+  }
+
+  it('mandó "1234" (su número de cliente) → cuenta para su crédito sin liquidar 007777, no para el 000123 de su teléfono', async () => {
+    givenClientCredits({ numerosCredito: ['007777'], waId: PHONE });
+    clienteMocks.creditAggregate.mockResolvedValue([{ _id: PHONE, creditName: 'Ana Ruiz', creditNumber: CREDIT, clientNumber: null }]);
+    clienteMocks.paymentProofLean.mockResolvedValue([proofLean({ waId: PHONE, numeroCredito: '1234', status: 'pendiente', createdAt: '2026-12-05T10:00:00.000Z' })]);
+    const [ofClientCredit, ofPhoneCredit] = await Promise.all([getProofs({ query: 'numeroCredito=007777' }), getProofs({ query: `numeroCredito=${CREDIT}` })]);
+    expect([listed({ text: ofClientCredit.text }), listed({ text: ofPhoneCredit.text })]).toStrictEqual([[['pendiente', '2026-12-05T10:00:00.000Z', '1234']], []]);
+  });
+
+  it('mandó "1234" con dos créditos sin liquidar (ambiguo) → no se traduce: "Sin crédito ligado"', async () => {
+    givenClientCredits({ numerosCredito: ['007777', '008888'], waId: UNKNOWN_PHONE });
+    clienteMocks.paymentProofLean.mockResolvedValue([proofLean({ waId: UNKNOWN_PHONE, numeroCredito: '1234', status: 'pendiente', createdAt: '2026-12-05T10:00:00.000Z' })]);
+    const res = await getProofs({ query: 'unlinked=true' });
+    expect(listed({ text: res.text })).toStrictEqual([['pendiente', '2026-12-05T10:00:00.000Z', '1234']]);
   });
 });

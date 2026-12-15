@@ -6,6 +6,9 @@
 //   crédito ligado se valida como hoy; un rechazado no aplica nada.
 // - "Quién validó": el actor sale del token, nunca del cuerpo. Regla 4 y "Precisiones": a tiempo si llegó (createdAt)
 //   en el día de su fecha en hora de México. Decisión 6: si falla la cartera, 200 y un warn con el id, sin PII.
+// - spec-56 E1c punto 8 ("Punto 8, cómo se arma"): cada comprobante dice a qué crédito quedó ligado, `linkedCredit`
+//   { creditNumber, clientNumber | null }: el primero de sus créditos ligados CON cartera (la regla de la Cartera); sin
+//   ninguno con cartera → null. `duePayment` sigue siendo el del primer ligado.
 import { Types } from 'mongoose';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import * as harness from './helpers/clienteModuleMocks.js';
@@ -13,6 +16,7 @@ import * as harness from './helpers/clienteModuleMocks.js';
 const board = await vi.hoisted(async () => import('./helpers/creditPaymentMocks.js'));
 vi.mock('../models/CreditPayment.js', () => board.fakeCreditPaymentModule);
 
+import type { LinkedCreditsInput } from './helpers/clientNumberTest.types.js';
 import { parseJson } from './helpers/json.js';
 import { loggedLinesAt } from './helpers/loggedLines.js';
 import { getProofs, patchProof, PROOF_PANEL_USER } from './helpers/paymentProofRoutesHarness.js';
@@ -39,7 +43,9 @@ describe('GET /api/payment-proofs · la línea de contexto', () => {
   // spec-37 (cambio declarado): la lista ya no se pide sin parámetro; aquí, los de un crédito de la Cartera. El
   // esperado de duePayment no cambia; el comprobante de otro teléfono sin crédito ya no es de este crédito.
   it('comprobante con crédito en cartera → duePayment { día, lo que toca, pendiente }; una lectura del pago por página', async () => {
-    clienteMocks.creditPhonesLean.mockResolvedValue([{ waId: '525512345678' }]);
+    // spec-56 E1c (dato de prueba): los teléfonos del crédito responden solo a su lectura; las lecturas de la traducción
+    // del número de cliente (créditos activos de esos teléfonos) no encuentran nada, como en la BD real de hoy.
+    clienteMocks.creditPhonesLean.mockImplementation((filter) => Promise.resolve('activo' in filter ? [] : [{ waId: '525512345678' }]));
     clienteMocks.paymentProofLean.mockResolvedValue([PROOF_LEAN]);
     board.creditPaymentDb.distinct.mockResolvedValue(['000123']);
     board.creditPaymentDb.manyLean.mockResolvedValue([{ ...PAYMENT, currentAmount: 900, appliedTotal: 300 }]);
@@ -53,6 +59,42 @@ describe('GET /api/payment-proofs · la línea de contexto', () => {
     clienteMocks.paymentProofLean.mockResolvedValue([{ ...PROOF_LEAN, numeroCredito: null, waId: '525598765432' }]);
     const body = parseJson(await getProofs({ query: 'unlinked=true' }).then((res) => res.text));
     expect(body).toMatchObject({ items: [{ duePayment: null }] });
+  });
+});
+
+describe('spec-56 E1c punto 8 · linkedCredit, a quién pertenece el comprobante', () => {
+  /** Los créditos activos responden su número de cliente; los teléfonos de un crédito, el de Ana; la traducción, nada. */
+  function givenCredits(input: LinkedCreditsInput): void {
+    clienteMocks.creditPhonesLean.mockImplementation((filter) =>
+      Promise.resolve('waId' in filter ? [] : 'activo' in filter ? [{ numeroCredito: '000123', numeroCliente: input.clientNumber }] : [{ waId: '525512345678' }])
+    );
+    clienteMocks.creditAggregate.mockResolvedValue([{ _id: '525512345678', creditName: 'Ana Ruiz', creditNumber: '000123', clientNumber: input.clientNumber }]);
+    board.creditPaymentDb.distinct.mockResolvedValue(['000123']);
+    board.creditPaymentDb.manyLean.mockResolvedValue([PAYMENT]);
+  }
+
+  it.each([
+    { label: 'su crédito tiene NumeroCliente', clientNumber: '0123', linked: { creditNumber: '000123', clientNumber: '0123' } },
+    { label: 'su crédito todavía no tiene NumeroCliente', clientNumber: null, linked: { creditNumber: '000123', clientNumber: null } }
+  ])('ligado a 000123 con cartera; $label → linkedCredit $linked', async ({ clientNumber, linked }) => {
+    givenCredits({ clientNumber });
+    clienteMocks.paymentProofLean.mockResolvedValue([PROOF_LEAN]);
+    const body = parseJson(await getProofs({ query: 'numeroCredito=000123' }).then((res) => res.text));
+    expect(body).toMatchObject({ items: [{ linkedCredit: linked }] });
+  });
+
+  it('mandó 000999 (sin cartera) y su teléfono es de 000123 (con cartera) → ligado a 000123; duePayment, el del primero (null)', async () => {
+    givenCredits({ clientNumber: '0123' });
+    clienteMocks.paymentProofLean.mockResolvedValue([{ ...PROOF_LEAN, numeroCredito: '000999' }]);
+    const body = parseJson(await getProofs({ query: 'numeroCredito=000123' }).then((res) => res.text));
+    expect(body).toMatchObject({ items: [{ linkedCredit: { creditNumber: '000123', clientNumber: '0123' }, duePayment: null }] });
+  });
+
+  // Punto 8 opción (a), WD: sin ligado el panel muestra lo tecleado, así que el DTO conserva numeroCredito tal cual.
+  it('ninguno de sus créditos tiene cartera → linkedCredit null y conserva lo que tecleó ("Sin crédito ligado")', async () => {
+    clienteMocks.paymentProofLean.mockResolvedValue([{ ...PROOF_LEAN, waId: '525599990000', numeroCredito: '000999' }]);
+    const body = parseJson(await getProofs({ query: 'unlinked=true' }).then((res) => res.text));
+    expect(body).toMatchObject({ items: [{ linkedCredit: null, numeroCredito: '000999' }] });
   });
 });
 

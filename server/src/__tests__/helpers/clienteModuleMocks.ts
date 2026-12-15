@@ -1,6 +1,6 @@
 // Frontera falsa de los tests del módulo de clientes (spec-05 Fase 1b) y, desde spec-08, de los controllers del panel
 // que se quedan (mensajes y conversaciones) y de los flows de asesor y menú principal: modelos de Mongo (Conversation,
-// Message, Credit, ClienteCredito, PaymentProof), envío de WhatsApp, config, uploads en un tmp dir, disco del gancho y
+// Message, Credit, ClienteCredito, PaymentProof), envío de WhatsApp, config, uploads en un tmp dir (imágenes de los niveles) y
 // pausas. Los services y flows corren REALES encima. Este archivo NO importa código de la app: cada test lo carga dentro de `vi.hoisted` y sus
 // fábricas de `vi.mock` usan esta misma instancia.
 import { Types } from 'mongoose';
@@ -71,11 +71,17 @@ export const clienteMocks = {
   renovacionCitaLean: vi.fn((): Promise<unknown[]> => Promise.resolve([])),
   // Cita que agenda el flujo de renovación: `RenovacionCita.findOneAndUpdate(filtro, update, opciones)` (upsert).
   renovacionCitaFindOneAndUpdate: vi.fn(),
+  /** spec-55 E3a: la cita por id (`findById().lean()`) antes de cambiar su estado; `null` = no existe. */
+  renovacionCitaFindById: vi.fn(),
+  /** spec-55 E3c: la cita abierta o la del slot (`findOne`); `null` = ninguna. */
+  renovacionCitaFindOne: vi.fn(),
   // spec-11: toda entrada a asesor cierra el prospecto en curso (`Prospect.updateOne`, PASO_A_PERSONA).
   prospectUpdateOne: vi.fn(),
   // spec-14 A4a: la atención personalizada busca el nombre del prospecto (`Prospect.findOne().lean()`).
   prospectFindOne: vi.fn(),
   clienteCreditoFindOne: vi.fn(),
+  /** spec-55 E1: ¿algún perfil tiene ese nivel? (`exists`: el `_id` o `null`). */
+  clienteCreditoExists: vi.fn(),
   clienteCreditoBulkWrite: vi.fn(),
   // spec-41: corregir el teléfono de un crédito escribe el crédito, su perfil del piloto y el registro de quién y cuándo.
   creditUpdateOne: vi.fn((_filter: FakeFilter, _update: FakeFilter) => Promise.resolve({ acknowledged: true, matchedCount: 1, modifiedCount: 1 })),
@@ -97,7 +103,6 @@ export const clienteMocks = {
   // spec-19: el comprobante leído antes de rechazarlo (`findById().lean()`) y el rechazado del botón (`findOne().lean()`).
   paymentProofFindById: vi.fn((_id: string): Promise<object | null> => Promise.resolve(null)),
   paymentProofFindOne: vi.fn((_filter: FakeFilter): Promise<object | null> => Promise.resolve(null)),
-  findHookImage: vi.fn(),
   sleep: vi.fn()
 };
 
@@ -169,7 +174,17 @@ function renovacionCitaOverrides(): Record<string, unknown> {
   const m = clienteMocks;
   return {
     RenewalAppointment: {
-      findOneAndUpdate: m.renovacionCitaFindOneAndUpdate,
+      // El alta del bot espera la promesa; el cambio de fecha del cliente (spec-55 E3c) lee con `.lean()`.
+      findOneAndUpdate: (filter: FakeFilter, update: FakeFilter, options?: FakeFilter) => {
+        const result = m.renovacionCitaFindOneAndUpdate(filter, update, options);
+        return Object.assign(Promise.resolve(result), { lean: () => Promise.resolve(result) });
+      },
+      findById: (id: string) => ({ lean: () => m.renovacionCitaFindById(id) }),
+      // spec-55 E3c: la cita abierta del cliente (`findOne().sort().lean()`) y la del slot (`findOne().lean()`).
+      findOne: (filter: FakeFilter) => ({
+        lean: () => m.renovacionCitaFindOne(filter),
+        sort: (_sort: FakeFilter) => ({ lean: () => m.renovacionCitaFindOne(filter) })
+      }),
       find: (filter: FakeFilter) => {
         m.renovacionCitaFind(filter);
         return {
@@ -231,13 +246,13 @@ const MODULE_OVERRIDES: Record<ClienteMockedModule, () => Record<string, unknown
   clienteCredito: () => ({
     ClienteCredito: {
       findOne: (filter: FakeFilter) => ({ lean: () => clienteMocks.clienteCreditoFindOne(filter) }),
+      exists: (filter: FakeFilter) => clienteMocks.clienteCreditoExists(filter),
       bulkWrite: clienteMocks.clienteCreditoBulkWrite,
       updateOne: clienteMocks.clienteCreditoUpdateOne
     }
   }),
   creditPhoneChange: () => ({ CreditPhoneChange: { create: clienteMocks.creditPhoneChangeCreate } }),
   paymentProof: paymentProofOverrides,
-  gancho: () => ({ findHookImage: clienteMocks.findHookImage }),
   sleep: () => ({ sleep: clienteMocks.sleep }),
   paths: () => tmpUploads,
   prospect: () => ({
@@ -273,12 +288,16 @@ export function resetClienteMocks(): void {
   m.creditAggregate.mockResolvedValue([]);
   m.renovacionCitaLean.mockResolvedValue([]);
   m.renovacionCitaFindOneAndUpdate.mockResolvedValue(null);
+  m.renovacionCitaFindById.mockResolvedValue(null);
+  m.renovacionCitaFindOne.mockReset();
+  m.renovacionCitaFindOne.mockResolvedValue(null);
   m.conversationFindOne.mockResolvedValue(null);
   m.conversationFindOneAndUpdate.mockResolvedValue({});
   m.conversationUpdateOne.mockResolvedValue({});
   m.messageCreate.mockImplementation((doc: SavedOutgoingMessage) => Promise.resolve(doc));
   m.creditFindOne.mockResolvedValue(null);
   m.clienteCreditoFindOne.mockResolvedValue(null);
+  m.clienteCreditoExists.mockResolvedValue(null);
   m.prospectUpdateOne.mockResolvedValue({ acknowledged: true, matchedCount: 0, modifiedCount: 0 });
   m.prospectFindOne.mockResolvedValue(null);
   m.clienteCreditoBulkWrite.mockResolvedValue({ upsertedCount: 0, modifiedCount: 0 });
@@ -296,7 +315,6 @@ export function resetClienteMocks(): void {
   m.paymentProofExists.mockResolvedValue(null);
   m.paymentProofFindById.mockResolvedValue(null);
   m.paymentProofFindOne.mockResolvedValue(null);
-  m.findHookImage.mockResolvedValue(null);
   m.sleep.mockResolvedValue(undefined);
 }
 

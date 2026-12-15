@@ -3,6 +3,7 @@
 // arman con datos en mappers/clienteMessages.mapper.ts y los topes de intentos en shared/limits.constants.ts. Los
 // valores (stages guardados en BD, ids de botón y textos) no cambian aunque los nombres estén en inglés.
 import type { MenuButton } from "../types/whatsapp.types.js";
+import { APPLY_MENU_BUTTON } from "./prospectMessages.constants.js";
 
 /** Stages del flujo de cliente, tal como se guardan en `Conversation.stage`. */
 export const CLIENTE_STAGES = {
@@ -66,8 +67,14 @@ export const CLIENTE_RESEND_RECEIPT_BUTTONS: MenuButton[] = [CLIENTE_RESEND_RECE
 /** Horario de atención del teléfono de contacto (spec-05, texto de #6 aprobado por WD). */
 export const CLIENTE_CONTACT_HOURS = "de lunes a viernes de 8:30 a.m. a 5:30 p.m.";
 
-/** Pregunta del número de crédito. */
-export const ASK_CREDIT_NUMBER_TEXT = "Escribe tu número de crédito";
+/**
+ * Cómo el bot le nombra al cliente su número de cliente, separado y en minúsculas (spec-56 E2; aprobado por WD
+ * 2026-12-15). Es propia del bot: el panel usa "NumeroCliente".
+ */
+export const BOT_CLIENT_NUMBER_WORDS = "número de cliente";
+
+/** Pregunta del número (spec-56 E2; aprobado por WD 2026-12-15): se acepta el de cliente o el de crédito. */
+export const ASK_CREDIT_NUMBER_TEXT = `Escribe tu ${BOT_CLIENT_NUMBER_WORDS}`;
 
 /** Pide la foto o el PDF del comprobante. */
 export const ASK_RECEIPT_TEXT = "Envíame la foto o el PDF de tu comprobante de pago.";
@@ -87,12 +94,22 @@ export const PAYMENT_DATA_INSTRUCTION_TEXT =
 
 /**
  * Aviso a un cliente del piloto sin crédito ligado a su WhatsApp (rareza #17; texto aprobado por WD en spec-52, ya sin
- * decir cuántos dígitos tiene un número de crédito). Los nombres de los botones salen de los del menú de cliente, que
- * se manda enseguida, para que no se desalineen.
+ * decir cuántos dígitos tiene un número de crédito; "número de cliente" aprobado por WD 2026-12-15, spec-56 E2). Los
+ * nombres de los botones salen de los del menú de cliente, que se manda enseguida, para que no se desalineen.
  */
 export const CLIENTE_NO_ACTIVE_CREDIT_TEXT =
   `No encontramos un crédito ligado a este número de WhatsApp. Si ya eres cliente, toca ${PAYMENT_DATA_BUTTON.title} o ` +
-  `${RECEIPT_BUTTON.title} y escribe tu número de crédito. Si no eres cliente, toca ${MAIN_MENU_BUTTON.title}.`;
+  `${RECEIPT_BUTTON.title} y escribe tu ${BOT_CLIENT_NUMBER_WORDS}. Si no eres cliente, toca ${MAIN_MENU_BUTTON.title}.`;
+
+/**
+ * Su WhatsApp está registrado pero no tiene ningún crédito sin liquidar (spec-56 E2, caso 1 de WD): se le ofrece
+ * solicitar un crédito en vez de pedirle el número. Sirve para liquidado y para dado de baja (aprobado por WD
+ * 2026-12-15).
+ */
+export const CLIENTE_ALL_SETTLED_TEXT = "No tienes un crédito activo con nosotros. ¿Te gustaría solicitar uno?";
+
+/** Botones de ese aviso: "Quiero un crédito" (lo atiende la entrada a prospectos, E27) y "↩️ Menú principal". */
+export const CLIENTE_ALL_SETTLED_BUTTONS: MenuButton[] = [APPLY_MENU_BUTTON, MAIN_MENU_BUTTON];
 
 /** Última intención que se guarda al entrar al flujo de cliente. */
 export const CLIENTE_INTENT = "CLIENTE";

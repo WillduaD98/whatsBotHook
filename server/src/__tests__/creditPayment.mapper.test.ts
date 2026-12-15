@@ -208,6 +208,15 @@ describe('linkedCreditNumbers · a qué crédito se aplica', () => {
     [null, '000456', ['000456']],
     ['sin dígitos', null, []]
   ])('comprobante %j y teléfono %j → %j', (proofNumber, phoneCreditNumber, numbers) => {
-    expect(linkedCreditNumbers({ proofNumber, phoneCreditNumber })).toStrictEqual(numbers);
+    expect(linkedCreditNumbers({ proofNumber, phoneCreditNumber, translations: new Map() })).toStrictEqual(numbers);
+  });
+
+  // spec-56 E1c (borde 8): el número tecleado que es el número de cliente de ese teléfono se cambia por su crédito sin
+  // liquidar; si no se tradujo (ambiguo o sin crédito sin liquidar, "Bordes de E1c" 3) se queda lo tecleado.
+  it.each([
+    ['número de cliente "12-34" con traducción → su crédito 7777', '12-34', new Map([['1234', '7777']]), ['7777', '000456']],
+    ['número de cliente sin traducción → lo tecleado', '1234', new Map(), ['1234', '000456']]
+  ])('%s', (_label, proofNumber, translations, numbers) => {
+    expect(linkedCreditNumbers({ proofNumber, phoneCreditNumber: '000456', translations })).toStrictEqual(numbers);
   });
 });

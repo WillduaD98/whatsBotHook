@@ -1,24 +1,39 @@
 // Endpoints REST del catálogo de créditos del panel: carga por CSV (Credit + piloto ClienteCredito, respetando los
-// teléfonos corregidos a mano, spec-41) y listado paginado con búsqueda por número de crédito. Handlers delgados (§7):
+// teléfonos corregidos a mano, spec-41), vista previa del formato nuevo (spec-56) y listado paginado con búsqueda por número de crédito. Handlers delgados (§7):
 // leen `req`, delegan y responden. No traducen errores (§9): las rutas van con `asyncHandler` y cualquier falla la
 // responde el errorHandler como su 500 genérico, logueado sin datos del cliente (§22).
 import type { Request, Response } from "express";
+import { readNewFormatCsvFile } from "../mappers/clientNumber.mapper.js";
 import { toCreditListDto, toCreditListInput } from "../mappers/credit.mapper.js";
-import { readCreditsCsv, toCreditsCsvUploadSummary } from "../mappers/creditsCsv.mapper.js";
+import { adjustCsvSummary, readCreditsCsvFile } from "../mappers/creditsCsv.mapper.js";
+import { loadCreditsUpload } from "../services/clientNumberApply.service.js";
+import { previewClientNumberCsv } from "../services/clientNumberPreview.service.js";
 import { listCredits as findCreditPage } from "../services/credit.service.js";
-import { loadCreditsCsv } from "../services/creditsCsvLoad.service.js";
 
 /**
  * POST /api/credits/upload (multipart: file). Carga el catálogo de Credit y, en las filas que traen columnas del
- * piloto, también su ClienteCredito. 400 si falta el archivo, está vacío o le faltan encabezados obligatorios.
+ * piloto, también su ClienteCredito. Con "Número de cliente" (spec-56 E1b) primero cambia de número los créditos que
+ * lo piden. 400 si falta el archivo, está vacío o le faltan encabezados obligatorios; el del formato anterior sale
+ * por el errorHandler.
  */
 export async function uploadCredits(req: Request, res: Response) {
-  const file = req.file;
-  if (!file || !Buffer.isBuffer(file.buffer)) return res.status(400).json({ message: "file is required" });
-  const csv = readCreditsCsv({ text: file.buffer.toString("utf8") });
+  const csv = readCreditsCsvFile({ file: req.file });
   if (!csv.ok) return res.status(400).json({ message: csv.message });
-  const loaded = await loadCreditsCsv({ rows: csv.prepared.rows });
-  return res.status(200).json(toCreditsCsvUploadSummary({ ...loaded, prepared: csv.prepared }));
+  return res.status(200).json(await loadCreditsUpload({ prepared: csv.prepared }));
+}
+
+/**
+ * POST /api/credits/upload/preview (multipart: file), spec-56 E1a. Vista previa del CSV con el formato nuevo: cuántas
+ * filas cambian de número, son nuevas, se actualizan o se rechazan (con su fila real y motivo). No escribe nada. 400
+ * si falta el archivo, está vacío, le faltan encabezados o no trae "Número de cliente".
+ */
+export async function previewCreditsUpload(req: Request, res: Response) {
+  const csv = readNewFormatCsvFile({ file: req.file });
+  if (!csv.ok) return res.status(400).json({ message: csv.message });
+  const { prepared } = csv;
+  const preview = await previewClientNumberCsv({ rows: prepared.rows });
+  const { originalRowIndexes, formatErrors } = prepared;
+  return res.status(200).json(adjustCsvSummary({ summary: preview, originalRowIndexes, formatErrors }));
 }
 
 /**

@@ -3,7 +3,8 @@
 // queda como palabra del dominio (WD, spec-12); lo demás de cada nombre va en inglés.
 import type { CLIENTE_PURPOSES, CLIENTE_STAGES } from "../shared/cliente.constants.js";
 import type { ConversationStage } from "./conversation.types.js";
-import type { CreditLean, CreditNumber } from "./credit.types.js";
+import type { CreditLean } from "./credit.types.js";
+import type { CreditNumber } from "./creditNumber.types.js";
 import type { FlowStepResult } from "./flow.types.js";
 import type { IncomingMessageContext } from "./incomingMessage.types.js";
 import type { ConversationSlots } from "./slots.types.js";
@@ -96,9 +97,11 @@ export type ClienteContextInput = {
   context: ClienteContext;
 };
 
-/** Entrada de `verifiedIdentity`: el contexto y el crédito que coincidió con su número de WhatsApp (spec-48). */
+/** Entrada de `verifiedIdentity`: el contexto, el crédito que coincidió con su WhatsApp (spec-48) y para qué. */
 export type ClienteVerifiedInput = ClienteContextInput & {
   credit: CreditLean;
+  /** Para qué se verificó (spec-56 E2: lo pasa el menú al reconocer por WhatsApp, o el slot al teclear el número). */
+  purpose: ClientePurpose | undefined;
 };
 
 /** Entrada del registro y del conteo de intentos fallidos: el WhatsApp y el momento (spec-48). */

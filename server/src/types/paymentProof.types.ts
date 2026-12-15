@@ -6,6 +6,7 @@ import type { PaymentProofSchema } from "../models/PaymentProof.js";
 import type { paymentProofListQuerySchema } from "../schemas/paymentProof.schema.js";
 import type { PAYMENT_PROOF_REVIEW_STATUSES, PAYMENT_PROOF_STATUS } from "../shared/paymentProof.constants.js";
 import type { CreditContact } from "./credit.types.js";
+import type { ClientNumber, CreditNumber } from "./creditNumber.types.js";
 import type { DuePaymentDto } from "./creditPayment.types.js";
 import type { CalendarDay } from "./date.types.js";
 import type { PageWindow } from "./pagination.types.js";
@@ -136,6 +137,27 @@ export type PaymentProofDtoInput = {
   creditContact: CreditContact | null;
   /** El pago que toca del crédito ligado (spec-18), para la línea de contexto al validar; `null` si no tiene cartera. */
   duePayment: DuePaymentDto | null;
+  /** El crédito al que quedó ligado (spec-56 E1c); `null` si ninguno de sus créditos ligados tiene cartera. */
+  linkedCredit: ProofLinkedCredit | null;
+};
+
+/**
+ * El crédito al que quedó ligado un comprobante (spec-56 E1c, con la regla de spec-37: el primero de sus créditos
+ * ligados que tiene cartera) y su número de cliente (`null` si todavía no tiene).
+ */
+export type ProofLinkedCredit = {
+  creditNumber: CreditNumber;
+  clientNumber: ClientNumber | null;
+};
+
+/**
+ * Entrada de `toProofLinkedCredit`: los créditos ligados del comprobante en orden, las carteras leídas (por número de
+ * crédito) y el número de cliente de cada crédito leído.
+ */
+export type ProofLinkedCreditInput = {
+  numbers: readonly CreditNumber[];
+  withPayment: ReadonlyMap<CreditNumber, DuePaymentDto>;
+  clientNumbers: ReadonlyMap<CreditNumber, ClientNumber | null>;
 };
 
 /** Entrada de `withCreditContacts` (paymentProof.service): los comprobantes a los que se les lee el crédito. */
@@ -202,9 +224,12 @@ export type RejectedProofButtonReadInput = {
   interactiveBtnId: ButtonId | undefined;
 };
 
-/** Entrada de la lectura del crédito ligado al teléfono de un comprobante. */
-export type ProofPhoneCreditInput = {
-  waId: WaId;
+/**
+ * Entrada de la lectura de lo que liga un comprobante a sus créditos: su teléfono y el número que mandó el cliente
+ * (para traducirlo si es su número de cliente, spec-56 E1c).
+ */
+export type ProofLinksReadInput = {
+  proof: Pick<PaymentProofLean, "waId" | "numeroCredito">;
 };
 
 /** Comprobante leído solo para el rechazo: su estado y el día de pago guardado (si ya estaba rechazado). */
@@ -243,4 +268,6 @@ export type PaymentProofDto = {
   creditNumber: string | null;
   /** El pago que toca del crédito ligado (spec-18): día, lo que toca y lo pendiente; `null` si no tiene cartera. */
   duePayment: DuePaymentDto | null;
+  /** El crédito al que quedó ligado (spec-56 E1c) con su número de cliente; `null` si no quedó ligado a ninguno. */
+  linkedCredit: ProofLinkedCredit | null;
 };

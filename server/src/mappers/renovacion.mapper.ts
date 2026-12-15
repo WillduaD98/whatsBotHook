@@ -1,6 +1,6 @@
 // Reglas duras de la renovación (puras, sin BD): el monto nunca pasa del límite y el plazo siempre es uno de los
 // autorizados del cliente. Se aplican al capturar y otra vez justo antes de agendar. También lee y arma
-// `slots.renovacion` con sus llaves de BD.
+// `slots.renovacion` con sus llaves de BD, y saca la solicitud guardada de una cita (spec-55 E3c).
 import { renewalSlotsLeanSchema } from "../schemas/renewalSlots.schema.js";
 import { RENEWAL_SLOT_KEY, RENEWAL_TERM_OPTION_PREFIX } from "../shared/renovacion.constants.js";
 import type { PlazoSemanas } from "../types/clienteCredito.types.js";
@@ -8,6 +8,7 @@ import type {
   AmountValidationInput,
   AmountValidationOutcome,
   ClientTermsInput,
+  RenewalAppointmentRefInput,
   RenewalAuthorizationInput,
   RenewalRequest,
   RenewalRequestBuildInput,
@@ -68,18 +69,30 @@ export function buildRenewalRequest(input: RenewalRequestBuildInput): RenewalReq
 export function readRenewalSlots(input: RenewalSlotsReadInput): RenewalSlots {
   const parsed = renewalSlotsLeanSchema.safeParse(input.slots?.[RENEWAL_SLOT_KEY]);
   if (!parsed.success) return {};
-  const { monto, plazoSemanas } = parsed.data;
+  const { monto, plazoSemanas, citaId } = parsed.data;
   return {
     ...(monto !== undefined && { amount: monto }),
-    ...(plazoSemanas !== undefined && { termWeeks: plazoSemanas })
+    ...(plazoSemanas !== undefined && { termWeeks: plazoSemanas }),
+    ...(citaId !== undefined && { appointmentId: citaId })
   };
 }
 
-/** Monto y plazo con las llaves con que se guardan en `slots.renovacion` (las de siempre). */
+/** Monto, plazo y cita con las llaves con que se guardan en `slots.renovacion` (las de siempre, más `citaId`). */
 export function toRenewalSlotsLean(input: RenewalSlotsWriteInput): RenewalSlotsLean {
-  const { amount, termWeeks } = input.slots;
+  const { amount, termWeeks, appointmentId } = input.slots;
   return {
     ...(amount !== undefined && { monto: amount }),
-    ...(termWeeks !== undefined && { plazoSemanas: termWeeks })
+    ...(termWeeks !== undefined && { plazoSemanas: termWeeks }),
+    ...(appointmentId !== undefined && { citaId: appointmentId })
   };
+}
+
+/**
+ * La solicitud tal como quedó guardada en una cita (spec-55 E3c): monto, plazo y cuota de BD, sin recalcular. `null`
+ * si el plazo guardado no es uno de los plazos (no debería pasar: el modelo lo restringe).
+ */
+export function requestOfAppointment(input: RenewalAppointmentRefInput): RenewalRequest | null {
+  const { monto, plazoSemanas, cuotaSemanal } = input.appointment;
+  if (!isPlazoSemanas(plazoSemanas)) return null;
+  return { amount: monto, termWeeks: plazoSemanas, weeklyPayment: cuotaSemanal };
 }

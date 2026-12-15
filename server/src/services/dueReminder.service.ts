@@ -7,6 +7,7 @@ import { PortfolioError } from "../errors/PortfolioErrores.js";
 import { amountDueOf } from "../mappers/creditPaymentAmount.mapper.js";
 import { reminderPlanForDay } from "../mappers/paymentReminderPlan.mapper.js";
 import { toReminderFields } from "../mappers/portfolio.mapper.js";
+import { toPilotoClientData } from "../mappers/pilotoTemplate.mapper.js";
 import { reminderPrefsOf } from "../mappers/reminderPrefs.mapper.js";
 import { Credit } from "../models/Credit.js";
 import { CreditPayment } from "../models/CreditPayment.js";
@@ -40,7 +41,7 @@ async function preparePilotoReminder(input: PilotoReminderPrepareInput): Promise
   const message = {
     waId,
     numeroCredito: credit.numeroCredito,
-    client: { name: credit.nombre, streak: cliente.racha, level: cliente.nivel, limit: cliente.limite },
+    client: toPilotoClientData({ credit, cliente }),
     template: {
       name: template,
       amount: String(amountDue),

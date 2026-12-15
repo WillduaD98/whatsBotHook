@@ -6,10 +6,18 @@
 import type { AnyExpression } from "mongoose";
 import { pendingStreakEffects } from "../mappers/creditStreak.mapper.js";
 import { ClienteCredito } from "../models/ClienteCredito.js";
+import { Credit } from "../models/Credit.js";
 import { CreditPayment } from "../models/CreditPayment.js";
 import { STREAK_EFFECTS_KEPT, STREAK_SWEEP_BATCH_SIZE } from "../shared/limits.constants.js";
 import type { CreditPaymentLean, CreditStreakChange } from "../types/creditPayment.types.js";
-import type { StreakEffectMarkInput, StreakEffectsApplyInput, StreakProfileChangeInput } from "../types/creditStreak.types.js";
+import type {
+  StreakCreditOwnerLean,
+  StreakEffectMarkInput,
+  StreakEffectsApplyInput,
+  StreakProfileChangeInput,
+  StreakProfileFilter,
+  StreakProfileLookupInput
+} from "../types/creditStreak.types.js";
 import { createLogger } from "../utils/logger.js";
 import { toSafeErrorFields } from "../utils/safeError.js";
 
@@ -26,15 +34,31 @@ const STREAK_BY_CHANGE: Readonly<Record<CreditStreakChange, AnyExpression>> = {
 };
 
 /**
- * Aplica un efecto a los perfiles del piloto del crédito que todavía no lo tienen, en una sola escritura por perfil:
- * cambia la racha y guarda la clave (solo las últimas `STREAK_EFFECTS_KEPT`). Sin perfil no pasa nada; con perfiles
- * repetidos del mismo crédito se aplica a todos y se avisa en el log (D3).
+ * El perfil de la persona del crédito (spec-55 E3b): por su número de crédito, como hoy; si ningún perfil apunta a él
+ * (p. ej. el crédito viejo después de renovar), por el número de cliente del crédito, solo si es UN perfil (varios →
+ * la racha no se mueve y se avisa en el log, sin números). Sin nada de eso → `null` (la racha no se mueve, como hoy
+ * sin perfil).
+ */
+async function findStreakProfileFilter(input: StreakProfileLookupInput): Promise<StreakProfileFilter | null> {
+  const { numeroCredito } = input;
+  if (await ClienteCredito.exists({ numeroCredito })) return { numeroCredito };
+  const credit = await Credit.findOne({ numeroCredito }, { _id: 0, numeroCliente: 1 }).lean<StreakCreditOwnerLean>();
+  if (!credit?.numeroCliente) return null;
+  const profiles = await ClienteCredito.countDocuments({ numeroCliente: credit.numeroCliente });
+  if (profiles > 1) log.warn("Racha sin mover: varios perfiles con el mismo número de cliente", { profiles });
+  return profiles === 1 ? { numeroCliente: credit.numeroCliente } : null;
+}
+
+/**
+ * Aplica un efecto a los perfiles del piloto de la persona que todavía no lo tienen, en una sola escritura por perfil:
+ * cambia la racha y guarda la clave (solo las últimas `STREAK_EFFECTS_KEPT`). Con perfiles repetidos del mismo
+ * crédito se aplica a todos y se avisa en el log (D3).
  */
 async function changeProfilesStreak(input: StreakProfileChangeInput): Promise<void> {
-  const { numeroCredito, effect } = input;
+  const { filter, effect } = input;
   const applied = { key: effect.key, change: effect.change };
   const result = await ClienteCredito.updateMany(
-    { numeroCredito, "streakEffects.key": { $ne: effect.key } },
+    { ...filter, "streakEffects.key": { $ne: effect.key } },
     [
       {
         $set: {
@@ -64,7 +88,8 @@ async function markStreakEffectApplied(input: StreakEffectMarkInput): Promise<vo
 export async function applyPendingStreakEffects(input: StreakEffectsApplyInput): Promise<void> {
   const { payment } = input;
   for (const pending of pendingStreakEffects({ state: payment })) {
-    await changeProfilesStreak({ numeroCredito: payment.numeroCredito, effect: pending.effect });
+    const filter = await findStreakProfileFilter({ numeroCredito: payment.numeroCredito });
+    if (filter) await changeProfilesStreak({ filter, effect: pending.effect });
     await markStreakEffectApplied({ paymentId: payment._id, pending, at: new Date() });
   }
 }

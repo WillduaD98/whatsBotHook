@@ -114,7 +114,9 @@ describe('PATCH /api/payment-proofs/:id · revisión y aviso', () => {
       createdAt: '2026-11-30T15:00:00.000Z',
       creditName: null,
       creditNumber: null,
-      duePayment: null
+      duePayment: null,
+      // spec-56 E1c punto 8 (cambio declarado): a qué crédito quedó ligado (el primero con cartera); aquí ninguno.
+      linkedCredit: null
     });
   });
 
@@ -141,8 +143,10 @@ describe('PATCH /api/payment-proofs/:id · revisión y aviso', () => {
     const res = await patchProof({ id: PROOF_ID, body });
     expect(res.status).toBe(200);
     expect(clienteMocks.paymentProofWriteById.mock.calls).toStrictEqual([[BY_ID, { $set: set }]]);
+    // spec-56 E1c (lectura nueva declarada): el comprobante ahora LEE la traducción de su número (Credit.find); lo que
+    // cuida este caso es que no se ESCRIBE nada en créditos.
     expect(clienteMocks.creditFindOne).not.toHaveBeenCalled();
-    expect(clienteMocks.creditFind).not.toHaveBeenCalled();
+    expect(clienteMocks.creditUpdateOne).not.toHaveBeenCalled();
   });
 
   it.each([

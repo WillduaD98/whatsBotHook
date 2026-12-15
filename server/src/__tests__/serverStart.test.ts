@@ -66,6 +66,13 @@ describe('arranque del server (hoy)', () => {
     expect([serverStart.startPaymentReminderSweep.mock.calls.length, serverStart.listen.mock.calls.length]).toStrictEqual([1, 1]);
   });
 
+  // spec-55 E1: al arrancar se siembran los niveles iniciales (si el catálogo está vacío, lo decide el service) y el
+  // server escucha. Su lugar en el orden no es regla de negocio (Arquitecto, spec-53): no se fija.
+  it('siembra los niveles iniciales una vez', async () => {
+    await startServer();
+    expect([serverStart.seedLoyaltyLevels.mock.calls.length, serverStart.listen.mock.calls.length]).toStrictEqual([1, 1]);
+  });
+
   it('carga el calendario una vez antes de escuchar', async () => {
     await startServer();
     expect(serverStart.loadCalendarOverrides).toHaveBeenCalledTimes(1);
@@ -76,6 +83,8 @@ describe('arranque del server (hoy)', () => {
     ['el calendario', () => serverStart.loadCalendarOverrides.mockRejectedValue(new Error('Mongo caído'))],
     // spec-50 E3 R1 (F2): si no se puede leer el día de arranque de los recordatorios de pago, el server no arranca.
     ['el día de arranque de los recordatorios de pago', () => serverStart.startPaymentReminderSweep.mockRejectedValue(new Error('Mongo caído'))],
+    // spec-55 E1 ("Siembra al arrancar", Arquitecto): si la siembra de niveles falla con algo que no es el 11000, el server no arranca.
+    ['la siembra de los niveles', () => serverStart.seedLoyaltyLevels.mockRejectedValue(new Error('Mongo caído'))],
     ['el worker', () => serverStart.startWebhookWorker.mockRejectedValue(new Error('Mongo caído'))],
     ['el barrido (primera pasada)', () => serverStart.startAsesorSweep.mockRejectedValue(new Error('Mongo caído'))]
   ])('falla %s al arrancar → no escucha y sale con código 1', async (_label, fail) => {

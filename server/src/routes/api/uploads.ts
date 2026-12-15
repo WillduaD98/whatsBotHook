@@ -1,4 +1,4 @@
-// Uploads del panel en memoria (multer): video del header de plantilla, CSV de créditos e imagen del gancho. Doble
+// Uploads del panel en memoria (multer): video del header de plantilla, CSV de créditos e imagen de nivel. Doble
 // filtro (spec-00 F4): primero el mimetype declarado (fileFilter) y, ya con el buffer en memoria, el CONTENIDO real
 // (firma de bytes). Errores → 413 por tamaño o 400 legible. Envío masivo y consejo semanal se eliminaron (spec-08).
 import multer from "multer";
@@ -71,8 +71,8 @@ const creditsCsvUpload = createSingleFileUpload({
   rejectMessage: "Only CSV files are allowed"
 });
 
-/** Imagen fija del encabezado de prox_credito_gancho (campo "imagen" del FormData): solo JPG/PNG, como pide Meta. */
-const hookImageUpload = createSingleFileUpload({
+/** Imagen de nivel, el encabezado de prox_credito_gancho (campo "imagen" del FormData): solo JPG/PNG, como pide Meta. */
+const levelImageUpload = createSingleFileUpload({
   maxBytes: MAX_HOOK_IMAGE_SIZE_BYTES,
   acceptedMimeTypes: new Set(Object.keys(HOOK_IMAGE_FORMATS)),
   rejectMessage: "Solo se permiten imágenes JPG o PNG"
@@ -132,9 +132,9 @@ export const creditsCsvUploadMiddleware = multerSingleMiddleware({
   mediaLabel: "Archivo"
 });
 
-/** Imagen fija del gancho de renovación (campo `imagen`, JPG/PNG). */
-export const hookImageUploadMiddleware = multerSingleMiddleware({
-  upload: hookImageUpload,
+/** Imagen de un nivel del cliente, la del gancho de renovación de ese nivel (campo `imagen`, JPG/PNG, spec-55). */
+export const levelImageUploadMiddleware = multerSingleMiddleware({
+  upload: levelImageUpload,
   fieldName: "imagen",
   content: HOOK_IMAGE_CONTENT,
   maxBytes: MAX_HOOK_IMAGE_SIZE_BYTES

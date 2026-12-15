@@ -1,4 +1,4 @@
-// Arranque del server: conecta la BD, siembra las palabras de campaña iniciales, inicia el worker del webhook, el
+// Arranque del server: conecta la BD, siembra las palabras de campaña y los niveles iniciales, inicia el worker del webhook, el
 // barrido de la cola de atención, el del aviso de fotos de prospectos y el worker de eventos a Meta, y levanta Express.
 import { createApp } from "./app.js";
 import { env } from "./config/env.js";
@@ -9,6 +9,7 @@ import { startCreditStreakSweep } from "./services/creditStreakSweep.service.js"
 import { startMetaEventsWorker } from "./services/metaEventsWorker.service.js";
 import { startProspectPurgeSweep } from "./services/prospectPurgeSweep.service.js";
 import { seedCampaignKeywords } from "./services/campaignKeyword.service.js";
+import { seedLoyaltyLevels } from "./services/loyaltyLevel.service.js";
 import { loadCalendarOverrides } from "./services/nonWorkingDay.service.js";
 import { startProspectPhotosSweep } from "./services/prospectPhotosSweep.service.js";
 import { startPaymentReminderSweep } from "./services/paymentReminderSweep.service.js";
@@ -24,6 +25,9 @@ async function main() {
 
   // Siembra las palabras de campaña iniciales si faltan (spec-06; idempotente) antes de atender mensajes.
   await seedCampaignKeywords();
+
+  // Siembra los niveles iniciales del cliente solo si el catálogo está vacío (spec-55 E1; después se editan en el panel).
+  await seedLoyaltyLevels();
 
   // Calendario único (spec-50 E1): carga los días inhábiles que WD cambió a mano antes de que corra la racha, los
   // vencimientos o los mensajes. Si falla, el server no arranca (con un calendario incompleto contaría mal los

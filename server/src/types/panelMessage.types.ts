@@ -5,7 +5,7 @@ import type { z } from "zod";
 import type { Message } from "../models/Message.js";
 import type { chatPageQuerySchema, panelTextBodySchema } from "../schemas/panelMessage.schema.js";
 import type { GeoPoint } from "./coverage.types.js";
-import type { CreditNumber } from "./credit.types.js";
+import type { CreditNumber } from "./creditNumber.types.js";
 import type { INBOUND_MEDIA_REJECTIONS, MESSAGE_DELIVERY_STATUSES, MESSAGE_TYPES } from "../shared/message.constants.js";
 import type { WaId, WhatsAppMessageId } from "./whatsapp.types.js";
 

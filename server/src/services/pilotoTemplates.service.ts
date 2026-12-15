@@ -1,23 +1,21 @@
 // Envío de las plantillas del piloto a un cliente desde el panel o el barrido de recordatorios (spec-50 E3): junta sus
 // datos de BD, arma la plantilla, la manda por Meta y la guarda en el historial del chat (y, si Meta la rechaza desde
-// la Cartera, el mensaje "failed" con su error, spec-40).
+// la Cartera, el mensaje "failed" con su error, spec-40). El gancho lleva la imagen del nivel del cliente (spec-55 E2).
 import fs from "fs/promises";
 import { PilotoError } from "../errors/PilotoErrores.js";
 import { toPilotoErrorFromMeta } from "../mappers/metaTemplateError.mapper.js";
-import { buildPilotoTemplate } from "../mappers/pilotoTemplate.mapper.js";
+import { buildPilotoTemplate, toPilotoClientData } from "../mappers/pilotoTemplate.mapper.js";
+import { RENEWAL_HOOK_TEMPLATE } from "../shared/pilotoTemplates.constants.js";
 import type { ClienteCreditoLookupInput } from "../types/clienteCredito.types.js";
+import type { LevelImage, LoyaltyLevelNumberRefInput } from "../types/loyaltyLevel.types.js";
 import type { RecordedTemplateSendInput } from "../types/metaSendError.types.js";
 import type { OutgoingMessageRecordInput } from "../types/panelMessage.types.js";
-import type {
-  HookImage,
-  PilotoClientData,
-  PilotoTemplateWithClientInput,
-  SendPilotoTemplateInput
-} from "../types/piloto.types.js";
+import type { PilotoClientWithCredit, PilotoTemplateWithClientInput, SendPilotoTemplateInput } from "../types/piloto.types.js";
 import { createLogger } from "../utils/logger.js";
+import { toSafeErrorFields } from "../utils/safeError.js";
 import { findClienteWithCredit } from "./clienteCredito.service.js";
 import { saveOutgoingMessage } from "./context.service.js";
-import { findHookImage } from "./ganchoImagen.service.js";
+import { findLevelImage } from "./loyaltyLevel.service.js";
 import { readGraphErrorBody, recordSendRejection } from "./metaSendRejection.service.js";
 import { markTeamMessage } from "./teamActivity.service.js";
 import { uploadImageMedia } from "./whatsappMediaUpload.service.js";
@@ -25,27 +23,42 @@ import { sendTemplate } from "./whatsappTemplates.service.js";
 
 const log = createLogger("piloto");
 
-/** Nombre (de Credit) + racha, nivel y límite (de ClienteCredito). Si falta alguno, el operador debe cargarlo por CSV. */
-async function loadClientData(input: ClienteCreditoLookupInput): Promise<PilotoClientData> {
+/**
+ * Nombre (de Credit) + racha, nivel y límite (de ClienteCredito), con el número de su crédito. Si falta alguno, el
+ * operador debe cargarlo por CSV.
+ */
+export async function loadPilotoClient(input: ClienteCreditoLookupInput): Promise<PilotoClientWithCredit> {
   const { cliente, credit } = await findClienteWithCredit(input);
   if (!cliente) throw new PilotoError({ pilotoCode: "CLIENTE_NO_EN_PILOTO" });
   if (!credit) throw new PilotoError({ pilotoCode: "CREDITO_NO_ENCONTRADO" });
 
-  return { name: credit.nombre, streak: cliente.racha, level: cliente.nivel, limit: cliente.limite };
+  return { client: toPilotoClientData({ credit, cliente }), numeroCredito: credit.numeroCredito };
 }
 
-/** La imagen que subió el operador en el panel; sin ella no se puede mandar el gancho. */
-async function requireHookImage(): Promise<HookImage> {
-  const image = await findHookImage();
-  if (!image) throw new PilotoError({ pilotoCode: "FALTA_IMAGEN_GANCHO" });
+/**
+ * La imagen del nivel del cliente, el encabezado de su gancho (spec-55 E2): solo la de su nivel, sin respaldo a otro
+ * (WD). Sin ella el gancho no sale → 409 "Falta la imagen del nivel N…".
+ */
+export async function requireLevelImage(input: LoyaltyLevelNumberRefInput): Promise<LevelImage> {
+  const image = await findLevelImage(input);
+  if (!image) throw new PilotoError({ pilotoCode: "FALTA_IMAGEN_NIVEL", levelNumber: input.number });
   return image;
 }
 
-/** Meta pide un mediaId propio en cada envío (la imagen de muestra de la aprobación no se reutiliza). */
-async function uploadHookImage(input: HookImage): Promise<string> {
+/**
+ * Sube la imagen a Meta para este envío: Meta no documenta reusar un mismo id de media en varios envíos de plantilla,
+ * así que se sube en cada uno. Si la subida falla no salió ningún mensaje → `SUBIDA_IMAGEN_FALLO` (502; en el barrido
+ * se reintenta el siguiente día hábil, spec-55 E2). El detalle va al log sin datos personales.
+ */
+async function uploadLevelImage(input: LevelImage): Promise<string> {
   const buffer = await fs.readFile(input.path);
-  const { id } = await uploadImageMedia({ buffer, filename: input.filename, mimeType: input.mimeType });
-  return id;
+  try {
+    const { id } = await uploadImageMedia({ buffer, filename: input.filename, mimeType: input.mimeType });
+    return id;
+  } catch (error: unknown) {
+    log.warn("No se pudo subir la imagen de nivel a Meta", { error: toSafeErrorFields(error) });
+    throw new PilotoError({ pilotoCode: "SUBIDA_IMAGEN_FALLO" });
+  }
 }
 
 /**
@@ -76,7 +89,7 @@ async function sendToMeta(input: RecordedTemplateSendInput) {
  * con `sendPilotoTemplateWithClient`.
  */
 export async function sendPilotoTemplateToClient(input: SendPilotoTemplateInput) {
-  const client = await loadClientData({ waId: input.waId });
+  const { client } = await loadPilotoClient({ waId: input.waId });
   return sendPilotoTemplateWithClient({ ...input, client });
 }
 
@@ -89,8 +102,8 @@ export async function sendPilotoTemplateToClient(input: SendPilotoTemplateInput)
 export async function sendPilotoTemplateWithClient(input: PilotoTemplateWithClientInput) {
   const { waId, client, template } = input;
   const { bodyParams, headerText, preview } = buildPilotoTemplate({ client, template });
-  const image = template.name === "prox_credito_gancho" ? await requireHookImage() : null;
-  const headerImageId = image ? await uploadHookImage(image) : undefined;
+  const image = template.name === RENEWAL_HOOK_TEMPLATE ? await requireLevelImage({ number: client.level }) : null;
+  const headerImageId = image ? await uploadLevelImage(image) : undefined;
   const record = {
     waId,
     text: preview,

@@ -7,7 +7,9 @@ import type { Types } from "mongoose";
 import type { CREDIT_PAYMENT_CLOSERS, CREDIT_PAYMENT_KINDS, CREDIT_STREAK_CHANGES } from "../shared/creditPayment.constants.js";
 import type { CreditPaymentProgress, CreditProgressBase, CsvPaymentProgress } from "./creditProgress.types.js";
 import type { CalendarDay } from "./date.types.js";
+import type { ClientNumber, CreditNumber } from "./creditNumber.types.js";
 import type { ReminderPrefsLean } from "./reminderPrefs.types.js";
+import type { WaId } from "./whatsapp.types.js";
 
 /** Cómo se aplicó un pago: `PROOF` (comprobante validado) o `PHYSICAL` ("Pago físico"). */
 export type CreditPaymentKind = (typeof CREDIT_PAYMENT_KINDS)[number];
@@ -99,7 +101,7 @@ export type CreditPaymentState = CreditPaymentCycle & {
  */
 export type CreditPaymentLean = Omit<CreditPaymentState, "progressBase" | "settledAt"> & {
   _id: Types.ObjectId;
-  numeroCredito: string;
+  numeroCredito: CreditNumber;
   revision: number;
   updatedAt: Date;
   progressBase?: CreditProgressBase | null;
@@ -121,7 +123,7 @@ export type CreditPaymentStateReadInput = {
 
 /** Entrada de la lectura del pago de un crédito por su número. */
 export type CreditPaymentLookupInput = {
-  numeroCredito: string;
+  numeroCredito: CreditNumber;
 };
 
 /** Fecha y monto del pago de una fila del CSV ya leídos (spec-18): el día que toca y cuánto. */
@@ -155,7 +157,7 @@ export type CsvScheduleOutcome =
  * índice de su fila (para los errores).
  */
 export type CsvPaymentWrite = CsvPayment & {
-  numeroCredito: string;
+  numeroCredito: CreditNumber;
   fila: number;
   progress: CsvPaymentProgress | null;
 };
@@ -361,7 +363,7 @@ export type CreditPaymentNotedMutation<TNote> = (state: CreditPaymentState) => {
  * (spec-42, P6: "Pago físico" y "Actualizar monto") y el cambio.
  */
 export type CreditPaymentMutateInput = {
-  numeroCredito: string;
+  numeroCredito: CreditNumber;
   expectedDueDay?: CalendarDay;
   rejectSettled?: boolean;
   mutate: CreditPaymentMutation;
@@ -398,7 +400,7 @@ export type CoveredCsvPaymentInput = {
 
 /** Entrada de `registerPhysicalPayment`: el crédito, el pago que vio, el día y monto pagados, y quién lo registró. */
 export type PhysicalPaymentInput = {
-  numeroCredito: string;
+  numeroCredito: CreditNumber;
   dueDay: CalendarDay;
   paidOn: CalendarDay;
   amount: number;
@@ -407,7 +409,7 @@ export type PhysicalPaymentInput = {
 
 /** Entrada de `changeAmountDue`: el crédito, el pago que vio, el monto nuevo y quién lo cambió. */
 export type AmountDueChangeInput = {
-  numeroCredito: string;
+  numeroCredito: CreditNumber;
   dueDay: CalendarDay;
   amount: number;
   username: string;
@@ -419,8 +421,8 @@ export type AmountDueChangeInput = {
  */
 export type ReviewedProof = {
   _id: Types.ObjectId;
-  waId: string;
-  numeroCredito?: string | null;
+  waId: WaId;
+  numeroCredito?: CreditNumber | null;
   createdAt: Date;
   status: string;
 };
@@ -440,38 +442,42 @@ export type ProofOwnerFilterInput = {
  * créditos ligados en orden.
  */
 export type ProofCandidateNumbersInput = {
-  owner: string | null;
-  linkedNumbers: readonly string[];
+  owner: CreditNumber | null;
+  linkedNumbers: readonly CreditNumber[];
 };
 
 /** Entrada del cambio al primer crédito ligado con cartera: los números en orden y el cambio. */
 export type LinkedProofMutationInput = {
-  numbers: readonly string[];
+  numbers: readonly CreditNumber[];
   mutate: CreditPaymentMutation;
 };
 
 /**
- * Entrada de `applyProofReviewSafely`: el comprobante antes de la revisión, el número del crédito de su teléfono
- * (spec-16; `null` si no tiene), el monto validado (`null` si no quedó validado), quién lo revisó y ahora.
+ * Lo que liga un comprobante a sus créditos, leído de su teléfono: el número del crédito del teléfono (spec-16; `null`
+ * si no tiene) y las traducciones de número de cliente de ese teléfono (spec-56 E1c).
  */
-export type ProofReviewPortfolioInput = {
+export type ProofLinks = Pick<LinkedCreditNumberInput, "phoneCreditNumber" | "translations">;
+
+/**
+ * Entrada de `applyProofReviewSafely`: el comprobante antes de la revisión, lo que lo liga a sus créditos, el monto
+ * validado (`null` si no quedó validado), quién lo revisó y ahora.
+ */
+export type ProofReviewPortfolioInput = ProofLinks & {
   proof: ReviewedProof;
-  phoneCreditNumber: string | null;
   validatedAmount: number | null;
   username: string;
   now: Date;
 };
 
-/** Entrada de `findProofPaymentDay` (spec-19): el comprobante que se rechaza y el crédito de su teléfono. */
-export type ProofPaymentDayInput = Pick<ProofReviewPortfolioInput, "proof" | "phoneCreditNumber">;
+/** Entrada de `findProofPaymentDay` (spec-19): el comprobante que se rechaza y lo que lo liga a sus créditos. */
+export type ProofPaymentDayInput = Pick<ProofReviewPortfolioInput, "proof" | "phoneCreditNumber" | "translations">;
 
 /**
  * Entrada de la búsqueda del crédito al que se aplica un comprobante (spec-42, el 409 de un liquidado): el comprobante
- * (su id y el número que mandó el cliente) y el crédito de su teléfono.
+ * (su id y el número que mandó el cliente) y lo que lo liga a sus créditos.
  */
-export type ProofTargetInput = {
+export type ProofTargetInput = ProofLinks & {
   proof: Pick<ReviewedProof, "_id" | "numeroCredito">;
-  phoneCreditNumber: string | null;
 };
 
 /** Lo que se lee de la cartera que ya tiene aplicado un comprobante: solo su número de crédito. */
@@ -485,19 +491,29 @@ export type LinkedDuePaymentLean = Pick<CreditPaymentLean, "numeroCredito" | "du
 
 /** Entrada de `firstLinkedPayment`: los números en orden y las carteras leídas (en cualquier orden). */
 export type FirstLinkedPaymentInput<TPayment extends Pick<CreditPaymentLean, "numeroCredito">> = {
-  numbers: readonly string[];
+  numbers: readonly CreditNumber[];
   payments: readonly TPayment[];
 };
 
 /** Entrada de `readDuePayments`: los números de crédito de una lista. */
 export type DuePaymentsInput = {
-  numerosCredito: readonly string[];
+  numerosCredito: readonly CreditNumber[];
 };
 
-/** Entrada de `linkedCreditNumbers`: el número que mandó el cliente (si mandó) y el crédito de su teléfono. */
+/**
+ * De un teléfono: a qué crédito sin liquidar se traduce cada número de cliente (spec-56 E1c). Lo arma
+ * `proofTranslationsOf`; quien a propósito no traduce pasa `NO_PHONE_TRANSLATIONS`.
+ */
+export type ProofNumberTranslations = ReadonlyMap<ClientNumber, CreditNumber>;
+
+/**
+ * Entrada de `linkedCreditNumbers`: el número que mandó el cliente (si mandó), el crédito de su teléfono y las
+ * traducciones de su teléfono (obligatorias: sin ellas, un número de cliente dejaría de traducirse en silencio).
+ */
 export type LinkedCreditNumberInput = {
-  proofNumber: string | null | undefined;
-  phoneCreditNumber: string | null;
+  proofNumber: CreditNumber | null | undefined;
+  phoneCreditNumber: CreditNumber | null;
+  translations: ProofNumberTranslations;
 };
 
 /** El pago que toca de un crédito para la línea de contexto al validar un comprobante (spec-18). */

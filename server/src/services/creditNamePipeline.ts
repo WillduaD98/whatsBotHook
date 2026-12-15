@@ -7,14 +7,21 @@ import type { CreditContactsInput } from "../types/credit.types.js";
 import { CREDIT_NUMBER_LENGTH_FIELD, creditNumberLengthStage } from "./creditNumberSortPipeline.js";
 
 /**
- * Un crédito por teléfono (`_id`), con su nombre y su número; los teléfonos ya vienen normalizados. El campo del largo
- * no sale: el `$group` solo toma el nombre y el número.
+ * Un crédito por teléfono (`_id`), con su nombre, su número y su número de cliente (`null` si no tiene, spec-56 E1c);
+ * los teléfonos ya vienen normalizados. El campo del largo no sale: el `$group` solo toma esos tres.
  */
 export function buildCreditNamePipeline(input: CreditContactsInput): PipelineStage[] {
   return [
     { $match: { waId: { $in: [...input.waIds] } } },
     creditNumberLengthStage(),
     { $sort: { activo: -1, createdAt: -1, [CREDIT_NUMBER_LENGTH_FIELD]: -1, numeroCredito: -1 } },
-    { $group: { _id: "$waId", creditName: { $first: "$nombre" }, creditNumber: { $first: "$numeroCredito" } } }
+    {
+      $group: {
+        _id: "$waId",
+        creditName: { $first: "$nombre" },
+        creditNumber: { $first: "$numeroCredito" },
+        clientNumber: { $first: { $ifNull: ["$numeroCliente", null] } }
+      }
+    }
   ];
 }

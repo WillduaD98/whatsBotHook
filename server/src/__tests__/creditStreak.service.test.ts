@@ -12,7 +12,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { markAutomaticReset } from '../mappers/creditStreak.mapper.js';
 import { applyProofReviewSafely, changeAmountDue, mutateCreditPayment, registerPhysicalPayment, writeCsvPayments } from '../services/creditPayment.service.js';
 import { applyPendingStreakEffects, retryPendingStreakEffects } from '../services/creditStreak.service.js';
-import { givenStreakProfile, streakProfileDb, streaksOf } from './helpers/clienteCreditoStreakStore.js';
+import { givenStreakCredit, givenStreakProfile, streakProfileDb, streaksOf } from './helpers/clienteCreditoStreakStore.js';
 import { givenCreditPayment, storedPayment } from './helpers/creditPaymentStore.js';
 import { openOn } from './helpers/creditStreakFixtures.js';
 import { loggedLinesAt } from './helpers/loggedLines.js';
@@ -108,7 +108,7 @@ describe('no se aplica doble', () => {
 describe('deshacer un comprobante revierte lo que hizo', () => {
   const PROOF_ID = new Types.ObjectId('64b7f0c2a1b2c3d4e5f60901');
   const PROOF = { _id: PROOF_ID, waId: '525512345678', numeroCredito: NUMERO, createdAt: new Date('2026-12-14T16:00:00.000Z'), status: 'pendiente' };
-  const VALIDATE = { proof: PROOF, phoneCreditNumber: null, validatedAmount: 750, username: 'ana', now: NOW };
+  const VALIDATE = { proof: PROOF, phoneCreditNumber: null, translations: new Map(), validatedAmount: 750, username: 'ana', now: NOW };
   const REJECT_AFTER = { ...VALIDATE, proof: { ...PROOF, status: 'validado' }, validatedAmount: null };
 
   it.each([
@@ -145,18 +145,18 @@ describe('deshacer un pago viejo no mueve la racha', () => {
   it('RESTART (1) → +1 → +1 (3); deshacer la semana 1 → sigue en 3', async () => {
     givenStreakProfile({ numeroCredito: NUMERO, racha: 5 });
     vi.setSystemTime(AT_16);
-    await applyProofReviewSafely({ proof: WEEK_1, phoneCreditNumber: null, validatedAmount: 750, username: 'ana', now: AT_16 });
+    await applyProofReviewSafely({ proof: WEEK_1, phoneCreditNumber: null, translations: new Map(), validatedAmount: 750, username: 'ana', now: AT_16 });
     await registerPhysicalPayment({ ...PHYSICAL, dueDay: '2026-12-21', paidOn: '2026-12-21' });
     await registerPhysicalPayment({ ...PHYSICAL, dueDay: '2026-12-28', paidOn: '2026-12-28' });
     const before = streaksOf({ numeroCredito: NUMERO });
-    await applyProofReviewSafely({ proof: { ...WEEK_1, status: 'validado' }, phoneCreditNumber: null, validatedAmount: null, username: 'ana', now: AT_16 });
+    await applyProofReviewSafely({ proof: { ...WEEK_1, status: 'validado' }, phoneCreditNumber: null, translations: new Map(), validatedAmount: null, username: 'ana', now: AT_16 });
     expect([...before, ...streaksOf({ numeroCredito: NUMERO })]).toStrictEqual([3, 3]);
   });
 
   it('RESTART → RESET → RESTART → +1 (2); deshacer la semana 1 → sigue en 2', async () => {
     givenStreakProfile({ numeroCredito: NUMERO, racha: 5 });
     vi.setSystemTime(AT_16);
-    await applyProofReviewSafely({ proof: WEEK_1, phoneCreditNumber: null, validatedAmount: 750, username: 'ana', now: AT_16 });
+    await applyProofReviewSafely({ proof: WEEK_1, phoneCreditNumber: null, translations: new Map(), validatedAmount: 750, username: 'ana', now: AT_16 });
     // Semana 2 (lun 21) sin cubrir: el jue 24 es el 3.er día hábil → reinicio automático (racha 0).
     vi.setSystemTime(new Date('2026-12-24T18:00:00.000Z'));
     const reset = await mutateCreditPayment({ numeroCredito: NUMERO, mutate: (state) => markAutomaticReset({ state, now: new Date('2026-12-24T18:00:00.000Z') }) });
@@ -164,7 +164,49 @@ describe('deshacer un pago viejo no mueve la racha', () => {
     await registerPhysicalPayment({ ...PHYSICAL, dueDay: '2026-12-21', paidOn: '2026-12-24' });
     await registerPhysicalPayment({ ...PHYSICAL, dueDay: '2026-12-28', paidOn: '2026-12-28' });
     const before = streaksOf({ numeroCredito: NUMERO });
-    await applyProofReviewSafely({ proof: { ...WEEK_1, status: 'validado' }, phoneCreditNumber: null, validatedAmount: null, username: 'ana', now: AT_16 });
+    await applyProofReviewSafely({ proof: { ...WEEK_1, status: 'validado' }, phoneCreditNumber: null, translations: new Map(), validatedAmount: null, username: 'ana', now: AT_16 });
     expect([...before, ...streaksOf({ numeroCredito: NUMERO })]).toStrictEqual([2, 2]);
+  });
+});
+
+// spec-55 E3b ("Racha tardía del cv" y sus condiciones; H1 de E3b-1, opción (a)): el perfil se encuentra por su crédito
+// y, si no, por el NumeroCliente del crédito (un solo perfil). Así un pago del crédito viejo (cv) cubierto DESPUÉS de
+// renovar (el perfil ya apunta al cn) sí mueve la racha de la persona. Varios perfiles con ese NumeroCliente → no se
+// mueve y queda un warn sin números. Sin NumeroCliente → no se mueve (nunca por un teléfono compartido).
+describe('la racha por persona (spec-55 E3b)', () => {
+  it('pago del cv a tiempo después de renovar (el perfil ya está en 007777) → la racha de la persona sube a 6', async () => {
+    givenStreakCredit({ credit: { numeroCredito: NUMERO, numeroCliente: '0123', waId: '525512345678' } });
+    givenStreakProfile({ numeroCredito: '007777', numeroCliente: '0123', racha: 5 });
+    await registerPhysicalPayment(PAY_DEC_14);
+    expect(streaksOf({ numeroCredito: '007777' })).toStrictEqual([6]);
+  });
+
+  it('dos perfiles con ese NumeroCliente → la racha no se mueve; warn sin números', async () => {
+    givenStreakCredit({ credit: { numeroCredito: NUMERO, numeroCliente: '0123' } });
+    givenStreakProfile({ numeroCredito: '007777', numeroCliente: '0123', racha: 5 });
+    givenStreakProfile({ numeroCredito: '008888', numeroCliente: '0123', racha: 2 });
+    await registerPhysicalPayment(PAY_DEC_14);
+    const warned = loggedLinesAt({ level: 'warn' }).filter((line) => line.message === 'Racha sin mover: varios perfiles con el mismo número de cliente');
+    expect([streaksOf({ numeroCredito: '007777' }), streaksOf({ numeroCredito: '008888' }), warned.length]).toStrictEqual([[5], [2], 1]);
+    expect(JSON.stringify(warned)).not.toMatch(/000123|007777|008888|0123/);
+  });
+
+  it('crédito sin perfil y sin NumeroCliente en un teléfono compartido → no le mueve la racha a la otra persona', async () => {
+    givenStreakCredit({ credit: { numeroCredito: NUMERO, waId: '525512345678' } });
+    givenStreakProfile({ numeroCredito: '009999', waId: '525512345678', racha: 5 });
+    await registerPhysicalPayment(PAY_DEC_14);
+    expect(streaksOf({ numeroCredito: '009999' })).toStrictEqual([5]);
+  });
+});
+
+// spec-55 E3b-2 (H1): la captura deja al crédito viejo y al perfil con el mismo NumeroCliente (el número del viejo, si
+// no tenía). Un comprobante del viejo validado DESPUÉS de capturar mueve la racha de la persona (su perfil ya en el cn).
+describe('después de capturar la renovación (spec-55 E3b-2)', () => {
+  it('comprobante tardío del viejo (validado a tiempo) → la racha del perfil, ya en 7777, sube 5 → 6', async () => {
+    givenStreakCredit({ credit: { numeroCredito: NUMERO, numeroCliente: NUMERO, waId: '525512345678' } });
+    givenStreakProfile({ numeroCredito: '007777', numeroCliente: NUMERO, racha: 5 });
+    const proof = { _id: new Types.ObjectId('64b7f0c2a1b2c3d4e5f60902'), waId: '525512345678', numeroCredito: NUMERO, createdAt: new Date('2026-12-14T16:00:00.000Z'), status: 'pendiente' };
+    await applyProofReviewSafely({ proof, phoneCreditNumber: null, translations: new Map(), validatedAmount: 750, username: 'ana', now: NOW });
+    expect(streaksOf({ numeroCredito: '007777' })).toStrictEqual([6]);
   });
 });

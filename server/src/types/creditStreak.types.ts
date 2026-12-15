@@ -2,6 +2,8 @@
 // racha (cubrirlo, deshacerlo, el reinicio automático), los efectos pendientes de aplicar en el perfil del piloto y las
 // escrituras que los aplican. El efecto guardado en la cartera vive en creditPayment.types. Solo types (§2).
 import type { Types } from "mongoose";
+import type { CreditLean } from "./credit.types.js";
+import type { ClientNumber, CreditNumber } from "./creditNumber.types.js";
 import type {
   CreditPaymentCycle,
   CreditPaymentLean,
@@ -52,9 +54,23 @@ export type StreakEffectsApplyInput = {
   payment: CreditPaymentLean;
 };
 
-/** Entrada de la escritura de un efecto en los perfiles del piloto de un crédito: el número y el efecto. */
+/**
+ * Cómo se encuentra el perfil de la persona de un crédito (spec-55 E3b, racha por persona), en este orden: por el
+ * número de crédito (como hoy) o por el número de cliente del crédito.
+ */
+export type StreakProfileFilter = { numeroCredito: CreditNumber } | { numeroCliente: ClientNumber };
+
+/** Entrada de la búsqueda del perfil de un crédito: su número de crédito. */
+export type StreakProfileLookupInput = {
+  numeroCredito: CreditNumber;
+};
+
+/** Lo que se lee del crédito para encontrar a su persona cuando el perfil ya no apunta a él: su número de cliente. */
+export type StreakCreditOwnerLean = Pick<CreditLean, "numeroCliente">;
+
+/** Entrada de la escritura de un efecto en los perfiles del piloto de una persona: cómo encontrarlos y el efecto. */
 export type StreakProfileChangeInput = {
-  numeroCredito: string;
+  filter: StreakProfileFilter;
   effect: CreditStreakEffect;
 };
 

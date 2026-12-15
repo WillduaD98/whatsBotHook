@@ -1,11 +1,11 @@
 // La pantalla Cartera (spec-18 B1): leer la pestaña con sus conteos (una sola consulta) y sus comprobantes por revisar
 // (spec-37, en proofLink.service), el renglón de un crédito tras una acción, si un teléfono tiene pagos atrasados
-// (detección de morosos, spec-35), y las acciones "Pago físico", "Actualizar monto" y "Recordatorio" (este con el
-// núcleo de dueReminder.service, spec-50 E2, y reclamado en la bitácora antes de mandar, E3 R1). Sin req/res: lo llama
-// portfolio.controller.
+// (detección de morosos, spec-35; y de varios a la vez, para el gancho, spec-55 E2), y las acciones "Pago físico",
+// "Actualizar monto" y "Recordatorio" (este con el núcleo de dueReminder.service, spec-50 E2, y reclamado en la
+// bitácora antes de mandar, E3 R1). Sin req/res: lo llaman portfolio.controller y el gancho de renovación.
 import { PortfolioError } from "../errors/PortfolioErrores.js";
 import { manualReminderActionOf, manualReminderKey } from "../mappers/paymentReminderTurn.mapper.js";
-import { toPortfolioPage } from "../mappers/portfolio.mapper.js";
+import { portfolioLookupOf, toPortfolioPage } from "../mappers/portfolio.mapper.js";
 import { Credit } from "../models/Credit.js";
 import { CreditPayment } from "../models/CreditPayment.js";
 import type { AmountDueChangeInput, PhysicalPaymentInput } from "../types/creditPayment.types.js";
@@ -14,6 +14,8 @@ import { PORTFOLIO_LATE_TAB } from "../shared/creditPayment.constants.js";
 import type {
   CreditPaymentOutcomeInput,
   LatePaymentLookupInput,
+  LateRowsReadInput,
+  LateWaIdsInput,
   PortfolioFacetLean,
   PortfolioPageLean,
   PortfolioReadInput,
@@ -22,13 +24,13 @@ import type {
   PortfolioRowReadInput,
   PortfolioRowWithProofs
 } from "../types/portfolio.types.js";
-import { todayInMexico } from "../utils/fecha.js";
-import { waIdVariants } from "../utils/normalize.js";
+import type { WaId } from "../types/whatsapp.types.js";
+import { normalizeTo, waIdListVariants, waIdVariants } from "../utils/normalize.js";
 import { changeAmountDue, registerPhysicalPayment } from "./creditPayment.service.js";
 import { requireClientTemplate } from "./clientTemplateLimit.service.js";
 import { prepareDueReminder, sendPreparedToMeta } from "./dueReminder.service.js";
 import { claimManualReminder, readReminderStatus, sendClaimedReminder } from "./paymentReminderLog.service.js";
-import { buildLastReminderStages, buildPortfolioPipeline, buildPortfolioRowStages, buildStreakStages } from "./portfolioPipeline.js";
+import { buildLastReminderStages, buildPilotoProfileStages, buildPortfolioPipeline, buildPortfolioRowStages } from "./portfolioPipeline.js";
 import { readPendingProofCounts } from "./proofLink.service.js";
 
 /**
@@ -43,8 +45,8 @@ export async function readPortfolioPage(input: PortfolioReadInput): Promise<Port
 }
 
 /**
- * El renglón de un crédito (con su crédito activo, su último recordatorio, spec-40, y su racha, spec-42) y sus
- * comprobantes por revisar (spec-37); si no tiene cartera o no está activo → 404.
+ * El renglón de un crédito (con su crédito activo, su último recordatorio, spec-40, su racha, spec-42, y su nivel,
+ * spec-55 E3a) y sus comprobantes por revisar (spec-37); si no tiene cartera o no está activo → 404.
  */
 export async function readPortfolioRow(input: PortfolioRowReadInput): Promise<PortfolioRowWithProofs> {
   const [[row], proofCounts] = await Promise.all([
@@ -52,7 +54,7 @@ export async function readPortfolioRow(input: PortfolioRowReadInput): Promise<Po
       { $match: { numeroCredito: input.numeroCredito } },
       ...buildPortfolioRowStages(input),
       ...buildLastReminderStages(),
-      ...buildStreakStages()
+      ...buildPilotoProfileStages()
     ]),
     readPendingProofCounts()
   ]);
@@ -62,19 +64,38 @@ export async function readPortfolioRow(input: PortfolioRowReadInput): Promise<Po
 
 /**
  * Tiene algún pago en la pestaña "Atrasados" de la Cartera (spec-35, detección de morosos): con la misma regla de la
- * pestaña (`buildPortfolioRowStages`, sin copiarla), solo sobre los créditos activos ligados a ese teléfono (en
- * cualquier formato). Sin crédito activo → `false` sin leer la cartera.
+ * pestaña (`buildPortfolioRowStages`, sin copiarla; en días hábiles, spec-50 E4: arranca el primer día hábil de
+ * atraso), solo sobre los créditos activos ligados a ese teléfono (en cualquier formato). Sin crédito activo → `false`
+ * sin leer la cartera.
  */
 export async function hasLatePayment(input: LatePaymentLookupInput): Promise<boolean> {
-  const creditNumbers = await Credit.distinct("numeroCredito", { waId: { $in: waIdVariants({ waId: input.waId }) }, activo: true });
-  if (creditNumbers.length === 0) return false;
-  const [late] = await CreditPayment.aggregate<PortfolioRowLean>([
+  const late = await readLateRows({ waIds: waIdVariants({ waId: input.waId }), now: input.now, limit: 1 });
+  return late.length > 0;
+}
+
+/**
+ * Los pagos en la pestaña "Atrasados" de los créditos activos de esos teléfonos (ya en todas sus variantes), con la
+ * regla de la pestaña (`buildPortfolioRowStages`, sin copiarla), hasta `limit` si se pide. Sin crédito activo, nada.
+ */
+async function readLateRows(input: LateRowsReadInput): Promise<PortfolioRowLean[]> {
+  const creditNumbers = await Credit.distinct("numeroCredito", { waId: { $in: [...input.waIds] }, activo: true });
+  if (creditNumbers.length === 0) return [];
+  return CreditPayment.aggregate<PortfolioRowLean>([
     { $match: { numeroCredito: { $in: creditNumbers } } },
-    ...buildPortfolioRowStages({ today: todayInMexico({ now: input.now }) }),
+    ...buildPortfolioRowStages(portfolioLookupOf({ now: input.now })),
     { $match: { tab: PORTFOLIO_LATE_TAB } },
-    { $limit: 1 }
+    ...(input.limit === undefined ? [] : [{ $limit: input.limit }])
   ]);
-  return late !== undefined;
+}
+
+/**
+ * De esos teléfonos, los que tienen algún pago en "Atrasados" (spec-55 E2: el gancho no sale a un teléfono con atraso
+ * en cualquiera de sus créditos), en el formato interno. La misma regla que `hasLatePayment`, de una vez para todos.
+ */
+export async function readLateWaIds(input: LateWaIdsInput): Promise<Set<WaId>> {
+  if (input.waIds.length === 0) return new Set();
+  const late = await readLateRows({ waIds: waIdListVariants({ waIds: input.waIds }), now: input.now });
+  return new Set(late.flatMap((row) => (row.waId ? [normalizeTo({ waId: row.waId })] : [])));
 }
 
 /**

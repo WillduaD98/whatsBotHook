@@ -14,10 +14,14 @@ export type BulkWriteErrorInput = {
   rowIndexByOperation: number[];
 };
 
-/** Entrada de `toUpsertOperation`: con qué llave se busca el documento y qué campos se le escriben. */
-export type UpsertOperationInput<TFilter, TFields> = {
+/**
+ * Entrada de `toUpsertOperation`: con qué llave se busca el documento, qué campos se le escriben siempre y, opcional,
+ * cuáles solo al crearlo (`insertOnly`: en un documento existente no se tocan, spec-55 E3a).
+ */
+export type UpsertOperationInput<TFilter, TFields, TInsertOnly extends object = never> = {
   filter: TFilter;
   fields: TFields;
+  insertOnly?: TInsertOnly;
 };
 
 /** Conteos que devuelve un `bulkWrite` exitoso (los mismos que trae el error de una escritura parcial). */

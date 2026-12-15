@@ -169,7 +169,8 @@ async function findProofOwner(input: ProofOwnerLookupInput): Promise<string | nu
  */
 async function proofTargetNumbers(input: ProofTargetInput): Promise<readonly string[]> {
   const owner = await findProofOwner({ proofId: input.proof._id.toString() });
-  const linkedNumbers = linkedCreditNumbers({ proofNumber: input.proof.numeroCredito, phoneCreditNumber: input.phoneCreditNumber });
+  const { phoneCreditNumber, translations } = input;
+  const linkedNumbers = linkedCreditNumbers({ proofNumber: input.proof.numeroCredito, phoneCreditNumber, translations });
   return proofCandidateNumbers({ owner, linkedNumbers });
 }
 
@@ -195,7 +196,8 @@ export async function findProofPaymentDay(input: ProofPaymentDayInput): Promise<
   const proofId = input.proof._id.toString();
   const owner = await CreditPayment.findOne(proofOwnerFilter({ proofIds: [proofId] })).lean<CreditPaymentLean>();
   if (owner) return proofPaymentDay({ state: toCreditPaymentState({ payment: owner }), proofId });
-  const numbers = linkedCreditNumbers({ proofNumber: input.proof.numeroCredito, phoneCreditNumber: input.phoneCreditNumber });
+  const { phoneCreditNumber, translations } = input;
+  const numbers = linkedCreditNumbers({ proofNumber: input.proof.numeroCredito, phoneCreditNumber, translations });
   const payments = await CreditPayment.find({ numeroCredito: { $in: numbers } }, { numeroCredito: 1, dueDay: 1 }).lean<LinkedDuePaymentLean[]>();
   return firstLinkedPayment({ numbers, payments })?.dueDay ?? null;
 }

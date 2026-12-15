@@ -103,11 +103,26 @@ describe('parseClienteCreditoCsvRow', () => {
     });
   });
 
-  it.each([['0'], ['5'], ['2.5']])('nivel "%s" fuera de 1-4 se rechaza', (nivel) => {
+  // spec-55 E1 (cambio declarado; WD: tope de 24 en lo que escribe una persona y el motivo literal): el nivel es un
+  // entero de 1 a 24; antes era 1–4. spec-56 E1a R3 (Opción A): el modelo ya no rechaza 1.5, así que la entrada lo fija.
+  it.each([['0'], ['-1'], ['1.5'], ['2.5'], ['abc'], ['25']])('nivel "%s" → se rechaza con el motivo de WD', (nivel) => {
     expect(parseClienteCreditoCsvRow({ ...filaValida, nivel })).toEqual({
       ok: false,
-      reason: 'nivel debe ser 1, 2, 3 o 4'
+      reason: 'nivel debe ser un entero de 1 a 24'
     });
+  });
+
+  it.each([['1', 1], ['5', 5], ['24', 24]])('nivel "%s" → entra al perfil como %j', (nivel, expected) => {
+    expect(parseClienteCreditoCsvRow({ ...filaValida, nivel })).toEqual({
+      ok: true,
+      input: { waId: '525512345678', numeroCredito: '10483', limite: 10000, plazos: [4, 8, 12, 16], nivel: expected, renovaciones: 1 }
+    });
+  });
+
+  // spec-56 "Bordes de E1" 10 y "Bordes de E1b" 6: con la columna "Número de cliente", el perfil lo lleva en solo dígitos.
+  it('con "Número de cliente" → el perfil lo lleva en solo dígitos', () => {
+    const result = parseClienteCreditoCsvRow({ ...filaValida, numeroCliente: '00-77' });
+    expect(result.ok && result.input.numeroCliente).toBe('0077');
   });
 
   // spec-33 (cambio declarado): antes "racha no entera se rechaza"; ahora la racha no se lee.
@@ -129,7 +144,7 @@ describe('parseClienteCreditoCsvRow', () => {
   it('sin numeroCredito no se puede ligar al Credit → se rechaza', () => {
     expect(parseClienteCreditoCsvRow({ ...filaValida, numeroCredito: '' })).toEqual({
       ok: false,
-      reason: 'numeroCredito vacío o inválido'
+      reason: 'NumeroCredito vacío o inválido'
     });
   });
 });

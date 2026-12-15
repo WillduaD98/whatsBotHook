@@ -153,7 +153,7 @@ describe('GET /api/funnel?tab=… · tablero', () => {
 
   it('clientes → "Crédito colocado" y los clientes cargados que no están ya ahí (con su total), sin etapa', async () => {
     givenLoadedClientsNotPlaced({ waIds: ['525598765432'], total: 41 });
-    funnelBoardDb.creditAggregate.mockResolvedValue([{ _id: '525598765432', creditName: 'Luis Pérez', creditNumber: '000456' }]);
+    funnelBoardDb.creditAggregate.mockResolvedValue([{ _id: '525598765432', creditName: 'Luis Pérez', creditNumber: '000456', clientNumber: null }]);
     const result = await funnelRequest({ method: 'GET', path: '/funnel?tab=clientes' });
     expect(result.status).toBe(200);
     expect(columnsOf({ text: result.text })).toStrictEqual([['CREDITO_COLOCADO', 0, 0], ['CLIENTES_CARGADOS', 41, 1]]);

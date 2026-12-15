@@ -1,5 +1,8 @@
-// Sección "Buscar créditos" del panel: formulario por número de crédito, tabla de resultados y total encontrado.
+// Sección "Buscar créditos" del panel: formulario por número de crédito (el servidor también busca por número de
+// cliente, spec-56 E1c), tabla de resultados con su número de cliente y total encontrado.
 import React from 'react';
+import { CLIENT_NUMBER_LABEL, CREDIT_NUMBER_LABEL, clientNumberCell } from '../../lib/contactName';
+import { CREDIT_SEARCH_LABEL } from '../../lib/credit';
 import type { CreditsSearchSectionProps, CreditsTableProps } from '../../types/credit.types';
 
 /** Tabla con los campos que el panel muestra de cada crédito. */
@@ -8,7 +11,8 @@ const CreditsTable: React.FC<CreditsTableProps> = ({ credits }) => (
     <table className="stats-table">
       <thead>
         <tr>
-          <th>Número de crédito</th>
+          <th>{CREDIT_NUMBER_LABEL}</th>
+          <th>{CLIENT_NUMBER_LABEL}</th>
           <th>Nombre</th>
           <th>CLABE</th>
           <th>Referencia</th>
@@ -19,6 +23,7 @@ const CreditsTable: React.FC<CreditsTableProps> = ({ credits }) => (
         {credits.map((credit) => (
           <tr key={credit.id}>
             <td>{credit.numeroCredito}</td>
+            <td>{clientNumberCell({ clientNumber: credit.numeroCliente })}</td>
             <td>{credit.nombre}</td>
             <td>{credit.clabe}</td>
             <td>{credit.referencia}</td>
@@ -44,7 +49,7 @@ export const CreditsSearchSection: React.FC<CreditsSearchSectionProps> = ({ sear
       <form onSubmit={onSubmit}>
         <div className="stats-filters" style={{ gridTemplateColumns: '1fr auto' }}>
           <div className="stats-filter">
-            <label className="stats-label">Número de crédito</label>
+            <label className="stats-label">{CREDIT_SEARCH_LABEL}</label>
             <input
               className="stats-input"
               type="text"
