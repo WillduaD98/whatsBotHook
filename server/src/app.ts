@@ -1,22 +1,21 @@
 /**
- * Arma la app Express: headers de seguridad, CORS, estáticos públicos de marketing,
- * body parser con raw body (firma de Meta), rutas y fallback de la SPA del panel.
+ * Arma la app Express: headers de seguridad, CORS, estáticos públicos de marketing (el disco de media y, de respaldo,
+ * la copia del repo, spec-61), body parser con raw body (firma de Meta), rutas y fallback de la SPA del panel.
  */
 import express, { type Express, type RequestHandler } from "express";
 import cors from "cors";
 import path from "path";
 import fs from "fs";
 import { webhookRouter } from "./routes/webhook.routes.js";
-import { repoRoot, uploadsPath } from "./config/paths.js";
+import { repoUploadsPath, uploadsPath } from "./config/paths.js";
+import { repoRoot } from "./config/roots.js";
 import { errorHandler } from "./middleware/errorHandler.js";
+import { PUBLIC_UPLOAD_SUBDIRS, REPO_FALLBACK_UPLOAD_SUBDIRS } from "./shared/uploads.constants.js";
+import type { ClientSpaMountInput, PublicUploadDirsInput, PublicUploadsMountInput } from "./types/path.types.js";
 import { resolveCorsOrigin } from "./utils/corsOrigin.js";
 
-/**
- * Subcarpetas de `uploads/` que se sirven como estático SIN auth (media de marketing,
- * decisión WD en spec-00-F1). Todo lo demás de `/uploads` (raíz = media de clientes:
- * INE, comprobantes) NO se sirve aquí; va por `/api/media/:filename` con `requireAuth`.
- */
-const PUBLIC_UPLOAD_SUBDIRS = ["broadcast", "template", "weekly-tip", "piloto"] as const;
+/** Las subcarpetas que tienen copia en el repo, para buscarlas rápido. */
+const REPO_FALLBACK_SUBDIRS: ReadonlySet<string> = new Set(REPO_FALLBACK_UPLOAD_SUBDIRS);
 
 /** Headers de seguridad comunes a toda respuesta (§24). */
 const securityHeaders: RequestHandler = (_req, res, next) => {
@@ -31,12 +30,24 @@ const securityHeaders: RequestHandler = (_req, res, next) => {
 };
 
 /**
- * Monta como estático solo las subcarpetas de marketing de `rootDir` (allowlist).
- * La raíz de `/uploads` queda sin montar → 404 (spec-00-F1 T3, §23).
+ * Las carpetas que sirven una subcarpeta pública, en orden: primero la del disco (la que se escribe, gana) y, si tiene
+ * copia en el repo y es otra carpeta, la del repo de respaldo (spec-61). Sin MEDIA_ROOT las dos raíces son la misma y
+ * se monta una sola vez.
  */
-function mountPublicUploads(app: Express, rootDir: string): void {
+function publicUploadDirs(input: PublicUploadDirsInput): string[] {
+  const diskDir = path.join(input.uploadsPath, input.subdir);
+  const repoDir = path.join(input.repoUploadsPath, input.subdir);
+  return REPO_FALLBACK_SUBDIRS.has(input.subdir) && repoDir !== diskDir ? [diskDir, repoDir] : [diskDir];
+}
+
+/**
+ * Monta como estático solo las subcarpetas de marketing (allowlist); si un archivo no está en el disco, sigue a la
+ * copia del repo, de solo lectura. La raíz de `/uploads` queda sin montar → 404 (spec-00-F1 T3, §23).
+ */
+function mountPublicUploads(input: PublicUploadsMountInput): void {
   for (const subdir of PUBLIC_UPLOAD_SUBDIRS) {
-    app.use(`/uploads/${subdir}`, express.static(path.join(rootDir, subdir)));
+    const dirs = publicUploadDirs({ uploadsPath: input.uploadsPath, repoUploadsPath: input.repoUploadsPath, subdir });
+    input.app.use(`/uploads/${subdir}`, ...dirs.map((dir) => express.static(dir)));
   }
 }
 
@@ -44,7 +55,8 @@ function mountPublicUploads(app: Express, rootDir: string): void {
  * Sirve el build del panel (`client/dist`) y hace fallback a `index.html` para rutas de la SPA.
  * Excluye `/api`, `/webhook`, `/uploads` y `/health` para que nunca respondan el HTML.
  */
-function mountClientSpa(app: Express): void {
+function mountClientSpa(input: ClientSpaMountInput): void {
+  const { app } = input;
   const clientDistPath = path.join(repoRoot, "client/dist");
   const clientIndexHtmlPath = path.join(clientDistPath, "index.html");
   if (!fs.existsSync(clientIndexHtmlPath)) return;
@@ -74,8 +86,8 @@ export function createApp(): Express {
   const corsOrigins = process.env.CORS_ORIGINS || process.env.CORS_ORIGIN;
   app.use(cors({ origin: resolveCorsOrigin(corsOrigins, process.env.NODE_ENV) }));
 
-  // Marketing público (allowlist); la raíz de /uploads no se sirve.
-  mountPublicUploads(app, uploadsPath);
+  // Marketing público (allowlist): el disco y, de respaldo, la copia del repo; la raíz de /uploads no se sirve.
+  mountPublicUploads({ app, uploadsPath, repoUploadsPath });
 
   // Necesitamos raw body para la firma de Meta
   app.use(
@@ -88,12 +100,10 @@ export function createApp(): Express {
   );
 
   app.get("/health", (_req, res) => {
-        res.status(200).json({ 
-            status: "ok", 
-        });
-    });
+    res.status(200).json({ status: "ok" });
+  });
   app.use("/", webhookRouter);
-  mountClientSpa(app);
+  mountClientSpa({ app });
 
   // Va al final: recibe lo que las rutas mandan con next(err).
   app.use(errorHandler);

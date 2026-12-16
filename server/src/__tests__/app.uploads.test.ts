@@ -1,6 +1,7 @@
 // Tests del estático de /uploads en createApp() (spec-00-F1 T3) de punta a punta por HTTP:
 // createApp real + express.static real + fallback de la SPA real, sobre un puerto efímero.
-// Solo se aísla la frontera del disco: `uploadsPath` y `repoRoot` (config/paths) → tmp dir con archivos reales.
+// Solo se aísla la frontera del disco: `uploadsPath`, `repoUploadsPath` (config/paths) y `repoRoot` (config/roots) → tmp
+// dir con archivos reales.
 // Regla de negocio (criterios 1, 2 y 4 del spec): la raíz de uploads (media de clientes) NUNCA se sirve sin
 // token; las subcarpetas de marketing sí; ningún traversal alcanza la raíz.
 import fs from 'fs';
@@ -9,21 +10,29 @@ import path from 'path';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
 // Entorno de prueba y dotenv neutralizado: setup/app.setup.ts (proyecto vitest "app", spec-03c).
-vi.mock('../config/paths.js', async (importOriginal) => {
-  const original = await importOriginal<typeof import('../config/paths.js')>();
+// spec-61: la raíz del repo (client/dist de la SPA) sale de config/roots y las rutas de uploads de config/paths; las dos
+// apuntan al mismo tmp dir. `repoUploadsPath` (la copia del repo, respaldo del marketing) también va al tmp: nunca se
+// sirven archivos reales del repo en este test.
+const fixture = await vi.hoisted(async () => {
   const nodeFs = await import('fs');
   const nodeOs = await import('os');
   const nodePath = await import('path');
-  const fixtureRoot = nodeFs.mkdtempSync(nodePath.join(nodeOs.tmpdir(), 'app-uploads-test-'));
+  return { root: nodeFs.mkdtempSync(nodePath.join(nodeOs.tmpdir(), 'app-uploads-test-')) };
+});
+vi.mock('../config/roots.js', async (importOriginal) => ({ ...(await importOriginal<typeof import('../config/roots.js')>()), repoRoot: fixture.root }));
+vi.mock('../config/paths.js', async (importOriginal) => {
+  const original = await importOriginal<typeof import('../config/paths.js')>();
+  const nodePath = await import('path');
   return {
     ...original,
-    repoRoot: fixtureRoot,
-    uploadsPath: nodePath.join(fixtureRoot, 'uploads'),
-    privateMediaPath: nodePath.join(fixtureRoot, 'storage/private-media')
+    uploadsPath: nodePath.join(fixture.root, 'uploads'),
+    privateMediaPath: nodePath.join(fixture.root, 'storage/private-media'),
+    repoUploadsPath: nodePath.join(fixture.root, 'repo-uploads')
   };
 });
 
-import { privateMediaPath, repoRoot, uploadsPath } from '../config/paths.js';
+import { privateMediaPath, repoUploadsPath, uploadsPath } from '../config/paths.js';
+import { repoRoot } from '../config/roots.js';
 import { createApp } from '../app.js';
 import { startHttpTestServer, stopHttpTestServer } from './helpers/httpTestServer.js';
 import type { HttpTestServer, RawHttpResponse } from './helpers/httpTestServer.types.js';
@@ -85,6 +94,13 @@ function writeFixtures(): void {
     fs.mkdirSync(path.join(uploadsPath, subdir), { recursive: true });
     fs.writeFileSync(path.join(uploadsPath, subdir, MARKETING_FILENAME), `MARKETING-${subdir}`);
   }
+  // spec-61: la copia del repo (respaldo del marketing): un archivo que solo está ahí, uno que también está en el disco,
+  // uno de piloto (piloto solo se sirve del disco) y, en su raíz, una imagen como las 2 .jpeg que trae el repo.
+  for (const subdir of ['broadcast', 'piloto']) fs.mkdirSync(path.join(repoUploadsPath, subdir), { recursive: true });
+  fs.writeFileSync(path.join(repoUploadsPath, 'broadcast', 'solo-repo.png'), 'REPO-ONLY');
+  fs.writeFileSync(path.join(repoUploadsPath, 'broadcast', MARKETING_FILENAME), 'REPO-COPY');
+  fs.writeFileSync(path.join(repoUploadsPath, 'piloto', 'solo-repo.png'), 'REPO-PILOTO');
+  fs.writeFileSync(path.join(repoUploadsPath, ROOT_FILENAME), 'REPO-ROOT-CLIENT-MEDIA');
   const clientDist = path.join(repoRoot, 'client/dist');
   fs.mkdirSync(clientDist, { recursive: true });
   fs.writeFileSync(path.join(clientDist, 'index.html'), `<html>${SPA_MARKER}</html>`);
@@ -171,5 +187,32 @@ describe('createApp · imagen de un nivel (spec-55 E1)', () => {
     fs.writeFileSync(path.join(uploadsPath, 'piloto', 'niveles', 'nivel-2.png'), png);
     const response = await fetch(`http://127.0.0.1:${port}/uploads/piloto/niveles/nivel-2.png?v=1765737600000`);
     expect([response.status, response.headers.get('content-type'), Buffer.from(await response.arrayBuffer()).equals(png)]).toStrictEqual([200, 'image/png', true]);
+  });
+});
+
+// spec-61 (disco de Render): el disco (uploadsPath) y la copia del repo (repoUploadsPath) son dos raíces del marketing.
+describe('createApp · dos raíces del marketing (spec-61)', () => {
+  it('un archivo que solo está en el repo se sirve (respaldo)', async () => {
+    const response = await rawGet('/uploads/broadcast/solo-repo.png');
+    expect([response.status, response.body]).toStrictEqual([200, 'REPO-ONLY']);
+  });
+
+  it('si está en el disco y en el repo, gana el disco', async () => {
+    const response = await rawGet(`/uploads/broadcast/${MARKETING_FILENAME}`);
+    expect([response.status, response.body]).toStrictEqual([200, 'MARKETING-broadcast']);
+  });
+
+  it('piloto solo se sirve del disco: una imagen que solo está en el repo → 404', async () => {
+    expect((await rawGet('/uploads/piloto/solo-repo.png')).status).toBe(404);
+  });
+
+  it('una imagen en la raíz del repo (como las 2 .jpeg que trae) → 404', async () => {
+    const response = await rawGet(`/uploads/${ROOT_FILENAME}`);
+    expect(response.status).toBe(404);
+    expect(response.body).not.toContain('REPO-ROOT-CLIENT-MEDIA');
+  });
+
+  it('GET /api/media/<archivo> sin token → 401', async () => {
+    expect((await rawGet(`/api/media/${PRIVATE_FILENAME}`)).status).toBe(401);
   });
 });

@@ -101,6 +101,12 @@ export type EnvStubInput = {
   vars: Readonly<Record<string, string>>;
 };
 
+/** Entrada de `stubMediaRoot` (env.schema.test.ts, spec-61): MEDIA_ROOT (sin definir = no existe) y NODE_ENV del caso. */
+export type MediaRootStubInput = {
+  mediaRoot: string | undefined;
+  nodeEnv?: string;
+};
+
 /** Entrada de `templateBody` (whatsappTemplates.service.test.ts): destino, nombre de la plantilla y sus componentes. */
 export type TemplateBodyInput = {
   to: string;

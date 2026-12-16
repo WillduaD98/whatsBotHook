@@ -50,7 +50,7 @@ describe('POST /api/chats/:waId/payment-proof-example · plantilla con el video 
       mimeType: 'video/mp4',
       metadata: { template: 'ejemplo_comprobante_pago' }
     }));
-    const copy = tmpUploads.resolveUploadsPath('template', path.basename(String(saved?.mediaUrl)));
+    const copy = path.join(tmpUploads.resolveUploadsPath({ subdir: 'template' }), path.basename(String(saved?.mediaUrl)));
     expect(fs.readFileSync(copy)).toStrictEqual(MP4_BYTES);
   });
 

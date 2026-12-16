@@ -34,6 +34,11 @@ export type Env = {
   aiRouter: AiRouterConfig | null;
   /** Limpieza de prospectos inactivos (spec-34): `true` solo con `PROSPECT_PURGE_ENABLED=true`; apagada no borra nada. */
   prospectPurgeEnabled: boolean;
+  /**
+   * Disco persistente de la media (spec-61, MEDIA_ROOT): ruta absoluta validada; `null` sin ella (desarrollo y tests:
+   * la media queda dentro de `server/`). En producción nunca es `null`: sin ella el server no arranca.
+   */
+  mediaRoot: string | null;
 };
 
 /**

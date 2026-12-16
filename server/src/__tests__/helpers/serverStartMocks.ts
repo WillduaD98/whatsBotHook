@@ -6,6 +6,8 @@ import { vi } from 'vitest';
 /** Un `vi.fn` por pieza que arranca index.ts. */
 export const serverStart = {
   connectDB: vi.fn(),
+  // spec-61: las carpetas de media al arrancar (sin tocar disco en los tests).
+  ensureMediaFolders: vi.fn(),
   seedCampaignKeywords: vi.fn(),
   seedLoyaltyLevels: vi.fn(),
   // spec-50 E1: carga los días agregados y quitados del calendario (si falla, el server no arranca).
@@ -34,6 +36,7 @@ export const serverStart = {
 export function resetServerStart(): void {
   for (const fake of Object.values(serverStart)) fake.mockReset();
   serverStart.connectDB.mockResolvedValue(undefined);
+  serverStart.ensureMediaFolders.mockResolvedValue(undefined);
   serverStart.seedCampaignKeywords.mockResolvedValue(undefined);
   serverStart.seedLoyaltyLevels.mockResolvedValue(undefined);
   serverStart.loadCalendarOverrides.mockResolvedValue(undefined);

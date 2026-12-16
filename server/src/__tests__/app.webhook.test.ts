@@ -38,6 +38,8 @@ afterEach(() => {
 /** Fija el env, re-importa app.ts desde cero (la ruta y env.ts se evalúan al importar) y la levanta. */
 async function startApp(input: WebhookAppInput): Promise<HttpTestServer> {
   vi.stubEnv('NODE_ENV', input.nodeEnv);
+  // spec-61 (dato de prueba): en producción MEDIA_ROOT es obligatoria (WD, opción A), como en Render.
+  if (input.nodeEnv === 'production') vi.stubEnv('MEDIA_ROOT', '/var/data');
   vi.stubEnv('META_APP_SECRET', TEST_APP_SECRET);
   vi.stubEnv('VERIFY_TOKEN', TEST_VERIFY_TOKEN);
   vi.resetModules();

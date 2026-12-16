@@ -78,7 +78,7 @@ export async function sendPanelText(input: PanelTextInput) {
  */
 async function saveTemplateHeaderCopy(input: TemplateHeaderCopyInput): Promise<string> {
   const { file } = input;
-  const uploadDir = resolveUploadsPath("template");
+  const uploadDir = resolveUploadsPath({ subdir: "template" });
   await fs.mkdir(uploadDir, { recursive: true });
   const previewFilename = makeUploadFilename({ originalName: file.originalname, mimeType: file.mimetype, fallbackBase: "template-header" });
   await fs.writeFile(path.join(uploadDir, previewFilename), file.buffer);

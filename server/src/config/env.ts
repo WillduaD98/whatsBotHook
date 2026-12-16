@@ -52,5 +52,7 @@ export const env: Env = {
   metaEvents: readMetaEventsConfig(parsedEnv),
   aiRouter: readAiRouterConfig(parsedEnv),
   // Spec-34: sale apagada; solo el texto exacto "true" enciende el borrado.
-  prospectPurgeEnabled: parsedEnv.PROSPECT_PURGE_ENABLED === "true"
+  prospectPurgeEnabled: parsedEnv.PROSPECT_PURGE_ENABLED === "true",
+  // Spec-61: el disco de media, ya validado (absoluto, sin barra final, fuera del repo); `null` = dentro de `server/`.
+  mediaRoot: parsedEnv.MEDIA_ROOT ?? null
 };

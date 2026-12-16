@@ -73,6 +73,16 @@ describe('arranque del server (hoy)', () => {
     expect([serverStart.seedLoyaltyLevels.mock.calls.length, serverStart.listen.mock.calls.length]).toStrictEqual([1, 1]);
   });
 
+  // spec-61 ("Bordes de Tests" 5): al arrancar se crean las carpetas de media (la privada y las 4 de marketing); sin
+  // MEDIA_ROOT, las de siempre. Su lugar en el orden no se fija.
+  it('crea las carpetas de media una vez, con la privada y las 4 subcarpetas públicas', async () => {
+    await startServer();
+    const { serverRoot } = await import('../config/roots.js');
+    expect(serverStart.ensureMediaFolders.mock.calls).toStrictEqual([[{
+      privateMediaPath: `${serverRoot}/storage/private-media`, uploadsPath: `${serverRoot}/public/uploads`, publicSubdirs: ['broadcast', 'template', 'weekly-tip', 'piloto']
+    }]]);
+  });
+
   it('carga el calendario una vez antes de escuchar', async () => {
     await startServer();
     expect(serverStart.loadCalendarOverrides).toHaveBeenCalledTimes(1);
@@ -95,6 +105,18 @@ describe('arranque del server (hoy)', () => {
     const exitCalls = vi.fn();
     Object.defineProperty(process, 'exit', { value: exitCalls, configurable: true, writable: true });
     await startServer();
+    await vi.waitFor(() => expect(exitCalls).toHaveBeenCalledWith(1));
+    expect(serverStart.listen).not.toHaveBeenCalled();
+  });
+
+  // spec-61: si el disco no deja crear las carpetas de media, el server no arranca (antes de llegar a la BD, así que no
+  // se espera a connectDB como en los demás casos).
+  it('falla crear las carpetas de media → no escucha y sale con código 1', async () => {
+    serverStart.ensureMediaFolders.mockRejectedValue(new Error('EACCES'));
+    const exitCalls = vi.fn();
+    Object.defineProperty(process, 'exit', { value: exitCalls, configurable: true, writable: true });
+    vi.resetModules();
+    await import('../index.js');
     await vi.waitFor(() => expect(exitCalls).toHaveBeenCalledWith(1));
     expect(serverStart.listen).not.toHaveBeenCalled();
   });

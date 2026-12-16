@@ -4,7 +4,7 @@
 import fs from 'fs';
 import os from 'os';
 import path from 'path';
-import type { TmpUploadsInput, TmpUploadsPaths, TmpUploadsPrefixInput } from './tmpUploads.types.js';
+import type { TmpUploadsInput, TmpUploadsPaths, TmpUploadsPrefixInput, TmpUploadsSubdirInput } from './tmpUploads.types.js';
 
 /** Crea un tmp dir nuevo y devuelve `uploadsPath` (`<tmp>/public/uploads`) y `resolveUploadsPath` dentro de él. */
 export function tmpUploadsPaths(input: TmpUploadsPrefixInput): TmpUploadsPaths {
@@ -12,7 +12,7 @@ export function tmpUploadsPaths(input: TmpUploadsPrefixInput): TmpUploadsPaths {
   const tmpUploads = path.join(fixtureRoot, 'public/uploads');
   return {
     uploadsPath: tmpUploads,
-    resolveUploadsPath: (...segments: string[]) => path.join(tmpUploads, ...segments)
+    resolveUploadsPath: (subdirInput: TmpUploadsSubdirInput) => path.join(tmpUploads, subdirInput.subdir)
   };
 }
 

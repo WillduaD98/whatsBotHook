@@ -4,6 +4,7 @@ import { vi } from 'vitest';
 
 const fakes = await vi.hoisted(async () => import('../helpers/serverStartMocks.js'));
 vi.mock('../../config/db.js', () => ({ connectDB: fakes.serverStart.connectDB }));
+vi.mock('../../services/mediaFolders.service.js', () => ({ ensureMediaFolders: fakes.serverStart.ensureMediaFolders }));
 vi.mock('../../services/campaignKeyword.service.js', () => ({ seedCampaignKeywords: fakes.serverStart.seedCampaignKeywords }));
 vi.mock('../../services/loyaltyLevel.service.js', () => ({ seedLoyaltyLevels: fakes.serverStart.seedLoyaltyLevels }));
 vi.mock('../../services/nonWorkingDay.service.js', () => ({ loadCalendarOverrides: fakes.serverStart.loadCalendarOverrides }));

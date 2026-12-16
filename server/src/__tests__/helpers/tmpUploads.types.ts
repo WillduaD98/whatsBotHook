@@ -13,5 +13,10 @@ export type TmpUploadsInput<T extends object> = TmpUploadsPrefixInput & {
 /** Las dos rutas de `config/paths` que apuntan al tmp dir: la raíz de uploads y cómo resolver dentro de ella. */
 export type TmpUploadsPaths = {
   uploadsPath: string;
-  resolveUploadsPath: (...segments: string[]) => string;
+  resolveUploadsPath: (input: TmpUploadsSubdirInput) => string;
+};
+
+/** Entrada de `resolveUploadsPath` del tmp (spec-61, la misma forma que config/paths): la subcarpeta de uploads. */
+export type TmpUploadsSubdirInput = {
+  subdir: string;
 };

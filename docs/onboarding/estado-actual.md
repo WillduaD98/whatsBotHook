@@ -282,3 +282,5 @@ Orden acordado con WD (2026-12-02): spec-06 ✅ → spec-07 ✅ → 1 (eliminar 
 - 2026-12-16 spec-60 (confirmar "mismo cliente" en la vista previa del CSV) APROBADO por WD. Inventario despachado. WD no aplica el CSV hasta tenerlo.
 - 2026-12-16 spec-60 E1 PASA (servidor; 5612). Sigue E2 (panel).
 - 2026-12-16 spec-60 COMPLETA (E1+E2 PASA). Deploy servidor+panel; luego WD aplica el CSV. Backlog: casillas durante "Aplicando...", "Fila n" vs renglón de Excel.
+- 2026-12-16 spec-61 (disco de Render, opción A) aprobado por WD; inventario despachado; WD hace el setup de Render en paralelo.
+- 2026-12-16 spec-61 PASA (disco de Render). Deploy del servidor después de tener el disco y MEDIA_ROOT en Render.

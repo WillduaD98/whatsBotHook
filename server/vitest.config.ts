@@ -61,6 +61,8 @@ const APP_TESTS = [
   'src/__tests__/asyncHandler.test.ts',
   // spec-57: la conexión a la BD lee la URI de config/env.
   'src/__tests__/db.config.test.ts',
+  // spec-61: las rutas de los archivos leen MEDIA_ROOT de config/env.
+  'src/__tests__/mediaRoot.paths.test.ts',
   'src/__tests__/api.removedRoutes.test.ts',
   'src/__tests__/limits.app.test.ts',
   'src/__tests__/loginRateLimit.app.test.ts',

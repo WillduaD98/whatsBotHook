@@ -43,7 +43,7 @@ export async function findDiskImage(input: DiskImageLocationInput): Promise<Leve
   const { subdir, basename } = input.location;
   for (const mimeType of DISK_IMAGE_MIME_TYPES) {
     const filename = diskImageFilename({ basename, mimeType });
-    const filePath = path.join(resolveUploadsPath(subdir), filename);
+    const filePath = path.join(resolveUploadsPath({ subdir }), filename);
     const mtime = await modifiedAt({ filePath });
     if (mtime) return { path: filePath, filename, mimeType, url: `/uploads/${subdir}/${filename}?v=${mtime.getTime()}` };
   }
@@ -55,7 +55,7 @@ async function removeFormats(input: DiskImageFormatsInput): Promise<void> {
   const { subdir, basename } = input.location;
   await Promise.all(
     input.mimeTypes.map((mimeType) =>
-      fs.rm(path.join(resolveUploadsPath(subdir), diskImageFilename({ basename, mimeType })), { force: true })
+      fs.rm(path.join(resolveUploadsPath({ subdir }), diskImageFilename({ basename, mimeType })), { force: true })
     )
   );
 }
@@ -71,7 +71,7 @@ export async function removeDiskImage(input: DiskImageLocationInput): Promise<vo
  */
 export async function saveDiskImage(input: DiskImageSaveInput): Promise<LevelImage> {
   const { location, buffer, mimeType } = input;
-  const dir = resolveUploadsPath(location.subdir);
+  const dir = resolveUploadsPath({ subdir: location.subdir });
   await fs.mkdir(dir, { recursive: true });
   await fs.writeFile(path.join(dir, diskImageFilename({ basename: location.basename, mimeType })), buffer);
   await removeFormats({ location, mimeTypes: DISK_IMAGE_MIME_TYPES.filter((other) => other !== mimeType) });

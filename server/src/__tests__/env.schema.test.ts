@@ -7,7 +7,7 @@
 // neutraliza y cada caso fija su entorno con vi.stubEnv.
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { envSchema } from '../schemas/env.schema.js';
-import type { EnvStubInput } from './helpers/appTest.types.js';
+import type { EnvStubInput, MediaRootStubInput } from './helpers/appTest.types.js';
 
 vi.mock('dotenv', () => ({ default: { config: () => ({ parsed: {} }) } }));
 
@@ -71,7 +71,8 @@ describe('config/env · el objeto env al arrancar', () => {
     const { env } = await import('../config/env.js');
     expect(env).toStrictEqual({
       ...REQUIRED, PORT: 3000, CONTACTO_TEL: '', metaEvents: { token: 'test-capi', datasetId: '123', wabaId: '456' }, aiRouter: null,
-      prospectPurgeEnabled: false
+      // spec-61 (cambio declarado): sin MEDIA_ROOT, mediaRoot null (las carpetas de siempre).
+      prospectPurgeEnabled: false, mediaRoot: null
     });
   });
 
@@ -85,7 +86,7 @@ describe('config/env · el objeto env al arrancar', () => {
     for (const name of Object.keys(META)) vi.stubEnv(name, '');
     stubEnv({ vars: {} });
     const { env } = await import('../config/env.js');
-    expect(env).toStrictEqual({ ...REQUIRED, PORT: 3000, CONTACTO_TEL: '', metaEvents: null, aiRouter: null, prospectPurgeEnabled: false });
+    expect(env).toStrictEqual({ ...REQUIRED, PORT: 3000, CONTACTO_TEL: '', metaEvents: null, aiRouter: null, prospectPurgeEnabled: false, mediaRoot: null });
   });
 
   // spec-23 "Aprobado por WD para construir": ANTHROPIC_API_KEY es opcional; sin ella (o vacía) la IA queda apagada.
@@ -113,5 +114,38 @@ describe('config/env · el objeto env al arrancar', () => {
   it('falta una obligatoria → el arranque falla nombrando solo la variable, sin valores', async () => {
     stubEnv({ vars: { JWT_SECRET: '' } });
     await expect(import('../config/env.js')).rejects.toThrow('Missing env var: JWT_SECRET');
+  });
+});
+
+// spec-61 ("WD APRUEBA", decisión A del borde 4 y "Bordes de Tests" 1-3): MEDIA_ROOT es la ruta absoluta del disco de
+// Render. Sin ella, mediaRoot null (las carpetas de siempre), salvo en producción, donde el arranque falla. Vacía,
+// relativa, "/" o dentro del repo → el arranque falla con el nombre de la variable y SIN su valor.
+describe('config/env · MEDIA_ROOT (spec-61)', () => {
+  /** Las obligatorias, sin MEDIA_ROOT de la máquina, y lo que traiga el caso. */
+  function stubMediaRoot(input: MediaRootStubInput): void {
+    for (const name of OPTIONAL_EMPTY) vi.stubEnv(name, '');
+    for (const [name, value] of Object.entries(REQUIRED)) vi.stubEnv(name, value);
+    vi.stubEnv('MEDIA_ROOT', input.mediaRoot);
+    vi.stubEnv('NODE_ENV', input.nodeEnv ?? 'test');
+  }
+
+  it.each([
+    { label: '"/var/data"', mediaRoot: '/var/data', expected: '/var/data' },
+    { label: '"/var/data/" (se normaliza, sin la diagonal del final)', mediaRoot: '/var/data/', expected: '/var/data' },
+    { label: 'sin la variable (desarrollo y tests)', mediaRoot: undefined, expected: null }
+  ])('$label → mediaRoot $expected', async ({ mediaRoot, expected }) => {
+    stubMediaRoot({ mediaRoot });
+    expect((await import('../config/env.js')).env.mediaRoot).toBe(expected);
+  });
+
+  it.each([
+    { label: 'vacía', mediaRoot: '', nodeEnv: undefined },
+    { label: 'relativa ("data")', mediaRoot: 'data', nodeEnv: undefined },
+    { label: '"/"', mediaRoot: '/', nodeEnv: undefined },
+    { label: 'dentro del repo', mediaRoot: `${process.cwd()}/media`, nodeEnv: undefined },
+    { label: 'en producción, sin la variable', mediaRoot: undefined, nodeEnv: 'production' }
+  ])('$label → el arranque falla con "Missing env var: MEDIA_ROOT", sin el valor', async ({ mediaRoot, nodeEnv }) => {
+    stubMediaRoot(nodeEnv === undefined ? { mediaRoot } : { mediaRoot, nodeEnv });
+    await expect(import('../config/env.js')).rejects.toMatchObject({ message: 'Missing env var: MEDIA_ROOT' });
   });
 });

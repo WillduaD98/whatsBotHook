@@ -3,6 +3,9 @@
 import { createApp } from "./app.js";
 import { env } from "./config/env.js";
 import { connectDB } from "./config/db.js";
+import { privateMediaPath, uploadsPath } from "./config/paths.js";
+import { ensureMediaFolders } from "./services/mediaFolders.service.js";
+import { PUBLIC_UPLOAD_SUBDIRS } from "./shared/uploads.constants.js";
 import { logAiRouterStatus } from "./services/aiRouter.service.js";
 import { startAsesorSweep } from "./services/asesorSweep.service.js";
 import { startCreditStreakSweep } from "./services/creditStreakSweep.service.js";
@@ -21,6 +24,9 @@ import { toSafeErrorFields } from "./utils/safeError.js";
 const log = createLogger("server");
 
 async function main() {
+  // Carpetas de media (spec-61): con el disco de Render vacío se crean aquí; si no hay permiso, el server no arranca.
+  await ensureMediaFolders({ privateMediaPath, uploadsPath, publicSubdirs: PUBLIC_UPLOAD_SUBDIRS });
+
   await connectDB();
 
   // Siembra las palabras de campaña iniciales si faltan (spec-06; idempotente) antes de atender mensajes.
