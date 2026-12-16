@@ -139,7 +139,9 @@ describe('sin NumeroCliente (H1 de E3b-2)', () => {
   it('el primer CSV nuevo con la fila "1234, 7777" sale ACTUALIZAR, sin rechazo', async () => {
     givenRenewal({ oldCredit: {}, profile: {} });
     await changeTo({ status: 'renovado', capture: CAPTURE });
-    const preview = await previewClientNumberCsv({ rows: [{ numeroCliente: '1234', numeroCredito: '7777', nombre: 'Ana Ruiz', clabe: 'C1', referencia: 'R1' }] });
+    // spec-60 (cambio de entrada declarado): la vista previa recibe el CSV preparado, con la fila real de cada renglón.
+    const rows = [{ numeroCliente: '1234', numeroCredito: '7777', nombre: 'Ana Ruiz', clabe: 'C1', referencia: 'R1' }];
+    const preview = await previewClientNumberCsv({ prepared: { rows, originalRowIndexes: [0], formatErrors: [] } });
     expect(preview).toMatchObject({ recibidos: 1, actualizados: 1, nuevos: 0, migrados: 0, omitidos: 0 });
   });
 });

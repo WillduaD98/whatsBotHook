@@ -1,17 +1,30 @@
 // La carga del CSV de créditos según su formato (spec-56 E1b). Con "Número de cliente" (formato nuevo): toma la marca de
 // "carga en curso" (si otra la tiene, 409), espera a que termine la pasada en curso de los barridos, recalcula cada
 // fila contra la BD del momento (la misma regla que la vista previa), aplica uno por uno los cambios de número
-// renovando la marca después de cada uno, corre la carga de siempre con las filas no rechazadas, repite el paso de las
-// citas de los que cambiaron (spec-56 E1c) y suelta la marca al final, también si algo truena. Si un cambio truena, los anteriores quedan aplicados y no corre ninguna carga (la
-// excepción sube como 500). Sin esa columna (formato viejo): se rechaza si ya hay créditos con número de cliente; si
-// no, la carga de siempre, sin marca. Sin números en los logs (§22).
+// renovando la marca después de cada uno, asigna su número de cliente a las filas de "mismo cliente" que WD confirmó
+// (spec-60; la que ya no coincide se rechaza), corre la carga de siempre con las filas no rechazadas, repite el paso de
+// las citas de los que cambiaron (spec-56 E1c) y suelta la marca al final, también si algo truena. Si un cambio
+// truena, los anteriores quedan aplicados y no corre ninguna carga (la excepción sube como 500). Sin esa columna
+// (formato viejo): se rechaza si ya hay créditos con número de cliente; si no, la carga de siempre, sin marca. Sin
+// números en los logs (§22).
 import { CreditsError } from "../errors/CreditsErrores.js";
-import { classifyClientNumberRows, countUpdatedRows, isNewFormatCsv, toAcceptedCsv, toCreditNumberMigrations } from "../mappers/clientNumber.mapper.js";
+import {
+  classifyClientNumberRows,
+  countUpdatedRows,
+  isNewFormatCsv,
+  rejectUnassignedRows,
+  toAcceptedCsv,
+  toCreditNumberMigrations
+} from "../mappers/clientNumber.mapper.js";
+import { toConfirmedAssignments } from "../mappers/sameClientConfirmation.mapper.js";
 import { toCreditsCsvUploadSummary } from "../mappers/creditsCsv.mapper.js";
 import { Credit } from "../models/Credit.js";
 import { CREDITS_UPLOAD_SWEEP_POLL_MS, CREDITS_UPLOAD_SWEEP_WAIT_MAX_MS } from "../shared/limits.constants.js";
 import type {
   ClientNumberApplyResult,
+  ClientNumberRowDecision,
+  ConfirmedAssignmentsInput,
+  ConfirmedRows,
   CreditsUploadInput,
   CreditsUploadResult,
   LateAppointmentsInput,
@@ -23,13 +36,16 @@ import { createLogger } from "../utils/logger.js";
 import { toSafeErrorFields } from "../utils/safeError.js";
 import { sleep } from "../utils/sleep.js";
 import { readExistingNumbers } from "./clientNumberPreview.service.js";
-import { migrateCreditNumber, moveLateRenewalAppointments } from "./clientNumberMigration.service.js";
+import { assignConfirmedClientNumber, migrateCreditNumber, moveLateRenewalAppointments } from "./clientNumberMigration.service.js";
 import { isCreditStreakSweepRunning } from "./creditStreakSweep.service.js";
 import { acquireCreditsUploadLock, releaseCreditsUploadLock, renewCreditsUploadLock } from "./creditsUploadLock.service.js";
 import { loadCreditsCsv } from "./creditsCsvLoad.service.js";
 import { isPaymentReminderSweepRunning } from "./paymentReminderSweep.service.js";
 
 const log = createLogger("credits-upload");
+
+/** Sin confirmaciones de "mismo cliente" (spec-60): al Aplicar, esas filas se rechazan con el texto de hoy. */
+const NO_CONFIRMATIONS: ConfirmedRows = new Map();
 
 /**
  * Espera a que no haya pasada en curso de ningún barrido (recordatorios y racha), revisando cada
@@ -57,22 +73,37 @@ async function renewLock(input: FlagOwnerInput): Promise<void> {
  * por decisiones (las UPDATE sin error), no con lo que reporta la BD.
  */
 async function applyHoldingLock(input: LockedUploadInput): Promise<ClientNumberApplyResult> {
-  const { prepared, ownerId } = input;
+  const { prepared, ownerId, confirmed = NO_CONFIRMATIONS } = input;
   if (!(await waitForSweepsToFinish())) throw new CreditsError({ creditsCode: "CARGA_EN_CURSO" });
   await renewLock({ ownerId });
   const existing = await readExistingNumbers({ rows: prepared.rows });
-  const decisions = classifyClientNumberRows({ rows: prepared.rows, existing });
-  const migrations = toCreditNumberMigrations({ decisions });
+  const classified = classifyClientNumberRows({ rows: prepared.rows, existing, confirmed });
+  const migrations = toCreditNumberMigrations({ decisions: classified });
   for (const migration of migrations) {
     await migrateCreditNumber(migration);
     await renewLock({ ownerId });
   }
+  const decisions = await assignConfirmedRows({ decisions: classified, ownerId });
   const accepted = toAcceptedCsv({ prepared, decisions });
   const loaded = await loadCreditsCsv({ rows: accepted.rows });
   await moveLateAppointments({ migrations, ownerId });
   const summary = toCreditsCsvUploadSummary({ ...loaded, prepared: accepted });
   const actualizados = countUpdatedRows({ decisions, prepared, errores: summary.errores });
   return { ...summary, actualizados, migrados: migrations.length };
+}
+
+/**
+ * Después de los cambios de número: a cada fila de "mismo cliente" confirmada le asigna su número de cliente (spec-60),
+ * una por una, renovando la marca después de cada una. Las que ya no coinciden con la BD pasan a rechazadas con el
+ * texto de hoy; las demás siguen a la carga de siempre como una actualización.
+ */
+async function assignConfirmedRows(input: ConfirmedAssignmentsInput): Promise<ClientNumberRowDecision[]> {
+  const unassigned = new Set<number>();
+  for (const row of toConfirmedAssignments(input)) {
+    if (!(await assignConfirmedClientNumber(row))) unassigned.add(row.index);
+    await renewLock({ ownerId: input.ownerId });
+  }
+  return rejectUnassignedRows({ decisions: input.decisions, unassigned });
 }
 
 /**

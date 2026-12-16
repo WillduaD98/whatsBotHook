@@ -54,7 +54,7 @@ const ARRANQUE_TESTS = ['src/__tests__/serverStart.test.ts'];
 const WORKER_TESTS = ['src/__tests__/webhookWorker{.service,Start.service}.test.ts'];
 // Cambio de número y carga con el formato nuevo (spec-56 E1b-2): los seis modelos que toca y la sesión de mongoose
 // falsos (helpers/creditNumberMigrationStore.ts); services, mappers, controller y upload reales.
-const NUMERO_CLIENTE_TESTS = ['src/__tests__/{clientNumberMigration.service,clientNumberApply.routes,credits.preview,creditsUploadLock.service,clientNumberApplyLock.service,clientNumberTranslation.service,renewalCapture.service}.test.ts'];
+const NUMERO_CLIENTE_TESTS = ['src/__tests__/{clientNumberMigration.service,clientNumberApply.routes,credits.preview,creditsUploadLock.service,clientNumberApplyLock.service,clientNumberTranslation.service,renewalCapture.service,clientNumberConfirm.routes}.test.ts'];
 // Tests que importan la app o módulos con config/env: comparten el entorno de prueba y dotenv neutralizado.
 const APP_TESTS = [
   'src/__tests__/app.{cors,uploads,webhook}.test.ts',

@@ -82,9 +82,10 @@ describe('la fila contra lo guardado', () => {
     expect(decide({ rows: [{ numeroCliente: '1234', numeroCredito: String(creditNumber ?? '7777') }], credits })).toStrictEqual([decision]);
   });
 
+  // spec-60 (cambio declarado): "cn es un crédito sin número de cliente que no es el cv" salió de esta lista: ahora es
+  // CONFIRM (para confirmar), ver el bloque de spec-60 al final. Los demás TAKEN siguen igual.
   it.each([
     ['cn es el crédito de otro cliente', [{ numeroCredito: '7777', numeroCliente: '9999' }]],
-    ['cn es un crédito sin número de cliente que no es el cv de la fila', [{ numeroCredito: '7777' }]],
     ['cn es el número de cliente de alguien más', [{ numeroCredito: '8888', numeroCliente: '7777' }]],
     ['al migrar, cn ya existe como crédito', [{ numeroCredito: '1234' }, { numeroCredito: '7777', numeroCliente: '9999' }]],
     ['al migrar, cn ya es número de cliente de otro', [{ numeroCredito: '1234' }, { numeroCredito: '8888', numeroCliente: '7777' }]]
@@ -225,5 +226,31 @@ describe('protección 2 · NumeroCliente con un crédito vigente', () => {
 
   it('no aplica a ACTUALIZAR: la fila de su propio crédito vigente se actualiza', () => {
     expect(decide({ rows: [{ numeroCliente: '2345', numeroCredito: '5555' }], credits: [{ numeroCredito: '5555', numeroCliente: '2345' }] })).toStrictEqual([['UPDATE', '2345', '5555']]);
+  });
+});
+
+// spec-60 ("WD APRUEBA" y "Bordes de Tests"): un cn que ya es un Credit SIN número de cliente (null o "", activo o no),
+// con un NumeroCliente distinto que no está en uso (ni NumeroCliente ni numeroCredito de nadie, ni en el archivo) →
+// CONFIRM ("Para confirmar"), no un rechazo automático. Cualquier otro caso de número tomado sigue en REJECT.
+describe('spec-60 · confirmar "mismo cliente"', () => {
+  it.each([
+    { label: 'el ejemplo de WD: 66049 guardado sin cliente, la fila trae 12345 → para confirmar', credits: [{ numeroCredito: '66049' }] },
+    { label: 'con numeroCliente "" también', credits: [{ numeroCredito: '66049', numeroCliente: '' }] },
+    { label: 'aunque esté dado de baja', credits: [{ numeroCredito: '66049', activo: false }] }
+  ])('$label', ({ credits }) => {
+    expect(decide({ rows: [{ numeroCliente: '12345', numeroCredito: '66049' }], credits })).toStrictEqual([['CONFIRM', '12345', '66049']]);
+  });
+
+  it.each([
+    { label: '12345 ya es NumeroCliente de otro crédito', credits: [{ numeroCredito: '66049' }, { numeroCredito: '5555', numeroCliente: '12345' }] },
+    { label: '12345 ya es el numeroCredito de otro crédito (sin cliente)', credits: [{ numeroCredito: '66049' }, { numeroCredito: '12345' }] },
+    { label: '66049 ya tiene otro NumeroCliente', credits: [{ numeroCredito: '66049', numeroCliente: '9999' }] }
+  ])('$label → sigue rechazado', ({ credits }) => {
+    expect(decide({ rows: [{ numeroCliente: '12345', numeroCredito: '66049' }], credits })).toStrictEqual([['REJECT']]);
+  });
+
+  it('el NumeroCliente repetido en el archivo se rechaza antes (conflicto del archivo), no se confirma', () => {
+    const rows = [{ numeroCliente: '12345', numeroCredito: '66049' }, { numeroCliente: '12345', numeroCredito: '7777' }];
+    expect(decide({ rows, credits: [{ numeroCredito: '66049' }] })).toStrictEqual([['REJECT'], ['REJECT']]);
   });
 });

@@ -23,6 +23,7 @@ export const CreditsAdminPanel: React.FC<AdminPanelProps> = ({ onNavigate, authT
     file,
     setFile,
     applying: preview.preview !== null,
+    confirmaciones: preview.confirmaciones,
     onUploaded: () => search.runSearch({ numeroCredito: search.query })
   });
 

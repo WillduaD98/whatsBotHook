@@ -18,11 +18,12 @@ export async function startCsvRouteServer(input: CsvRouteInput): Promise<HttpTes
   return startHttpTestServer({ handler: app });
 }
 
-/** POST multipart real con el CSV en el campo `file` (sin archivo si `csv` es `null`). */
+/** POST multipart real con el CSV en el campo `file` (sin archivo si `csv` es `null`) y sus campos de texto, si trae. */
 export async function postCsv(input: CsvPostInput): Promise<HttpText> {
   const form = new FormData();
   if (input.csv === null) form.append('note', 'sin archivo');
   else form.append('file', new Blob([input.csv], { type: 'text/csv' }), 'creditos.csv');
+  for (const [name, value] of Object.entries(input.fields ?? {})) form.append(name, value);
   const res = await fetch(`${input.baseUrl}/api${input.path}`, { method: 'POST', body: form });
   return { status: res.status, text: await res.text() };
 }

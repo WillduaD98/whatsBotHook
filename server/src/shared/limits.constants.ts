@@ -45,6 +45,12 @@ export const MAX_TEMPLATE_VIDEO_SIZE_BYTES = 16 * 1024 * 1024;
 export const MAX_CREDITS_CSV_SIZE_BYTES = 5 * 1024 * 1024;
 
 /**
+ * Campos de texto que acepta el upload del CSV de créditos además del archivo (spec-60): solo `confirmaciones`, las
+ * filas que WD confirmó como "mismo cliente" al Aplicar. Cada campo, como mucho de `MAX_CREDITS_CSV_SIZE_BYTES`.
+ */
+export const MAX_CREDITS_CSV_TEXT_FIELDS = 1;
+
+/**
  * Tamaño máximo de la imagen de un nivel, el encabezado de la plantilla prox_credito_gancho (piloto, spec-55): Meta
  * acepta hasta 5 MB en el encabezado de imagen de una plantilla.
  */

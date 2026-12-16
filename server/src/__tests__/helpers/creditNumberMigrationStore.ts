@@ -54,7 +54,10 @@ let failure: FailOnInput | null = null;
 function matches(input: FakeMatchInput): boolean {
   return Object.entries(input.filter).every(([field, value]) => {
     const held: unknown = Reflect.get(input.doc, field);
-    return value === null ? held === undefined || held === null : held === value;
+    if (value === null) return held === undefined || held === null;
+    // `$in` de Mongo: un null de la lista también cumple con el campo ausente (spec-60: el filtro sin NumeroCliente de clientNumberMigration.service).
+    if (typeof value === 'object') return value.$in.some((option) => (option === null ? held === undefined || held === null : held === option));
+    return held === value;
   });
 }
 

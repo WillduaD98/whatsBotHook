@@ -12,6 +12,8 @@ export type CsvUploadInput = {
 export type CsvPostInput = CsvUploadInput & {
   baseUrl: string;
   path: string;
+  /** spec-60: campos de texto que van junto al archivo (p. ej. `confirmaciones`), tal cual. */
+  fields?: Readonly<Record<string, string>>;
 };
 
 /** Entrada de `startCsvRouteServer`: la ruta (sin `/api`) y su handler real, montados como en el router de créditos. */

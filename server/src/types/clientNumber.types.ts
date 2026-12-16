@@ -1,8 +1,10 @@
 // Types del número de cliente (spec-56): la decisión de cada fila del CSV con el formato nuevo (cambia de número,
 // se actualiza, es nueva o se rechaza), lo que se lee de BD para decidir, el resumen de la vista previa, el cambio de
-// número de un crédito con todo su historial (E1b), la carga que lo aplica y la traducción de un número de cliente
-// tecleado a su crédito sin liquidar (E1c). Solo types (§2).
+// número de un crédito con todo su historial (E1b), la carga que lo aplica, la traducción de un número de cliente
+// tecleado a su crédito sin liquidar (E1c) y las confirmaciones de "mismo cliente" (spec-60). Solo types (§2).
 import type { ClientSession } from "mongoose";
+import type { z } from "zod";
+import type { clientNumberConfirmationSchema } from "../schemas/clientNumberConfirmation.schema.js";
 import type { CreditLean, UpsertCreditsError } from "./credit.types.js";
 import type { ClientNumber, CreditNumber } from "./creditNumber.types.js";
 import type { CreditPaymentLean } from "./creditPayment.types.js";
@@ -72,9 +74,11 @@ export type NumberCountInput = {
 
 /**
  * Lo que dice BD de una fila: una de las decisiones, `TAKEN` = su número de crédito ya es de otro cliente, o
- * `HAS_CURRENT_CREDIT` = sería nueva, pero su número de cliente ya tiene un crédito vigente (spec-55 E3b, protección 2).
+ * `HAS_CURRENT_CREDIT` = sería nueva, pero su número de cliente ya tiene un crédito vigente (spec-55 E3b, protección 2),
+ * o `CONFIRM_SAME_CLIENT` = su número de crédito ya existe sin número de cliente y su número de cliente no está en uso:
+ * WD confirma si es el mismo cliente (spec-60).
  */
-export type RowDbOutcome = "MIGRATE" | "UPDATE" | "NEW" | "TAKEN" | "HAS_CURRENT_CREDIT";
+export type RowDbOutcome = "MIGRATE" | "UPDATE" | "NEW" | "TAKEN" | "HAS_CURRENT_CREDIT" | "CONFIRM_SAME_CLIENT";
 
 /** Entrada de la decisión de una fila contra BD: sus números y lo guardado. */
 export type RowAgainstDbInput = RowNumbers & {
@@ -84,26 +88,93 @@ export type RowAgainstDbInput = RowNumbers & {
 /**
  * Qué pasa con una fila (spec-56, "Bordes de E1"): `MIGRATE` = el crédito de hoy (cv) recibe su número de cliente y,
  * si cn ≠ cv, su número nuevo; `UPDATE` = ya está con ese número de cliente, carga normal; `NEW` = crédito nuevo;
- * `REJECT` = se salta, con su motivo.
+ * `CONFIRM` = espera la confirmación de WD (solo en la vista previa, spec-60); `CONFIRMED` = WD la confirmó: recibe su
+ * número de cliente y sigue como `UPDATE`; `REJECT` = se salta, con su motivo.
  */
 export type ClientNumberRowDecision =
-  | ({ kind: "MIGRATE" | "UPDATE" | "NEW"; index: number } & RowNumbers)
+  | ({ kind: "MIGRATE" | "UPDATE" | "NEW" | "CONFIRM" | "CONFIRMED"; index: number } & RowNumbers)
   | { kind: "REJECT"; index: number; reason: string };
 
-/** Entrada de `classifyClientNumberRows`: las filas preparadas del CSV y lo guardado en BD. */
+/**
+ * Las confirmaciones de "mismo cliente" ya revisadas (spec-60): por posición en las filas preparadas, el par que WD
+ * confirmó.
+ */
+export type ConfirmedRows = ReadonlyMap<number, RowNumbers>;
+
+/**
+ * Entrada de `classifyClientNumberRows`: las filas preparadas del CSV, lo guardado en BD y, al Aplicar, las filas
+ * confirmadas (sin `confirmed`, la vista previa: los casos de "mismo cliente" quedan por confirmar).
+ */
 export type ClientNumberClassifyInput = {
   rows: readonly CreditsCsvRow[];
   existing: ExistingNumbers;
+  confirmed?: ConfirmedRows;
+};
+
+/** Entrada de `toRowDecision`: la posición de la fila, sus números, lo que dijo BD y las confirmaciones (si es Aplicar). */
+export type RowDecisionInput = RowNumbers & {
+  index: number;
+  outcome: RowDbOutcome;
+  confirmed: ConfirmedRows | undefined;
+};
+
+/** Una confirmación de "mismo cliente" como la manda el panel, ya validada con Zod (números en solo dígitos). */
+export type ClientNumberConfirmation = z.output<typeof clientNumberConfirmationSchema>;
+
+/** Entrada de `readClientNumberConfirmations`: el body del multipart, tal como llega (frontera, §17). */
+export type ConfirmationsBodyInput = {
+  body: unknown;
+};
+
+/** Entrada de `toConfirmedRows`: el archivo alineado y las confirmaciones ya validadas. */
+export type ConfirmedRowsInput = {
+  prepared: CreditsCsvPrepared;
+  confirmations: readonly ClientNumberConfirmation[];
+};
+
+/** Lo que se lee de un crédito "por confirmar" para la pista de la vista previa (spec-60): nombre y WhatsApp guardados. */
+export type StoredCreditContactLean = Pick<CreditLean, "numeroCredito" | "nombre" | "waId">;
+
+/**
+ * Una fila "Para confirmar" de la vista previa (spec-60): su fila real, sus números, el nombre y el WhatsApp guardados
+ * y los del CSV (`null` si no hay o no es válido), y si los dos WhatsApp coinciden (solo informa, no decide).
+ */
+export type SameClientCandidateDto = {
+  fila: number;
+  numeroCredito: CreditNumber;
+  numeroCliente: ClientNumber;
+  nombreGuardado: string;
+  waIdGuardado: WaId | null;
+  nombreCsv: string;
+  waIdCsv: WaId | null;
+  whatsappCoincide: boolean;
+};
+
+/** Entrada de `toSameClientCandidates`: el archivo alineado, las decisiones y los créditos guardados de esas filas. */
+export type SameClientCandidatesInput = AcceptedCsvInput & {
+  stored: readonly StoredCreditContactLean[];
+};
+
+/** Entrada de `rejectUnassignedRows`: las decisiones y las posiciones cuya asignación no coincidió con la BD. */
+export type UnassignedRowsInput = ClientNumberPreviewInput & {
+  unassigned: ReadonlySet<number>;
 };
 
 /**
  * Resumen de la vista previa del formato nuevo (spec-56), con las llaves del contrato del panel: recibidas, rechazadas
  * (`omitidos`) con su fila y motivo, y cuántas cambian de número, cuántas son nuevas y cuántas se actualizan.
+ * `porConfirmar` (spec-60) cuenta las de "mismo cliente": están en `recibidos` y en ningún otro conteo.
  */
-export type ClientNumberPreview = CreditsCsvLoadSummary & {
+export type ClientNumberPreviewCounts = CreditsCsvLoadSummary & {
   migrados: number;
   nuevos: number;
   actualizados: number;
+  porConfirmar: number;
+};
+
+/** La vista previa completa: los conteos y las filas "Para confirmar" con su pista (spec-60). */
+export type ClientNumberPreview = ClientNumberPreviewCounts & {
+  filasPorConfirmar: SameClientCandidateDto[];
 };
 
 /** Entrada de `toClientNumberPreview` y de `toCreditNumberMigrations`: la decisión de cada fila. */
@@ -233,10 +304,22 @@ export type OriginalRowInput = {
   index: number;
 };
 
-/** Entrada de la carga del CSV de créditos (con o sin número de cliente): el archivo ya leído y alineado. */
+/**
+ * Entrada de la carga del CSV de créditos (con o sin número de cliente): el archivo ya leído y alineado y, con el
+ * formato nuevo, las filas que WD confirmó como "mismo cliente" (spec-60; sin ellas, ninguna).
+ */
 export type CreditsUploadInput = {
   prepared: CreditsCsvPrepared;
+  confirmed?: ConfirmedRows;
 };
+
+/** Condición de Mongo "sin NumeroCliente" sobre el campo `numeroCliente`: falta, es `null` o es `""` (spec-60). */
+export type WithoutClientNumberFilter = {
+  $in: Array<string | null>;
+};
+
+/** Entrada de la asignación de las filas confirmadas: las decisiones y el dueño de la marca, para renovarla. */
+export type ConfirmedAssignmentsInput = ClientNumberPreviewInput & FlagLock;
 
 /** Entrada de la aplicación ya con la marca tomada (spec-56 E1b-1): el archivo y el dueño de la marca, para renovarla. */
 export type LockedUploadInput = CreditsUploadInput & FlagLock;

@@ -5,6 +5,7 @@ import multer from "multer";
 import type { RequestHandler } from "express";
 import {
   MAX_CREDITS_CSV_SIZE_BYTES,
+  MAX_CREDITS_CSV_TEXT_FIELDS,
   MAX_HOOK_IMAGE_SIZE_BYTES,
   MAX_TEMPLATE_VIDEO_SIZE_BYTES
 } from "../../shared/limits.constants.js";
@@ -43,13 +44,15 @@ const CSV_CONTENT: UploadContentCheck = { accepts: isLikelyText, invalidMessage:
 
 /**
  * Multer de 1 archivo en memoria (no se guarda en disco aquí) con tope de tamaño y primer filtro por el mimetype
- * declarado (en minúsculas): si no lo acepta, se rechaza con `rejectMessage`.
+ * declarado (en minúsculas): si no lo acepta, se rechaza con `rejectMessage`. Con `textFields`, también topa los campos
+ * de texto (cuántos y su tamaño); sin él, el default de multer.
  */
 function createSingleFileUpload(input: SingleFileUploadInput): multer.Multer {
-  const { maxBytes, acceptedMimeTypes, rejectMessage } = input;
+  const { maxBytes, acceptedMimeTypes, rejectMessage, textFields } = input;
+  const textLimits = textFields ? { fields: textFields.maxFields, fieldSize: textFields.maxFieldBytes } : {};
   return multer({
     storage: multer.memoryStorage(),
-    limits: { files: 1, fileSize: maxBytes },
+    limits: { files: 1, fileSize: maxBytes, ...textLimits },
     fileFilter: (_req, file, cb) => {
       if (acceptedMimeTypes.has(file.mimetype.toLowerCase())) return cb(null, true);
       cb(new Error(rejectMessage));
@@ -68,7 +71,8 @@ const templateVideoUpload = createSingleFileUpload({
 const creditsCsvUpload = createSingleFileUpload({
   maxBytes: MAX_CREDITS_CSV_SIZE_BYTES,
   acceptedMimeTypes: CREDITS_CSV_MIMETYPES,
-  rejectMessage: "Only CSV files are allowed"
+  rejectMessage: "Only CSV files are allowed",
+  textFields: { maxFields: MAX_CREDITS_CSV_TEXT_FIELDS, maxFieldBytes: MAX_CREDITS_CSV_SIZE_BYTES }
 });
 
 /** Imagen de nivel, el encabezado de prox_credito_gancho (campo "imagen" del FormData): solo JPG/PNG, como pide Meta. */
@@ -79,14 +83,15 @@ const levelImageUpload = createSingleFileUpload({
 });
 
 /**
- * Responde el error de multer: tamaño → 413; el resto → 400 con el mensaje del error (MulterError o el Error del
- * fileFilter). El `string` solo existe porque Express permite `next("route")`.
+ * Responde el error de multer: tamaño → 413; cualquier otro MulterError (campo o archivo de más, campo demasiado largo,
+ * campo inesperado) → 400 con el texto genérico en español, nunca el de multer en inglés (spec-60); el Error del
+ * fileFilter → 400 con su mensaje. El `string` solo existe porque Express permite `next("route")`.
  */
 function sendUploadError(input: UploadErrorResponseInput): void {
   const { res, error, texts } = input;
-  const code = error instanceof multer.MulterError ? error.code : "";
-  if (code === "LIMIT_FILE_SIZE") {
-    res.status(413).json({ message: texts.tooLarge });
+  if (error instanceof multer.MulterError) {
+    const tooLarge = error.code === "LIMIT_FILE_SIZE";
+    res.status(tooLarge ? 413 : 400).json({ message: tooLarge ? texts.tooLarge : texts.fallback });
     return;
   }
   const message = (typeof error === "string" ? "" : error.message) || texts.fallback;

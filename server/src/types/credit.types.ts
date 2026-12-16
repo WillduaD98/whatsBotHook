@@ -211,9 +211,10 @@ export type CreditListDto = ListPage<CreditDto>;
 /**
  * Código de cada error de la carga de créditos (texto y código HTTP en errors/CreditsErrores.ts): `FORMATO_ANTERIOR` =
  * llegó un archivo sin "Número de cliente" cuando ya hay créditos con él (spec-56 E1b); `CARGA_EN_CURSO` = otra carga
- * tiene la marca vigente, o la pasada en curso de los barridos no terminó a tiempo (spec-56 E1b-1).
+ * tiene la marca vigente, o la pasada en curso de los barridos no terminó a tiempo (spec-56 E1b-1); `DATOS_INVALIDOS`
+ * = las confirmaciones de "mismo cliente" no tienen la forma exigida o nombran una fila que no existe o repetida (spec-60).
  */
-export type CreditsErrorCode = "FORMATO_ANTERIOR" | "CARGA_EN_CURSO";
+export type CreditsErrorCode = "FORMATO_ANTERIOR" | "CARGA_EN_CURSO" | "DATOS_INVALIDOS";
 
 /** Entrada de `CreditsError`: qué desenlace de error fue. */
 export type CreditsErrorInput = {

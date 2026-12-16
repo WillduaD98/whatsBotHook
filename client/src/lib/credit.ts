@@ -59,14 +59,18 @@ export async function fetchCreditList(input: CreditListRequestInput): Promise<Ap
   return readSchemaResponse({ response, schema: creditListSchema, invalidMessage: CREDIT_SEARCH_ERROR_MESSAGE });
 }
 
-/** El formulario con el archivo en el campo `file`, el que esperan la carga y la vista previa. */
+/**
+ * El formulario con el archivo en el campo `file`, el que esperan la carga y la vista previa, y, al Aplicar con vista
+ * previa, el campo `confirmaciones` (spec-60).
+ */
 function csvFormOf(input: CreditUploadRequestInput): FormData {
   const form = new FormData();
   form.append('file', input.file);
+  if (input.confirmaciones) form.append('confirmaciones', input.confirmaciones);
   return form;
 }
 
-/** Sube el CSV del catálogo (y columnas del piloto) y devuelve el resumen de la carga. */
+/** Sube el CSV del catálogo (y columnas del piloto, y las confirmaciones si es "Aplicar") y devuelve el resumen. */
 export async function uploadCreditsCsv(input: CreditUploadRequestInput): Promise<ApiOutcome<CreditUploadSummary>> {
   const response = await apiFetch({ path: '/api/credits/upload', method: 'POST', body: csvFormOf(input), token: input.authToken });
   return readSchemaResponse({ response, schema: creditUploadSummarySchema, invalidMessage: CREDIT_UPLOAD_ERROR_MESSAGE });

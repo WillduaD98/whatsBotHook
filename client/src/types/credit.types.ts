@@ -1,5 +1,5 @@
-// Types del catálogo de créditos en el panel: lo que responde el servidor al listar y al cargar el CSV, y las props
-// de las piezas del panel de créditos. Solo types (§25); lo común a los paneles vive en types/api.types.ts.
+// Types del catálogo de créditos en el panel: lo que responde el servidor al listar y al cargar el CSV (con las filas
+// "Para confirmar" de la vista previa y sus casillas, spec-60), y las props de las piezas del panel de créditos. Solo types (§25); lo común a los paneles vive en types/api.types.ts.
 import type { Dispatch, SetStateAction } from 'react';
 import type { z } from 'zod';
 import type {
@@ -7,7 +7,8 @@ import type {
   creditDtoSchema,
   creditListSchema,
   creditLoadSummarySchema,
-  creditUploadSummarySchema
+  creditUploadSummarySchema,
+  sameClientCandidateSchema
 } from '../schemas/credit.schema';
 import type { AdminPanelProps, ApiAccessInput } from './api.types';
 
@@ -42,9 +43,13 @@ export type CreditSearchInput = {
 /** Entrada de `fetchCreditList`: la búsqueda y el token de la sesión. */
 export type CreditListRequestInput = CreditSearchInput & Pick<AdminPanelProps, 'authToken'>;
 
-/** Entrada de `uploadCreditsCsv`: el archivo elegido y el token de la sesión. */
+/**
+ * Entrada de `uploadCreditsCsv` y de la vista previa: el archivo elegido, el token de la sesión y, al Aplicar, el campo
+ * `confirmaciones` con las filas marcadas como "mismo cliente" (spec-60; `null` o sin él = no se manda).
+ */
 export type CreditUploadRequestInput = Pick<AdminPanelProps, 'authToken'> & {
   file: File;
+  confirmaciones?: string | null;
 };
 
 /** Estado y acciones de la búsqueda de créditos que comparten el panel y su tabla. */
@@ -90,7 +95,8 @@ export type CreditUploadButtonInput = CreditUploadModeInput & {
  */
 export type UseCreditUploadInput = ApiAccessInput &
   CreditFileState &
-  CreditUploadModeInput & {
+  CreditUploadModeInput &
+  Pick<CreditPreview, 'confirmaciones'> & {
     onUploaded: () => Promise<void>;
   };
 
@@ -115,12 +121,70 @@ export type CreditErrorListProps = {
  */
 export type ClientNumberPreview = z.output<typeof clientNumberPreviewSchema>;
 
-/** Estado y acción de la vista previa: se revisa el mismo archivo elegido para subir, que el navegador conserva. */
+/** Una fila "Para confirmar" de la vista previa (spec-60), con la pista del WhatsApp. */
+export type SameClientCandidate = z.output<typeof sameClientCandidateSchema>;
+
+/** Entrada de los textos de una fila "Para confirmar": la fila tal como la mandó el servidor. */
+export type SameClientCandidateInput = {
+  candidate: SameClientCandidate;
+};
+
+/** Entrada del título de la sección "Para confirmar": cuántas filas hay. */
+export type SameClientCountInput = {
+  count: number;
+};
+
+/** Entrada de una línea "nombre · WhatsApp": el nombre y el WhatsApp (vacío / `null` = esa parte no se muestra). */
+export type ContactLineInput = {
+  nombre: string;
+  waId: string | null;
+};
+
+/** Entrada de marcar o desmarcar una fila "Para confirmar": su fila real del CSV. */
+export type SameClientRowInput = {
+  fila: number;
+};
+
+/** Entrada de `toggledRows`: las filas marcadas y la fila que cambia. */
+export type ToggledRowsInput = SameClientRowInput & {
+  selected: ReadonlySet<number>;
+};
+
+/** Entrada de `confirmationsFieldOf`: las filas "Para confirmar" y las marcadas (por su fila real). */
+export type ConfirmationsFieldInput = {
+  candidates: readonly SameClientCandidate[];
+  selected: ReadonlySet<number>;
+};
+
+/** Las casillas de "mismo cliente" de la vista previa: cuáles están marcadas y cómo cambiar una (spec-60). */
+export type SameClientSelection = {
+  selectedRows: ReadonlySet<number>;
+  toggleRow: (input: SameClientRowInput) => void;
+};
+
+/**
+ * Estado y acción de la vista previa: se revisa el mismo archivo elegido para subir, que el navegador conserva. Con
+ * las casillas de "mismo cliente" y el campo `confirmaciones` que manda "Aplicar" (`null` sin vista previa).
+ */
 export type CreditPreview = {
   previewing: boolean;
   error: string | null;
   preview: ClientNumberPreview | null;
   runPreview: () => Promise<void>;
+  selection: SameClientSelection;
+  confirmaciones: string | null;
+};
+
+/** Props de la sección "Para confirmar": sus filas y las casillas. */
+export type SameClientSectionProps = {
+  candidates: SameClientCandidate[];
+  selection: SameClientSelection;
+};
+
+/** Props de una fila "Para confirmar": la fila, si está marcada y cómo cambiarla. */
+export type SameClientRowProps = SameClientCandidateInput & {
+  checked: boolean;
+  toggleRow: SameClientSelection['toggleRow'];
 };
 
 /** Entrada de `useCreditPreview`: la sesión y el archivo elegido (`null` = ninguno; cambiarlo borra la vista previa). */
@@ -134,9 +198,10 @@ export type CreditsCsvUploadProps = {
   preview: CreditPreview;
 };
 
-/** Props del resumen de la vista previa. */
+/** Props del resumen de la vista previa, con las casillas de "mismo cliente". */
 export type ClientNumberPreviewViewProps = {
   preview: ClientNumberPreview;
+  selection: SameClientSelection;
 };
 
 /** Props del resumen de una carga completa (catálogo + piloto). */

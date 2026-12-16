@@ -43,12 +43,20 @@ export type SingleUploadOptions = {
 
 /**
  * Entrada de `createSingleFileUpload`: tope de tamaño, los mimetypes declarados que acepta (en minúsculas) y el
- * mensaje (400) si llega otro.
+ * mensaje (400) si llega otro. `textFields` (spec-60): cuántos campos de texto acepta además del archivo y el tamaño de
+ * cada uno; sin él, el default de multer, como siempre.
  */
 export type SingleFileUploadInput = {
     maxBytes: number;
     acceptedMimeTypes: ReadonlySet<string>;
     rejectMessage: string;
+    textFields?: UploadTextFieldsLimit;
+};
+
+/** Tope de los campos de texto de un upload: cuántos y de qué tamaño (bytes) cada uno. */
+export type UploadTextFieldsLimit = {
+    maxFields: number;
+    maxFieldBytes: number;
 };
 
 /** Entrada de `multerSingleMiddleware`: el multer ya configurado, el campo del FormData y sus opciones. */

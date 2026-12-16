@@ -181,10 +181,12 @@ describe('topes de tamaño y cantidad (spec-09)', () => {
     expect(handlerCalls).toBe(0);
   });
 
-  it('dos archivos en la misma petición → 400 de multer ("Too many files") y no llega al handler', async () => {
+  // spec-60 H2 (cambio declarado): un error de multer que no es de tamaño ya no sale en inglés; responde el texto de
+  // respaldo del upload ("Error al subir imagen" para la imagen del nivel). Antes: "Too many files".
+  it('dos archivos en la misma petición → 400 "Error al subir imagen" y no llega al handler', async () => {
     const part = { field: 'imagen', bytes: PNG_1X1, mimetype: 'image/png', filename: 'archivo' };
     const result = await upload({ route: '/gancho', parts: [part, part] });
-    expect(result).toStrictEqual({ status: 400, text: JSON.stringify({ message: 'Too many files' }) });
+    expect(result).toStrictEqual({ status: 400, text: JSON.stringify({ message: 'Error al subir imagen' }) });
     expect(handlerCalls).toBe(0);
   });
 });

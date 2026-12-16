@@ -1,9 +1,10 @@
 // Sección "Cargar CSV" del panel de créditos: elegir el archivo, revisarlo con la vista previa del formato nuevo
-// (spec-56, no guarda nada), subirlo ("Aplicar" si ya tiene vista previa, spec-56 E1b-3) y ver el resumen de la carga
+// (spec-56, no guarda nada; con las filas "Para confirmar" y sus casillas, spec-60), subirlo ("Aplicar" si ya tiene vista previa, spec-56 E1b-3) y ver el resumen de la carga
 // (catálogo, con los avisos de pagos ya cubiertos y de avances que se conservaron, spec-41 y spec-42, y columnas del
 // piloto; con el formato nuevo, "Aplicado" con cuántos cambiaron de número).
 import React from 'react';
 import { appliedSummaryOf, creditUploadButtonLabel, keptCoveredPaymentsNotice, keptProgressNotice } from '../../lib/credit';
+import { SameClientSection } from './SameClientSection';
 import type {
   AppliedCreditSummaryViewProps,
   ClientNumberPreviewViewProps,
@@ -63,12 +64,14 @@ const CreditUploadSummaryView: React.FC<CreditUploadSummaryViewProps> = ({ summa
 
 /**
  * Resumen de la vista previa del formato nuevo (spec-56): cuántas filas cambian de número, son nuevas, se actualizan o
- * se rechazan, y la lista de rechazadas con su motivo. Aclara que todavía no se guardó nada.
+ * se rechazan, la lista de rechazadas con su motivo y la sección "Para confirmar" con sus casillas (spec-60). Aclara
+ * que todavía no se guardó nada.
  */
-const ClientNumberPreviewView: React.FC<ClientNumberPreviewViewProps> = ({ preview }) => (
+const ClientNumberPreviewView: React.FC<ClientNumberPreviewViewProps> = ({ preview, selection }) => (
   <div className="stats-subtitle" style={{ marginTop: '12px' }}>
     Vista previa (todavía no se guardó nada) → Recibidos: {preview.recibidos} · Cambian de número: {preview.migrados} · Nuevos: {preview.nuevos} · Se actualizan: {preview.actualizados} · Rechazados: {preview.omitidos}
     <CreditErrorList errores={preview.errores} />
+    <SameClientSection candidates={preview.filasPorConfirmar} selection={selection} />
   </div>
 );
 
@@ -112,7 +115,7 @@ export const CreditsCsvUpload: React.FC<CreditsCsvUploadProps> = ({ upload, prev
     </div>
 
     {preview.error && <div className="stats-error" style={{ marginTop: '12px' }}>{preview.error}</div>}
-    {preview.preview && <ClientNumberPreviewView preview={preview.preview} />}
+    {preview.preview && <ClientNumberPreviewView preview={preview.preview} selection={preview.selection} />}
     {upload.error && <div className="stats-error" style={{ marginTop: '12px' }}>{upload.error}</div>}
     {upload.summary && <CreditUploadSummaryView summary={upload.summary} />}
   </div>

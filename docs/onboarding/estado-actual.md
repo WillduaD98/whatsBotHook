@@ -278,3 +278,7 @@ Orden acordado con WD (2026-12-02): spec-06 ✅ → spec-07 ✅ → 1 (eliminar 
 - 2026-12-15 WD: spec-59 solo con ClaimedEvent + borrar server.ts; los 2 límites a backlog. Luego, ningún trabajo nuevo.
 - 2026-12-15 spec-59 reducido por WD (B): solo borrar server.ts + 3 referencias. Backlog: webhookWorker completo (ClaimedEvent, *Input, Zod en readPayload, el cron de 5 s) y los 2 límites sueltos.
 - 2026-12-15 spec-59 PASA. Fin de la tanda: WD sube spec-57 + spec-59 y deja esta versión corriendo. No hay nada en curso.
+- 2026-12-16 WD sube el CSV nuevo sin Saldo. Quedan en backlog, si WD los pide: (1) que una celda Saldo vacía conserve el saldo del sistema (WD: "de momento no"); (2) que nivel y renovaciones del CSV solo apliquen a clientes nuevos (pendiente de que WD elija A/B).
+- 2026-12-16 spec-60 (confirmar "mismo cliente" en la vista previa del CSV) APROBADO por WD. Inventario despachado. WD no aplica el CSV hasta tenerlo.
+- 2026-12-16 spec-60 E1 PASA (servidor; 5612). Sigue E2 (panel).
+- 2026-12-16 spec-60 COMPLETA (E1+E2 PASA). Deploy servidor+panel; luego WD aplica el CSV. Backlog: casillas durante "Aplicando...", "Fila n" vs renglón de Excel.

@@ -53,7 +53,8 @@ export type FakeProgressBase = {
 /** Filtro por igualdad de la migración y de las cargas (`numeroCliente: null` = sin número de cliente). */
 export type FakeNumberFilter = {
   numeroCredito?: string;
-  numeroCliente?: string | null;
+  /** spec-60: también "sin número de cliente" como `{ $in: [null, ""] }` (el filtro sin NumeroCliente de clientNumberMigration.service, withoutClientNumber). */
+  numeroCliente?: string | null | { $in: Array<string | null> };
   hookOnceKey?: string;
   waId?: string;
 };
@@ -95,7 +96,13 @@ export type FakeWriteRecord = {
 
 /** Una operación de `bulkWrite` de la carga de siempre (upsert por número de crédito o por teléfono). */
 export type FakeUpsertOperation = {
-  updateOne: { filter: FakeNumberFilter; update: FakeNumberUpdate };
+  updateOne: { filter: FakeUpsertFilter; update: FakeNumberUpdate };
+};
+
+/** Filtro de un upsert de la carga de siempre: por número de crédito (catálogo) o por teléfono (perfil). */
+export type FakeUpsertFilter = {
+  numeroCredito?: string;
+  waId?: string;
 };
 
 /** Filtro de `readExistingNumbers` sobre Credit. */
@@ -252,4 +259,11 @@ export type RenewalCaptureFixture = {
 export type CaptureChangeInput = {
   status: RenewalAppointmentStatus;
   capture?: RenewalCaptureFixture;
+};
+
+/** Entrada de `send` (clientNumberConfirm.routes.test.ts): el CSV, si es la vista previa y el campo `confirmaciones`. */
+export type ConfirmUploadInput = {
+  csv: string;
+  preview?: boolean;
+  confirmations?: string;
 };
