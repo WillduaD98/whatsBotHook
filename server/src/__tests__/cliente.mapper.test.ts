@@ -79,8 +79,8 @@ describe('mensajes del flujo de cliente', () => {
   it('datos de pago: CLABE, referencia e instrucción por separado', () => {
     expect(buildPaymentDataMessages({ clabe: '0121', referencia: 'R1' })).toEqual([
       'Cuenta CLABE a depositar: 0121',
-      'Número de referencia (concepto): R1',
-      '📋 Copia la CLABE y la referencia para tu transferencia. Con estas tu puedes realizar tu transferencia.'
+      'Número de concepto: R1',
+      '📋 Copia la CLABE y el número de concepto para tu transferencia. Con estos tú puedes realizar tu transferencia.'
     ]);
   });
 });

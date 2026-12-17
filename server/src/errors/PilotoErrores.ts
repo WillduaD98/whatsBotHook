@@ -19,7 +19,7 @@ const PILOT_ERROR_MESSAGES: Readonly<Record<PilotoErrorCode, string>> = {
   PLANTILLA_INVALIDA:
     "La plantilla no es del piloto (usa faltan_dos_dias_pago_racha, streak_alert, due_date_action o prox_credito_gancho)",
   CLIENTE_NO_EN_PILOTO: "Este número no está en el piloto: cárgalo en el CSV de Créditos con waId, limite y plazos",
-  CREDITO_NO_ENCONTRADO: `El ${CREDIT_NUMBER_LABEL} de este cliente del piloto no existe en Créditos: cárgalo con nombre, CLABE y referencia`,
+  CREDITO_NO_ENCONTRADO: `El ${CREDIT_NUMBER_LABEL} de este cliente del piloto no existe en Créditos: cárgalo con nombre, CLABE y número de concepto`,
   MONTO_INVALIDO: "Escribe el monto del pago (ej. 750)",
   FALTA_FECHA: "Escribe la fecha de vencimiento (ej. vie 30 oct)",
   FALTA_BENEFICIO: "Escribe el beneficio que puede desbloquear (ej. un límite más alto en tu próximo crédito)",

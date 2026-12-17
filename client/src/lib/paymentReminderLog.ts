@@ -29,13 +29,16 @@ const TURN_LABELS: Readonly<Record<PaymentReminderTurn, string>> = {
   GANCHO_RENOVACION: 'Gancho de renovación'
 };
 
-/** Cómo se dice cada dato que faltaba (Bordes 9). */
-const MISSING_FIELD_LABELS: Readonly<Record<ReminderMissingField, string>> = {
+/**
+ * Cómo se dice cada dato que faltaba (Bordes 9), nunca el nombre técnico. Una sola fuente: también la usa la ventana
+ * del recordatorio de pago en su "Faltan campos: …" (spec-63, WD 2026-12-17).
+ */
+export const MISSING_FIELD_LABELS: Readonly<Record<ReminderMissingField, string>> = {
   nombre: 'nombre',
   fecha: 'fecha',
   monto: 'monto',
   clabe: 'CLABE',
-  referencia: 'referencia',
+  referencia: 'número de concepto',
   racha: 'racha'
 };
 

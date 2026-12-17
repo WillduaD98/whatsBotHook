@@ -36,8 +36,8 @@ const MEDIA_NOT_RECEIVED = 'No pudimos recibir tu foto, intenta de nuevo';
 const MEDIA_URL = '/api/media/525512345678-1-img.jpg';
 const DATOS_PAGO_TEXTS = [
   'Cuenta CLABE a depositar: 012180001234567890',
-  'Número de referencia (concepto): REF-123',
-  '📋 Copia la CLABE y la referencia para tu transferencia. Con estas tu puedes realizar tu transferencia.'
+  'Número de concepto: REF-123',
+  '📋 Copia la CLABE y el número de concepto para tu transferencia. Con estos tú puedes realizar tu transferencia.'
 ];
 const CREDIT: FakeCredit = { numeroCredito: '000123', nombre: 'Ana María Ruiz', clabe: '012180001234567890', referencia: 'REF-123', activo: true };
 const PILOTO: FakeClienteCredito = { waId: WAID, numeroCredito: '000123', racha: 4, nivel: 2, limite: 8000, activo: true };

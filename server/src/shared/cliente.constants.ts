@@ -88,9 +88,9 @@ export const RECEIPT_RECEIVED_TEXT = "✅ Recibimos tu comprobante. En breve lo 
 /** Ya hay un comprobante en revisión. */
 export const RECEIPT_IN_REVIEW_TEXT = "⏳ Tu comprobante sigue en revisión. En breve lo validaremos.";
 
-/** Instrucción que sigue a la CLABE y la referencia. */
+/** Instrucción que sigue a la CLABE y el número de concepto. */
 export const PAYMENT_DATA_INSTRUCTION_TEXT =
-  "📋 Copia la CLABE y la referencia para tu transferencia. Con estas tu puedes realizar tu transferencia.";
+  "📋 Copia la CLABE y el número de concepto para tu transferencia. Con estos tú puedes realizar tu transferencia.";
 
 /**
  * Aviso a un cliente del piloto sin crédito ligado a su WhatsApp (rareza #17; texto aprobado por WD en spec-52, ya sin

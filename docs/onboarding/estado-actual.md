@@ -284,3 +284,7 @@ Orden acordado con WD (2026-12-02): spec-06 ✅ → spec-07 ✅ → 1 (eliminar 
 - 2026-12-16 spec-60 COMPLETA (E1+E2 PASA). Deploy servidor+panel; luego WD aplica el CSV. Backlog: casillas durante "Aplicando...", "Fila n" vs renglón de Excel.
 - 2026-12-16 spec-61 (disco de Render, opción A) aprobado por WD; inventario despachado; WD hace el setup de Render en paralelo.
 - 2026-12-16 spec-61 PASA (disco de Render). Deploy del servidor después de tener el disco y MEDIA_ROOT en Render.
+- 2026-12-17 spec-62 ("número de concepto") aprobado por WD; inventario despachado. WD edita las 5 plantillas en Meta.
+- 2026-12-17 spec-62 PASA. WD: primero edita las 5 plantillas en Meta, luego sube el servidor. Panel pendiente.
+- 2026-12-17 spec-63 (panel "número de concepto") aprobado por WD; inventario despachado.
+- 2026-12-17 spec-63 PASA. Deploy junto con spec-62 (servidor + panel). Pendiente: WD confirma "Concepto" con mayúscula o minúscula en Meta.

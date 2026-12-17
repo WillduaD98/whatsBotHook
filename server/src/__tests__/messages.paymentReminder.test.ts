@@ -50,19 +50,19 @@ const PREVIEW_ANTES =
   `🗓️ Fecha de pago: ${FECHA}\n` +
   `💰 Monto: $${MONTO}\n` +
   `🏦 CLABE interbancaria: ${CLABE}\n` +
-  `🔢 Referencia: ${REFERENCIA}`;
+  `🔢 Número de concepto: ${REFERENCIA}`;
 
 const PREVIEW_HOY =
   `Hola 😊 Te recordamos que *HOY* corresponde realizar tu pago.\n\n` +
   `💰 *Monto:* $${MONTO}\n` +
   `🏦 *CLABE:* ${CLABE}\n` +
-  `🔢 *Referencia:* ${REFERENCIA}\n\n` +
+  `🔢 *Número de concepto:* ${REFERENCIA}\n\n` +
   `Te agradecemos realizarlo el día de hoy para evitar recargos por atraso. Si ya realizaste tu pago, puedes hacer caso omiso a este mensaje. ¡Muchas gracias! 🙌`;
 
 const PREVIEW_ATRASO =
   `Hola 😊 Vemos que tu pago presenta algunos *días de atraso* y queremos ayudarte a regularizarlo de la mejor manera. Recuerda que *día con día* tu pago genera *comisiones por pago tardío*.\n\n` +
   `🏦 *CLABE:* ${CLABE}\n` +
-  `🔢 *Referencia:* ${REFERENCIA}\n\n` +
+  `🔢 *Número de concepto:* ${REFERENCIA}\n\n` +
   `📲 Antes de realizar tu pago, *llámanos al 4777180504*. Contamos con opciones de negociación para clientes con atraso y podrías recibir una *bonificación o descuento* en la comisión generada.\n\n` +
   `¡Con gusto te ayudamos a encontrar la mejor opción! 😊`;
 
@@ -71,7 +71,7 @@ const PREVIEW_ATRASO2 =
   `⚠️ Esto ya genera *comisiones por pago tardío que aumentan cada día*. De continuar, tu cuenta pasará a *cobranza formal* y se reportará a las *sociedades de información crediticia*, afectando tu historial y tu acceso a crédito futuro.\n\n` +
   `Todavía estás a tiempo de resolverlo hoy:\n` +
   `🏦 *CLABE:* ${CLABE}\n` +
-  `🔢 *Referencia:* ${REFERENCIA}\n\n` +
+  `🔢 *Número de concepto:* ${REFERENCIA}\n\n` +
   `📲 *Comunícate HOY al 4777180504* para regularizar tu pago o acordar una solución. Queremos ayudarte a evitar que llegue a esa etapa.`;
 
 const PREVIEW_ATRASOLARGO =
@@ -80,7 +80,7 @@ const PREVIEW_ATRASOLARGO =
   `⚠️ *ES URGENTE QUE TE COMUNIQUES HOY.* Tu atraso *genera intereses moratorios día con día* y puede afectar el comportamiento de tu cuenta y *tu historial crediticio*.\n\n` +
   `Podemos revisar tu caso y *NEGOCIAR UNA REDUCCIÓN DE LOS INTERESES MORATORIOS GENERADOS* si te comunicas con nosotros.\n\n` +
   `💳 *CLABE:* ${CLABE}\n` +
-  `🔢 *REFERENCIA:* ${REFERENCIA}\n\n` +
+  `🔢 *NÚMERO DE CONCEPTO:* ${REFERENCIA}\n\n` +
   `📞 *477 718 0504*\n\n` +
   `*NO DEJES PASAR MÁS DÍAS. COMUNÍCATE HOY.*\n\n`;
 

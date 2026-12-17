@@ -15,7 +15,7 @@ const CreditsTable: React.FC<CreditsTableProps> = ({ credits }) => (
           <th>{CLIENT_NUMBER_LABEL}</th>
           <th>Nombre</th>
           <th>CLABE</th>
-          <th>Referencia</th>
+          <th>Número de concepto</th>
           <th style={{ width: '80px' }}>Activo</th>
         </tr>
       </thead>

@@ -15,7 +15,7 @@ const ROUTE_LINES = [
   '- CONFIANZA: duda si es real, si es fraude, quiénes son. Ejemplos: "es seguro?", "no es estafa?"',
   '- HORARIOS: pregunta a qué hora atienden. Ejemplos: "a q hora abren", "atienden sabado?"',
   '- SUCURSAL: pregunta dónde están o la dirección. Ejemplos: "donde estan ubicados", "tienen oficina en leon?"',
-  '- DATOS_PAGO: quiere saber a dónde pagar, la cuenta, la CLABE, la referencia o cuánto debe. Ejemplos: "a q cuenta deposito", "pasame la clabe"',
+  '- DATOS_PAGO: quiere saber a dónde pagar, la cuenta, la CLABE, la referencia, el número de concepto o cuánto debe. Ejemplos: "a q cuenta deposito", "pasame la clabe", "cual es el numero de concepto"',
   '- YA_PAGUE: dice que ya pagó o quiere mandar su comprobante. Ejemplos: "ya deposite en oxxo", "te mando mi ticket"',
   '- ATENCION: pide hablar con una persona, o tiene una queja o un problema que el bot no resuelve. Ejemplos: "quiero hablar con alguien", "me cobraron de mas"',
   '- SALUDO: solo saluda o agradece, sin pedir nada. Ejemplos: "buenas tardes", "ok gracias"',

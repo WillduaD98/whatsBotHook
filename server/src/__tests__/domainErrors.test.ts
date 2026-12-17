@@ -65,7 +65,7 @@ describe('PilotoError', () => {
     {
       code: 'CREDITO_NO_ENCONTRADO',
       status: 404,
-      message: 'El NumeroCredito de este cliente del piloto no existe en Créditos: cárgalo con nombre, CLABE y referencia'
+      message: 'El NumeroCredito de este cliente del piloto no existe en Créditos: cárgalo con nombre, CLABE y número de concepto'
     },
     { code: 'MONTO_INVALIDO', status: 400, message: 'Escribe el monto del pago (ej. 750)' },
     { code: 'FALTA_FECHA', status: 400, message: 'Escribe la fecha de vencimiento (ej. vie 30 oct)' },

@@ -29,11 +29,11 @@ export function buildMaxAttemptsMessage(input: ClienteContactInput): string {
   return phone ? `${base} Comunícate al ${phone} ${CLIENTE_CONTACT_HOURS} y con gusto te ayudamos.` : base;
 }
 
-/** CLABE, referencia e instrucción, en mensajes separados para que se puedan copiar fácilmente. */
+/** CLABE, número de concepto e instrucción, en mensajes separados para que se puedan copiar fácilmente. */
 export function buildPaymentDataMessages(input: ClientePaymentData): string[] {
   return [
     `Cuenta CLABE a depositar: ${input.clabe}`,
-    `Número de referencia (concepto): ${input.referencia}`,
+    `Número de concepto: ${input.referencia}`,
     PAYMENT_DATA_INSTRUCTION_TEXT
   ];
 }

@@ -48,7 +48,7 @@ const REMINDER_FIELD_WORDS: Readonly<Record<PaymentReminderField, string>> = {
   fecha: 'la fecha',
   monto: 'el monto',
   clabe: 'la CLABE',
-  referencia: 'la referencia'
+  referencia: 'el número de concepto'
 };
 
 /**
@@ -265,7 +265,7 @@ export function reminderLabel(input: PortfolioRowInput): string {
 
 /**
  * Qué se le manda con "Recordatorio", con su nombre claro y solo los datos de la plantilla elegida (vienen del
- * servidor): "Se le enviará por WhatsApp el aviso de atraso con la CLABE y la referencia.".
+ * servidor): "Se le enviará por WhatsApp el aviso de atraso con la CLABE y el número de concepto.".
  */
 export function reminderDialogText(input: PortfolioRowInput): string {
   const { reminder } = input.row;

@@ -16,6 +16,7 @@ import type {
 } from '../types/paymentReminder.types';
 import { readSchemaResponse } from './apiResponse';
 import { SENT_MESSAGE_ERROR_MESSAGE } from './message';
+import { MISSING_FIELD_LABELS } from './paymentReminderLog';
 
 /** Tipos de recordatorio con el texto de su botón, en el orden de la ventana. */
 export const PAYMENT_REMINDER_KIND_OPTIONS = [
@@ -42,7 +43,7 @@ export const PAYMENT_REMINDER_INPUTS = [
   { field: 'fecha', label: 'Fecha de pago', placeholder: '05/09/2026' },
   { field: 'monto', label: 'Monto (solo número, el "$" ya va en la plantilla)', placeholder: '1,500.00' },
   { field: 'clabe', label: 'CLABE interbancaria', placeholder: '012345678901234567' },
-  { field: 'referencia', label: 'Referencia', placeholder: 'FAC-000123' }
+  { field: 'referencia', label: 'Número de concepto', placeholder: 'FAC-000123' }
 ] as const;
 
 /** La ventana recién abierta: el número del chat, tipo "antes" y los datos vacíos. */
@@ -70,7 +71,7 @@ export function checkPaymentReminderForm(input: PaymentReminderFormInput): Payme
     referencia: form.referencia.trim()
   };
   const missing = PAYMENT_REMINDER_REQUIRED_FIELDS[form.tipo].filter((field) => !fields[field]);
-  if (missing.length > 0) return { ok: false, message: 'Faltan campos: ' + missing.join(', ') };
+  if (missing.length > 0) return { ok: false, message: 'Faltan campos: ' + missing.map((field) => MISSING_FIELD_LABELS[field]).join(', ') };
   return { ok: true, numero, fields };
 }
 

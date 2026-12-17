@@ -32,8 +32,8 @@ export const AI_ROUTE_GUIDE: Readonly<Record<AiRoute, AiRouteGuide>> = {
   HORARIOS: { description: "pregunta a qué hora atienden", examples: ["a q hora abren", "atienden sabado?"] },
   SUCURSAL: { description: "pregunta dónde están o la dirección", examples: ["donde estan ubicados", "tienen oficina en leon?"] },
   DATOS_PAGO: {
-    description: "quiere saber a dónde pagar, la cuenta, la CLABE, la referencia o cuánto debe",
-    examples: ["a q cuenta deposito", "pasame la clabe"]
+    description: "quiere saber a dónde pagar, la cuenta, la CLABE, la referencia, el número de concepto o cuánto debe",
+    examples: ["a q cuenta deposito", "pasame la clabe", "cual es el numero de concepto"]
   },
   YA_PAGUE: { description: "dice que ya pagó o quiere mandar su comprobante", examples: ["ya deposite en oxxo", "te mando mi ticket"] },
   ATENCION: {
