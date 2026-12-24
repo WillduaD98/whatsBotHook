@@ -264,9 +264,26 @@ export type ReminderStaleInput = {
   now: Date;
 };
 
-/** Entrada de `hasProofToday`: el crédito, el teléfono de su cliente y el momento del envío. */
-export type ProofTodayInput = {
+/**
+ * De quién es un comprobante: el crédito o el teléfono de su cliente (cualquiera de los dos basta). Entrada de
+ * `hasProofInReview` y del filtro que comparte con `hasProofToday`.
+ */
+export type ProofOwnerInput = {
   numeroCredito: CreditNumber;
+  waId: WaId;
+};
+
+/** Entrada de `hasProofToday`: el crédito, el teléfono de su cliente y el momento del envío. */
+export type ProofTodayInput = ProofOwnerInput & {
+  now: Date;
+};
+
+/**
+ * Entrada de la revisión "¿un comprobante cancela este turno?" del barrido: la fila del turno, el teléfono del
+ * cliente y el momento.
+ */
+export type ReminderProofCancelInput = {
+  key: PaymentReminderLogKey;
   waId: WaId;
   now: Date;
 };

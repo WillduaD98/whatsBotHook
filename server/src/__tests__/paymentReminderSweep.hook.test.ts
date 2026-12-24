@@ -24,6 +24,7 @@ const fakes = vi.hoisted(() => ({
   readUnsettledPayments: vi.fn((_input: object): Promise<CreditPaymentLean[]> => Promise.resolve([])),
   isBlockedContact: vi.fn((_input: object): Promise<boolean> => Promise.resolve(false)),
   hasProofToday: vi.fn((_input: object): Promise<boolean> => Promise.resolve(false)),
+  hasProofInReview: vi.fn((_input: object): Promise<boolean> => Promise.resolve(false)),
   readHookTargets: vi.fn((_input: object): Promise<ReminderTarget[]> => Promise.resolve([])),
   readHookReadiness: vi.fn((_input: object): Promise<SweepReadiness> => Promise.resolve({ kind: 'SKIP' }))
 }));
@@ -32,7 +33,8 @@ vi.mock('node-cron', () => ({ default: { schedule: fakes.schedule } }));
 vi.mock('../services/nonWorkingDay.service.js', () => ({ loadCalendarOverrides: fakes.loadCalendarOverrides }));
 vi.mock('../services/dueReminder.service.js', () => ({ readDueReminder: fakes.readDueReminder, sendPreparedToMeta: fakes.sendPreparedToMeta }));
 vi.mock('../services/paymentReminderTargets.service.js', () => ({
-  readUnsettledPayments: fakes.readUnsettledPayments, isBlockedContact: fakes.isBlockedContact, hasProofToday: fakes.hasProofToday
+  readUnsettledPayments: fakes.readUnsettledPayments, isBlockedContact: fakes.isBlockedContact, hasProofToday: fakes.hasProofToday,
+  hasProofInReview: fakes.hasProofInReview
 }));
 vi.mock('../services/renewalHook.service.js', () => ({ readHookTargets: fakes.readHookTargets, readHookReadiness: fakes.readHookReadiness }));
 vi.mock('../models/PaymentReminderLog.js', () => store.fakePaymentReminderLogModule);

@@ -9,7 +9,8 @@
 // - ventanas 9:00–12:00 y 18:00–20:00; al cerrar se anota una vez lo que no salió (FUERA_DE_VENTANA o su motivo);
 // - nunca dos veces; ya en Meta, nunca se vuelve a reclamar; el tope por hora deja PENDIENTE / TOPE_PLANTILLAS;
 // - sin teléfono o faltan datos → PENDIENTE y al cierre NO_ENVIADO con su motivo; un número bloqueado → sin fila;
-// - 18:00 con comprobante de hoy → OMITIDO (o sin fila al cerrar); día inhábil → nada; el calendario se recarga.
+// - 18:00 con comprobante de hoy → OMITIDO (o sin fila al cerrar); día inhábil → nada; el calendario se recarga;
+// - atraso con un comprobante esperando validación → OMITIDO sin Meta (o sin fila al cerrar) (WD, 2026-12-24).
 import { Types } from 'mongoose';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { DueReminderOutcome, PreparedDueReminder } from '../types/dueReminder.types.js';
@@ -25,6 +26,7 @@ const fakes = vi.hoisted(() => ({
   readUnsettledPayments: vi.fn((_input: object): Promise<CreditPaymentLean[]> => Promise.resolve([])),
   isBlockedContact: vi.fn((_input: object): Promise<boolean> => Promise.resolve(false)),
   hasProofToday: vi.fn((_input: object): Promise<boolean> => Promise.resolve(false)),
+  hasProofInReview: vi.fn((_input: object): Promise<boolean> => Promise.resolve(false)),
   // spec-55 E2: el gancho de renovación va en la mañana; aquí no le toca a nadie (sus casos: paymentReminderSweep.hook.test.ts).
   readHookTargets: vi.fn((_input: object): Promise<[]> => Promise.resolve([])),
   readHookReadiness: vi.fn((_input: object): Promise<{ kind: 'SKIP' }> => Promise.resolve({ kind: 'SKIP' }))
@@ -34,7 +36,8 @@ vi.mock('node-cron', () => ({ default: { schedule: fakes.schedule } }));
 vi.mock('../services/nonWorkingDay.service.js', () => ({ loadCalendarOverrides: fakes.loadCalendarOverrides }));
 vi.mock('../services/dueReminder.service.js', () => ({ readDueReminder: fakes.readDueReminder, sendPreparedToMeta: fakes.sendPreparedToMeta }));
 vi.mock('../services/paymentReminderTargets.service.js', () => ({
-  readUnsettledPayments: fakes.readUnsettledPayments, isBlockedContact: fakes.isBlockedContact, hasProofToday: fakes.hasProofToday
+  readUnsettledPayments: fakes.readUnsettledPayments, isBlockedContact: fakes.isBlockedContact, hasProofToday: fakes.hasProofToday,
+  hasProofInReview: fakes.hasProofInReview
 }));
 vi.mock('../services/renewalHook.service.js', () => ({ readHookTargets: fakes.readHookTargets, readHookReadiness: fakes.readHookReadiness }));
 vi.mock('../models/PaymentReminderLog.js', () => store.fakePaymentReminderLogModule);
@@ -103,6 +106,7 @@ beforeEach(async () => {
   fakes.readUnsettledPayments.mockResolvedValue([paymentDue({ dueDay: '2026-12-15' })]);
   fakes.isBlockedContact.mockResolvedValue(false);
   fakes.hasProofToday.mockResolvedValue(false);
+  fakes.hasProofInReview.mockResolvedValue(false);
   vi.useFakeTimers({ toFake: ['Date'] });
   vi.setSystemTime(new Date('2026-12-16T08:00:00-06:00'));
   vi.spyOn(process.stdout, 'write').mockImplementation(() => true);
@@ -272,6 +276,49 @@ describe('la tarde del día de pago (18:00 a 20:00)', () => {
     await startSweep({ activeFrom: '2026-12-01' });
     await passAt({ at: '2026-12-16T20:05:00-06:00' });
     expect(rows().filter(([turn]) => turn === 'DIA_TARDE')).toStrictEqual([['DIA_TARDE', 'NO_ENVIADO', 'FUERA_DE_VENTANA', []]]);
+  });
+});
+
+// WD, 2026-12-24: quien ya mandó su comprobante y espera que el equipo lo valide no recibe "atrasado". Hoy (miércoles
+// 16) le toca el ATRASO_1 al pago del martes 15. Un comprobante en revisión no cancela los turnos del día del pago.
+describe('atraso con un comprobante esperando validación', () => {
+  it('9:00 con comprobante en revisión → ATRASO_1 OMITIDO, sin Meta; se pregunta por ese crédito y ese teléfono', async () => {
+    fakes.hasProofInReview.mockResolvedValue(true);
+    await passAt({ at: '2026-12-16T09:00:00-06:00' });
+    expect(fakes.sendPreparedToMeta).not.toHaveBeenCalled();
+    expect(rows()).toStrictEqual([['ATRASO_1', 'OMITIDO', null, []]]);
+    expect(fakes.hasProofInReview.mock.calls).toStrictEqual([[{ numeroCredito: '000123', waId: WAID }]]);
+    expect(fakes.hasProofToday).not.toHaveBeenCalled();
+  });
+
+  it('sin comprobante en revisión (rechazado, descartado o ninguno) → ATRASO_1 sale y queda ENVIADO', async () => {
+    await passAt({ at: '2026-12-16T09:00:00-06:00' });
+    expect(fakes.sendPreparedToMeta).toHaveBeenCalledTimes(1);
+    expect(rows()).toStrictEqual([['ATRASO_1', 'ENVIADO', null, []]]);
+  });
+
+  it('moroso (3 días hábiles o más) con comprobante en revisión → MOROSO OMITIDO, sin Meta', async () => {
+    fakes.readUnsettledPayments.mockResolvedValue([paymentDue({ dueDay: '2026-12-10' })]);
+    fakes.hasProofInReview.mockResolvedValue(true);
+    await passAt({ at: '2026-12-16T09:00:00-06:00' });
+    expect(fakes.sendPreparedToMeta).not.toHaveBeenCalled();
+    expect(rows()).toStrictEqual([['MOROSO', 'OMITIDO', null, []]]);
+  });
+
+  it('server caído toda la mañana: al cerrar (12:05) con comprobante en revisión → sin fila', async () => {
+    fakes.hasProofInReview.mockResolvedValue(true);
+    await passAt({ at: '2026-12-16T12:05:00-06:00' });
+    expect(reminderLogRows).toStrictEqual([]);
+  });
+
+  it('el día del pago (9:00) un comprobante en revisión no cancela DIA_MANANA: sale', async () => {
+    fakes.readUnsettledPayments.mockResolvedValue([paymentDue({ dueDay: '2026-12-16' })]);
+    fakes.readDueReminder.mockResolvedValue(READY_DUE_DAY);
+    fakes.hasProofInReview.mockResolvedValue(true);
+    await passAt({ at: '2026-12-16T09:00:00-06:00' });
+    expect(fakes.sendPreparedToMeta).toHaveBeenCalledTimes(1);
+    expect(rows()).toStrictEqual([['DIA_MANANA', 'ENVIADO', null, []]]);
+    expect(fakes.hasProofInReview).not.toHaveBeenCalled();
   });
 });
 

@@ -35,7 +35,8 @@ export const PAYMENT_REMINDER_LATE_TURNS = ["ATRASO_1", "ATRASO_2", "MOROSO"] as
 
 /**
  * Estado de una fila (spec-50, Bordes 6 y P4 corregido): `PENDIENTE` se puede reclamar otra vez dentro de la ventana;
- * `ENVIANDO` ya está reclamada; `ENVIADO`, `NO_ENVIADO` y `OMITIDO` (llegó comprobante antes de las 18:00) son finales.
+ * `ENVIANDO` ya está reclamada; `ENVIADO`, `NO_ENVIADO` y `OMITIDO` (llegó comprobante antes de las 18:00, o hay uno en revisión en un
+ * atraso) son finales.
  */
 export const PAYMENT_REMINDER_LOG_STATUSES = ["PENDIENTE", "ENVIANDO", "ENVIADO", "NO_ENVIADO", "OMITIDO"] as const;
 

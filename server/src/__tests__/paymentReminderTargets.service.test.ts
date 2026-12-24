@@ -4,7 +4,9 @@
 // - pagos sin liquidar con día de pago hasta 14 días después de hoy (los atrasados entran todos);
 // - el comprobante que cancela las 18:00: de ese crédito o de las 2 formas del teléfono (52 y 521), en pendiente,
 //   validado o regresado por el cliente (rechazado y descartado no cuentan), de las 00:00 de México hasta ahora;
-// - un número con un bloqueo activo está bloqueado.
+// - un número con un bloqueo activo está bloqueado;
+// - el comprobante que apaga los avisos de atraso: de ese crédito o de las 2 formas del teléfono, solo en pendiente
+//   (esperando validación), sin importar cuándo llegó (WD, 2026-12-24).
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const fakes = vi.hoisted(() => ({
@@ -17,7 +19,7 @@ vi.mock('../models/CreditPayment.js', () => ({ CreditPayment: { find: fakes.paym
 vi.mock('../models/PaymentProof.js', () => ({ PaymentProof: { exists: fakes.proofExists } }));
 vi.mock('../services/contactBlock.service.js', () => ({ readActiveBlocks: fakes.readActiveBlocks }));
 
-import { hasProofToday, isBlockedContact, readUnsettledPayments } from '../services/paymentReminderTargets.service.js';
+import { hasProofInReview, hasProofToday, isBlockedContact, readUnsettledPayments } from '../services/paymentReminderTargets.service.js';
 
 const NOW = new Date('2026-12-16T18:00:00-06:00');
 
@@ -47,6 +49,23 @@ describe('hasProofToday', () => {
     fakes.proofExists.mockResolvedValueOnce({ _id: 'p1' });
     const found = await hasProofToday({ numeroCredito: '000123', waId: '525512345678', now: NOW });
     const none = await hasProofToday({ numeroCredito: '000123', waId: '525512345678', now: NOW });
+    expect([found, none]).toStrictEqual([true, false]);
+  });
+});
+
+describe('hasProofInReview', () => {
+  it('busca por el crédito o las 2 formas del teléfono, solo en pendiente, sin límite de fecha', async () => {
+    await hasProofInReview({ numeroCredito: '000123', waId: '525512345678' });
+    expect(fakes.proofExists.mock.calls).toStrictEqual([[{
+      $or: [{ numeroCredito: '000123' }, { waId: { $in: ['525512345678', '5215512345678'] } }],
+      status: 'pendiente'
+    }]]);
+  });
+
+  it('encontró uno → true; ninguno → false', async () => {
+    fakes.proofExists.mockResolvedValueOnce({ _id: 'p1' });
+    const found = await hasProofInReview({ numeroCredito: '000123', waId: '525512345678' });
+    const none = await hasProofInReview({ numeroCredito: '000123', waId: '525512345678' });
     expect([found, none]).toStrictEqual([true, false]);
   });
 });

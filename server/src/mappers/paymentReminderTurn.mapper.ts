@@ -125,8 +125,11 @@ export function windowPhaseAt(input: ReminderWindowPhaseInput): ReminderWindowPh
   return input.minuteOfDay < end ? "ABIERTA" : "CERRADA";
 }
 
-/** El turno es de atraso: "Con acuerdo" lo apaga (Q5). */
-function isLateTurn(input: ReminderTurnInput): boolean {
+/**
+ * El turno es de atraso (1 día, 2 días o moroso): "Con acuerdo" lo apaga (Q5) y un comprobante en revisión lo omite
+ * (WD, 2026-12-24).
+ */
+export function isLateTurn(input: ReminderTurnInput): boolean {
   return PAYMENT_REMINDER_LATE_TURNS.some((lateTurn) => lateTurn === input.turn);
 }
 

@@ -1,21 +1,25 @@
 // Barrido automático de los recordatorios de pago (spec-50 E3): desde el día hábil siguiente a su primer arranque (R1,
-// F2: el día del deploy no manda ni reporta), cada `PAYMENT_REMINDER_SWEEP_EVERY_MINUTES` recarga el calendario único, pasa a "no sabemos si salió" lo que se quedó a media llamada y, en día hábil, atiende la ventana
-// abierta (9:00 a 12:00 o 18:00 a 20:00) o cierra una vez la que ya pasó. A cada pago le toca a lo más un turno por
-// ventana; se prepara con el mismo núcleo del botón manual (`readDueReminder`) y todo lo que puede fallar antes de Meta
-// pasa antes del reclamo. Ya empezada la llamada a Meta, la fila nunca se vuelve a reclamar (P4 corregido). Sale desde
-// el número por defecto, guardado en el chat, sin dejar la hora del equipo (Q1, Q2). En la ventana de la mañana, después
-// de los recordatorios de pago, va el gancho de renovación (spec-55 E2, renewalHook.service), con el mismo reclamo,
-// tope y reporte. Sin traslape: si una pasada sigue corriendo, la siguiente se salta; con una carga de créditos en
-// curso también (spec-56 E1b-1). Una pasada que falla solo se loguea, sin datos personales: nunca tumba el bot.
+// F2: el día del deploy no manda ni reporta), cada `PAYMENT_REMINDER_SWEEP_EVERY_MINUTES` recarga el calendario único,
+// pasa a "no sabemos si salió" lo que se quedó a media llamada y, en día hábil, atiende la ventana abierta (9:00 a
+// 12:00 o 18:00 a 20:00) o cierra una vez la que ya pasó. A cada pago le toca a lo más un turno por ventana; se prepara
+// con el mismo núcleo del botón manual (`readDueReminder`) y todo lo que puede fallar antes de Meta pasa antes del
+// reclamo. Un comprobante cancela el aviso de las 18:00 si llegó ese día y los de atraso mientras siga esperando
+// validación (WD, 2026-12-24). Ya empezada la llamada a Meta, la fila nunca se vuelve a reclamar (P4 corregido). Sale
+// desde el número por defecto, guardado en el chat, sin dejar la hora del equipo (Q1, Q2). En la ventana de la mañana,
+// después de los recordatorios de pago, va el gancho de renovación (spec-55 E2, renewalHook.service), con el mismo
+// reclamo, tope y reporte. Sin traslape: si una pasada sigue corriendo, la siguiente se salta; con una carga de
+// créditos en curso también (spec-56 E1b-1). Una pasada que falla solo se loguea, sin datos personales: nunca tumba el
+// bot.
 import cron from "node-cron";
 import { openTargets, sweepCountsOf, targetsWithoutRow } from "../mappers/paymentReminderLog.mapper.js";
-import { selectReminderTargets, sweepReadinessOf, turnsOfWindow, windowPhaseAt } from "../mappers/paymentReminderTurn.mapper.js";
+import { isLateTurn, selectReminderTargets, sweepReadinessOf, turnsOfWindow, windowPhaseAt } from "../mappers/paymentReminderTurn.mapper.js";
 import { PAYMENT_REMINDER_SWEEP_EVERY_MINUTES } from "../shared/limits.constants.js";
 import { PAYMENT_REMINDER_WINDOWS, RENEWAL_HOOK_TURN } from "../shared/paymentReminderLog.constants.js";
 import type { CalendarDay } from "../types/date.types.js";
 import type {
   ClosedReminderWindows,
   ReminderTarget,
+  ReminderProofCancelInput,
   ReminderWindowTargetsInput,
   SweepReadiness,
   SweepReadyTargetInput,
@@ -42,7 +46,7 @@ import {
   returnReminderToPending,
   sendClaimedReminder
 } from "./paymentReminderLog.service.js";
-import { hasProofToday, isBlockedContact, readUnsettledPayments } from "./paymentReminderTargets.service.js";
+import { hasProofInReview, hasProofToday, isBlockedContact, readUnsettledPayments } from "./paymentReminderTargets.service.js";
 import { readHookReadiness, readHookTargets } from "./renewalHook.service.js";
 
 const log = createLogger("payment-reminder-sweep");
@@ -84,16 +88,29 @@ async function readinessOfTarget(input: SweepTargetInput): Promise<SweepReadines
 }
 
 /**
- * Manda un recordatorio listo: reclama la fila (si ya estaba tomada, nada); a las 18:00, si ya llegó comprobante,
- * queda omitido; si el cliente ya tiene 3 plantillas en la hora, regresa a pendiente sin llegar a Meta. Ya en Meta:
- * enviado, o no enviado con el motivo (`sendClaimedReminder`), sin reintento.
+ * Un comprobante cancela este turno: a las 18:00 del día del pago, uno que llegó hoy (Q3); en un atraso, uno que sigue
+ * esperando validación, llegue cuando llegue (WD, 2026-12-24: no se le manda "atrasado" a quien ya mandó su
+ * comprobante y espera que lo revisen). Los demás turnos no se cancelan.
+ */
+async function isCancelledByProof(input: ReminderProofCancelInput): Promise<boolean> {
+  const { key, waId, now } = input;
+  const owner = { numeroCredito: key.numeroCredito, waId };
+  if (key.turn === "DIA_TARDE") return hasProofToday({ ...owner, now });
+  if (isLateTurn({ turn: key.turn })) return hasProofInReview(owner);
+  return false;
+}
+
+/**
+ * Manda un recordatorio listo: reclama la fila (si ya estaba tomada, nada); si un comprobante lo cancela
+ * (`isCancelledByProof`), queda omitido; si el cliente ya tiene 3 plantillas en la hora, regresa a pendiente sin
+ * llegar a Meta. Ya en Meta: enviado, o no enviado con el motivo (`sendClaimedReminder`), sin reintento.
  */
 async function sendReadyTarget(input: SweepReadyTargetInput): Promise<SweepTargetResult> {
   const { target, now, prepared } = input;
   const { key } = target;
   const { waId } = prepared.message;
   if (!(await claimReminder({ key, now }))) return "SKIPPED";
-  if (key.turn === "DIA_TARDE" && (await hasProofToday({ numeroCredito: key.numeroCredito, waId, now: new Date() }))) {
+  if (await isCancelledByProof({ key, waId, now: new Date() })) {
     await finishReminder({ key, status: "OMITIDO", reason: null, metaReason: null });
     return "OMITTED";
   }
@@ -120,7 +137,7 @@ async function sendTarget(input: SweepTargetInput): Promise<SweepTargetResult> {
 /**
  * Anota como no enviado el turno de un pago que se quedó sin fila al cerrar la ventana: con su motivo si no estaba
  * listo, o "no salió a tiempo" si sí. Sin nada si no tocaba, si el número está bloqueado (`readinessOfTarget`) o si
- * el aviso de las 18:00 se canceló por un comprobante de hoy.
+ * un comprobante canceló el turno (`isCancelledByProof`).
  */
 async function closeTarget(input: SweepTargetInput): Promise<void> {
   const { key } = input.target;
@@ -131,7 +148,7 @@ async function closeTarget(input: SweepTargetInput): Promise<void> {
     return;
   }
   const { waId } = readiness;
-  if (key.turn === "DIA_TARDE" && (await hasProofToday({ numeroCredito: key.numeroCredito, waId, now: input.now }))) return;
+  if (await isCancelledByProof({ key, waId, now: input.now })) return;
   await recordReminderNotSent({ key, reason: "FUERA_DE_VENTANA", missingFields: [] });
 }
 
